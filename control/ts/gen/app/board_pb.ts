@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app/board.proto.
  */
 export const file_app_board: GenFile = /*@__PURE__*/
-  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgivwYKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSJAoKbW9kZXJhdGlvbhgUIAEoCzIQLmZsdXguTW9kZXJhdGlvbhIaCgVmaWxlcxgVIAEoCzILLmZsdXguRmlsZXMSOQoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA4oBABI4CgtkYXRlX2VyYXNlZBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCB+qCFgOSAQASOwoMZGF0ZV9jcmVhdGVkGA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIJ6oIWBUABggEAOsgByvwVhgESDIIBAIoBAJIBAJoBABozEgt0ZW5hbnRfcGFnZRoKCgZ0ZW5hbnQQAhoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABGiASBHBhZ2UaEAoMZGF0ZV9jcmVhdGVkEA8aBgoCaWQQARofEgRzbHVnGgkKBWFsaWFzEAQaCgoGdGVuYW50EAIwAYq7FjkIBzIzChIKEAoMZGF0ZV9jcmVhdGVkEA8KCAoGCgJpZBABGgUKA3JlZhoICgZ0ZW5hbnQgFChkOgAiGAoHT3JpZ2lucxINCgVpdGVtcxgBIAMoCSJLCglSZXRlbnRpb24SFwoPbWF4X2FnZV9zZWNvbmRzGAEgASgNEhIKCm1heF9ldmVudHMYAiABKA0SEQoJbWF4X2J5dGVzGAMgASgDImwKCEZlYXR1cmVzEhUKBnR5cGluZxgBIAEoCEIFqgECCAESFwoIcHJlc2VuY2UYAiABKAhCBaoBAggBEhEKCXJvb21fbGlzdBgDIAEoCBINCgVmaWxlcxgEIAEoCBIOCgZzZWFyY2gYBSABKAgiKwoGTGltaXRzEhMKC3BhcnRpY2lwYW50GAEgASgJEgwKBHJvb20YAiABKAkiiQEKCk1vZGVyYXRpb24SIgoEbW9kZRgBIAEoDjIULmZsdXguTW9kZXJhdGlvbk1vZGUSIAoHcmVwb3J0cxgCIAEoDjIPLmZsdXguUmVwb3J0ZXJzEhIKCmhpZGVfYWZ0ZXIYAyABKA0SEQoJbWF4X2xpbmtzGAQgASgNEg4KBnJlcGVhdBgFIAEoCSJXCgVGaWxlcxIRCgltYXhfYnl0ZXMYASABKAMSEQoJbWF4X2NvdW50GAIgASgNEg0KBXR5cGVzGAMgAygJEhkKBnVwbG9hZBgEIAEoDjIJLmZsdXguV2hvKkYKBlByZXNldBIWChJQUkVTRVRfVU5TUEVDSUZJRUQQABITCg9QUkVTRVRfQ09NTUVOVFMQARIPCgtQUkVTRVRfQ0hBVBACKnsKCUFub255bWl0eRIZChVBTk9OWU1JVFlfVU5TUEVDSUZJRUQQABIUChBBTk9OWU1JVFlfVEVOQU5UEAESEwoPQU5PTllNSVRZX0JPQVJEEAISFQoRQU5PTllNSVRZX1NFU1NJT04QAxIRCg1BTk9OWU1JVFlfT0ZGEAQqSgoDV2hvEhMKD1dIT19VTlNQRUNJRklFRBAAEg4KCldIT19BTllPTkUQARINCglXSE9fVVNFUlMQAhIPCgtXSE9fV1JJVEVSUxADKq0BCg5Nb2RlcmF0aW9uTW9kZRIfChtNT0RFUkFUSU9OX01PREVfVU5TUEVDSUZJRUQQABIYChRNT0RFUkFUSU9OX01PREVfTk9ORRABEiIKHk1PREVSQVRJT05fTU9ERV9IT0xEX0FOT05ZTU9VUxACEhwKGE1PREVSQVRJT05fTU9ERV9IT0xEX0FMTBADEh4KGk1PREVSQVRJT05fTU9ERV9IT0xEX0xJTktTEAQqZAoJUmVwb3J0ZXJzEhkKFVJFUE9SVEVSU19VTlNQRUNJRklFRBAAEhQKEFJFUE9SVEVSU19BTllPTkUQARITCg9SRVBPUlRFUlNfVVNFUlMQAhIRCg1SRVBPUlRFUlNfT0ZGEANCJ1ogZ2l0aHViLmNvbS9sZXNvbW51cy9mbHV4L2NvbnRyb2ySAwIIAmIIZWRpdGlvbnNw6Ac", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
+  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgi6wYKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSJAoKbW9kZXJhdGlvbhgUIAEoCzIQLmZsdXguTW9kZXJhdGlvbhIaCgVmaWxlcxgVIAEoCzILLmZsdXguRmlsZXMSKgoNbm90aWZpY2F0aW9ucxgWIAEoCzITLmZsdXguTm90aWZpY2F0aW9ucxI5CgxkYXRlX3VwZGF0ZWQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgfqghYDigEAEjgKC2RhdGVfZXJhc2VkGA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA5IBABI7CgxkYXRlX2NyZWF0ZWQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgnqghYFQAGCAQA6yAHK/BWGARIMggEAigEAkgEAmgEAGjMSC3RlbmFudF9wYWdlGgoKBnRlbmFudBACGhAKDGRhdGVfY3JlYXRlZBAPGgYKAmlkEAEaIBIEcGFnZRoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABGh8SBHNsdWcaCQoFYWxpYXMQBBoKCgZ0ZW5hbnQQAjABirsWOQgHMjMKEgoQCgxkYXRlX2NyZWF0ZWQQDwoICgYKAmlkEAEaBQoDcmVmGggKBnRlbmFudCAUKGQ6ACIYCgdPcmlnaW5zEg0KBWl0ZW1zGAEgAygJIksKCVJldGVudGlvbhIXCg9tYXhfYWdlX3NlY29uZHMYASABKA0SEgoKbWF4X2V2ZW50cxgCIAEoDRIRCgltYXhfYnl0ZXMYAyABKAMigwEKCEZlYXR1cmVzEhUKBnR5cGluZxgBIAEoCEIFqgECCAESFwoIcHJlc2VuY2UYAiABKAhCBaoBAggBEhEKCXJvb21fbGlzdBgDIAEoCBINCgVmaWxlcxgEIAEoCBIOCgZzZWFyY2gYBSABKAgSFQoNbm90aWZpY2F0aW9ucxgGIAEoCCIrCgZMaW1pdHMSEwoLcGFydGljaXBhbnQYASABKAkSDAoEcm9vbRgCIAEoCSKJAQoKTW9kZXJhdGlvbhIiCgRtb2RlGAEgASgOMhQuZmx1eC5Nb2RlcmF0aW9uTW9kZRIgCgdyZXBvcnRzGAIgASgOMg8uZmx1eC5SZXBvcnRlcnMSEgoKaGlkZV9hZnRlchgDIAEoDRIRCgltYXhfbGlua3MYBCABKA0SDgoGcmVwZWF0GAUgASgJIlcKBUZpbGVzEhEKCW1heF9ieXRlcxgBIAEoAxIRCgltYXhfY291bnQYAiABKA0SDQoFdHlwZXMYAyADKAkSGQoGdXBsb2FkGAQgASgOMgkuZmx1eC5XaG8iqgEKDU5vdGlmaWNhdGlvbnMSIAoFbGV2ZWwYASABKA4yES5mbHV4Lk5vdGlmeUxldmVsEhMKC2F1dG9fZm9sbG93GAIgASgIEhYKDndpbmRvd19zZWNvbmRzGAMgASgNEhUKDXBhdXNlX3NlY29uZHMYBCABKA0SDQoFZGFpbHkYBSABKA0SDwoHc25pcHBldBgGIAEoCBITCgtkaWdlc3RfaG91chgHIAEoDSpGCgZQcmVzZXQSFgoSUFJFU0VUX1VOU1BFQ0lGSUVEEAASEwoPUFJFU0VUX0NPTU1FTlRTEAESDwoLUFJFU0VUX0NIQVQQAip7CglBbm9ueW1pdHkSGQoVQU5PTllNSVRZX1VOU1BFQ0lGSUVEEAASFAoQQU5PTllNSVRZX1RFTkFOVBABEhMKD0FOT05ZTUlUWV9CT0FSRBACEhUKEUFOT05ZTUlUWV9TRVNTSU9OEAMSEQoNQU5PTllNSVRZX09GRhAEKkoKA1dobxITCg9XSE9fVU5TUEVDSUZJRUQQABIOCgpXSE9fQU5ZT05FEAESDQoJV0hPX1VTRVJTEAISDwoLV0hPX1dSSVRFUlMQAyqtAQoOTW9kZXJhdGlvbk1vZGUSHwobTU9ERVJBVElPTl9NT0RFX1VOU1BFQ0lGSUVEEAASGAoUTU9ERVJBVElPTl9NT0RFX05PTkUQARIiCh5NT0RFUkFUSU9OX01PREVfSE9MRF9BTk9OWU1PVVMQAhIcChhNT0RFUkFUSU9OX01PREVfSE9MRF9BTEwQAxIeChpNT0RFUkFUSU9OX01PREVfSE9MRF9MSU5LUxAEKmQKCVJlcG9ydGVycxIZChVSRVBPUlRFUlNfVU5TUEVDSUZJRUQQABIUChBSRVBPUlRFUlNfQU5ZT05FEAESEwoPUkVQT1JURVJTX1VTRVJTEAISEQoNUkVQT1JURVJTX09GRhADKnIKC05vdGlmeUxldmVsEhwKGE5PVElGWV9MRVZFTF9VTlNQRUNJRklFRBAAEhQKEE5PVElGWV9MRVZFTF9PRkYQARIZChVOT1RJRllfTEVWRUxfTUVOVElPTlMQAhIUChBOT1RJRllfTEVWRUxfQUxMEANCJ1ogZ2l0aHViLmNvbS9sZXNvbW51cy9mbHV4L2NvbnRyb2ySAwIIAmIIZWRpdGlvbnNw6Ac", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
 
 /**
  * Board is one place a customer embeds: a comment section, a chat. Its `id`,
@@ -140,6 +140,14 @@ export type Board = Message<"flux.Board"> & {
   files?: Files | undefined;
 
   /**
+   * How participants are told of what they miss, where `features.notifications` is on.
+   * Replaced whole by an Update that names it.
+   *
+   * @generated from field: flux.Notifications notifications = 22;
+   */
+  notifications?: Notifications | undefined;
+
+  /**
    * @generated from field: google.protobuf.Timestamp date_updated = 13;
    */
   dateUpdated?: Timestamp | undefined;
@@ -246,6 +254,14 @@ export type Features = Message<"flux.Features"> & {
    * @generated from field: bool search = 5;
    */
   search: boolean;
+
+  /**
+   * Whether participants can be told of what they miss, by push messages and webhooks
+   * (docs/notifications.md). Off when nobody said.
+   *
+   * @generated from field: bool notifications = 6;
+   */
+  notifications: boolean;
 };
 
 /**
@@ -378,6 +394,71 @@ export type Files = Message<"flux.Files"> & {
  */
 export const FilesSchema: GenMessage<Files> = /*@__PURE__*/
   messageDesc(file_app_board, 6);
+
+/**
+ * Notifications are what docs/notifications.md says of a board. What is left out of it
+ * is filled in.
+ *
+ * @generated from message flux.Notifications
+ */
+export type Notifications = Message<"flux.Notifications"> & {
+  /**
+   * Unsaid is stored as `NOTIFY_LEVEL_ALL`.
+   *
+   * @generated from field: flux.NotifyLevel level = 1;
+   */
+  level: NotifyLevel;
+
+  /**
+   * Whether who writes in a room follows it.
+   *
+   * @generated from field: bool auto_follow = 2;
+   */
+  autoFollow: boolean;
+
+  /**
+   * From the first message to the notification, an hour at most. 0 is stored as 60.
+   *
+   * @generated from field: uint32 window_seconds = 3;
+   */
+  windowSeconds: number;
+
+  /**
+   * Between two notifications of a room that is not read, a day at most. 0 is stored
+   * as 600.
+   *
+   * @generated from field: uint32 pause_seconds = 4;
+   */
+  pauseSeconds: number;
+
+  /**
+   * For each participant, in a day of UTC, 1000 at most. 0 is stored as 20.
+   *
+   * @generated from field: uint32 daily = 5;
+   */
+  daily: number;
+
+  /**
+   * Whether push messages have the sender and the beginning of the text.
+   *
+   * @generated from field: bool snippet = 6;
+   */
+  snippet: boolean;
+
+  /**
+   * The hour of UTC when the digests of a day are made, 0 to 23.
+   *
+   * @generated from field: uint32 digest_hour = 7;
+   */
+  digestHour: number;
+};
+
+/**
+ * Describes the message flux.Notifications.
+ * Use `create(NotificationsSchema)` to create a new message.
+ */
+export const NotificationsSchema: GenMessage<Notifications> = /*@__PURE__*/
+  messageDesc(file_app_board, 7);
 
 /**
  * @generated from enum flux.Preset
@@ -554,4 +635,41 @@ export enum Reporters {
  */
 export const ReportersSchema: GenEnum<Reporters> = /*@__PURE__*/
   enumDesc(file_app_board, 4);
+
+/**
+ * What participants are told of who did not choose.
+ *
+ * @generated from enum flux.NotifyLevel
+ */
+export enum NotifyLevel {
+  /**
+   * @generated from enum value: NOTIFY_LEVEL_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: NOTIFY_LEVEL_OFF = 1;
+   */
+  OFF = 1,
+
+  /**
+   * Mentions and replies.
+   *
+   * @generated from enum value: NOTIFY_LEVEL_MENTIONS = 2;
+   */
+  MENTIONS = 2,
+
+  /**
+   * Those, and all in the rooms they follow.
+   *
+   * @generated from enum value: NOTIFY_LEVEL_ALL = 3;
+   */
+  ALL = 3,
+}
+
+/**
+ * Describes the enum flux.NotifyLevel.
+ */
+export const NotifyLevelSchema: GenEnum<NotifyLevel> = /*@__PURE__*/
+  enumDesc(file_app_board, 5);
 

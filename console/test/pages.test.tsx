@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillingFeaturesSchema, BillingStatementSchema, BillingUseSchema } from '../gen/app/billing_pb.js';
@@ -94,6 +94,23 @@ describe('boards', () => {
 		await user.click(screen.getByRole('button', { name: 'Save' }));
 		await screen.findByText('Somebody else changed this');
 		expect(screen.getByRole('button', { name: 'Load again' })).toBeTruthy();
+	});
+	it('has notifications, which are sent only when they are on', async () => {
+		const { f, user } = open(`/boards/${blog}/settings`);
+		await user.click(await screen.findByLabelText('Tell people of what they miss'));
+		await screen.findByText(/FLUX_PUSH_CONTACT/);
+		const wait = screen.getByLabelText('Wait for more messages');
+		await user.clear(wait);
+		await user.type(wait, '61');
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		expect(f.did).toEqual([]);
+		await screen.findByText('A whole number, an hour at most');
+		await user.clear(wait);
+		await user.type(wait, '5');
+		await user.click(screen.getByLabelText('Mentions and replies'));
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByText('Saved.');
+		expect(f.did[0]?.[1]).toMatchObject({ features: { notifications: true }, notifications: { level: 2, windowSeconds: 300, pauseSeconds: 600, daily: 20, snippet: false } });
 	});
 	it('is deleted only by its name', async () => {
 		const { f, user } = open(`/boards/${blog}/settings`);
@@ -215,6 +232,49 @@ describe('usage', () => {
 		await screen.findByRole('img', { name: /Events a day: 7 days, the highest 4/ });
 		await user.click(screen.getAllByRole('button', { name: 'Show table' })[0] as HTMLElement);
 		expect(within(screen.getByRole('region', { name: 'Events a day, as a table' })).getAllByRole('row')).toHaveLength(8);
+	});
+});
+
+describe('analytics', () => {
+	it('are charted, with tables, and a room leads to its page', async () => {
+		const { user } = open('/analytics?days=7');
+		await screen.findByRole('img', { name: /Messages a day: 7 days, the highest 50/ });
+		expect(screen.getByText('60% by anonymous visitors')).toBeTruthy();
+		expect(screen.getByRole('img', { name: /the most 50 in one hour/ })).toBeTruthy();
+		const people = screen.getByRole('figure', { name: 'People who wrote a day' });
+		await user.click(within(people).getByRole('button', { name: 'Show table' }));
+		expect(within(people).getAllByRole('row').at(-1)?.textContent).toMatch(/311$/);
+		expect(within(screen.getByRole('table', { name: 'Messages that waited for approval' })).getByRole('row', { name: /Approved/ }).textContent).toContain('75%');
+		expect((await screen.findByRole('link', { name: '=cmd()' })).getAttribute('href')).toBe(`/boards/${blog}/room?name=%3Dcmd()`);
+		expect((await screen.findByRole('link', { name: 'Ann' })).getAttribute('href')).toBe(`/participants/${ann}`);
+	});
+	it('are saved as they are shown', async () => {
+		const saved: Blob[] = [];
+		URL.createObjectURL = (v) => (saved.push(v as Blob), 'blob:x');
+		URL.revokeObjectURL = () => {};
+		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+		const { user } = open(`/boards/${blog}/analytics?days=7`);
+		await user.click(await screen.findByRole('button', { name: 'Save as CSV: By day' }));
+		await user.click(await screen.findByRole('button', { name: 'Save as CSV: Busiest rooms' }));
+		click.mockRestore();
+		const [days, rooms] = await Promise.all(saved.map((v) => v.text()));
+		expect(days?.split('\r\n')).toHaveLength(9);
+		expect(days).toContain('day,messages,anonymous_messages,');
+		expect(rooms).toContain(`${blog},'=cmd(),40,2`);
+	});
+	it('say when nothing was counted yet', async () => {
+		open('/analytics', 'moderator', (f) => {
+			f.counted = null;
+		});
+		await screen.findByText(/^Nothing is counted yet/);
+	});
+	it('rank the tenants for the operator, and for nobody else', async () => {
+		open('/activity', 'operator');
+		const row = await screen.findByRole('row', { name: /1,234/ });
+		expect((await within(row).findByRole('link', { name: 'Acme' })).getAttribute('href')).toBe(`/tenants/${acme}/analytics`);
+		cleanup();
+		open('/activity');
+		await screen.findByText('There is no such page');
 	});
 });
 
@@ -397,6 +457,7 @@ describe('the change history', () => {
 		open('/changes', 'admin', (f) => {
 			f.audits = [
 				{ action: '/flux.BoardService/Update', domain: 7, objectId: bytesOf(blog), actorId: alice, actorTenantId: bytesOf(acme), fields: [10, 20] },
+				{ action: 'payday.entitle.apply', domain: 11, objectId: bytesOf(blog), actorId: new Uint8Array(16), actorTenantId: new Uint8Array(16), fields: [] },
 				{ action: '/flux.TenantService/Close', domain: 1, objectId: bytesOf(acme), actorId: bytesOf(blog), actorTenantId: bytesOf(blog), fields: [] },
 			];
 		});
@@ -404,6 +465,7 @@ describe('the change history', () => {
 		await within(row).findByText('Alice');
 		within(row).getByText('Public reading, Moderation');
 		screen.getByRole('row', { name: /operator/i });
+		screen.getByRole('row', { name: /The system A grant of the plan changed The plan/ });
 	});
 });
 

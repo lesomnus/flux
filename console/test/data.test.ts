@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardSchema, Preset, Who } from '../gen/app/board_pb.js';
 import { covers, everything } from '../src/api/control.ts';
-import { isWhole, keep } from '../src/api/export.ts';
+import { csv, isWhole, keep } from '../src/api/export.ts';
 import { failure } from '../src/api/failure.ts';
 import { bytes, uuid } from '../src/api/ids.ts';
 import { messageServer } from '../src/api/messages.ts';
@@ -15,7 +15,7 @@ import { ago, compact, duration, size } from '../src/format.ts';
 import { aliasOf } from '../src/pages/guide.tsx';
 import { marked } from '../src/pages/rooms.tsx';
 import { filled, lastDays } from '../src/pages/usage.tsx';
-import { ceiling } from '../src/ui/chart.tsx';
+import { ceiling, stepOf } from '../src/ui/chart.tsx';
 
 describe('ids', () => {
 	it('go both ways', () => {
@@ -133,6 +133,13 @@ describe('a board as a form', () => {
 		expect(Object.keys(v ?? {}).sort()).toEqual(['dateUpdated', 'origins', 'publicRead', 'ref', 'retention']);
 		expect(v).toMatchObject({ publicRead: false, origins: { items: [] }, retention: { maxAgeSeconds: 7200, maxEvents: 0, maxBytes: 0n } });
 	});
+	it('has notifications as the server fills them in, and sends them while they are on', () => {
+		const d = draftOf(board);
+		expect(d).toMatchObject({ notifications: false, window: '1', windowUnit: 'minutes', pause: '10', daily: '20' });
+		expect(toUpdate(board, { ...d, window: '2' })).toBeUndefined();
+		expect(toUpdate(board, { ...d, notifications: true, window: '90', windowUnit: 'seconds' })).toMatchObject({ features: { typing: true, notifications: true }, notifications: { windowSeconds: 90, pauseSeconds: 600 } });
+		expect(Object.keys(mistakes({ ...d, notifications: true, window: '2', windowUnit: 'hours', pause: '25', pauseUnit: 'hours', daily: '0' }))).toEqual(['window', 'pause', 'daily']);
+	});
 	it('refuses what the server would', () => {
 		expect(mistakes({ ...newDraft(), alias: 'blog', origins: 'https://a.example/\nhttp://localhost:3000' })).toEqual({});
 		expect(toAdd({ ...newDraft(), origins: 'https://a.example/, http://b.example' }).origins).toEqual({ items: ['https://a.example', 'http://b.example'] });
@@ -143,6 +150,16 @@ describe('a board as a form', () => {
 it('knows an export that was cut off', () => {
 	expect(isWhole('{"kind":"event"}\n{"kind":"end","events":1}\n')).toBe(true);
 	for (const v of ['', '{"kind":"event"}\n', '{"kind":"event"}\n{"kind":"en']) expect(isWhole(v)).toBe(false);
+});
+
+it('writes a file for spreadsheets, in which nothing is a formula', async () => {
+	const text = await csv([['room', 'n'], ['=HYPERLINK("http://x")', -1], ['a,b', 2], ['방', 3]]).arrayBuffer();
+	expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(text)).toBe('\ufeffroom,n\r\n"\'=HYPERLINK(""http://x"")",-1\r\n"a,b",2\r\n방,3\r\n');
+});
+
+it('has a step of the scale for each hour, and one for none', () => {
+	expect([0, 1, 20, 21, 100].map((v) => stepOf(v, 100))).toEqual([0, 1, 1, 2, 5]);
+	expect(stepOf(0, 0)).toBe(0);
 });
 
 it('marks by places in UTF-16, those that touch or overlap too', () => {

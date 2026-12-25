@@ -202,6 +202,8 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 			RoomList: b.Features.GetRoomList(),
 			Files:    b.Features.GetFiles() && g.Files && !g.Restricted,
 			Search:   b.Features.GetSearch() && g.Search,
+
+			Notifications: b.Features.GetNotifications(),
 		}.Build(),
 		Limits: app.DirectoryLimits_builder{
 			Participant: b.Limits.GetParticipant(),
@@ -209,6 +211,7 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		}.Build(),
 		Moderation:      moderation(b.Moderation),
 		Files:           files(b.Files),
+		Notifications:   notifications(b.Notifications),
 		AnonymousSecret: secret,
 		Restricted:      restricted(g),
 		Webhooks:        g.Webhooks,
@@ -242,6 +245,19 @@ func files(v *app.Files) *app.DirectoryFiles {
 	o := app.DirectoryFiles_builder{MaxBytes: v.GetMaxBytes(), MaxCount: v.GetMaxCount(), Types: v.GetTypes()}.Build()
 	if u := v.GetUpload(); u != app.Who_WHO_UNSPECIFIED {
 		o.SetUpload(word(u.String()))
+	}
+
+	return o
+}
+
+// notifications are nothing for a board of before there were any, as files are.
+func notifications(v *app.Notifications) *app.DirectoryNotifications {
+	o := app.DirectoryNotifications_builder{
+		AutoFollow: v.GetAutoFollow(), WindowSeconds: v.GetWindowSeconds(), PauseSeconds: v.GetPauseSeconds(),
+		Daily: v.GetDaily(), Snippet: v.GetSnippet(), DigestHour: v.GetDigestHour(),
+	}.Build()
+	if l := v.GetLevel(); l != app.NotifyLevel_NOTIFY_LEVEL_UNSPECIFIED {
+		o.SetLevel(strings.ToLower(strings.TrimPrefix(l.String(), "NOTIFY_LEVEL_")))
 	}
 
 	return o

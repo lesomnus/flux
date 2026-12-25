@@ -7,7 +7,7 @@ import { ageUnits, byteUnits, type Draft, draftOf, fileDefaults, type Mistakes, 
 import { count, duration, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction, useLoad } from '../load.ts';
-import { anonymities, labelOf, modes, presets, rateText, reporters, uploaders, whos } from '../options.ts';
+import { anonymities, labelOf, levels, modes, presets, rateText, reporters, uploaders, whos } from '../options.ts';
 import { navigate } from '../router.tsx';
 import { Badge, Button, Card, Check, Choices, Confirm, Empty, Facts, Id, Link, LinkButton, Note, Problem, Read, say, Segments, SelectField, Snippet, Table, Tabs, TextArea, TextField, Time, Title } from '../ui/index.tsx';
 import { setGuided, wasGuided } from './guide.tsx';
@@ -150,7 +150,7 @@ function Overview({ board: b }: { board: Board }) {
 						[t.boards.keeps, kept.length ? t.boards.keepsAbout(kept) : t.boards.keepsAll],
 						[t.boards.rates, t.boards.rateOf(rateText(b.limits?.participant), rateText(b.limits?.room))],
 						[t.boards.moderation, moderationText(b)],
-						[t.boards.features, [b.features?.typing && t.boards.typing, b.features?.presence && t.boards.presence, b.features?.roomList && t.boards.roomList, b.features?.search && t.common.search].filter(Boolean).join(', ') || t.common.none],
+						[t.boards.features, [b.features?.typing && t.boards.typing, b.features?.presence && t.boards.presence, b.features?.roomList && t.boards.roomList, b.features?.search && t.common.search, b.features?.notifications && t.form.notifications].filter(Boolean).join(', ') || t.common.none],
 						[t.form.files, b.features?.files ? t.boards.filesOf(size(Number(b.files?.maxBytes || fileDefaults.size * byteUnits.MiB)), count(b.files?.maxCount || fileDefaults.count), labelOf(uploaders(), b.files?.upload || Who.USERS)) : t.common.off],
 						[t.boards.changed, <Time key="t" at={dateOf(b.dateUpdated)} />],
 					]}
@@ -364,7 +364,7 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 	// What was on before can be turned off, and on again until it is saved.
 	const gate = (feature: 'files' | 'search') => ({ disabled: !!lacks(feature) && !from[feature] });
 	const holding = from.mode !== ModerationMode.NONE;
-	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat' | 'fileSize' | 'fileCount' | 'fileTypes') => ({
+	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat' | 'fileSize' | 'fileCount' | 'fileTypes' | 'window' | 'pause' | 'daily') => ({
 		value: d[k],
 		error: wrong[k],
 		onChange: (e: { target: { value: string } }) => set({ [k]: e.target.value }),
@@ -476,6 +476,50 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 						<TextField label={t.form.fileCount} inputMode="numeric" hint={t.form.fileCountHint} {...type('fileCount')} />
 						<TextArea label={t.form.fileTypes} hint={t.form.fileTypesHint} {...type('fileTypes')} />
 						<Note title={t.form.filesNot}>{t.form.filesNotHint}</Note>
+					</>
+				)}
+			</Card>
+			<Card title={t.form.notifications}>
+				<Check label={t.form.notificationsOn} hint={t.form.notificationsHint} checked={d.notifications} onChange={(e) => set({ notifications: e.target.checked })} />
+				{d.notifications && (
+					<>
+						<Note title={t.form.pushNeeds}>
+							{t.form.pushNeedsHint} {lacks('webhooks') && t.form.notifyNoWebhooks}
+						</Note>
+						{d.anonymity === Anonymity.SESSION && <Note tone="warn">{t.form.notifySession}</Note>}
+						<Choices legend={t.form.level} hint={t.form.levelHint} options={levels()} value={d.level} onChange={(level) => set({ level })} />
+						<Check label={t.form.autoFollow} hint={t.form.autoFollowHint} checked={d.autoFollow} onChange={(e) => set({ autoFollow: e.target.checked })} />
+						<Check label={t.form.snippet} hint={t.form.snippetHint} checked={d.snippet} onChange={(e) => set({ snippet: e.target.checked })} />
+						<div className="withunit">
+							<TextField label={t.form.window} inputMode="numeric" {...type('window')} />
+							<SelectField label={t.form.windowUnit} value={d.windowUnit} onChange={(e) => set({ windowUnit: e.target.value as Draft['windowUnit'] })}>
+								{(['hours', 'minutes', 'seconds'] as const).map((u) => (
+									<option key={u} value={u}>
+										{t.form.units[u]}
+									</option>
+								))}
+							</SelectField>
+						</div>
+						<p className="hint">{t.form.windowHint}</p>
+						<div className="withunit">
+							<TextField label={t.form.pause} inputMode="numeric" {...type('pause')} />
+							<SelectField label={t.form.pauseUnit} value={d.pauseUnit} onChange={(e) => set({ pauseUnit: e.target.value as Draft['pauseUnit'] })}>
+								{(['hours', 'minutes', 'seconds'] as const).map((u) => (
+									<option key={u} value={u}>
+										{t.form.units[u]}
+									</option>
+								))}
+							</SelectField>
+						</div>
+						<p className="hint">{t.form.pauseHint}</p>
+						<TextField label={t.form.daily} inputMode="numeric" hint={t.form.dailyHint} {...type('daily')} />
+						<SelectField label={t.form.digestHour} hint={t.form.digestHourHint} value={d.digestHour} onChange={(e) => set({ digestHour: Number(e.target.value) })}>
+							{Array.from({ length: 24 }, (_, h) => (
+								<option key={h} value={h}>
+									{String(h).padStart(2, '0')}:00
+								</option>
+							))}
+						</SelectField>
 					</>
 				)}
 			</Card>

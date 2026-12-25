@@ -242,6 +242,18 @@ func (_u *BoardUpdate) ClearFiles() *BoardUpdate {
 	return _u
 }
 
+// SetNotifications sets the "notifications" field.
+func (_u *BoardUpdate) SetNotifications(v *control.Notifications) *BoardUpdate {
+	_u.mutation.SetNotifications(v)
+	return _u
+}
+
+// ClearNotifications clears the value of the "notifications" field.
+func (_u *BoardUpdate) ClearNotifications() *BoardUpdate {
+	_u.mutation.ClearNotifications()
+	return _u
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_u *BoardUpdate) SetDateUpdated(v time.Time) *BoardUpdate {
 	_u.mutation.SetDateUpdated(v)
@@ -489,6 +501,22 @@ func (_u *BoardUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.FilesCleared() {
 		_spec.ClearField(entboard.FieldFiles, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Notifications(); ok {
+		vv, err := entboard.ValueScanner.Notifications.Value(value)
+		if err != nil {
+			return 0, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return 0, err
+		}
+		_spec.SetField(entboard.FieldNotifications, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldNotifications); ok {
+		_spec.SetField(entboard.FieldNotifications, field.TypeJson, e)
+	}
+	if _u.mutation.NotificationsCleared() {
+		_spec.ClearField(entboard.FieldNotifications, field.TypeJson)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)
@@ -739,6 +767,18 @@ func (_u *BoardUpdateOne) SetFiles(v *control.Files) *BoardUpdateOne {
 // ClearFiles clears the value of the "files" field.
 func (_u *BoardUpdateOne) ClearFiles() *BoardUpdateOne {
 	_u.mutation.ClearFiles()
+	return _u
+}
+
+// SetNotifications sets the "notifications" field.
+func (_u *BoardUpdateOne) SetNotifications(v *control.Notifications) *BoardUpdateOne {
+	_u.mutation.SetNotifications(v)
+	return _u
+}
+
+// ClearNotifications clears the value of the "notifications" field.
+func (_u *BoardUpdateOne) ClearNotifications() *BoardUpdateOne {
+	_u.mutation.ClearNotifications()
 	return _u
 }
 
@@ -1019,6 +1059,22 @@ func (_u *BoardUpdateOne) sqlSave(ctx context.Context) (_node *Board, err error)
 	}
 	if _u.mutation.FilesCleared() {
 		_spec.ClearField(entboard.FieldFiles, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Notifications(); ok {
+		vv, err := entboard.ValueScanner.Notifications.Value(value)
+		if err != nil {
+			return nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, err
+		}
+		_spec.SetField(entboard.FieldNotifications, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldNotifications); ok {
+		_spec.SetField(entboard.FieldNotifications, field.TypeJson, e)
+	}
+	if _u.mutation.NotificationsCleared() {
+		_spec.ClearField(entboard.FieldNotifications, field.TypeJson)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

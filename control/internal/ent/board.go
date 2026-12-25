@@ -48,6 +48,8 @@ type Board struct {
 	Moderation *control.Moderation `json:"moderation,omitempty"`
 	// Files holds the value of the "files" field.
 	Files *control.Files `json:"files,omitempty"`
+	// Notifications holds the value of the "notifications" field.
+	Notifications *control.Notifications `json:"notifications,omitempty"`
 	// DateUpdated holds the value of the "date_updated" field.
 	DateUpdated time.Time `json:"date_updated,omitempty"`
 	// DateErased holds the value of the "date_erased" field.
@@ -109,6 +111,8 @@ func (*Board) scanValues(columns []string) ([]any, error) {
 			values[i] = entboard.ValueScanner.Moderation.ScanValue()
 		case entboard.FieldFiles:
 			values[i] = entboard.ValueScanner.Files.ScanValue()
+		case entboard.FieldNotifications:
+			values[i] = entboard.ValueScanner.Notifications.ScanValue()
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -213,6 +217,12 @@ func (_m *Board) assignValues(columns []string, values []any) error {
 				return err
 			} else {
 				_m.Files = value
+			}
+		case entboard.FieldNotifications:
+			if value, err := entboard.ValueScanner.Notifications.FromValue(values[i]); err != nil {
+				return err
+			} else {
+				_m.Notifications = value
 			}
 		case entboard.FieldDateUpdated:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -321,6 +331,9 @@ func (_m *Board) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("files=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Files))
+	builder.WriteString(", ")
+	builder.WriteString("notifications=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Notifications))
 	builder.WriteString(", ")
 	builder.WriteString("date_updated=")
 	builder.WriteString(_m.DateUpdated.Format(time.ANSIC))

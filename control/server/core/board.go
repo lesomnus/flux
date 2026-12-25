@@ -71,6 +71,9 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if req.GetFiles() == nil {
 		req.SetFiles(&app.Files{})
 	}
+	if req.GetNotifications() == nil {
+		req.SetNotifications(&app.Notifications{})
+	}
 
 	if err := alias(req.GetAlias()); err != nil {
 		return nil, err
@@ -91,6 +94,9 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 		return nil, err
 	}
 	if err := files(req.GetFiles()); err != nil {
+		return nil, err
+	}
+	if err := notifications(req.GetNotifications()); err != nil {
 		return nil, err
 	}
 
@@ -180,6 +186,12 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 		}
 		p.SetFiles(v)
 	}
+	if v := req.GetNotifications(); v != nil {
+		if err := notifications(v); err != nil {
+			return nil, err
+		}
+		p.SetNotifications(v)
+	}
 	if v := req.GetFeatures(); v != nil {
 		if !v.HasTyping() || !v.HasPresence() {
 			// What is left out follows the board's preset, as in Add.
@@ -200,7 +212,7 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 
 func features(v *app.Features, preset app.Preset) *app.Features {
 	chat := preset == app.Preset_PRESET_CHAT
-	o := app.Features_builder{Typing: &chat, Presence: new(chat), RoomList: v.GetRoomList(), Files: v.GetFiles(), Search: v.GetSearch()}.Build()
+	o := app.Features_builder{Typing: &chat, Presence: new(chat), RoomList: v.GetRoomList(), Files: v.GetFiles(), Search: v.GetSearch(), Notifications: v.GetNotifications()}.Build()
 	if v.HasTyping() {
 		o.SetTyping(v.GetTyping())
 	}
@@ -328,6 +340,37 @@ func moderation(v *app.Moderation) error {
 	}
 
 	return rate("moderation.repeat", v.GetRepeat())
+}
+
+// notifications checks and fills in what was left out, as moderation does. The bounds and
+// the defaults are the message server's (msg/directory/notifications.go).
+func notifications(v *app.Notifications) error {
+	if v.GetLevel() == app.NotifyLevel_NOTIFY_LEVEL_UNSPECIFIED {
+		v.SetLevel(app.NotifyLevel_NOTIFY_LEVEL_ALL)
+	}
+	if v.GetWindowSeconds() == 0 {
+		v.SetWindowSeconds(60)
+	}
+	if v.GetPauseSeconds() == 0 {
+		v.SetPauseSeconds(600)
+	}
+	if v.GetDaily() == 0 {
+		v.SetDaily(20)
+	}
+	switch {
+	case !named(app.NotifyLevel_name, int32(v.GetLevel())):
+		return invalid("notifications.level: no such level")
+	case v.GetWindowSeconds() > 3600:
+		return invalid("notifications.window_seconds: an hour at most")
+	case v.GetPauseSeconds() > 86400:
+		return invalid("notifications.pause_seconds: a day at most")
+	case v.GetDaily() > 1000:
+		return invalid("notifications.daily: 1000 at most")
+	case v.GetDigestHour() > 23:
+		return invalid("notifications.digest_hour: from 0 to 23")
+	}
+
+	return nil
 }
 
 var fileTypePattern = regexp.MustCompile(`^(\*/\*|[a-z0-9][a-z0-9!#$&^_.+-]*/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*))$`)

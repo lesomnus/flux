@@ -109,6 +109,12 @@ func (_c *BoardCreate) SetFiles(v *control.Files) *BoardCreate {
 	return _c
 }
 
+// SetNotifications sets the "notifications" field.
+func (_c *BoardCreate) SetNotifications(v *control.Notifications) *BoardCreate {
+	_c.mutation.SetNotifications(v)
+	return _c
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_c *BoardCreate) SetDateUpdated(v time.Time) *BoardCreate {
 	_c.mutation.SetDateUpdated(v)
@@ -381,6 +387,17 @@ func (_c *BoardCreate) createSpec() (*Board, *sqlgraph.CreateSpec, error) {
 		}
 		_spec.SetField(entboard.FieldFiles, field.TypeJson, vv)
 		_node.Files = value
+	}
+	if value, ok := _c.mutation.Notifications(); ok {
+		vv, err := entboard.ValueScanner.Notifications.Value(value)
+		if err != nil {
+			return nil, nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, nil, err
+		}
+		_spec.SetField(entboard.FieldNotifications, field.TypeJson, vv)
+		_node.Notifications = value
 	}
 	if value, ok := _c.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

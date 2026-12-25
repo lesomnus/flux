@@ -19,6 +19,7 @@ import { HolderService } from '../gen/flux/payday/holder_svc_pb.js';
 import { type Tenant, TenantSchema } from '../gen/flux/payday/tenant_pb.js';
 import { TenantService } from '../gen/flux/payday/tenant_svc_pb.js';
 import { bytes, uuid } from '../src/api/ids.ts';
+import { counts } from './wire.ts';
 import type { Ban, Delivery, Event, Filter, Found, Grant, Held, LogEntry, Reported, Room, Webhook } from './wire.ts';
 
 export const acme = '01a2ab09-95f6-8347-b601-6d4d73677de3';
@@ -58,6 +59,8 @@ export interface Fakes {
 	found: { results: Found[]; complete: boolean; next?: string }[];
 	/** The lines of an export. */
 	lines: unknown[];
+	/** Up to when the analytics are counted. */
+	counted: string | null;
 	/** How many calls erasing or removing all takes. */
 	steps: number;
 	/** What was done to boards and keys: action, domain and field numbers. */
@@ -134,6 +137,7 @@ export function fakes(as: As = 'admin'): Fakes {
 		found: [],
 		lines: [{ kind: 'participant' }, { kind: 'end' }],
 		steps: 2,
+		counted: '2026-12-25T00:00:00Z',
 		audits: [],
 		asked: [],
 		did: [],
@@ -311,6 +315,16 @@ export function fakes(as: As = 'admin'): Fakes {
 			if (m[1] === 'GET') return json(200, named(name));
 			f.rooms = f.rooms.filter((r) => r.room !== name);
 			return json(204, null);
+		}
+		const analytics = /^GET .*\/analytics(?:\/(\w+))?$/.exec(call);
+		if (analytics) {
+			const about = { from: url.searchParams.get('from'), to: url.searchParams.get('to'), as_of: f.counted };
+			if (analytics[1] === 'rooms') return json(200, { ...about, rooms: [{ board: blog, room: '=cmd()', messages: 40, reactions: 2 }] });
+			if (analytics[1] === 'writers') return json(200, { ...about, writers: [{ participant: ann, user: '42', name: 'Ann', messages: 12 }] });
+			if (analytics[1] === 'tenants') return json(200, { ...about, tenants: [{ tenant: acme, ...counts({ messages: 1234, new_users: 1, new_anonymous: 2, peak_sockets: 9 }) }] });
+			const hours = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+			(hours[4] as number[])[9] = 50;
+			return json(200, { ...about, days: [{ day: url.searchParams.get('to'), ...counts({ messages: 50, anonymous_messages: 30, users: 3, anonymous: 11, held: 8, approved: 3, rejected: 1, removed: 2 }) }], hours });
 		}
 		if (call.endsWith('/usage'))
 			return json(200, { from: url.searchParams.get('from'), to: url.searchParams.get('to'), totals: { rooms: 2, events: 4, bytes: 4096, files: 3, file_bytes: 3 * 2 ** 20, last_activity: null }, days: [{ day: url.searchParams.get('to'), events: 4, bytes: 4096, active: 1 }] });

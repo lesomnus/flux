@@ -90,8 +90,9 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(true, v["publicRead"])
 	u.Equal([]any{"https://a.test"}, v["origins"])
 	u.Equal(map[string]any{"maxAgeSeconds": 60.0, "maxEvents": 10.0, "maxBytes": "1099511627776"}, v["retention"])
-	u.Equal(map[string]any{"typing": true, "presence": true, "roomList": true, "files": false, "search": false}, v["features"])
+	u.Equal(map[string]any{"typing": true, "presence": true, "roomList": true, "files": false, "search": false, "notifications": false}, v["features"])
 	u.Equal(map[string]any{"maxBytes": "10485760", "maxCount": 10.0, "types": []any{"image/*", "audio/*", "video/*", "application/pdf", "text/plain"}, "upload": "users"}, v["files"])
+	u.Equal(map[string]any{"level": "all", "autoFollow": false, "windowSeconds": 60.0, "pauseSeconds": 600.0, "daily": 20.0, "snippet": false, "digestHour": 0.0}, v["notifications"])
 	u.Equal(map[string]any{"participant": "10/s:3", "room": ""}, v["limits"])
 	secret, err := base64.StdEncoding.DecodeString(v["anonymousSecret"].(string))
 	u.NoError(err)
@@ -112,22 +113,25 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	_, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
 	u.Equal(v["moderation"], v2["moderation"])
 	// And so is a board of before there was moderation, whose column is null.
-	_, err = u.s.Db.Exec("UPDATE board SET moderation = NULL, limits = NULL, files = NULL")
+	_, err = u.s.Db.Exec("UPDATE board SET moderation = NULL, limits = NULL, files = NULL, notifications = NULL")
 	u.NoError(err)
 	code, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
 	u.Equal(200, code)
 	u.Equal(v["moderation"], v2["moderation"])
 	u.Equal(map[string]any{"participant": "", "room": ""}, v2["limits"])
 	u.Equal(map[string]any{"maxBytes": "0", "maxCount": 0.0, "types": []any{}, "upload": ""}, v2["files"])
+	u.Equal(map[string]any{"level": "", "autoFollow": false, "windowSeconds": 0.0, "pauseSeconds": 0.0, "daily": 0.0, "snippet": false, "digestHour": 0.0}, v2["notifications"])
 
 	_, err = u.app.Board().Update(as(t, "@acme/admin"), app.BoardUpdateRequest_builder{
-		Ref: by, Features: app.Features_builder{Files: true, Search: true}.Build(),
-		Files: app.Files_builder{MaxBytes: 5 << 30, MaxCount: 1, Types: []string{"Image/PNG", "*/*"}, Upload: app.Who_WHO_ANYONE}.Build(),
+		Ref: by, Features: app.Features_builder{Files: true, Search: true, Notifications: true}.Build(),
+		Files:         app.Files_builder{MaxBytes: 5 << 30, MaxCount: 1, Types: []string{"Image/PNG", "*/*"}, Upload: app.Who_WHO_ANYONE}.Build(),
+		Notifications: app.Notifications_builder{Level: app.NotifyLevel_NOTIFY_LEVEL_MENTIONS, AutoFollow: true, WindowSeconds: 5, Snippet: true, DigestHour: 23}.Build(),
 	}.Build())
 	u.NoError(err)
 	_, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
-	u.Equal(map[string]any{"typing": true, "presence": true, "roomList": false, "files": true, "search": true}, v2["features"])
+	u.Equal(map[string]any{"typing": true, "presence": true, "roomList": false, "files": true, "search": true, "notifications": true}, v2["features"])
 	u.Equal(map[string]any{"maxBytes": "5368709120", "maxCount": 1.0, "types": []any{"image/png", "*/*"}, "upload": "anyone"}, v2["files"])
+	u.Equal(map[string]any{"level": "mentions", "autoFollow": true, "windowSeconds": 5.0, "pauseSeconds": 600.0, "daily": 20.0, "snippet": true, "digestHour": 23.0}, v2["notifications"])
 
 	_, tenant := d.get("GetTenant", `{"id":"`+u.acme.String()+`"}`)
 	u.Equal(v["anonymousSecret"], tenant["anonymousSecret"])

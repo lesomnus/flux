@@ -269,34 +269,85 @@ func (x Reporters) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
+// What participants are told of who did not choose.
+type NotifyLevel int32
+
+const (
+	NotifyLevel_NOTIFY_LEVEL_UNSPECIFIED NotifyLevel = 0
+	NotifyLevel_NOTIFY_LEVEL_OFF         NotifyLevel = 1
+	// Mentions and replies.
+	NotifyLevel_NOTIFY_LEVEL_MENTIONS NotifyLevel = 2
+	// Those, and all in the rooms they follow.
+	NotifyLevel_NOTIFY_LEVEL_ALL NotifyLevel = 3
+)
+
+// Enum value maps for NotifyLevel.
+var (
+	NotifyLevel_name = map[int32]string{
+		0: "NOTIFY_LEVEL_UNSPECIFIED",
+		1: "NOTIFY_LEVEL_OFF",
+		2: "NOTIFY_LEVEL_MENTIONS",
+		3: "NOTIFY_LEVEL_ALL",
+	}
+	NotifyLevel_value = map[string]int32{
+		"NOTIFY_LEVEL_UNSPECIFIED": 0,
+		"NOTIFY_LEVEL_OFF":         1,
+		"NOTIFY_LEVEL_MENTIONS":    2,
+		"NOTIFY_LEVEL_ALL":         3,
+	}
+)
+
+func (x NotifyLevel) Enum() *NotifyLevel {
+	p := new(NotifyLevel)
+	*p = x
+	return p
+}
+
+func (x NotifyLevel) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NotifyLevel) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[5].Descriptor()
+}
+
+func (NotifyLevel) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[5]
+}
+
+func (x NotifyLevel) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 // Board is one place a customer embeds: a comment section, a chat. Its `id`,
 // written as a UUID string, is the board id the SDK is handed.
 //
 // The settings are read by the message server through `DirectoryService`, which
 // caches them, so a change is felt there a moment later (docs/control.md).
 type Board struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Id          []byte                 `protobuf:"bytes,1,opt,name=id"`
-	xxx_hidden_Tenant      *Tenant                `protobuf:"bytes,2,opt,name=tenant"`
-	xxx_hidden_Alias       string                 `protobuf:"bytes,4,opt,name=alias"`
-	xxx_hidden_Name        string                 `protobuf:"bytes,5,opt,name=name"`
-	xxx_hidden_Desc        string                 `protobuf:"bytes,6,opt,name=desc"`
-	xxx_hidden_Preset      Preset                 `protobuf:"varint,8,opt,name=preset,enum=flux.Preset"`
-	xxx_hidden_Anonymity   Anonymity              `protobuf:"varint,9,opt,name=anonymity,enum=flux.Anonymity"`
-	xxx_hidden_PublicRead  bool                   `protobuf:"varint,10,opt,name=public_read,json=publicRead"`
-	xxx_hidden_Write       Who                    `protobuf:"varint,11,opt,name=write,enum=flux.Who"`
-	xxx_hidden_React       Who                    `protobuf:"varint,12,opt,name=react,enum=flux.Who"`
-	xxx_hidden_Origins     *Origins               `protobuf:"bytes,16,opt,name=origins"`
-	xxx_hidden_Retention   *Retention             `protobuf:"bytes,17,opt,name=retention"`
-	xxx_hidden_Features    *Features              `protobuf:"bytes,18,opt,name=features"`
-	xxx_hidden_Limits      *Limits                `protobuf:"bytes,19,opt,name=limits"`
-	xxx_hidden_Moderation  *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
-	xxx_hidden_Files       *Files                 `protobuf:"bytes,21,opt,name=files"`
-	xxx_hidden_DateUpdated *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=date_updated,json=dateUpdated"`
-	xxx_hidden_DateErased  *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=date_erased,json=dateErased"`
-	xxx_hidden_DateCreated *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id            []byte                 `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Tenant        *Tenant                `protobuf:"bytes,2,opt,name=tenant"`
+	xxx_hidden_Alias         string                 `protobuf:"bytes,4,opt,name=alias"`
+	xxx_hidden_Name          string                 `protobuf:"bytes,5,opt,name=name"`
+	xxx_hidden_Desc          string                 `protobuf:"bytes,6,opt,name=desc"`
+	xxx_hidden_Preset        Preset                 `protobuf:"varint,8,opt,name=preset,enum=flux.Preset"`
+	xxx_hidden_Anonymity     Anonymity              `protobuf:"varint,9,opt,name=anonymity,enum=flux.Anonymity"`
+	xxx_hidden_PublicRead    bool                   `protobuf:"varint,10,opt,name=public_read,json=publicRead"`
+	xxx_hidden_Write         Who                    `protobuf:"varint,11,opt,name=write,enum=flux.Who"`
+	xxx_hidden_React         Who                    `protobuf:"varint,12,opt,name=react,enum=flux.Who"`
+	xxx_hidden_Origins       *Origins               `protobuf:"bytes,16,opt,name=origins"`
+	xxx_hidden_Retention     *Retention             `protobuf:"bytes,17,opt,name=retention"`
+	xxx_hidden_Features      *Features              `protobuf:"bytes,18,opt,name=features"`
+	xxx_hidden_Limits        *Limits                `protobuf:"bytes,19,opt,name=limits"`
+	xxx_hidden_Moderation    *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
+	xxx_hidden_Files         *Files                 `protobuf:"bytes,21,opt,name=files"`
+	xxx_hidden_Notifications *Notifications         `protobuf:"bytes,22,opt,name=notifications"`
+	xxx_hidden_DateUpdated   *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=date_updated,json=dateUpdated"`
+	xxx_hidden_DateErased    *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=date_erased,json=dateErased"`
+	xxx_hidden_DateCreated   *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *Board) Reset() {
@@ -436,6 +487,13 @@ func (x *Board) GetFiles() *Files {
 	return nil
 }
 
+func (x *Board) GetNotifications() *Notifications {
+	if x != nil {
+		return x.xxx_hidden_Notifications
+	}
+	return nil
+}
+
 func (x *Board) GetDateUpdated() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_DateUpdated
@@ -524,6 +582,10 @@ func (x *Board) SetFiles(v *Files) {
 	x.xxx_hidden_Files = v
 }
 
+func (x *Board) SetNotifications(v *Notifications) {
+	x.xxx_hidden_Notifications = v
+}
+
 func (x *Board) SetDateUpdated(v *timestamppb.Timestamp) {
 	x.xxx_hidden_DateUpdated = v
 }
@@ -585,6 +647,13 @@ func (x *Board) HasFiles() bool {
 	return x.xxx_hidden_Files != nil
 }
 
+func (x *Board) HasNotifications() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Notifications != nil
+}
+
 func (x *Board) HasDateUpdated() bool {
 	if x == nil {
 		return false
@@ -632,6 +701,10 @@ func (x *Board) ClearModeration() {
 
 func (x *Board) ClearFiles() {
 	x.xxx_hidden_Files = nil
+}
+
+func (x *Board) ClearNotifications() {
+	x.xxx_hidden_Notifications = nil
 }
 
 func (x *Board) ClearDateUpdated() {
@@ -684,10 +757,13 @@ type Board_builder struct {
 	Moderation *Moderation
 	// What messages may carry, where `features.files` is on. Replaced whole by an
 	// Update that names it.
-	Files       *Files
-	DateUpdated *timestamppb.Timestamp
-	DateErased  *timestamppb.Timestamp
-	DateCreated *timestamppb.Timestamp
+	Files *Files
+	// How participants are told of what they miss, where `features.notifications` is on.
+	// Replaced whole by an Update that names it.
+	Notifications *Notifications
+	DateUpdated   *timestamppb.Timestamp
+	DateErased    *timestamppb.Timestamp
+	DateCreated   *timestamppb.Timestamp
 }
 
 func (b0 Board_builder) Build() *Board {
@@ -710,6 +786,7 @@ func (b0 Board_builder) Build() *Board {
 	x.xxx_hidden_Limits = b.Limits
 	x.xxx_hidden_Moderation = b.Moderation
 	x.xxx_hidden_Files = b.Files
+	x.xxx_hidden_Notifications = b.Notifications
 	x.xxx_hidden_DateUpdated = b.DateUpdated
 	x.xxx_hidden_DateErased = b.DateErased
 	x.xxx_hidden_DateCreated = b.DateCreated
@@ -861,16 +938,17 @@ func (b0 Retention_builder) Build() *Retention {
 }
 
 type Features struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Typing      bool                   `protobuf:"varint,1,opt,name=typing"`
-	xxx_hidden_Presence    bool                   `protobuf:"varint,2,opt,name=presence"`
-	xxx_hidden_RoomList    bool                   `protobuf:"varint,3,opt,name=room_list,json=roomList"`
-	xxx_hidden_Files       bool                   `protobuf:"varint,4,opt,name=files"`
-	xxx_hidden_Search      bool                   `protobuf:"varint,5,opt,name=search"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Typing        bool                   `protobuf:"varint,1,opt,name=typing"`
+	xxx_hidden_Presence      bool                   `protobuf:"varint,2,opt,name=presence"`
+	xxx_hidden_RoomList      bool                   `protobuf:"varint,3,opt,name=room_list,json=roomList"`
+	xxx_hidden_Files         bool                   `protobuf:"varint,4,opt,name=files"`
+	xxx_hidden_Search        bool                   `protobuf:"varint,5,opt,name=search"`
+	xxx_hidden_Notifications bool                   `protobuf:"varint,6,opt,name=notifications"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *Features) Reset() {
@@ -933,14 +1011,21 @@ func (x *Features) GetSearch() bool {
 	return false
 }
 
+func (x *Features) GetNotifications() bool {
+	if x != nil {
+		return x.xxx_hidden_Notifications
+	}
+	return false
+}
+
 func (x *Features) SetTyping(v bool) {
 	x.xxx_hidden_Typing = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
 func (x *Features) SetPresence(v bool) {
 	x.xxx_hidden_Presence = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
 func (x *Features) SetRoomList(v bool) {
@@ -953,6 +1038,10 @@ func (x *Features) SetFiles(v bool) {
 
 func (x *Features) SetSearch(v bool) {
 	x.xxx_hidden_Search = v
+}
+
+func (x *Features) SetNotifications(v bool) {
+	x.xxx_hidden_Notifications = v
 }
 
 func (x *Features) HasTyping() bool {
@@ -993,6 +1082,9 @@ type Features_builder struct {
 	// Whether whoever reads the board may search it (docs/search.md). About doubles
 	// what a message takes on disk. Off when nobody said.
 	Search bool
+	// Whether participants can be told of what they miss, by push messages and webhooks
+	// (docs/notifications.md). Off when nobody said.
+	Notifications bool
 }
 
 func (b0 Features_builder) Build() *Features {
@@ -1000,16 +1092,17 @@ func (b0 Features_builder) Build() *Features {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Typing != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
 		x.xxx_hidden_Typing = *b.Typing
 	}
 	if b.Presence != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_Presence = *b.Presence
 	}
 	x.xxx_hidden_RoomList = b.RoomList
 	x.xxx_hidden_Files = b.Files
 	x.xxx_hidden_Search = b.Search
+	x.xxx_hidden_Notifications = b.Notifications
 	return m0
 }
 
@@ -1317,11 +1410,162 @@ func (b0 Files_builder) Build() *Files {
 	return m0
 }
 
+// Notifications are what docs/notifications.md says of a board. What is left out of it
+// is filled in.
+type Notifications struct {
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Level         NotifyLevel            `protobuf:"varint,1,opt,name=level,enum=flux.NotifyLevel"`
+	xxx_hidden_AutoFollow    bool                   `protobuf:"varint,2,opt,name=auto_follow,json=autoFollow"`
+	xxx_hidden_WindowSeconds uint32                 `protobuf:"varint,3,opt,name=window_seconds,json=windowSeconds"`
+	xxx_hidden_PauseSeconds  uint32                 `protobuf:"varint,4,opt,name=pause_seconds,json=pauseSeconds"`
+	xxx_hidden_Daily         uint32                 `protobuf:"varint,5,opt,name=daily"`
+	xxx_hidden_Snippet       bool                   `protobuf:"varint,6,opt,name=snippet"`
+	xxx_hidden_DigestHour    uint32                 `protobuf:"varint,7,opt,name=digest_hour,json=digestHour"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *Notifications) Reset() {
+	*x = Notifications{}
+	mi := &file_app_board_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Notifications) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Notifications) ProtoMessage() {}
+
+func (x *Notifications) ProtoReflect() protoreflect.Message {
+	mi := &file_app_board_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Notifications) GetLevel() NotifyLevel {
+	if x != nil {
+		return x.xxx_hidden_Level
+	}
+	return NotifyLevel_NOTIFY_LEVEL_UNSPECIFIED
+}
+
+func (x *Notifications) GetAutoFollow() bool {
+	if x != nil {
+		return x.xxx_hidden_AutoFollow
+	}
+	return false
+}
+
+func (x *Notifications) GetWindowSeconds() uint32 {
+	if x != nil {
+		return x.xxx_hidden_WindowSeconds
+	}
+	return 0
+}
+
+func (x *Notifications) GetPauseSeconds() uint32 {
+	if x != nil {
+		return x.xxx_hidden_PauseSeconds
+	}
+	return 0
+}
+
+func (x *Notifications) GetDaily() uint32 {
+	if x != nil {
+		return x.xxx_hidden_Daily
+	}
+	return 0
+}
+
+func (x *Notifications) GetSnippet() bool {
+	if x != nil {
+		return x.xxx_hidden_Snippet
+	}
+	return false
+}
+
+func (x *Notifications) GetDigestHour() uint32 {
+	if x != nil {
+		return x.xxx_hidden_DigestHour
+	}
+	return 0
+}
+
+func (x *Notifications) SetLevel(v NotifyLevel) {
+	x.xxx_hidden_Level = v
+}
+
+func (x *Notifications) SetAutoFollow(v bool) {
+	x.xxx_hidden_AutoFollow = v
+}
+
+func (x *Notifications) SetWindowSeconds(v uint32) {
+	x.xxx_hidden_WindowSeconds = v
+}
+
+func (x *Notifications) SetPauseSeconds(v uint32) {
+	x.xxx_hidden_PauseSeconds = v
+}
+
+func (x *Notifications) SetDaily(v uint32) {
+	x.xxx_hidden_Daily = v
+}
+
+func (x *Notifications) SetSnippet(v bool) {
+	x.xxx_hidden_Snippet = v
+}
+
+func (x *Notifications) SetDigestHour(v uint32) {
+	x.xxx_hidden_DigestHour = v
+}
+
+type Notifications_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Unsaid is stored as `NOTIFY_LEVEL_ALL`.
+	Level NotifyLevel
+	// Whether who writes in a room follows it.
+	AutoFollow bool
+	// From the first message to the notification, an hour at most. 0 is stored as 60.
+	WindowSeconds uint32
+	// Between two notifications of a room that is not read, a day at most. 0 is stored
+	// as 600.
+	PauseSeconds uint32
+	// For each participant, in a day of UTC, 1000 at most. 0 is stored as 20.
+	Daily uint32
+	// Whether push messages have the sender and the beginning of the text.
+	Snippet bool
+	// The hour of UTC when the digests of a day are made, 0 to 23.
+	DigestHour uint32
+}
+
+func (b0 Notifications_builder) Build() *Notifications {
+	m0 := &Notifications{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Level = b.Level
+	x.xxx_hidden_AutoFollow = b.AutoFollow
+	x.xxx_hidden_WindowSeconds = b.WindowSeconds
+	x.xxx_hidden_PauseSeconds = b.PauseSeconds
+	x.xxx_hidden_Daily = b.Daily
+	x.xxx_hidden_Snippet = b.Snippet
+	x.xxx_hidden_DigestHour = b.DigestHour
+	return m0
+}
+
 var File_app_board_proto protoreflect.FileDescriptor
 
 const file_app_board_proto_rawDesc = "" +
 	"\n" +
-	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xea\a\n" +
+	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xa5\b\n" +
 	"\x05Board\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\fB\v\xea\x82\x16\a\x10@(\x01\x82\x01\x00R\x02id\x12,\n" +
 	"\x06tenant\x18\x02 \x01(\v2\f.flux.TenantB\x06\xf2\x82\x16\x02@\x01R\x06tenant\x12\x14\n" +
@@ -1342,7 +1586,8 @@ const file_app_board_proto_rawDesc = "" +
 	"\n" +
 	"moderation\x18\x14 \x01(\v2\x10.flux.ModerationR\n" +
 	"moderation\x12!\n" +
-	"\x05files\x18\x15 \x01(\v2\v.flux.FilesR\x05files\x12F\n" +
+	"\x05files\x18\x15 \x01(\v2\v.flux.FilesR\x05files\x129\n" +
+	"\rnotifications\x18\x16 \x01(\v2\x13.flux.NotificationsR\rnotifications\x12F\n" +
 	"\fdate_updated\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x8a\x01\x00R\vdateUpdated\x12D\n" +
 	"\vdate_erased\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x92\x01\x00R\n" +
 	"dateErased\x12H\n" +
@@ -1370,13 +1615,14 @@ const file_app_board_proto_rawDesc = "" +
 	"\x0fmax_age_seconds\x18\x01 \x01(\rR\rmaxAgeSeconds\x12\x1d\n" +
 	"\n" +
 	"max_events\x18\x02 \x01(\rR\tmaxEvents\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"\x97\x01\n" +
+	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"\xbd\x01\n" +
 	"\bFeatures\x12\x1d\n" +
 	"\x06typing\x18\x01 \x01(\bB\x05\xaa\x01\x02\b\x01R\x06typing\x12!\n" +
 	"\bpresence\x18\x02 \x01(\bB\x05\xaa\x01\x02\b\x01R\bpresence\x12\x1b\n" +
 	"\troom_list\x18\x03 \x01(\bR\broomList\x12\x14\n" +
 	"\x05files\x18\x04 \x01(\bR\x05files\x12\x16\n" +
-	"\x06search\x18\x05 \x01(\bR\x06search\">\n" +
+	"\x06search\x18\x05 \x01(\bR\x06search\x12$\n" +
+	"\rnotifications\x18\x06 \x01(\bR\rnotifications\">\n" +
 	"\x06Limits\x12 \n" +
 	"\vparticipant\x18\x01 \x01(\tR\vparticipant\x12\x12\n" +
 	"\x04room\x18\x02 \x01(\tR\x04room\"\xb5\x01\n" +
@@ -1392,7 +1638,17 @@ const file_app_board_proto_rawDesc = "" +
 	"\tmax_bytes\x18\x01 \x01(\x03R\bmaxBytes\x12\x1b\n" +
 	"\tmax_count\x18\x02 \x01(\rR\bmaxCount\x12\x14\n" +
 	"\x05types\x18\x03 \x03(\tR\x05types\x12!\n" +
-	"\x06upload\x18\x04 \x01(\x0e2\t.flux.WhoR\x06upload*F\n" +
+	"\x06upload\x18\x04 \x01(\x0e2\t.flux.WhoR\x06upload\"\xf6\x01\n" +
+	"\rNotifications\x12'\n" +
+	"\x05level\x18\x01 \x01(\x0e2\x11.flux.NotifyLevelR\x05level\x12\x1f\n" +
+	"\vauto_follow\x18\x02 \x01(\bR\n" +
+	"autoFollow\x12%\n" +
+	"\x0ewindow_seconds\x18\x03 \x01(\rR\rwindowSeconds\x12#\n" +
+	"\rpause_seconds\x18\x04 \x01(\rR\fpauseSeconds\x12\x14\n" +
+	"\x05daily\x18\x05 \x01(\rR\x05daily\x12\x18\n" +
+	"\asnippet\x18\x06 \x01(\bR\asnippet\x12\x1f\n" +
+	"\vdigest_hour\x18\a \x01(\rR\n" +
+	"digestHour*F\n" +
 	"\x06Preset\x12\x16\n" +
 	"\x12PRESET_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fPRESET_COMMENTS\x10\x01\x12\x0f\n" +
@@ -1419,49 +1675,58 @@ const file_app_board_proto_rawDesc = "" +
 	"\x15REPORTERS_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10REPORTERS_ANYONE\x10\x01\x12\x13\n" +
 	"\x0fREPORTERS_USERS\x10\x02\x12\x11\n" +
-	"\rREPORTERS_OFF\x10\x03B'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
+	"\rREPORTERS_OFF\x10\x03*r\n" +
+	"\vNotifyLevel\x12\x1c\n" +
+	"\x18NOTIFY_LEVEL_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10NOTIFY_LEVEL_OFF\x10\x01\x12\x19\n" +
+	"\x15NOTIFY_LEVEL_MENTIONS\x10\x02\x12\x14\n" +
+	"\x10NOTIFY_LEVEL_ALL\x10\x03B'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
-var file_app_board_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_app_board_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_app_board_proto_goTypes = []any{
 	(Preset)(0),                   // 0: flux.Preset
 	(Anonymity)(0),                // 1: flux.Anonymity
 	(Who)(0),                      // 2: flux.Who
 	(ModerationMode)(0),           // 3: flux.ModerationMode
 	(Reporters)(0),                // 4: flux.Reporters
-	(*Board)(nil),                 // 5: flux.Board
-	(*Origins)(nil),               // 6: flux.Origins
-	(*Retention)(nil),             // 7: flux.Retention
-	(*Features)(nil),              // 8: flux.Features
-	(*Limits)(nil),                // 9: flux.Limits
-	(*Moderation)(nil),            // 10: flux.Moderation
-	(*Files)(nil),                 // 11: flux.Files
-	(*Tenant)(nil),                // 12: flux.Tenant
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
+	(NotifyLevel)(0),              // 5: flux.NotifyLevel
+	(*Board)(nil),                 // 6: flux.Board
+	(*Origins)(nil),               // 7: flux.Origins
+	(*Retention)(nil),             // 8: flux.Retention
+	(*Features)(nil),              // 9: flux.Features
+	(*Limits)(nil),                // 10: flux.Limits
+	(*Moderation)(nil),            // 11: flux.Moderation
+	(*Files)(nil),                 // 12: flux.Files
+	(*Notifications)(nil),         // 13: flux.Notifications
+	(*Tenant)(nil),                // 14: flux.Tenant
+	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
 }
 var file_app_board_proto_depIdxs = []int32{
-	12, // 0: flux.Board.tenant:type_name -> flux.Tenant
+	14, // 0: flux.Board.tenant:type_name -> flux.Tenant
 	0,  // 1: flux.Board.preset:type_name -> flux.Preset
 	1,  // 2: flux.Board.anonymity:type_name -> flux.Anonymity
 	2,  // 3: flux.Board.write:type_name -> flux.Who
 	2,  // 4: flux.Board.react:type_name -> flux.Who
-	6,  // 5: flux.Board.origins:type_name -> flux.Origins
-	7,  // 6: flux.Board.retention:type_name -> flux.Retention
-	8,  // 7: flux.Board.features:type_name -> flux.Features
-	9,  // 8: flux.Board.limits:type_name -> flux.Limits
-	10, // 9: flux.Board.moderation:type_name -> flux.Moderation
-	11, // 10: flux.Board.files:type_name -> flux.Files
-	13, // 11: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
-	13, // 12: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
-	13, // 13: flux.Board.date_created:type_name -> google.protobuf.Timestamp
-	3,  // 14: flux.Moderation.mode:type_name -> flux.ModerationMode
-	4,  // 15: flux.Moderation.reports:type_name -> flux.Reporters
-	2,  // 16: flux.Files.upload:type_name -> flux.Who
-	17, // [17:17] is the sub-list for method output_type
-	17, // [17:17] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	7,  // 5: flux.Board.origins:type_name -> flux.Origins
+	8,  // 6: flux.Board.retention:type_name -> flux.Retention
+	9,  // 7: flux.Board.features:type_name -> flux.Features
+	10, // 8: flux.Board.limits:type_name -> flux.Limits
+	11, // 9: flux.Board.moderation:type_name -> flux.Moderation
+	12, // 10: flux.Board.files:type_name -> flux.Files
+	13, // 11: flux.Board.notifications:type_name -> flux.Notifications
+	15, // 12: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
+	15, // 13: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
+	15, // 14: flux.Board.date_created:type_name -> google.protobuf.Timestamp
+	3,  // 15: flux.Moderation.mode:type_name -> flux.ModerationMode
+	4,  // 16: flux.Moderation.reports:type_name -> flux.Reporters
+	2,  // 17: flux.Files.upload:type_name -> flux.Who
+	5,  // 18: flux.Notifications.level:type_name -> flux.NotifyLevel
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_app_board_proto_init() }
@@ -1475,8 +1740,8 @@ func file_app_board_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_app_board_proto_rawDesc), len(file_app_board_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   7,
+			NumEnums:      6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

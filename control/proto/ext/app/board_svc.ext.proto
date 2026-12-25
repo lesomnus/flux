@@ -31,4 +31,5 @@ message BoardUpdateRequest {
   Limits limits = 19;
   Moderation moderation = 20;
   Files files = 21;
+  Notifications notifications = 22;
 }

@@ -1,6 +1,6 @@
 // The choices that more than one page gives, in the language in use.
 
-import { Anonymity, ModerationMode, Preset, Reporters, Who } from '../gen/app/board_pb.js';
+import { Anonymity, ModerationMode, NotifyLevel, Preset, Reporters, Who } from '../gen/app/board_pb.js';
 import { compact } from './format.ts';
 import { t } from './i18n/index.ts';
 import type { Option } from './ui/index.tsx';
@@ -41,6 +41,13 @@ export const uploaders = (): Option<Who>[] => [
 	{ value: Who.USERS, label: t.who.users, hint: t.form.uploadUsersHint },
 	{ value: Who.WRITERS, label: t.who.writers },
 	{ value: Who.ANYONE, label: t.who.anyone, hint: t.form.uploadAnyoneHint },
+];
+
+/** What participants are told of who did not choose. */
+export const levels = (): Option<NotifyLevel>[] => [
+	{ value: NotifyLevel.ALL, label: t.form.levelAll, hint: t.form.levelAllHint },
+	{ value: NotifyLevel.MENTIONS, label: t.form.levelMentions },
+	{ value: NotifyLevel.OFF, label: t.form.levelOff, hint: t.form.levelOffHint },
 ];
 
 export const labelOf = <T,>(options: Option<T>[], v: T) => options.find((o) => o.value === v)?.label ?? t.common.unknown;
