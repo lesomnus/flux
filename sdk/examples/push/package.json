@@ -1,0 +1,16 @@
+{
+  "name": "flux-example-push",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "worker": "mkdir -p public/flux-push && cp ../../packages/push/flux-push-sw.js public/flux-push/",
+    "dev": "npm run worker && vite",
+    "build": "npm run worker && tsc -p . && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@lesomnus/flux": "0.0.0",
+    "@lesomnus/flux-push": "0.0.0"
+  }
+}

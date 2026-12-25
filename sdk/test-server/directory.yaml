@@ -91,6 +91,13 @@ boards:
     limits: { participant: "off", room: "off" }
     anonymity: tenant
     features: { typing: true, presence: true, search: true }
+  - id: notified
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    features: { typing: true, presence: true, notifications: true }
+    notifications: { auto_follow: true, window: 1s, pause: 1m, snippet: true }
   - id: leaving
     tenant: leaving
     preset: chat

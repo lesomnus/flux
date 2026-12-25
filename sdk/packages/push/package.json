@@ -1,0 +1,17 @@
+{
+  "name": "@lesomnus/flux-push",
+  "version": "0.0.0",
+  "description": "Push messages of flux in a browser, with the service worker that shows them",
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/push" },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./flux-push-sw.js": "./flux-push-sw.js"
+  },
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "flux-push-sw.js", "!dist/.tsbuildinfo"],
+  "scripts": { "browser": "node scripts/browser.ts" },
+  "peerDependencies": { "@lesomnus/flux": "0.0.0" }
+}

@@ -186,11 +186,9 @@ func (s *Server) postPush(w http.ResponseWriter, r *http.Request, q *request) (a
 	return map[string]bool{"subscribed": true}, nil
 }
 
-// deletePush is for everybody with a session, whatever became of the board and of them.
+// deletePush is for everybody with a session, whatever became of the board and of them:
+// who signed out may be nobody now, and knowing an endpoint is having the browser.
 func (s *Server) deletePush(w http.ResponseWriter, r *http.Request, q *request) (any, error) {
-	if q.participant() == nil {
-		return nil, refuse("forbidden", "the session has no participant")
-	}
 	var body push.Subscription
 	if err := decode(w, r, maxSessionRequest, &body); err != nil {
 		return nil, err

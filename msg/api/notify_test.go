@@ -169,9 +169,11 @@ func TestNotificationSettings(t *testing.T) {
 	e.want(401, "GET", path, "", nil)
 	e.want(401, "GET", boardPath("open", "/notifications"), "", nil) // though it is public
 	reader := e.want(200, "POST", "/v1/session", "", obj{"board": "chat"})["token"].(string)
-	for _, c := range [][2]string{{"GET", path}, {"PUT", path}, {"GET", boardPath("chat", "/follows")}, {"PUT", r + "/follow"}, {"POST", boardPath("chat", "/push")}, {"DELETE", boardPath("chat", "/push")}} {
+	for _, c := range [][2]string{{"GET", path}, {"PUT", path}, {"GET", boardPath("chat", "/follows")}, {"PUT", r + "/follow"}, {"POST", boardPath("chat", "/push")}} {
 		e.want(403, c[0], c[1], reader, obj{"level": "all", "following": true})
 	}
+	e.want(401, "DELETE", boardPath("chat", "/push"), "", obj{"endpoint": "x"})
+	e.want(200, "DELETE", boardPath("chat", "/push"), reader, obj{"endpoint": "x"})
 	e.want(403, "GET", boardPath("rough", "/notifications"), e.anon("rough", "x"), nil) // has none
 	b, _ := e.api.Directory.Board(t.Context(), "news")
 	b.Anonymity = directory.AnonymitySession

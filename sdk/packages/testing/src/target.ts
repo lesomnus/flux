@@ -23,6 +23,8 @@ export interface TestTarget {
 	files: string;
 	/** Anybody writes, and it may be searched. */
 	search: string;
+	/** Anybody writes, and may follow rooms and register browsers; writing follows. */
+	notified: string;
 	/** Signs a user token the server accepts. */
 	userToken(sub: string, claims?: { name?: string; roles?: string[] }): string;
 	/** Credentials of the administration API; null for the fake, which has none. */
@@ -52,6 +54,7 @@ export async function startTarget(): Promise<TestTarget> {
 		strict: 'strict',
 		files: 'files',
 		search: 'search',
+		notified: 'notified',
 	};
 	const userToken: TestTarget['userToken'] = (sub, claims = {}) =>
 		signUserToken(kid, secret, { sub, exp: Math.floor(Date.now() / 1000) + 600, ...claims });
@@ -71,6 +74,7 @@ export async function startTarget(): Promise<TestTarget> {
 			{ id: names.comments, preset: 'comments', publicRead: true },
 			{ id: names.news, preset: 'comments', write: 'writers' },
 			{ id: names.search, preset: 'chat', search: true },
+			{ id: names.notified, preset: 'chat', notifications: { autoFollow: true } },
 			{ id: names.held, preset: 'comments', moderation: { mode: 'hold_all' } },
 			{ id: names.strict, preset: 'chat', moderation: { mode: 'hold_links', hideAfter: 2, maxLinks: 2, repeat: 2 } },
 			{

@@ -421,8 +421,8 @@ needs a participant (403).
 ### Notifications
 
 For who is not looking at the page. Where the board has the feature `notifications`; 403
-elsewhere, but for `DELETE .../push`. All of it needs a participant (403), and one that lasts: an
-anonymous one of a board with the anonymity `session` gets 403.
+elsewhere. All of it needs a participant (403), and one that lasts: an anonymous one of a board
+with the anonymity `session` gets 403. Only `DELETE .../push` is for every session, a reader's too, and on every board.
 
 A participant is told of a message of somebody else that
 
@@ -472,7 +472,7 @@ The body is a browser's `PushSubscription` as JSON. The same `endpoint` again is
 whoever registered it last: register it again after signing in or out, and whenever a
 page is opened, as browsers replace theirs now and then. A participant has 10 on a board; one more takes the place of
 the one registered longest ago. An endpoint of a push service that the server does not
-know is `invalid`. `DELETE` with `{ "endpoint" }` removes it, whoever it belongs to, and answers
+know is `invalid`. `DELETE` with `{ "endpoint" }` removes it, whoever it belongs to, as after signing out, and answers
 `{ "subscribed": false }`, also when it was not there.
 
 A push message is encrypted to the browser (RFC 8291) and has this JSON:
