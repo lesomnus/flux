@@ -23,6 +23,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | what a server remembers | 100,000 rooms and as many participants | on insertion | past it everything is forgotten at once, and the next sends each cost a lookup or two more |
 | sender's name | as written | at the send | events keep the name of their time |
 | body, content, key, type, room | 16 KiB, 64 KiB, 64 B, 64 B, 200 B | each call | exact, in bytes of UTF-8. `content` is measured as sent, spaces included |
+| nesting of `content` | 100 levels | each send | exact. Deeper is `invalid` |
 | request, frame | 256 KiB; 16 KiB for a session | while reading | HTTP answers 413. A socket that gets a longer frame is closed without a `bye` |
 | page | 50, at most 200 | each call | more is taken for 200. Pages are not bounded in bytes: 200 events of the largest size are 16 MiB |
 | reaction keys on an event | 50 different | before the insert, without a lock | senders at the same moment can each add one more |
