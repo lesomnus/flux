@@ -2,7 +2,7 @@
   "name": "@lesomnus/flux-react",
   "version": "0.0.0",
   "description": "Headless React hooks for flux",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/react" },
   "type": "module",
   "sideEffects": false,

@@ -2,7 +2,7 @@
   "name": "@lesomnus/flux-admin",
   "version": "0.0.0",
   "description": "Client of flux's administration API, for a site's backend and for consoles",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/admin" },
   "type": "module",
   "sideEffects": false,
