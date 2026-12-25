@@ -400,6 +400,12 @@ func (s *Server) Grpc(ctx context.Context, c Config, opts ...grpc.ServerOption) 
 	}
 	app.RegisterStaffServiceServer(g, me)
 
+	_, interval, err := c.sampling()
+	if err != nil {
+		return nil, err
+	}
+	app.RegisterUsageServiceServer(g, usage{staff: me, db: s.Ent, walled: s.Walled, interval: interval})
+
 	resources, err := s.Resources(ctx, c)
 	if err != nil {
 		return nil, err

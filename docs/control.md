@@ -98,6 +98,8 @@ tenant's row is `NotFound`.
   the secret and answers it once. The HMAC key is the bytes of that text, the
   `fxs_` with them. A key's material never changes: to rotate, issue another,
   deploy it, erase the old.
+- **Plan**, **TenantPlan** and **UsageDay**: what a tenant may use, which it has, and what
+  it used; [below](#plans).
 - **TenantSecret**: what anonymous participants are derived with, 32 random bytes
   made with the tenant. No answer to a person holds it, the operator included.
   `TenantSecretService/Rotate {tenant}` replaces it and is the operator's alone:
@@ -113,6 +115,114 @@ last header the answer is a 404 that says there is no such route.** JSON is
 protobuf's: `camelCase` names, `bytes` in base64 (so `id` is the 16 bytes of the
 UUID in base64), 64-bit integers as strings, times in RFC 3339. An error is
 `{"code": "not_found", "message": "…"}` with the HTTP status of the code.
+
+## Plans
+
+A plan is a row that the operator makes: soft quotas, what boards may turn on, and how long
+they keep messages. **Without one a tenant has no quota and everything**, so a deployment
+that sells nothing never sees any of this. Nothing here takes money.
+
+`PlanService` (`Add`, `Get`, `List`, `Patch`, `Erase`) is the operator's alone:
+
+| field | | 0 or left out |
+| --- | --- | --- |
+| `alias`, `name`, `desc` | what the tenant's staff see is the name and the description | |
+| `quotas` | `month_events`, `stored_bytes` (of messages), `file_bytes`, `boards` | no quota |
+| `features` | `files`, `search`, `webhooks`, `holds` (messages that wait for approval) | not in the plan |
+| `retention_default` | what a new board gets that does not say | nothing |
+| `retention_max` | the most that any board keeps, by `max_age_seconds`, `max_events` and `max_bytes` | no bound |
+| `grace_percent` | how much of a quota is far over it | 150 |
+| `enforce` | whether a tenant far over becomes read-only | never |
+| `initial` | tenants that appear from now on get this one; of one plan at most, the last that said so | |
+
+`month_events` counts messages, reactions, edits and removals, which is what the message
+server counts by day. Connections have no quota: it knows them for each server and not for
+each tenant.
+
+`TenantPlanService/Assign {tenant, plan, overrides, exempt}`, the operator's as well, gives a
+tenant a plan or takes it away. `overrides` are quotas of the tenant alone, each in place of
+the plan's; 0 is no quota. An `exempt` tenant is never read-only, though its standing shows
+as it is. A plan that tenants have cannot be erased. Tenants that were there before a plan was `initial`
+are not given it.
+
+### Standing
+
+| | of a quota | so |
+| --- | --- | --- |
+| ok | below 80 % | |
+| near | 80 % to all of it | the console tells the tenant's administrators, and marks it in the operator's list |
+| over | more | the same, in other words. **Nothing is blocked** |
+| far over | `grace_percent` | with `enforce`, and unless exempt, the boards are read-only |
+
+The worst of the quotas counts, except that boards never make a tenant read-only: with
+`enforce` a board that would be far over is refused when it is added. All the boards of a plan
+in use is ok.
+
+Read-only is `restricted` in the directory's answers, and the message server refuses writes with
+[a code of its own](protocol.md#5-http). Reading, taking back, moderation, exports and erasing go
+on. It ends by itself: when the month does, when enough was deleted, when the plan is another or
+the tenant is exempt.
+
+When a standing changes there is a line in the log (`a tenant stands otherwise to its plan`, a
+warning when it is worse) and an entry in the trail, once for each change. No mail is sent: payday
+has nothing that sends any. Have the log's line watched instead.
+
+### What a plan does not include
+
+A board cannot turn it on: `Add` and `Update` answer `FailedPrecondition` and name the plan. What was on
+already does not stand in the way of other changes, and the directory answers it as off, so a
+smaller plan is in effect without a board being written, and a bigger one gives it all back.
+Two are different:
+
+- `holds`: a board that holds messages goes on holding them, or what waits would be published.
+- `webhooks` are the message server's. It refuses to add them, and delivers nothing to those there are.
+
+**`retention_max` deletes.** A tenant that gets a plan with a shorter one loses what is older at
+the message server's next sweep, within minutes and for good. The console asks before.
+
+### Usage
+
+```yaml
+usage:
+  message_server: http://flux:8080   # as this process reaches it; console.message_server if left out
+  interval: 5m                       # between two rounds; negative is never
+```
+
+One process of the deployment asks the message server's [usage](protocol.md#usage) of each open
+tenant, and keeps a row a day for 400 days. It needs the directory's listener, as the pass it
+goes with is signed with the first of `directory.tokens`. With several processes on one
+PostgreSQL, `spin.lease: postgres` has one of them do it. When a tenant is new to it, it reads
+the 90 days before as well.
+
+`UsageService/Get {tenant, days}` answers the plan, what is used of each quota and the days, to
+a tenant's administrators for their own; `List {limit}` all tenants, the furthest over first, to
+the operator. How far off it all can be is in [limits.md](limits.md), in the rows that begin
+with "plans".
+
+### Billing
+
+flux charges nobody. To connect what does:
+
+- **Usage out**: `UsageService/Export {month}`, for the operator, answers a row for each
+  tenant that was sampled in the month (the last one if left out): its plan now, `events` and `bytes` written, and
+  the most it stored on a day (`stored_bytes_peak`, `file_bytes_peak`, `boards_peak`).
+  `days_sampled` tells how many days the peaks are of. The console has it as CSV. For a
+  program, make a key at roster for somebody of the operator's tenant:
+
+  ```sh
+  curl https://ops.flux.example.com/flux.UsageService/Export \
+    -H 'Authorization: Bearer rt_…' -H 'Connect-Protocol-Version: 1' \
+    -H 'Content-Type: application/json' -d '{"month": "2026-12"}'
+  ```
+
+  Take it a day after the month has ended, when its last day has been read. Numbers are approximate: bill in
+  steps that do not mind.
+- **Plans in**: whatever hears of a payment calls `TenantPlanService/Assign` with such a key.
+  `exempt` is for one who has asked for a week more.
+
+payday has `entitle`, which takes what a tenant may do from a billing service, and `meter`, which hands
+readings to one. Neither is used: plans here are rows that an operator can write by hand. They are
+where to begin if a billing service that speaks payday's protocol is to decide.
 
 ## The directory
 
@@ -151,7 +261,9 @@ strings here, and not base64.
   "limits": {"participant": "", "room": ""},
   "moderation": {"mode": "none", "reports": "anyone", "hideAfter": 0, "maxLinks": 0, "repeat": "off"},
   "anonymousSecret": "I+QY4+nlQy+vGLIi/8tKmXBOwlCqHZvn88xlyBn4GnQ=",
-  "dateUpdated": "2026-12-25T02:31:05.428293Z"
+  "dateUpdated": "2026-12-25T02:31:05.428293Z",
+  "restricted": "",
+  "webhooks": true
 }
 ```
 
@@ -161,11 +273,14 @@ is for the message server's default; `repeat` is never empty. `mode` is `none`,
 `hold_anonymous`, `hold_all` or `hold_links`, and `reports` is `anyone`, `users` or `off`. In `files`, 0, an empty
 list and an empty `upload` are the message server's defaults, as of a board from before there
 were files; `upload` is one of those of `write` otherwise. **`maxBytes` is a string.** `anonymousSecret` is base64 of the bytes that key the HMAC.
+`features` and `retention` are what the [plan](#plans) leaves of the board's. `restricted` is `quota` while
+nothing may be written, and empty otherwise; take any other word as read-only too. `webhooks`
+is whether the tenant has them.
 
 **`GetTenant`** `{"id": "<tenant id>"}`
 
 ```json
-{"id": "01a2ab09-…", "alias": "acme", "anonymousSecret": "I+QY…GnQ="}
+{"id": "01a2ab09-…", "alias": "acme", "anonymousSecret": "I+QY…GnQ=", "restricted": "", "webhooks": true}
 ```
 
 **`GetKey`** `{"kid": "<kid>"}`
@@ -185,7 +300,7 @@ were files; `upload` is one of those of `write` otherwise. **`maxBytes` is a str
 
 What was made, changed or erased at `since` or later, for a cache to drop. For a
 tenant listed, drop its boards and keys as well: it may have been closed, or its
-secret replaced. `all: true` means more than 1000 of a kind changed: drop
+secret replaced, or its plan or standing may be another. `all: true` means more than 1000 of a kind changed: drop
 everything. `next` is ten seconds before now, so ids repeat for a few polls.
 
 **`GetStaff`** `{"pass": "fxp_…"}`
@@ -287,4 +402,5 @@ every name; roster's `login.callbacks` adds those as names are added. Then the
 | rotating a tenant's secret | at once | the operator | no going back and no overlap: every anonymous participant is somebody new |
 | a kid | flux's to choose | | a customer cannot bring their own |
 | boards and keys per tenant | none | nobody | |
+| plans and usage | sampled every 5 minutes | one process | see the rows that begin with "plans" in [limits.md](limits.md). A deployment with several processes and `spin.lease: local` samples in each, which costs more and is no less right |
 | the trail | kept forever | | until `audit` in the configuration says otherwise |

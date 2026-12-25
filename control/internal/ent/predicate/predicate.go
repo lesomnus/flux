@@ -41,6 +41,20 @@ type Outbox func(*sql.Selector)
 // Owed is the predicate function for owed builders.
 type Owed func(*sql.Selector)
 
+// Plan is the predicate function for plan builders.
+type Plan func(*sql.Selector)
+
+// PlanOrErr calls the predicate only if the error is not nit.
+func PlanOrErr(p Plan, err error) Plan {
+	return func(s *sql.Selector) {
+		if err != nil {
+			s.AddError(err)
+			return
+		}
+		p(s)
+	}
+}
+
 // RowSeal is the predicate function for rowseal builders.
 type RowSeal func(*sql.Selector)
 
@@ -50,5 +64,22 @@ type StoreMark func(*sql.Selector)
 // Tenant is the predicate function for tenant builders.
 type Tenant func(*sql.Selector)
 
+// TenantPlan is the predicate function for tenantplan builders.
+type TenantPlan func(*sql.Selector)
+
+// TenantPlanOrErr calls the predicate only if the error is not nit.
+func TenantPlanOrErr(p TenantPlan, err error) TenantPlan {
+	return func(s *sql.Selector) {
+		if err != nil {
+			s.AddError(err)
+			return
+		}
+		p(s)
+	}
+}
+
 // TenantSecret is the predicate function for tenantsecret builders.
 type TenantSecret func(*sql.Selector)
+
+// UsageDay is the predicate function for usageday builders.
+type UsageDay func(*sql.Selector)

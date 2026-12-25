@@ -34,10 +34,13 @@ import (
 	entOperatorKey "github.com/lesomnus/flux/control/internal/ent/operatorkey"
 	entOutbox "github.com/lesomnus/flux/control/internal/ent/outbox"
 	entOwed "github.com/lesomnus/flux/control/internal/ent/owed"
+	entPlan "github.com/lesomnus/flux/control/internal/ent/plan"
 	entRowSeal "github.com/lesomnus/flux/control/internal/ent/rowseal"
 	entStoreMark "github.com/lesomnus/flux/control/internal/ent/storemark"
 	entTenant "github.com/lesomnus/flux/control/internal/ent/tenant"
+	entTenantPlan "github.com/lesomnus/flux/control/internal/ent/tenantplan"
 	entTenantSecret "github.com/lesomnus/flux/control/internal/ent/tenantsecret"
+	entUsageDay "github.com/lesomnus/flux/control/internal/ent/usageday"
 )
 
 // Store is what every server of this package runs with: the client its
@@ -523,6 +526,12 @@ func WithAdmission(check Admission, entities ...string) Option {
 		a.methods["/flux.BoardService"] = "flux.Board"
 		a.types["OperatorKey"] = "flux.OperatorKey"
 		a.methods["/flux.OperatorKeyService"] = "flux.OperatorKey"
+		a.types["Plan"] = "flux.Plan"
+		a.methods["/flux.PlanService"] = "flux.Plan"
+		a.types["TenantPlan"] = "flux.TenantPlan"
+		a.methods["/flux.TenantPlanService"] = "flux.TenantPlan"
+		a.types["UsageDay"] = "flux.UsageDay"
+		a.methods["/flux.UsageDayService"] = "flux.UsageDay"
 		a.types["TenantSecret"] = "flux.TenantSecret"
 		a.methods["/flux.TenantSecretService"] = "flux.TenantSecret"
 		a.types["Access"] = "flux.Access"
@@ -688,6 +697,9 @@ type Scope interface {
 	TenantScope(ctx context.Context) (predicate.Tenant, error)
 	BoardScope(ctx context.Context) (predicate.Board, error)
 	OperatorKeyScope(ctx context.Context) (predicate.OperatorKey, error)
+	PlanScope(ctx context.Context) (predicate.Plan, error)
+	TenantPlanScope(ctx context.Context) (predicate.TenantPlan, error)
+	UsageDayScope(ctx context.Context) (predicate.UsageDay, error)
 	TenantSecretScope(ctx context.Context) (predicate.TenantSecret, error)
 	AccessScope(ctx context.Context) (predicate.Access, error)
 	ArchivedScope(ctx context.Context) (predicate.Archived, error)
@@ -718,6 +730,15 @@ func (Unscoped) BoardScope(_ context.Context) (predicate.Board, error) {
 	return nil, nil
 }
 func (Unscoped) OperatorKeyScope(_ context.Context) (predicate.OperatorKey, error) {
+	return nil, nil
+}
+func (Unscoped) PlanScope(_ context.Context) (predicate.Plan, error) {
+	return nil, nil
+}
+func (Unscoped) TenantPlanScope(_ context.Context) (predicate.TenantPlan, error) {
+	return nil, nil
+}
+func (Unscoped) UsageDayScope(_ context.Context) (predicate.UsageDay, error) {
 	return nil, nil
 }
 func (Unscoped) TenantSecretScope(_ context.Context) (predicate.TenantSecret, error) {
@@ -825,6 +846,66 @@ func (ss Scopes) OperatorKeyScope(ctx context.Context) (predicate.OperatorKey, e
 	}
 
 	return entOperatorKey.And(ps...), nil
+}
+
+func (ss Scopes) PlanScope(ctx context.Context) (predicate.Plan, error) {
+	ps := make([]predicate.Plan, 0, len(ss))
+	for _, s := range ss {
+		p, err := s.PlanScope(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			continue
+		}
+
+		ps = append(ps, p)
+	}
+	if len(ps) == 0 {
+		return nil, nil
+	}
+
+	return entPlan.And(ps...), nil
+}
+
+func (ss Scopes) TenantPlanScope(ctx context.Context) (predicate.TenantPlan, error) {
+	ps := make([]predicate.TenantPlan, 0, len(ss))
+	for _, s := range ss {
+		p, err := s.TenantPlanScope(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			continue
+		}
+
+		ps = append(ps, p)
+	}
+	if len(ps) == 0 {
+		return nil, nil
+	}
+
+	return entTenantPlan.And(ps...), nil
+}
+
+func (ss Scopes) UsageDayScope(ctx context.Context) (predicate.UsageDay, error) {
+	ps := make([]predicate.UsageDay, 0, len(ss))
+	for _, s := range ss {
+		p, err := s.UsageDayScope(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			continue
+		}
+
+		ps = append(ps, p)
+	}
+	if len(ps) == 0 {
+		return nil, nil
+	}
+
+	return entUsageDay.And(ps...), nil
 }
 
 func (ss Scopes) TenantSecretScope(ctx context.Context) (predicate.TenantSecret, error) {
@@ -1210,7 +1291,7 @@ func ItemError(i int, err error) error {
 // is rendered for that dialect, not just what this server writes.
 //
 // That set is also what a soft erasure needs, so this is the whole
-// check. Board, Holder and OperatorKey free the names they held when a row
+// check. Board, Holder, OperatorKey and Plan free the names they held when a row
 // is erased, which is a unique index covering only the rows that are
 // still there -- a partial index, and the dialects above are the ones
 // that have one. MySQL does not, and ent writes the annotation out for
@@ -1252,6 +1333,13 @@ func (s Server) Tenant() control.TenantServiceServer { return TenantServiceServe
 func (s Server) Board() control.BoardServiceServer   { return BoardServiceServer{Store: s.Store} }
 func (s Server) OperatorKey() control.OperatorKeyServiceServer {
 	return OperatorKeyServiceServer{Store: s.Store}
+}
+func (s Server) Plan() control.PlanServiceServer { return PlanServiceServer{Store: s.Store} }
+func (s Server) TenantPlan() control.TenantPlanServiceServer {
+	return TenantPlanServiceServer{Store: s.Store}
+}
+func (s Server) UsageDay() control.UsageDayServiceServer {
+	return UsageDayServiceServer{Store: s.Store}
 }
 func (s Server) TenantSecret() control.TenantSecretServiceServer {
 	return TenantSecretServiceServer{Store: s.Store}

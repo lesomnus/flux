@@ -28,14 +28,20 @@ type Tx struct {
 	Outbox *OutboxClient
 	// Owed is the client for interacting with the Owed builders.
 	Owed *OwedClient
+	// Plan is the client for interacting with the Plan builders.
+	Plan *PlanClient
 	// RowSeal is the client for interacting with the RowSeal builders.
 	RowSeal *RowSealClient
 	// StoreMark is the client for interacting with the StoreMark builders.
 	StoreMark *StoreMarkClient
 	// Tenant is the client for interacting with the Tenant builders.
 	Tenant *TenantClient
+	// TenantPlan is the client for interacting with the TenantPlan builders.
+	TenantPlan *TenantPlanClient
 	// TenantSecret is the client for interacting with the TenantSecret builders.
 	TenantSecret *TenantSecretClient
+	// UsageDay is the client for interacting with the UsageDay builders.
+	UsageDay *UsageDayClient
 
 	// lazily loaded.
 	client     *Client
@@ -175,10 +181,13 @@ func (tx *Tx) init() {
 	tx.OperatorKey = NewOperatorKeyClient(tx.config)
 	tx.Outbox = NewOutboxClient(tx.config)
 	tx.Owed = NewOwedClient(tx.config)
+	tx.Plan = NewPlanClient(tx.config)
 	tx.RowSeal = NewRowSealClient(tx.config)
 	tx.StoreMark = NewStoreMarkClient(tx.config)
 	tx.Tenant = NewTenantClient(tx.config)
+	tx.TenantPlan = NewTenantPlanClient(tx.config)
 	tx.TenantSecret = NewTenantSecretClient(tx.config)
+	tx.UsageDay = NewUsageDayClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.

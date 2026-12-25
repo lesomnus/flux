@@ -15,8 +15,8 @@ type coreTenant struct {
 
 func (s Core) Tenant() app.TenantServiceServer { return coreTenant{s, s.Next().Tenant()} }
 
-// Add makes the tenant and the secret its anonymous participants are derived
-// with, or neither.
+// Add makes the tenant, the secret its anonymous participants are derived with, and the
+// plan that a new one has, if there is one; or none of them.
 func (s coreTenant) Add(ctx context.Context, req *app.TenantAddRequest) (*app.Tenant, error) {
 	var v *app.Tenant
 	err := s.atomically(ctx, func(next app.Server) error {
@@ -27,6 +27,17 @@ func (s coreTenant) Add(ctx context.Context, req *app.TenantAddRequest) (*app.Te
 		_, err = next.TenantSecret().Add(ctx, app.TenantSecretAddRequest_builder{
 			Tenant:    app.TenantRef_builder{Id: v.GetId()}.Build(),
 			Anonymous: random(32),
+		}.Build())
+		if err != nil {
+			return err
+		}
+		first, err := initial(ctx, next)
+		if err != nil || first == nil {
+			return err
+		}
+		_, err = next.TenantPlan().Add(ctx, app.TenantPlanAddRequest_builder{
+			Tenant: app.TenantRef_builder{Id: v.GetId()}.Build(), Plan: app.PlanById(first.GetId()),
+			Overrides: &app.Quotas{}, Standing: app.Standing_STANDING_OK,
 		}.Build())
 
 		return err

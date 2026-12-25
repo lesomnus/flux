@@ -84,6 +84,11 @@ message DirectoryBoard {
   DirectoryLimits limits = 14;
   DirectoryModeration moderation = 15;
   DirectoryFiles files = 16;
+  // Why nothing may be written to the board now: `quota` when its tenant is far over
+  // its plan. Empty when it may.
+  string restricted = 17;
+  // The tenant's, as DirectoryTenant has it.
+  bool webhooks = 18;
 }
 
 // Rates as `120/m:20`, or `off`. Empty is for the message server's default.
@@ -134,6 +139,10 @@ message DirectoryTenant {
   string alias = 2;
   // What anonymous subjects are derived with.
   bytes anonymous_secret = 3;
+  // As DirectoryBoard has it.
+  string restricted = 4;
+  // Whether its plan has webhooks. Without, none is added and none is delivered to.
+  bool webhooks = 5;
 }
 
 message DirectoryKey {

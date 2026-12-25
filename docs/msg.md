@@ -197,6 +197,12 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
 - A board there has its `features`, `files` and `search` among them, and the rules for its
   files, `maxBytes`, `maxCount`, `types` and `upload`, where what is absent is the
   default. Files take a store here as well, `FLUX_FILES`.
+- A tenant has a [plan](control.md#plans) there. What of it reaches this server is in the
+  answers of the directory: `restricted`, with which a board takes no writes, `webhooks`, and
+  `features` and `retention` as the plan leaves them. A control plane of before plans says
+  none of it, and nothing is restricted. The directory file has no plans.
+- The control plane asks this server for the usage of each tenant every few minutes, with a
+  pass of its own that it signs. It needs `/v1/admin` here, over the network of the two.
 
 ### The whole product
 
@@ -264,7 +270,7 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_send_seconds` | histogram: from a checked session to the event stored and published, HTTP and sockets alike |
 | `flux_page_seconds` | histogram: to answer a `GET` of the events of a room |
 | `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
-| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search` |
+| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search`, `restricted` (a board that takes no writes for now, not a rate) |
 | `flux_searches_total{result}` | `found`, `nothing`, `left` when the client did not wait, or the code of the refusal: `unavailable` are those that took too long |
 | `flux_search_seconds` | histogram: how long they took, those that were stopped included |
 | `flux_search_filled_total` | messages of before that this server added to the search index |

@@ -19,10 +19,13 @@ import (
 	entoperatorkey "github.com/lesomnus/flux/control/internal/ent/operatorkey"
 	entoutbox "github.com/lesomnus/flux/control/internal/ent/outbox"
 	entowed "github.com/lesomnus/flux/control/internal/ent/owed"
+	entplan "github.com/lesomnus/flux/control/internal/ent/plan"
 	entrowseal "github.com/lesomnus/flux/control/internal/ent/rowseal"
 	entstoremark "github.com/lesomnus/flux/control/internal/ent/storemark"
 	enttenant "github.com/lesomnus/flux/control/internal/ent/tenant"
+	enttenantplan "github.com/lesomnus/flux/control/internal/ent/tenantplan"
 	enttenantsecret "github.com/lesomnus/flux/control/internal/ent/tenantsecret"
+	entusageday "github.com/lesomnus/flux/control/internal/ent/usageday"
 	"github.com/protobuf-orm/ent"
 	"github.com/protobuf-orm/ent/dialect"
 	"github.com/protobuf-orm/ent/dialect/sql"
@@ -48,14 +51,20 @@ type Client struct {
 	Outbox *OutboxClient
 	// Owed is the client for interacting with the Owed builders.
 	Owed *OwedClient
+	// Plan is the client for interacting with the Plan builders.
+	Plan *PlanClient
 	// RowSeal is the client for interacting with the RowSeal builders.
 	RowSeal *RowSealClient
 	// StoreMark is the client for interacting with the StoreMark builders.
 	StoreMark *StoreMarkClient
 	// Tenant is the client for interacting with the Tenant builders.
 	Tenant *TenantClient
+	// TenantPlan is the client for interacting with the TenantPlan builders.
+	TenantPlan *TenantPlanClient
 	// TenantSecret is the client for interacting with the TenantSecret builders.
 	TenantSecret *TenantSecretClient
+	// UsageDay is the client for interacting with the UsageDay builders.
+	UsageDay *UsageDayClient
 }
 
 // NewClient creates a new client configured with the given options.
@@ -74,10 +83,13 @@ func (c *Client) init() {
 	c.OperatorKey = NewOperatorKeyClient(c.config)
 	c.Outbox = NewOutboxClient(c.config)
 	c.Owed = NewOwedClient(c.config)
+	c.Plan = NewPlanClient(c.config)
 	c.RowSeal = NewRowSealClient(c.config)
 	c.StoreMark = NewStoreMarkClient(c.config)
 	c.Tenant = NewTenantClient(c.config)
+	c.TenantPlan = NewTenantPlanClient(c.config)
 	c.TenantSecret = NewTenantSecretClient(c.config)
+	c.UsageDay = NewUsageDayClient(c.config)
 }
 
 type (
@@ -178,10 +190,13 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		OperatorKey:  NewOperatorKeyClient(cfg),
 		Outbox:       NewOutboxClient(cfg),
 		Owed:         NewOwedClient(cfg),
+		Plan:         NewPlanClient(cfg),
 		RowSeal:      NewRowSealClient(cfg),
 		StoreMark:    NewStoreMarkClient(cfg),
 		Tenant:       NewTenantClient(cfg),
+		TenantPlan:   NewTenantPlanClient(cfg),
 		TenantSecret: NewTenantSecretClient(cfg),
+		UsageDay:     NewUsageDayClient(cfg),
 	}, nil
 }
 
@@ -209,10 +224,13 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		OperatorKey:  NewOperatorKeyClient(cfg),
 		Outbox:       NewOutboxClient(cfg),
 		Owed:         NewOwedClient(cfg),
+		Plan:         NewPlanClient(cfg),
 		RowSeal:      NewRowSealClient(cfg),
 		StoreMark:    NewStoreMarkClient(cfg),
 		Tenant:       NewTenantClient(cfg),
+		TenantPlan:   NewTenantPlanClient(cfg),
 		TenantSecret: NewTenantSecretClient(cfg),
+		UsageDay:     NewUsageDayClient(cfg),
 	}, nil
 }
 
@@ -289,7 +307,8 @@ func (c *Client) InTx() bool {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.Access, c.Archived, c.Audit, c.Board, c.Holder, c.OperatorKey, c.Outbox,
-		c.Owed, c.RowSeal, c.StoreMark, c.Tenant, c.TenantSecret,
+		c.Owed, c.Plan, c.RowSeal, c.StoreMark, c.Tenant, c.TenantPlan, c.TenantSecret,
+		c.UsageDay,
 	} {
 		n.Use(hooks...)
 	}
@@ -300,7 +319,8 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.Access, c.Archived, c.Audit, c.Board, c.Holder, c.OperatorKey, c.Outbox,
-		c.Owed, c.RowSeal, c.StoreMark, c.Tenant, c.TenantSecret,
+		c.Owed, c.Plan, c.RowSeal, c.StoreMark, c.Tenant, c.TenantPlan, c.TenantSecret,
+		c.UsageDay,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -325,14 +345,20 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Outbox.mutate(ctx, m)
 	case *OwedMutation:
 		return c.Owed.mutate(ctx, m)
+	case *PlanMutation:
+		return c.Plan.mutate(ctx, m)
 	case *RowSealMutation:
 		return c.RowSeal.mutate(ctx, m)
 	case *StoreMarkMutation:
 		return c.StoreMark.mutate(ctx, m)
 	case *TenantMutation:
 		return c.Tenant.mutate(ctx, m)
+	case *TenantPlanMutation:
+		return c.TenantPlan.mutate(ctx, m)
 	case *TenantSecretMutation:
 		return c.TenantSecret.mutate(ctx, m)
+	case *UsageDayMutation:
+		return c.UsageDay.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
 	}
@@ -1450,6 +1476,139 @@ func (c *OwedClient) mutate(ctx context.Context, m *OwedMutation) (Value, error)
 	}
 }
 
+// PlanClient is a client for the Plan schema.
+type PlanClient struct {
+	config
+}
+
+// NewPlanClient returns a client for the Plan from the given config.
+func NewPlanClient(c config) *PlanClient {
+	return &PlanClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `plan.Hooks(f(g(h())))`.
+func (c *PlanClient) Use(hooks ...Hook) {
+	c.hooks.Plan = append(c.hooks.Plan, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `plan.Intercept(f(g(h())))`.
+func (c *PlanClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Plan = append(c.inters.Plan, interceptors...)
+}
+
+// Create returns a builder for creating a Plan entity.
+func (c *PlanClient) Create() *PlanCreate {
+	mutation := newPlanMutation(c.config, OpCreate)
+	return &PlanCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Plan entities.
+func (c *PlanClient) CreateBulk(builders ...*PlanCreate) *PlanCreateBulk {
+	return &PlanCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PlanClient) MapCreateBulk(slice any, setFunc func(*PlanCreate, int)) *PlanCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PlanCreateBulk{err: fmt.Errorf("calling to PlanClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PlanCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PlanCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Plan.
+func (c *PlanClient) Update() *PlanUpdate {
+	mutation := newPlanMutation(c.config, OpUpdate)
+	return &PlanUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PlanClient) UpdateOne(_m *Plan) *PlanUpdateOne {
+	mutation := newPlanMutation(c.config, OpUpdateOne, withPlan(_m))
+	return &PlanUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneId returns an update builder for the given id.
+func (c *PlanClient) UpdateOneId(id uuid.UUID) *PlanUpdateOne {
+	mutation := newPlanMutation(c.config, OpUpdateOne, withPlanId(id))
+	return &PlanUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Plan.
+func (c *PlanClient) Delete() *PlanDelete {
+	mutation := newPlanMutation(c.config, OpDelete)
+	return &PlanDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PlanClient) DeleteOne(_m *Plan) *PlanDeleteOne {
+	return c.DeleteOneId(_m.Id)
+}
+
+// DeleteOneId returns a builder for deleting the given entity by its id.
+func (c *PlanClient) DeleteOneId(id uuid.UUID) *PlanDeleteOne {
+	builder := c.Delete().Where(entplan.Id(id))
+	builder.mutation.id = &id
+	builder.mutation.SetOp(OpDeleteOne)
+	return &PlanDeleteOne{builder}
+}
+
+// Query returns a query builder for Plan.
+func (c *PlanClient) Query() *PlanQuery {
+	return &PlanQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePlan},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Plan entity by its id.
+func (c *PlanClient) Get(ctx context.Context, id uuid.UUID) (*Plan, error) {
+	return c.Query().Where(entplan.Id(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PlanClient) GetX(ctx context.Context, id uuid.UUID) *Plan {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *PlanClient) Hooks() []Hook {
+	return c.hooks.Plan
+}
+
+// Interceptors returns the client interceptors.
+func (c *PlanClient) Interceptors() []Interceptor {
+	return c.inters.Plan
+}
+
+func (c *PlanClient) mutate(ctx context.Context, m *PlanMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PlanCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PlanUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PlanUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PlanDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Plan mutation op: %q", m.Op())
+	}
+}
+
 // RowSealClient is a client for the RowSeal schema.
 type RowSealClient struct {
 	config
@@ -1849,6 +2008,171 @@ func (c *TenantClient) mutate(ctx context.Context, m *TenantMutation) (Value, er
 	}
 }
 
+// TenantPlanClient is a client for the TenantPlan schema.
+type TenantPlanClient struct {
+	config
+}
+
+// NewTenantPlanClient returns a client for the TenantPlan from the given config.
+func NewTenantPlanClient(c config) *TenantPlanClient {
+	return &TenantPlanClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `tenantplan.Hooks(f(g(h())))`.
+func (c *TenantPlanClient) Use(hooks ...Hook) {
+	c.hooks.TenantPlan = append(c.hooks.TenantPlan, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `tenantplan.Intercept(f(g(h())))`.
+func (c *TenantPlanClient) Intercept(interceptors ...Interceptor) {
+	c.inters.TenantPlan = append(c.inters.TenantPlan, interceptors...)
+}
+
+// Create returns a builder for creating a TenantPlan entity.
+func (c *TenantPlanClient) Create() *TenantPlanCreate {
+	mutation := newTenantPlanMutation(c.config, OpCreate)
+	return &TenantPlanCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of TenantPlan entities.
+func (c *TenantPlanClient) CreateBulk(builders ...*TenantPlanCreate) *TenantPlanCreateBulk {
+	return &TenantPlanCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *TenantPlanClient) MapCreateBulk(slice any, setFunc func(*TenantPlanCreate, int)) *TenantPlanCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &TenantPlanCreateBulk{err: fmt.Errorf("calling to TenantPlanClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*TenantPlanCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &TenantPlanCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for TenantPlan.
+func (c *TenantPlanClient) Update() *TenantPlanUpdate {
+	mutation := newTenantPlanMutation(c.config, OpUpdate)
+	return &TenantPlanUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *TenantPlanClient) UpdateOne(_m *TenantPlan) *TenantPlanUpdateOne {
+	mutation := newTenantPlanMutation(c.config, OpUpdateOne, withTenantPlan(_m))
+	return &TenantPlanUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneId returns an update builder for the given id.
+func (c *TenantPlanClient) UpdateOneId(id uuid.UUID) *TenantPlanUpdateOne {
+	mutation := newTenantPlanMutation(c.config, OpUpdateOne, withTenantPlanId(id))
+	return &TenantPlanUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for TenantPlan.
+func (c *TenantPlanClient) Delete() *TenantPlanDelete {
+	mutation := newTenantPlanMutation(c.config, OpDelete)
+	return &TenantPlanDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *TenantPlanClient) DeleteOne(_m *TenantPlan) *TenantPlanDeleteOne {
+	return c.DeleteOneId(_m.Id)
+}
+
+// DeleteOneId returns a builder for deleting the given entity by its id.
+func (c *TenantPlanClient) DeleteOneId(id uuid.UUID) *TenantPlanDeleteOne {
+	builder := c.Delete().Where(enttenantplan.Id(id))
+	builder.mutation.id = &id
+	builder.mutation.SetOp(OpDeleteOne)
+	return &TenantPlanDeleteOne{builder}
+}
+
+// Query returns a query builder for TenantPlan.
+func (c *TenantPlanClient) Query() *TenantPlanQuery {
+	return &TenantPlanQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeTenantPlan},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a TenantPlan entity by its id.
+func (c *TenantPlanClient) Get(ctx context.Context, id uuid.UUID) (*TenantPlan, error) {
+	return c.Query().Where(enttenantplan.Id(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *TenantPlanClient) GetX(ctx context.Context, id uuid.UUID) *TenantPlan {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a TenantPlan.
+func (c *TenantPlanClient) QueryTenant(_m *TenantPlan) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.Id
+		step := sqlgraph.NewStep(
+			sqlgraph.From(enttenantplan.Table, enttenantplan.FieldId, id),
+			sqlgraph.To(enttenant.Table, enttenant.FieldId),
+			sqlgraph.Edge(sqlgraph.M2O, false, enttenantplan.TenantTable, enttenantplan.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryPlan queries the plan edge of a TenantPlan.
+func (c *TenantPlanClient) QueryPlan(_m *TenantPlan) *PlanQuery {
+	query := (&PlanClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.Id
+		step := sqlgraph.NewStep(
+			sqlgraph.From(enttenantplan.Table, enttenantplan.FieldId, id),
+			sqlgraph.To(entplan.Table, entplan.FieldId),
+			sqlgraph.Edge(sqlgraph.M2O, false, enttenantplan.PlanTable, enttenantplan.PlanColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *TenantPlanClient) Hooks() []Hook {
+	return c.hooks.TenantPlan
+}
+
+// Interceptors returns the client interceptors.
+func (c *TenantPlanClient) Interceptors() []Interceptor {
+	return c.inters.TenantPlan
+}
+
+func (c *TenantPlanClient) mutate(ctx context.Context, m *TenantPlanMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&TenantPlanCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&TenantPlanUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&TenantPlanUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&TenantPlanDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown TenantPlan mutation op: %q", m.Op())
+	}
+}
+
 // TenantSecretClient is a client for the TenantSecret schema.
 type TenantSecretClient struct {
 	config
@@ -1998,14 +2322,164 @@ func (c *TenantSecretClient) mutate(ctx context.Context, m *TenantSecretMutation
 	}
 }
 
+// UsageDayClient is a client for the UsageDay schema.
+type UsageDayClient struct {
+	config
+}
+
+// NewUsageDayClient returns a client for the UsageDay from the given config.
+func NewUsageDayClient(c config) *UsageDayClient {
+	return &UsageDayClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `usageday.Hooks(f(g(h())))`.
+func (c *UsageDayClient) Use(hooks ...Hook) {
+	c.hooks.UsageDay = append(c.hooks.UsageDay, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `usageday.Intercept(f(g(h())))`.
+func (c *UsageDayClient) Intercept(interceptors ...Interceptor) {
+	c.inters.UsageDay = append(c.inters.UsageDay, interceptors...)
+}
+
+// Create returns a builder for creating a UsageDay entity.
+func (c *UsageDayClient) Create() *UsageDayCreate {
+	mutation := newUsageDayMutation(c.config, OpCreate)
+	return &UsageDayCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of UsageDay entities.
+func (c *UsageDayClient) CreateBulk(builders ...*UsageDayCreate) *UsageDayCreateBulk {
+	return &UsageDayCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *UsageDayClient) MapCreateBulk(slice any, setFunc func(*UsageDayCreate, int)) *UsageDayCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &UsageDayCreateBulk{err: fmt.Errorf("calling to UsageDayClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*UsageDayCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &UsageDayCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for UsageDay.
+func (c *UsageDayClient) Update() *UsageDayUpdate {
+	mutation := newUsageDayMutation(c.config, OpUpdate)
+	return &UsageDayUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *UsageDayClient) UpdateOne(_m *UsageDay) *UsageDayUpdateOne {
+	mutation := newUsageDayMutation(c.config, OpUpdateOne, withUsageDay(_m))
+	return &UsageDayUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneId returns an update builder for the given id.
+func (c *UsageDayClient) UpdateOneId(id uuid.UUID) *UsageDayUpdateOne {
+	mutation := newUsageDayMutation(c.config, OpUpdateOne, withUsageDayId(id))
+	return &UsageDayUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for UsageDay.
+func (c *UsageDayClient) Delete() *UsageDayDelete {
+	mutation := newUsageDayMutation(c.config, OpDelete)
+	return &UsageDayDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *UsageDayClient) DeleteOne(_m *UsageDay) *UsageDayDeleteOne {
+	return c.DeleteOneId(_m.Id)
+}
+
+// DeleteOneId returns a builder for deleting the given entity by its id.
+func (c *UsageDayClient) DeleteOneId(id uuid.UUID) *UsageDayDeleteOne {
+	builder := c.Delete().Where(entusageday.Id(id))
+	builder.mutation.id = &id
+	builder.mutation.SetOp(OpDeleteOne)
+	return &UsageDayDeleteOne{builder}
+}
+
+// Query returns a query builder for UsageDay.
+func (c *UsageDayClient) Query() *UsageDayQuery {
+	return &UsageDayQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeUsageDay},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a UsageDay entity by its id.
+func (c *UsageDayClient) Get(ctx context.Context, id uuid.UUID) (*UsageDay, error) {
+	return c.Query().Where(entusageday.Id(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *UsageDayClient) GetX(ctx context.Context, id uuid.UUID) *UsageDay {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryTenant queries the tenant edge of a UsageDay.
+func (c *UsageDayClient) QueryTenant(_m *UsageDay) *TenantQuery {
+	query := (&TenantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.Id
+		step := sqlgraph.NewStep(
+			sqlgraph.From(entusageday.Table, entusageday.FieldId, id),
+			sqlgraph.To(enttenant.Table, enttenant.FieldId),
+			sqlgraph.Edge(sqlgraph.M2O, false, entusageday.TenantTable, entusageday.TenantColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *UsageDayClient) Hooks() []Hook {
+	return c.hooks.UsageDay
+}
+
+// Interceptors returns the client interceptors.
+func (c *UsageDayClient) Interceptors() []Interceptor {
+	return c.inters.UsageDay
+}
+
+func (c *UsageDayClient) mutate(ctx context.Context, m *UsageDayMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&UsageDayCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&UsageDayUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&UsageDayUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&UsageDayDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown UsageDay mutation op: %q", m.Op())
+	}
+}
+
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Access, Archived, Audit, Board, Holder, OperatorKey, Outbox, Owed, RowSeal,
-		StoreMark, Tenant, TenantSecret []ent.Hook
+		Access, Archived, Audit, Board, Holder, OperatorKey, Outbox, Owed, Plan,
+		RowSeal, StoreMark, Tenant, TenantPlan, TenantSecret, UsageDay []ent.Hook
 	}
 	inters struct {
-		Access, Archived, Audit, Board, Holder, OperatorKey, Outbox, Owed, RowSeal,
-		StoreMark, Tenant, TenantSecret []ent.Interceptor
+		Access, Archived, Audit, Board, Holder, OperatorKey, Outbox, Owed, Plan,
+		RowSeal, StoreMark, Tenant, TenantPlan, TenantSecret,
+		UsageDay []ent.Interceptor
 	}
 )

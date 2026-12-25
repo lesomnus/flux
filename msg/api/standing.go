@@ -62,7 +62,8 @@ type refused struct {
 	Until *time.Time `json:"until"`
 }
 
-// refusedIn is nil for who is neither banned nor muted in the room.
+// refusedIn is nil for who is neither banned nor muted in the room, on a board that is
+// not restricted.
 func (s *Server) refusedIn(ctx context.Context, q *request) (*refused, error) {
 	p := q.participant()
 	if p == nil {
@@ -75,6 +76,9 @@ func (s *Server) refusedIn(ctx context.Context, q *request) (*refused, error) {
 	var e *apiError
 	if errors.As(refuseSanction(st.Sanction(q.key.Board, q.key.Room)), &e) {
 		return &refused{e.Code, e.Until}, nil
+	}
+	if q.board.Restricted != "" {
+		return &refused{Code: "restricted"}, nil
 	}
 	return nil, nil
 }
@@ -163,7 +167,7 @@ func (s *Server) withGrants(ctx context.Context, b *directory.Board, sess *sessi
 
 // rights is what the caller may do in the room now.
 func (s *Server) rights(ctx context.Context, q *request, room *store.Room) (write, react bool, err error) {
-	if q.participant() == nil || room.Closed {
+	if q.participant() == nil || room.Closed || q.board.Restricted != "" {
 		return false, false, nil
 	}
 	in, err := s.admit(ctx, q)

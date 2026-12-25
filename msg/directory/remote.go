@@ -255,6 +255,9 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Upload   Access   `json:"upload"`
 		} `json:"files"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
+		Restricted      string `json:"restricted"`
+		// Absent from a control plane that has no plans, which is yes.
+		Webhooks *bool `json:"webhooks"`
 	}
 	if err := r.call(ctx, "GetBoard", map[string]string{"id": id}, &a); err != nil {
 		return nil, err
@@ -269,6 +272,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		Features:   Features(a.Features),
 		Moderation: Moderation(a.Moderation),
 		Files:      Files(a.Files),
+		Restricted: a.Restricted,
 	}
 	err := errors.Join(readRate(&b.Limits.Participant, a.Limits.Participant), readRate(&b.Limits.Room, a.Limits.Room))
 	if err := errors.Join(err, sameID(id, a.ID), b.Normalize()); err != nil {
@@ -276,7 +280,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 	}
 	if len(a.AnonymousSecret) > 0 {
 		// A session needs both, so this saves its second call.
-		r.tenants.put(b.Tenant, &Tenant{ID: b.Tenant, Secret: a.AnonymousSecret})
+		r.tenants.put(b.Tenant, &Tenant{ID: b.Tenant, Secret: a.AnonymousSecret, NoWebhooks: a.Webhooks != nil && !*a.Webhooks})
 	}
 	return b, nil
 }
@@ -292,6 +296,7 @@ func (r *Remote) getTenant(ctx context.Context, id string) (*Tenant, error) {
 	var a struct {
 		ID              string `json:"id"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
+		Webhooks        *bool  `json:"webhooks"`
 	}
 	if err := r.call(ctx, "GetTenant", map[string]string{"id": id}, &a); err != nil {
 		return nil, err
@@ -303,7 +308,7 @@ func (r *Remote) getTenant(ctx context.Context, id string) (*Tenant, error) {
 	if err != nil {
 		return nil, r.odd("GetTenant", id, err)
 	}
-	return &Tenant{ID: a.ID, Secret: a.AnonymousSecret}, nil
+	return &Tenant{ID: a.ID, Secret: a.AnonymousSecret, NoWebhooks: a.Webhooks != nil && !*a.Webhooks}, nil
 }
 
 func (r *Remote) getKey(ctx context.Context, kid string) (*Key, error) {

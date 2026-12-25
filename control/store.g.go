@@ -29,6 +29,9 @@ type Server interface {
 	Tenant() TenantServiceServer
 	Board() BoardServiceServer
 	OperatorKey() OperatorKeyServiceServer
+	Plan() PlanServiceServer
+	TenantPlan() TenantPlanServiceServer
+	UsageDay() UsageDayServiceServer
 	TenantSecret() TenantSecretServiceServer
 	Access() AccessServiceServer
 	Archived() ArchivedServiceServer
@@ -48,6 +51,9 @@ func RegisterServer(g grpc.ServiceRegistrar, s Server) {
 	RegisterTenantServiceServer(g, s.Tenant())
 	RegisterBoardServiceServer(g, s.Board())
 	RegisterOperatorKeyServiceServer(g, s.OperatorKey())
+	RegisterPlanServiceServer(g, s.Plan())
+	RegisterTenantPlanServiceServer(g, s.TenantPlan())
+	RegisterUsageDayServiceServer(g, s.UsageDay())
 	RegisterTenantSecretServiceServer(g, s.TenantSecret())
 	RegisterAccessServiceServer(g, s.Access())
 	RegisterArchivedServiceServer(g, s.Archived())
@@ -63,6 +69,9 @@ type UnimplementedServer struct {
 	TenantServer       TenantServiceServer
 	BoardServer        BoardServiceServer
 	OperatorKeyServer  OperatorKeyServiceServer
+	PlanServer         PlanServiceServer
+	TenantPlanServer   TenantPlanServiceServer
+	UsageDayServer     UsageDayServiceServer
 	TenantSecretServer TenantSecretServiceServer
 	AccessServer       AccessServiceServer
 	ArchivedServer     ArchivedServiceServer
@@ -78,6 +87,13 @@ func (UnimplementedServer) Tenant() TenantServiceServer { return UnimplementedTe
 func (UnimplementedServer) Board() BoardServiceServer   { return UnimplementedBoardServiceServer{} }
 func (UnimplementedServer) OperatorKey() OperatorKeyServiceServer {
 	return UnimplementedOperatorKeyServiceServer{}
+}
+func (UnimplementedServer) Plan() PlanServiceServer { return UnimplementedPlanServiceServer{} }
+func (UnimplementedServer) TenantPlan() TenantPlanServiceServer {
+	return UnimplementedTenantPlanServiceServer{}
+}
+func (UnimplementedServer) UsageDay() UsageDayServiceServer {
+	return UnimplementedUsageDayServiceServer{}
 }
 func (UnimplementedServer) TenantSecret() TenantSecretServiceServer {
 	return UnimplementedTenantSecretServiceServer{}
@@ -99,6 +115,9 @@ type StaticServer struct {
 	TenantServer       TenantServiceServer
 	BoardServer        BoardServiceServer
 	OperatorKeyServer  OperatorKeyServiceServer
+	PlanServer         PlanServiceServer
+	TenantPlanServer   TenantPlanServiceServer
+	UsageDayServer     UsageDayServiceServer
 	TenantSecretServer TenantSecretServiceServer
 	AccessServer       AccessServiceServer
 	ArchivedServer     ArchivedServiceServer
@@ -113,6 +132,9 @@ type StaticServer struct {
 func (s StaticServer) Tenant() TenantServiceServer             { return s.TenantServer }
 func (s StaticServer) Board() BoardServiceServer               { return s.BoardServer }
 func (s StaticServer) OperatorKey() OperatorKeyServiceServer   { return s.OperatorKeyServer }
+func (s StaticServer) Plan() PlanServiceServer                 { return s.PlanServer }
+func (s StaticServer) TenantPlan() TenantPlanServiceServer     { return s.TenantPlanServer }
+func (s StaticServer) UsageDay() UsageDayServiceServer         { return s.UsageDayServer }
 func (s StaticServer) TenantSecret() TenantSecretServiceServer { return s.TenantSecretServer }
 func (s StaticServer) Access() AccessServiceServer             { return s.AccessServer }
 func (s StaticServer) Archived() ArchivedServiceServer         { return s.ArchivedServer }
@@ -127,6 +149,9 @@ type Client interface {
 	Tenant() TenantServiceClient
 	Board() BoardServiceClient
 	OperatorKey() OperatorKeyServiceClient
+	Plan() PlanServiceClient
+	TenantPlan() TenantPlanServiceClient
+	UsageDay() UsageDayServiceClient
 	TenantSecret() TenantSecretServiceClient
 	Access() AccessServiceClient
 	Archived() ArchivedServiceClient
@@ -143,6 +168,9 @@ func NewClient(c *grpc.ClientConn) Client {
 		_Tenant:       NewTenantServiceClient(c),
 		_Board:        NewBoardServiceClient(c),
 		_OperatorKey:  NewOperatorKeyServiceClient(c),
+		_Plan:         NewPlanServiceClient(c),
+		_TenantPlan:   NewTenantPlanServiceClient(c),
+		_UsageDay:     NewUsageDayServiceClient(c),
 		_TenantSecret: NewTenantSecretServiceClient(c),
 		_Access:       NewAccessServiceClient(c),
 		_Archived:     NewArchivedServiceClient(c),
@@ -159,6 +187,9 @@ type client struct {
 	_Tenant       TenantServiceClient
 	_Board        BoardServiceClient
 	_OperatorKey  OperatorKeyServiceClient
+	_Plan         PlanServiceClient
+	_TenantPlan   TenantPlanServiceClient
+	_UsageDay     UsageDayServiceClient
 	_TenantSecret TenantSecretServiceClient
 	_Access       AccessServiceClient
 	_Archived     ArchivedServiceClient
@@ -173,6 +204,9 @@ type client struct {
 func (c *client) Tenant() TenantServiceClient             { return c._Tenant }
 func (c *client) Board() BoardServiceClient               { return c._Board }
 func (c *client) OperatorKey() OperatorKeyServiceClient   { return c._OperatorKey }
+func (c *client) Plan() PlanServiceClient                 { return c._Plan }
+func (c *client) TenantPlan() TenantPlanServiceClient     { return c._TenantPlan }
+func (c *client) UsageDay() UsageDayServiceClient         { return c._UsageDay }
 func (c *client) TenantSecret() TenantSecretServiceClient { return c._TenantSecret }
 func (c *client) Access() AccessServiceClient             { return c._Access }
 func (c *client) Archived() ArchivedServiceClient         { return c._Archived }

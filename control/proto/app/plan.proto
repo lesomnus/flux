@@ -1,0 +1,238 @@
+edition = "2023";
+
+package flux;
+
+import "app/board.proto";
+import "flux/payday/tenant.proto";
+import "google/protobuf/timestamp.proto";
+import "orm.proto";
+import "payday.proto";
+
+option features.field_presence = IMPLICIT;
+option go_package = "github.com/lesomnus/flux/control";
+
+// Plan is what the operator offers: how much a tenant may use, and what of flux it
+// has. It is nobody's in particular, and only the operator reads or writes one; a
+// tenant hears of its own from `UsageService.Get`.
+//
+// The quotas are soft. They are looked at every few minutes, and what a tenant
+// writes meanwhile is over them (docs/control.md).
+message Plan {
+  bytes id = 1 [(orm.field) = {
+    type: TYPE_UUID
+    key: true
+    default: ""
+  }];
+
+  string alias = 4;
+  string name = 5;
+  string desc = 6;
+
+  // Replaced whole by a Patch that names it, as are the messages below.
+  Quotas quotas = 8;
+  PlanFeatures features = 9;
+
+  // What a board that says nothing of it keeps.
+  Retention retention_default = 10;
+  // The most that a board keeps, whatever it says; 0 is no bound.
+  Retention retention_max = 11;
+
+  // Whether a tenant that is far over is made read-only.
+  bool enforce = 12;
+
+  // How much of a quota is far over it, in percent. 0 is stored as 150.
+  uint32 grace_percent = 16;
+
+  // Whether tenants that appear from now on have it. Of one plan at most: saying so
+  // of another takes it from the one before.
+  bool initial = 17;
+
+  google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
+  google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
+  google.protobuf.Timestamp date_created = 15 [(orm.field) = {
+    immutable: true
+    default: ""
+  }];
+
+  option (orm.message) = {
+    rpc: {
+      add: {}
+      get: {}
+      patch: {}
+      erase: {}
+    }
+    indexes: [
+      {
+        name: "page"
+        refs: [
+          {name: "date_created", number: 15},
+          {name: "id", number: 1}
+        ]
+      },
+      {
+        name: "slug"
+        refs: [{name: "alias", number: 4}]
+        unique: true
+      }
+    ]
+  };
+  option (payday.entity) = {
+    domain: 10
+    global: {writes: {}}
+    list: {
+      order: [
+        {field: {name: "date_created", number: 15}},
+        {field: {name: "id", number: 1}}
+      ]
+      by: [{name: "ref"}]
+      size: 100
+      max: 100
+    }
+  };
+}
+
+// Quotas are how much a tenant may use. In a plan, 0 and unsaid are no quota. In
+// what a tenant has instead of its plan's, unsaid is the plan's and 0 is no quota.
+message Quotas {
+  // Of a calendar month of UTC: messages, reactions, edits and removals alike, as
+  // the message server counts events.
+  int64 month_events = 1 [features.field_presence = EXPLICIT];
+  // Text and content that is stored now.
+  int64 stored_bytes = 2 [features.field_presence = EXPLICIT];
+  // Files that messages carry now.
+  int64 file_bytes = 3 [features.field_presence = EXPLICIT];
+  // Never makes a tenant read-only; with `enforce`, no board is added far over it.
+  int64 boards = 4 [features.field_presence = EXPLICIT];
+}
+
+// What of flux a plan has. What it lacks is off at the message server whatever a
+// board says, but for `holds`: a board that has messages wait goes on doing so, as
+// they would appear unseen otherwise. No board starts to.
+message PlanFeatures {
+  bool files = 1;
+  bool search = 2;
+  bool webhooks = 3;
+  bool holds = 4;
+}
+
+// How a tenant stands to its quotas: the worst of them.
+enum Standing {
+  STANDING_UNSPECIFIED = 0;
+  STANDING_OK = 1;
+  // At 80 % of one.
+  STANDING_NEAR = 2;
+  STANDING_OVER = 3;
+  // At the plan's `grace_percent` of one.
+  STANDING_FAR_OVER = 4;
+}
+
+// TenantPlan is which plan a tenant has, and what is particular to the tenant. A
+// tenant without one, or whose row names no plan, has no quota and every feature.
+//
+// `TenantPlanService.Assign` writes it. It is a row of its own because the tenant is
+// payday's, and is read on every sign-in.
+message TenantPlan {
+  bytes id = 1 [(orm.field) = {
+    type: TYPE_UUID
+    key: true
+    default: ""
+  }];
+  Tenant tenant = 2 [(orm.edge) = {immutable: true}];
+
+  Plan plan = 8 [(orm.edge) = {nullable: true}];
+
+  // Instead of the plan's, each that is said.
+  Quotas overrides = 9;
+
+  // Never read-only, however far over.
+  bool exempt = 10;
+
+  // As it was last found, and since when. Written when it changes and not before,
+  // so the row is new to the message server exactly then.
+  Standing standing = 11;
+  google.protobuf.Timestamp date_standing = 12 [(orm.field) = {nullable: true}];
+
+  google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
+  google.protobuf.Timestamp date_created = 15 [(orm.field) = {
+    immutable: true
+    default: ""
+  }];
+
+  option (orm.message) = {
+    rpc: {
+      add: {}
+      get: {}
+      patch: {}
+    }
+    indexes: [{
+      name: "of"
+      refs: [{name: "tenant", number: 2}]
+      unique: true
+    }]
+  };
+  option (payday.entity) = {
+    domain: 11
+    erase: {hard: {}}
+    closed: {
+      add: {why: "TenantPlanService.Assign makes one"}
+      patch: {why: "TenantPlanService.Assign changes it"}
+    }
+  };
+}
+
+// UsageDay is what a tenant used on a day of UTC, as the message server said when it
+// was last asked. It is written every few minutes, past the trail, and no call
+// reads it as it is: `UsageService` does.
+message UsageDay {
+  bytes id = 1 [(orm.field) = {
+    type: TYPE_UUID
+    key: true
+    default: ""
+  }];
+  Tenant tenant = 2 [(orm.edge) = {immutable: true}];
+
+  // `2026-12-25`
+  string day = 8 [(orm.field) = {immutable: true}];
+
+  // Written on the day.
+  int64 events = 9;
+  int64 bytes = 10;
+  int64 active = 11;
+
+  // What was stored, and how many boards there were, when the day was last looked at.
+  int64 stored_events = 12;
+  int64 stored_bytes = 16;
+  int64 file_bytes = 17;
+  int64 boards = 18;
+  // Whether that is known: not of the days before flux began to look.
+  bool sampled = 19;
+
+  google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
+  google.protobuf.Timestamp date_created = 15 [(orm.field) = {
+    immutable: true
+    default: ""
+  }];
+
+  option (orm.message) = {
+    rpc: {}
+    indexes: [
+      {
+        name: "of"
+        refs: [
+          {name: "tenant", number: 2},
+          {name: "day", number: 8}
+        ]
+        unique: true
+      },
+      {
+        name: "by_day"
+        refs: [{name: "day", number: 8}]
+      }
+    ]
+  };
+  option (payday.entity) = {
+    domain: 12
+    erase: {hard: {}}
+    trail: {off: {why: "readings of a counter that the message server keeps, taken anew every few minutes; nobody decided anything"}}
+  };
+}

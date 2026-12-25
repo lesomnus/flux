@@ -41,7 +41,7 @@ func newServerMetrics(r *metrics.Registry) *serverMetrics {
 		sends:      r.Counter("flux_sends_total", "Events sent, by what became of them: stored, held, duplicate or an error code.", "result"),
 		latency:    r.Histogram("flux_send_seconds", "Time to store and publish an event, of those stored.", metrics.Latencies),
 		pages:      r.Histogram("flux_page_seconds", "Time to answer a GET of the events of a room.", metrics.Latencies),
-		refused:    r.Counter("flux_rate_limited_total", "Refusals for a rate, by whose it was.", "limit"),
+		refused:    r.Counter("flux_rate_limited_total", "Refusals for a rate, by whose it was, and of writes to a restricted board.", "limit"),
 		held:       r.Counter("flux_held_total", "Messages kept back for staff or hidden until they look, by cause.", "cause"),
 		decided:    r.Counter("flux_held_decided_total", "Messages that waited, by what became of them.", "result"),
 		reports:    r.Counter("flux_reports_total", "Reports made by participants."),

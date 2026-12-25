@@ -71,7 +71,22 @@ type Tenant struct {
 	// Secret keys the HMAC that anonymous subjects are derived with. Changing it
 	// makes every anonymous participant of the tenant somebody else.
 	Secret []byte
+	// NoWebhooks is of a tenant whose plan has none: none is added, and nothing is
+	// delivered to those there are.
+	NoWebhooks bool
 }
+
+// NoWebhooks tells the sender of webhooks whose are not to be delivered. A directory
+// that does not answer withholds nothing.
+func NoWebhooks(d Directory) func(ctx context.Context, tenant string) bool {
+	return func(ctx context.Context, tenant string) bool {
+		t, err := d.Tenant(ctx, tenant)
+		return err == nil && t.NoWebhooks
+	}
+}
+
+// RestrictedQuota restricts the boards of a tenant that is far over its plan.
+const RestrictedQuota = "quota"
 
 type Board struct {
 	ID         string
@@ -88,6 +103,9 @@ type Board struct {
 	Features   Features
 	Moderation Moderation
 	Files      Files
+	// Restricted is why nothing may be written for now, or empty. Reading, taking
+	// back and all that staff do go on.
+	Restricted string
 }
 
 // Retention bounds what a room keeps. Zero means no bound.

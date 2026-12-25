@@ -181,7 +181,7 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "can_write", "can_react", "can_pin", "read_seq", "refused" }`. The last five are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
+| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "can_write", "can_react", "can_pin", "read_seq", "refused" }`. The last five are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned" \| "restricted", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, or for every participant of a board where nothing can be written for now (`restricted`, below; `until` is null), and null for everybody else. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
@@ -231,6 +231,15 @@ Errors are the HTTP status and `{ "error": { "code", "message" } }`:
 `muted` are 403, and have `until`, a time, unless it is for good. When `already`
 is about a reaction the caller has already made, the error has `event_id`, the id of
 that reaction. Sending an id that another participant used in the room is `already`.
+
+`restricted` is 403 as well, over HTTP and in the `err` of a socket: the board is read-only
+for everybody for now, whatever their role, and nobody did anything wrong. Its `reason` says
+why; there is one, `quota`: the tenant is far over what its plan includes
+([control.md](control.md#plans)). It is answered to every event but `m.redaction`, and to
+asking to upload a file; reading, taking back, reports and all of `/v1/admin` go on. It has no
+`until` and no `retry_after`, as nobody knows when it ends: do not send again by itself, and
+read `GET R` now and then, whose `can_write` is true and `refused` null once it is over. No
+event tells of its beginning or its end. A later server may have other reasons.
 
 `rate_limited` and `unavailable` have `retry_after`, in whole seconds, which over HTTP
 is the `Retry-After` header as well; pages of other origins may read the header. For
@@ -783,7 +792,8 @@ POST T/webhooks
 
 Without `board` it hears of all boards of the tenant. Without `secret` one is made. The
 URL is `https`. `PATCH` takes any of `url`, `secret`, `kinds` and `disabled`. A tenant has
-20 at most.
+20 at most. Where the plan of the tenant has no webhooks, adding one and turning one on is
+`forbidden`, and those there are hear of nothing; they can be read, turned off and deleted.
 
 | kind | when | `data` |
 | --- | --- | --- |
