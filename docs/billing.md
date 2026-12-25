@@ -108,7 +108,7 @@ levyan-admin grant add --workspace TENANT --limit 500000 --yes flux flux.quota.e
 ```
 
 **Plans and payers of a tenant take a levyan with these two changes**, which are not in its `main` yet:
-[LEVYAN_PR1](LEVYAN_PR1) and [LEVYAN_PR2](LEVYAN_PR2). `control/go.mod` and
+[lesomnus/levyan#97](https://github.com/lesomnus/levyan/pull/97) and [lesomnus/levyan#98](https://github.com/lesomnus/levyan/pull/98). `control/go.mod` and
 `deploy/compose.levyan.yaml` name the commit of the second.
 
 At flux:
