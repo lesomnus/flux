@@ -33,7 +33,7 @@ POST /v1/session
   "participant": { "id": "p_...", "kind": "anon" | "user", "name": "...", "roles": [] },
   "can_write": true,
   "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...",
-             "features": { "typing": true, "presence": true, "room_list": false, "files": true },
+             "features": { "typing": true, "presence": true, "room_list": false, "search": false, "files": true },
              "files": { "max_bytes": 10485760, "max_count": 10, "types": ["image/*", "application/pdf"] } } }
 ```
 
@@ -192,6 +192,8 @@ message are the server's summary of those events, current as of the read.
 | `GET /v1/boards/{board}/rooms?mine=1&order=recent\|name&cursor=&limit=` | rooms, below |
 | `GET /v1/boards/{board}/unread?cursor=&limit=` | the caller's rooms with something new in them, below |
 | `GET /v1/boards/{board}/mentions?cursor=&limit=` | the messages that mention the caller, below |
+| `GET R/search?q=&before=&limit=` | the messages of the room with certain words, below |
+| `GET /v1/boards/{board}/search?q=&room=&before=&limit=` | the same over the board, or in the room named |
 
 Both lists of events answer `{ "events": [...], "head_seq": 42 }`. `view=log` adds the room's
 `floor_seq` and `generation`, and takes `after` or `before`, not both; with neither it starts at the
@@ -210,8 +212,8 @@ counted yet.
 `limit` is 50 when absent and at most 200. `floor_seq` is the oldest seq still
 kept (section 8); a reader asking below it gets what is left.
 
-A board with `public_read` answers the `GET`s of a room but `held`, `counts` and `rooms` without
-`mine` with no token, and marks them
+A board with `public_read` answers the `GET`s of a room but `held`, `counts`, `search` and `rooms`
+without `mine` with no token, and marks them
 cacheable for a few seconds (`Cache-Control: public, max-age=2`). Nothing else is ever
 cacheable: a `GET` with a token is answered with `Cache-Control: private, no-store`,
 on a public board as well, and an error with `no-store`. These `GET`s have
@@ -233,7 +235,7 @@ is the `Retry-After` header as well; pages of other origins may read the header.
 `unavailable` it is a guess of 1 to 3 seconds, so that clients do not all come back at
 once: wait longer each time. What is limited is what a participant sends to a board,
 what everybody sends to a room, the sessions and the sockets opened from an address,
-and the typing signals of a socket. A refused send stored nothing, and is sent again
+the typing signals of a socket, and searches. A refused send stored nothing, and is sent again
 with the same `id`. A redaction does not count against its room, so that a flooded
 one can be cleaned.
 
@@ -408,6 +410,37 @@ to, other than mentions: ask again now and then.
 The messages of the board that mention the caller, the newest first, for as long as they
 are kept and not redacted. `read` says whether the caller's read position is past it. It
 needs a participant (403).
+
+### Search
+
+```
+GET /v1/boards/demo/search?q=의자 meeting
+{ "results": [ { "room": "lobby", "matches": [[6, 8], [10, 17]], "event": { ... } } ],
+  "complete": true, "next": "..." }
+```
+
+Where the board has the feature `search`; 403 elsewhere. Whoever reads the board may
+search it, and one with `public_read` answers without a token. The messages come the
+newest first, those of threads among them, with their summaries and without `my_reactions`.
+
+- `q` is words, all of which have to be there, in any order. Words in double quotes have
+  to follow each other. **A word is found inside others**: `의자` in `회의실의자를`, and `art`
+  in `party`. Case, full width and how a syllable of Hangul was typed make no difference.
+- One character will do. 100 characters and 10 words are the most (`too_large`); nothing
+  to look for is `invalid`.
+- What is looked at is the `body` as it is now, after edits, and the names of `files`. Not
+  `content`, nor names of people.
+- Redacted, held and hidden messages are not found, by their sender and by staff neither.
+- `matches` are where in `body` the first 20 matches are, from and to, for
+  `body.slice(from, to)`: they count as JavaScript does, in UTF-16. The list is empty
+  when only the name of a file matched.
+- `before` is the `next` of the page before. Messages written meanwhile do not move the
+  pages. **A page may have fewer results than `limit`, or none, and still have a `next`**:
+  only its absence is the end.
+- `complete` is `false` while messages from before the board turned search on are still
+  being added; for a minute at least.
+- A search that takes too long is `unavailable`. Asking the same again rarely helps: ask
+  for a longer word, or in one room. `rate_limited` is as for sends, but counted apart.
 
 ## 6. WebSocket
 
@@ -612,6 +645,7 @@ grants and log entries are integers.
 | `POST T/participants/{participant}/export` | admin | lines of JSON, everything about one |
 | `POST T/participants/{participant}/erase` | admin | how far it got |
 | `POST T/export` | admin | lines of JSON, the rooms and events of the tenant |
+| `GET T/search` | moderator | `results` |
 | `GET T/reports` | moderator | `reports` |
 | `GET T/held` | moderator | `held` |
 | `POST T/held/approve` | moderator | `results` |
@@ -691,6 +725,14 @@ the message is about something that is gone meanwhile, such as the root of its t
 - What waits for 30 days is dropped. Deleting its room drops it, too, and so does deleting its
   board, after an hour or more.
 - A message hidden by reports is not in this list, but in the next.
+
+### Search by staff
+
+`GET T/search?q=&board=&room=&participant=|user=&limit=&cursor=` is the search of section
+5 over all boards of the tenant that have the feature `search`, or less. The answer is the
+same with a `board` in each result, but as in other lists here the `next` of a page is the
+`cursor` of the one after it. A `board` without the feature is `forbidden`. No rate is
+kept, but common words over a large tenant may take too long: name a board then.
 
 ### Reports
 

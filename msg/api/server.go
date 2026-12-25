@@ -46,6 +46,8 @@ type Config struct {
 	// Webhooks is told what happens. Somebody has to run it for anything to be
 	// delivered.
 	Webhooks *webhook.Sender
+	// Search finds messages. Nil is the store.
+	Search Searcher
 	// Files is where what messages carry is kept. Without it no board takes files.
 	Files *files.Service
 }
@@ -71,6 +73,9 @@ func New(c Config) *Server {
 	if c.Webhooks == nil {
 		c.Webhooks = webhook.New(webhook.Config{Store: c.Store, Log: c.Log})
 	}
+	if c.Search == nil {
+		c.Search = c.Store
+	}
 	s := &Server{
 		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(), metrics: m,
 		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval, m.hub),
@@ -95,6 +100,7 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("GET /v1/ws", s.serveWS)
 	s.mux.HandleFunc("OPTIONS /v1/", preflight)
 	s.readRoutes()
+	s.searchRoutes()
 	s.fileRoutes()
 	s.adminRoutes()
 	return s
@@ -198,8 +204,11 @@ func (s *Server) explain(err error) *apiError {
 		return known
 	case errors.As(err, &refusal):
 		e := &apiError{Code: refusal.Code, Message: refusal.Message, EventID: refusal.EventID}
-		if e.Code == "rate_limited" { // it waits for staff
+		switch e.Code {
+		case "rate_limited": // it waits for staff
 			e.RetryAfter = 60
+		case "unavailable": // a search that took too long
+			e.RetryAfter = 1 + rand.IntN(3)
 		}
 		return e
 	case errors.As(err, &tooBig):
@@ -246,6 +255,7 @@ func (s *Server) board(ctx context.Context, id, origin string) (*directory.Board
 	if !b.AllowsOrigin(origin) {
 		return nil, refuse("forbidden", "the board does not allow this origin")
 	}
+	s.wantSearch(ctx, b)
 	return b, nil
 }
 

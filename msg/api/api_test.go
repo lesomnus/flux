@@ -83,6 +83,8 @@ boards:
   - {id: open, tenant: %[1]s, public_read: true}
   - {id: lobby, tenant: %[1]s, preset: chat, public_read: true, features: {room_list: true}}
   - {id: news, tenant: %[1]s, write: writers}
+  - {id: found, tenant: %[1]s, public_read: true, features: {search: true}}
+  - {id: closed, tenant: %[1]s, features: {search: true}}
   - {id: members, tenant: %[1]s, write: users, react: users, anonymity: "off"}
   - {id: fenced, tenant: %[1]s, public_read: true, origins: ["https://good.example"]}
 `, tenant, userSecret)

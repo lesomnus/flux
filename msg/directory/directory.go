@@ -161,6 +161,8 @@ type Features struct {
 	Presence bool
 	// RoomList lets whoever reads the board list all of its rooms.
 	RoomList bool
+	// Search has the messages of the board indexed, for whoever reads it to search.
+	Search bool
 	// Files lets messages carry files, where the server has a place for them.
 	Files bool
 }

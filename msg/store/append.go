@@ -93,6 +93,17 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		return nil, false, err
 	}
 
+	searched, err := s.searchedBoard(ctx, k.Tenant, k.Board)
+	if err != nil {
+		return nil, false, err
+	}
+	attached := d.Files
+	if searched.id != 0 && d.Type == TypeEdit { // what is edited keeps its files
+		if attached, err = s.attached(ctx, room.ID, *d.Target); err != nil {
+			return nil, false, err
+		}
+	}
+
 	size := len(d.Content)
 	if d.Body != nil {
 		size += len(*d.Body)
@@ -122,6 +133,9 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		QueryRow(func(row pgx.Row) error { return row.Scan(&e.Seq, &e.TS) })
 	if effect != nil {
 		effect(batch, room.ID)
+	}
+	if searched.id != 0 {
+		queueSearched(batch, searched.id, room.ID, &d, attached)
 	}
 	if len(d.Mentions) > 0 {
 		batch.Queue(`
@@ -351,6 +365,9 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 				WHERE room_id = $1 AND target = $2 AND type = 'm.edit'`, room, *other)
 		}
 		b.Queue(resolveReports, room, *other)
+		// Whether the board is searched or not: it may have been until a moment ago.
+		b.Queue(`DELETE FROM search_messages m USING events e
+			WHERE e.room_id = $1 AND e.id = $2 AND m.room_id = $1 AND m.seq = e.seq`, room, *other)
 	}, nil, nil, nil
 }
 

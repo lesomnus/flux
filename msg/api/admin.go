@@ -92,6 +92,7 @@ func (s *Server) adminRoutes() {
 	ofTenant("GET "+tenant+"/usage", admin.RoleModerator, s.adminUsage)
 	ofTenant("GET "+tenant+"/log", admin.RoleAdmin, s.adminLog)
 
+	ofTenant("GET "+tenant+"/search", admin.RoleModerator, s.adminSearch)
 	ofTenant("GET "+tenant+"/reports", admin.RoleModerator, s.adminReports)
 	ofTenant("GET "+tenant+"/held", admin.RoleModerator, s.adminHeld)
 	ofTenant("POST "+tenant+"/held/approve", admin.RoleModerator, s.adminApprove)

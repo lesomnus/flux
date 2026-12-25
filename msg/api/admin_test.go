@@ -56,7 +56,9 @@ boards:
   - {id: chat, tenant: %[1]s, preset: chat, anonymity: tenant}
   - {id: open, tenant: %[1]s, public_read: true, anonymity: tenant}
   - {id: news, tenant: %[1]s, write: writers}
-  - {id: theirs, tenant: %[2]s}
+  - {id: theirs, tenant: %[2]s, features: {search: true}}
+  - {id: found, tenant: %[1]s, public_read: true, anonymity: tenant, moderation: {hide_after: 1}, features: {search: true}}
+  - {id: found2, tenant: %[1]s, anonymity: tenant, moderation: {mode: hold_all}, features: {search: true}}
   - {id: careful, tenant: %[1]s, public_read: true, moderation: {mode: hold_all}}
   - {id: quiet, tenant: %[1]s, moderation: {mode: hold_anonymous, reports: users}}
   - id: rough
