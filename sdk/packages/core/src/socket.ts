@@ -47,9 +47,9 @@ export interface RoomSink {
 	/** The subscription is being asked for. */
 	onAsk(): void;
 	/** It was granted; the room's head was at `head`. */
-	onSub(head: number, floor: number): void;
+	onSub(head: number, floor: number, generation: string | null | undefined): void;
 	/** The server says unasked where the room is now. It may come before `onSub`. */
-	onHead(head: number, floor: number): void;
+	onHead(head: number, floor: number, generation: string | null | undefined): void;
 	onEvent(event: FluxEvent): void;
 	onTyping(participant: Participant, on: boolean): void;
 	onPresence(count: number): void;
@@ -241,17 +241,23 @@ export class Connection {
 		}
 		switch (f.op) {
 			case 'ready':
+				this.#sessions.left(this.#told, Number(f['expires_in']));
 				if (!this.#ready) this.#opened();
+				else this.#scheduleRenewal();
 				return;
 			case 'sub': {
-				const [head, floor] = [Number(f['head_seq']) || 0, Number(f['floor_seq']) || 0];
+				const at = [
+					Number(f['head_seq']) || 0,
+					Number(f['floor_seq']) || 0,
+					f['generation'] as string | null | undefined,
+				] as const;
 				if (f['ref'] === undefined) {
 					// Unasked, so it answers nothing that is pending.
-					this.#sink(f)?.onHead(head, floor);
+					this.#sink(f)?.onHead(...at);
 					return;
 				}
 				const p = this.#take(f['ref']);
-				if (p) this.#rooms.get(p.room)?.onSub(head, floor);
+				if (p) this.#rooms.get(p.room)?.onSub(...at);
 				return;
 			}
 			case 'ack':

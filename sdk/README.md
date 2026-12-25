@@ -120,6 +120,7 @@ from a single room has an error in its timeline, and the other rooms go on.
 
 `npx flux-keygen --kid acme-2026 --out flux.pem` makes a key and prints what to put
 under the tenant's `keys` in [the directory file](../docs/msg.md#the-directory-file).
+A control plane takes the public key instead, and gives the `kid` to sign with.
 In code it is `generateKey()`. Then a route tells the page who is signed in:
 
 ```ts
@@ -164,7 +165,14 @@ items with `.take(n)`.
 Everything rejects with a `FluxAdminError`; look at `code`. Reads that got no answer
 are tried twice more. A change is not, so after `network` it may have been made.
 The token does all that its role allows, so it stays on the backend, or in a console
-where staff type their own.
+where staff have their own. The control plane gives passes that end after 5 minutes:
+let `token` be a function that keeps one. It is asked again, with the pass that was
+refused, when the server does not take it any more.
+
+```ts
+let pass: string | undefined;
+createFluxAdmin({ url, token: async (refused) => (pass && pass !== refused ? pass : (pass = await getPass())) });
+```
 
 ### An announcement room
 
@@ -196,7 +204,7 @@ do not reject: they resolve to undefined and leave the reason in `error`.
 - A room's writes go out one at a time, in the order they were made. So a page
   writes to one room at most once per round trip, and one that is being retried
   holds up those behind it.
-- A write is tried 5 times, for some 5 to 10 seconds when the server refuses at
+- A write is tried 5 times, for some 5 to 15 seconds when the server refuses at
   once and longer when it does not answer. When the server says how long to wait
   (`rate_limited`), that is waited for, up to 30 seconds a time; a write that would
   have to wait longer fails at once, and its error has `retryAfter`. A `failed` message whose error is
@@ -214,9 +222,10 @@ do not reject: they resolve to undefined and leave the reason in `error`.
     (`timeline.maxEvents`), also while somebody is looking at them.
   - What retention removes on the server stays on a screen that has it.
   - A room that staff delete is emptied at once, in lists too while it is live. When
-    the news of it is lost, it is noticed at the first event whose seq the timeline
-    holds under another id, or on reconnecting. When the new room has already grown
-    past the old one by then, the two may be mixed until a reload.
+    the news of it is lost, the SDK finds out when it reconnects or reads the log. A
+    page that was there before the room was learns which life of the room it is in
+    within a second or so of the first event; deleted and written again before that,
+    old and new may be mixed until a reload.
 - `canWrite` and `canReact` are what was true when the room was last read. Nobody
   tells a page of a role that was granted or of a mute that was lifted: it hears of
   them with its next write, on reconnecting, or on `refresh()`. After staff change a
@@ -226,8 +235,8 @@ do not reject: they resolve to undefined and leave the reason in `error`.
 - Only messages are optimistic. A reaction, an edit and a redaction show when the
   server has answered.
 - A list from `room.list()` or `useMessages` is a page that was read, brought up
-  to date with the writes this page hears of. A reaction that was stored while the
-  page was being read may count twice until `refresh()`.
+  to date with the writes this page hears of: its own, and everybody's while the room
+  is live.
 - With `publicRead`, a reload within a few seconds of a write may not show it yet,
   and `myReactions` does not know the reactions made before the page loaded.
   Pressing one of them finds out.
@@ -241,8 +250,6 @@ do not reject: they resolve to undefined and leave the reason in `error`.
 - Typing and presence are hints. Somebody who goes silent stops typing after 6
   seconds; presence is an estimate.
 - A client holds 50 live rooms. The one after that gets an error in its timeline.
-- Session lifetimes are measured with the visitor's clock. A wrong one costs a
-  refused request now and then, not the session.
 
 ## Working on it
 

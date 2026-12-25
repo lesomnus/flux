@@ -164,15 +164,16 @@ describe('gaps', () => {
 		const a = t.client().flux.room(name);
 		const { flux, net } = t.client();
 		const b = flux.room(name);
-		await live(b);
+		await a.send('first');
+		await live(b); // and it knows which life of the room this is
 		let n = 0;
 		net.onDelivery = () => (n++ === 0 ? 'drop' : 'pass');
 		let stale = 2;
 		net.onRequest = (_, url) => (url.includes('after=') && stale-- > 0 ? Response.json({ events: [] }) : 'pass');
 		await a.send('0');
 		await a.send('1');
-		await until(() => shown(b).length === 2);
-		expect(shown(b)).toEqual(['0', '1']);
+		await until(() => shown(b).length === 3);
+		expect(shown(b)).toEqual(['first', '0', '1']);
 	});
 });
 
@@ -329,7 +330,9 @@ describe('typing and presence', () => {
 describe('agreement with the server', () => {
 	it('ends with the summaries the server has, after random writes over a bad network', async () => {
 		const name = freshRoom();
-		const clients = Array.from({ length: 3 }, () => t.client({ timeline: { pageSize: 20, gapDelay: 10 } }));
+		const clients = Array.from({ length: 3 }, () =>
+			t.client({ sendAttempts: 12, timeline: { pageSize: 20, gapDelay: 10 } }),
+		);
 		const rooms = clients.map((c) => c.flux.room(name));
 		await Promise.all(rooms.map(live));
 
@@ -394,7 +397,10 @@ describe('agreement with the server', () => {
 		const plain = (ms: readonly Message[]) => ms.map(({ mine: _, myReactions: __, sender, ...m }) => ({ ...m, by: sender?.id }));
 		for (const room of rooms) {
 			await until(() => room.timeline.getSnapshot().headSeq >= head, 'the timeline to catch up');
-			while (room.timeline.getSnapshot().hasMore) await room.timeline.loadMore();
+			while (room.timeline.getSnapshot().hasMore) {
+				await room.timeline.loadMore();
+				expect(room.timeline.getSnapshot().error).toBeNull();
+			}
 			expect(plain(room.timeline.getSnapshot().messages)).toEqual(plain(want));
 		}
 		expect(want.length).toBeGreaterThan(50);

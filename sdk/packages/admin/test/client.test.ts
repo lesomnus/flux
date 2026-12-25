@@ -165,6 +165,17 @@ describe('errors', () => {
 		expect(change.asked).toHaveLength(1);
 	});
 
+	it('have a pass that ended replaced once, for changes too', async () => {
+		let pass = 1;
+		const token = vi.fn((refused?: string) => (refused === `p${pass}` ? `p${++pass}` : `p${pass}`));
+		const { admin, asked } = client([refusal(401, 'unauthenticated'), {}], { token });
+		await admin.board('b').room('r').close();
+		expect(asked.map((x) => x.headers['Authorization'])).toEqual(['Bearer p1', 'Bearer p2']);
+		const never = client([refusal(401, 'unauthenticated')], { token: () => `x${Math.random()}` });
+		await expect(never.admin.me()).rejects.toMatchObject({ code: 'unauthenticated' });
+		expect(never.asked).toHaveLength(2);
+	});
+
 	it('come of a signal that fired', async () => {
 		const { admin, asked } = client([{}]);
 		await expect(admin.me({ signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'aborted' });

@@ -33,8 +33,6 @@ export interface Identity {
 	name?: string | undefined;
 }
 
-const HOUR = 3_600_000;
-
 /** @internal Holds the board's session token and gets a new one when it is time. */
 export class Sessions {
 	readonly state = new Value<SessionSnapshot>({
@@ -62,6 +60,8 @@ export class Sessions {
 	#closed = false;
 	/** Local time before which the server will not open a session. */
 	#notBefore = 0;
+	/** By how much the server's clock is ahead of the one here. */
+	#ahead = 0;
 	#ban: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(http: Http, board: string, identity: Identity) {
@@ -72,6 +72,19 @@ export class Sessions {
 
 	get current(): Session | null {
 		return this.#current;
+	}
+
+	/** What time it is for the server, to a second or so; the visitor's clock may be wrong. */
+	readonly serverNow = (): number => Date.now() + this.#ahead;
+
+	/** The server said how many seconds a token has left. */
+	left(token: string, seconds: number): void {
+		const s = this.#current;
+		if (!s || s.token !== token || !(seconds >= 0)) return;
+		const now = Date.now();
+		const ttl = Math.max(1_000, seconds * 1_000);
+		s.expires = now + ttl;
+		s.renew = Math.min(s.renew, now + ttl * 0.9);
 	}
 
 	get participant(): Participant | null {
@@ -146,19 +159,18 @@ export class Sessions {
 			if (this.#closed) throw new FluxError('closed', 'the client is closed');
 
 			const now = Date.now();
-			let ttl = Date.parse(w.expires_at) - now;
-			// Only an absolute time is given, so a wrong clock here gives a wrong
-			// lifetime. When it is absurd, assume the hour the protocol names and
-			// let a 401 correct it.
-			if (!(ttl > 0)) ttl = HOUR;
-			ttl = Math.min(ttl, 24 * HOUR);
-			const s: Session = { token: w.token, expires: now + ttl, renew: now + ttl * 0.9 };
-			const until = Date.parse((restriction as Restriction | null)?.until ?? '');
+			this.#ahead = Date.parse(w.expires_at) - w.expires_in * 1_000 - now || 0;
+			// Never less than a second, or a session that is all but over would be
+			// renewed without a pause.
+			const s: Session = { token: w.token, expires: now, renew: Infinity };
+			this.#current = s;
+			this.left(w.token, w.expires_in);
+			// A second more, since the server tells whole ones.
+			const until = Date.parse((restriction as Restriction | null)?.until ?? '') - this.#ahead + 1_000;
 			if (until < s.renew) s.renew = Math.max(until, now + 1_000);
 			clearTimeout(this.#ban);
 			// Nothing else may ask for a session while the page shows no form.
 			if (until) this.#ban = setTimeout(() => void this.renew(s.token).catch(() => {}), s.renew - now);
-			this.#current = s;
 			if (user || seed !== this.#beenAs) this.#been.clear();
 			this.#beenAs = seed;
 			if (w.participant) this.#been.add(w.participant.id);

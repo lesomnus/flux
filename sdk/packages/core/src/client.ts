@@ -43,7 +43,7 @@ export interface FluxOptions {
 	socket?: SocketOptions;
 	/** How timelines are kept. */
 	timeline?: TimelineOptions;
-	/** How many times to try a write before it fails. 5 by default, which is about 5 to 10 seconds when nothing answers at once. */
+	/** How many times to try a write before it fails. 5 by default, which is some 5 to 15 seconds when nothing answers at once. */
 	sendAttempts?: number;
 	/** The first delay between tries of a request, in ms; it doubles after that. 500 by default. */
 	retryDelay?: number;

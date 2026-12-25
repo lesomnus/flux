@@ -21,7 +21,7 @@ export type SigningKey = string | Uint8Array | PrivateJwk | KeyObject;
 /** What {@link signUserToken} takes. */
 export interface UserTokenOptions {
 	key: SigningKey;
-	/** The id the key is registered under at flux. */
+	/** The id the key is registered under at flux. The control plane gives one of its own. */
 	kid: string;
 	alg: Algorithm;
 	/** The site's own id of the user, 1 to 255 bytes. The same `sub` is the same participant on every board. */

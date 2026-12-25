@@ -27,10 +27,14 @@ export class FluxAdminError extends Error {
 	/** The HTTP status, when there was an answer. */
 	readonly status: number | undefined;
 
-	constructor(code: FluxAdminErrorCode, message: string, options: { status?: number; cause?: unknown } = {}) {
+	/** How long the server asked to wait, in milliseconds, when it said so. */
+	readonly retryAfter: number | undefined;
+
+	constructor(code: FluxAdminErrorCode, message: string, options: { status?: number; retryAfter?: number; cause?: unknown } = {}) {
 		super(message, options.cause === undefined ? undefined : { cause: options.cause });
 		this.code = code;
 		this.status = options.status;
+		this.retryAfter = options.retryAfter;
 	}
 
 	/** Whether the same call may succeed later without anything being changed. */
@@ -58,9 +62,12 @@ const codes = new Set<unknown>(Object.values(byStatus));
 
 /** @internal */
 export function answered(status: number, body: unknown): FluxAdminError {
-	const e = (body as { error?: { code?: unknown; message?: unknown } } | null | undefined)?.error;
+	const e = (body as { error?: { code?: unknown; message?: unknown; retry_after?: unknown } } | null | undefined)?.error;
 	const code = codes.has(e?.code)
 		? (e!.code as FluxAdminErrorCode)
 		: (byStatus[status] ?? (status >= 500 ? 'unavailable' : 'invalid'));
-	return new FluxAdminError(code, typeof e?.message === 'string' && e.message ? e.message : `HTTP ${status}`, { status });
+	return new FluxAdminError(code, typeof e?.message === 'string' && e.message ? e.message : `HTTP ${status}`, {
+		status,
+		...(Number(e?.retry_after) > 0 ? { retryAfter: Number(e?.retry_after) * 1000 } : {}),
+	});
 }

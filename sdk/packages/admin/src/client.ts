@@ -36,10 +36,12 @@ export interface AdminOptions {
 	url: string;
 	/**
 	 * The credential of staff or of the operator. As a function it is asked before
-	 * every call, so it can give one that is renewed. Whoever holds it can do all
+	 * every call, and once more, with the one that was refused, when the server does
+	 * not know it any more: a pass of the control plane ends after minutes, so keep
+	 * one and get another when `refused` is it. Whoever holds it can do all
 	 * that its role allows: keep it out of pages that visitors load.
 	 */
-	token: string | (() => string | Promise<string>);
+	token: string | ((refused?: string) => string | Promise<string>);
 	/** Used in place of the global `fetch`. */
 	fetch?: typeof fetch;
 	/** How many more times to try a read that got no answer. 2 by default. A change is never tried again. */

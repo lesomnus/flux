@@ -79,6 +79,8 @@ interface Sanction {
 interface Room {
 	board: string;
 	name: string;
+	/** Which life of the room this is. */
+	generation: string;
 	head: number;
 	floor: number;
 	log: Event[];
@@ -121,6 +123,8 @@ export class FakeServer {
 	/** Frames received, by op. */
 	readonly frames: { op: string; [key: string]: unknown }[] = [];
 	sessionTtl: number;
+	/** By how much its clock is ahead of the client's, in ms. `expires_at` and the ends of sanctions are by it. */
+	clockAhead = 0;
 
 	readonly #boards = new Map<string, FakeBoard>();
 	readonly #keys: Record<string, string>;
@@ -136,6 +140,7 @@ export class FakeServer {
 	readonly #wss: WebSocketServer;
 	readonly #opts: FakeOptions;
 
+	#lives = 0;
 	#drop = 0;
 	#hold = 0;
 	#held: (() => void)[] = [];
@@ -264,6 +269,7 @@ export class FakeServer {
 	/** What staff do. With `tell` false the frame about it is lost. */
 	setRoom(board: string, room: string, change: Overrides, tell = true): void {
 		const key = keyOf(board, room);
+		this.#make(board, room);
 		this.#overrides.set(key, { ...this.#overrides.get(key), ...change });
 		if (tell) this.tellRoom(board, room, false);
 	}
@@ -272,6 +278,16 @@ export class FakeServer {
 		this.#rooms.delete(keyOf(board, room));
 		this.#overrides.delete(keyOf(board, room));
 		if (tell) this.tellRoom(board, room, true);
+	}
+
+	#make(board: string, name: string): Room {
+		const key = keyOf(board, name);
+		let r = this.#rooms.get(key);
+		if (!r) {
+			r = { board, name, generation: `g${++this.#lives}`, head: 0, floor: 1, log: [], byId: new Map(), read: new Map() };
+			this.#rooms.set(key, r);
+		}
+		return r;
 	}
 
 	/** Bans or mutes a participant, or with null lets them be again. */
@@ -313,7 +329,7 @@ export class FakeServer {
 	#admit(who: Participant | null, room: string | null, mutes: boolean): void {
 		const s = who && this.#sanctions.get(who.id);
 		if (!s || (s.room !== undefined && s.room !== room) || (s.code === 'muted' && !mutes)) return;
-		if (s.until && Date.parse(s.until) <= Date.now()) return;
+		if (s.until && Date.parse(s.until) <= Date.now() + this.clockAhead) return;
 		throw new Refusal(403, s.code, `you are ${s.code} here`, { until: s.until });
 	}
 
@@ -392,6 +408,7 @@ export class FakeServer {
 				return {
 					head_seq: r?.head ?? 0,
 					floor_seq: r?.floor ?? 1,
+					generation: r?.generation ?? null,
 					write,
 					react,
 					closed,
@@ -406,9 +423,14 @@ export class FakeServer {
 				const r = this.#rooms.get(keyOf(board.id, name));
 				const log = r?.log ?? [];
 				if ((q.get('view') ?? 'messages') === 'log') {
-					return { ...readLog(log, q, limit), head_seq: r?.head ?? 0, floor_seq: r?.floor ?? 1 };
+					return {
+						...readLog(log, q, limit),
+						head_seq: r?.head ?? 0,
+						floor_seq: r?.floor ?? 1,
+						generation: r?.generation ?? null,
+					};
 				}
-				return readMessages(log, q, limit, session?.participant?.id);
+				return { ...readMessages(log, q, limit, session?.participant?.id), head_seq: r?.head ?? 0 };
 			}
 			case 'POST /events':
 				return this.#write(session!, name, body);
@@ -452,7 +474,8 @@ export class FakeServer {
 		this.#sessions.set(token, { board, participant, expires });
 		return {
 			token,
-			expires_at: new Date(expires).toISOString(),
+			expires_at: new Date(expires + this.clockAhead).toISOString(),
+			expires_in: secondsLeft(expires),
 			participant,
 			can_write: allowed(board.write ?? 'anyone', participant),
 			board: {
@@ -580,8 +603,7 @@ export class FakeServer {
 		}
 
 		if (!room) {
-			room = { board: board.id, name, head: 0, floor: 1, log: [], byId: new Map(), read: new Map() };
-			this.#rooms.set(key, room);
+			room = this.#make(board.id, name);
 		}
 		e.seq = ++room.head;
 
@@ -692,7 +714,8 @@ export class FakeServer {
 			return say(c, {
 				op: 'ready',
 				participant: s.participant,
-				expires_at: new Date(s.expires).toISOString(),
+				expires_at: new Date(s.expires + this.clockAhead).toISOString(),
+				expires_in: secondsLeft(s.expires),
 			});
 		}
 		if (!c.session) throw unauthenticated('hello comes first');
@@ -705,7 +728,7 @@ export class FakeServer {
 		switch (f.op) {
 			case 'sub': {
 				this.#admit(participant, name, false);
-				if (!c.subs.has(key) && c.subs.size >= MAX_SUBS) throw invalid('too many subscriptions');
+				if (!c.subs.has(key) && c.subs.size >= MAX_SUBS) throw new Refusal(413, 'too_large', 'a connection holds 50 subscriptions');
 				c.subs.add(key);
 				const frame = this.#subFrame(board.id, name);
 				if (this.#cross.left > 0) {
@@ -745,7 +768,7 @@ export class FakeServer {
 
 	#subFrame(board: string, room: string, head?: number) {
 		const r = this.#rooms.get(keyOf(board, room));
-		return { op: 'sub', board, room, head_seq: head ?? r?.head ?? 0, floor_seq: r?.floor ?? 1 };
+		return { op: 'sub', board, room, head_seq: head ?? r?.head ?? 0, floor_seq: r?.floor ?? 1, generation: r?.generation ?? null };
 	}
 
 	#presence(key: string): void {
@@ -767,6 +790,10 @@ function say(c: Client, frame: unknown): void {
 
 function keyOf(board: string, room: string): string {
 	return JSON.stringify([board, room]);
+}
+
+function secondsLeft(at: number): number {
+	return Math.max(0, Math.floor((at - Date.now()) / 1000));
 }
 
 function clone<T>(v: T): T {
@@ -810,7 +837,7 @@ function readLog(log: Event[], q: URLSearchParams, limit: number): { events: Eve
 	};
 }
 
-function readMessages(log: Event[], q: URLSearchParams, limit: number, me: string | undefined): unknown {
+function readMessages(log: Event[], q: URLSearchParams, limit: number, me: string | undefined): object {
 	const thread = q.get('thread') || null;
 	const order = q.get('order') ?? 'new';
 	const by: Record<string, (a: Event, b: Event) => number> = {

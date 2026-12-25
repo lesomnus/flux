@@ -79,6 +79,9 @@ describe('a head told unasked', () => {
 		server.tellHead('chat', name);
 		for (let i = 0; i < 3; i++) await room.send(`${i}`);
 		await until(() => room.timeline.getSnapshot().headSeq === 3);
+		// Somebody there before the room was asks once which life it is in.
+		await until(() => server.requests.some((r) => r.startsWith('GET') && !r.includes('/events')));
+		await pause();
 		const before = reads();
 		server.tellHead('chat', name);
 		server.tellHead('chat', name, 1); // read before the events that overtook it
@@ -166,7 +169,7 @@ it('is answered with the first event when the server lost the answer', async () 
 });
 
 it('renews before the session ends, on the socket that is open', async () => {
-	server.sessionTtl = 1_000;
+	server.sessionTtl = 2_000; // which is 1 whole second when it is told
 	const flux = client();
 	const room = flux.room(freshRoom());
 	await room.subscribe().ready;
@@ -272,6 +275,7 @@ it('reports a room the server will not subscribe, and leaves the others alone', 
 	const rooms = Array.from({ length: 51 }, () => flux.room(freshRoom()));
 	const all = await Promise.allSettled(rooms.map((r) => r.subscribe().ready));
 	expect(all.filter((r) => r.status === 'rejected')).toHaveLength(1);
+	expect(all.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'too_large' } });
 	expect(rooms.filter((r) => r.timeline.getSnapshot().status === 'live')).toHaveLength(50);
 });
 

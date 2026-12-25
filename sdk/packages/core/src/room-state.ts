@@ -31,6 +31,7 @@ const MAX_TIMEOUT = 2 ** 31 - 1;
 /** @internal */
 export class RoomState implements Store<RoomSnapshot> {
 	readonly #session: Store<SessionSnapshot>;
+	readonly #serverNow: () => number;
 	readonly #read: () => Promise<unknown>;
 	readonly #store = new Derived(() => this.#compute());
 
@@ -45,8 +46,9 @@ export class RoomState implements Store<RoomSnapshot> {
 	#end: ReturnType<typeof setTimeout> | undefined;
 	#disposed = false;
 
-	constructor(session: Store<SessionSnapshot>, read: () => Promise<unknown>) {
+	constructor(session: Store<SessionSnapshot>, serverNow: () => number, read: () => Promise<unknown>) {
 		this.#session = session;
+		this.#serverNow = serverNow;
 		this.#read = read;
 	}
 
@@ -126,8 +128,8 @@ export class RoomState implements Store<RoomSnapshot> {
 	}
 
 	#waitFor(end: number): void {
-		// At least a second, in case the clock here is ahead.
-		const left = Math.max(1_000, end - Date.now());
+		// A second more, since that is how well the server's clock is known.
+		const left = Math.max(0, end - this.#serverNow()) + 1_000;
 		this.#end = setTimeout(
 			() => {
 				if (left > MAX_TIMEOUT) return this.#waitFor(end);

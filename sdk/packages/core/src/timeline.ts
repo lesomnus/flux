@@ -246,6 +246,14 @@ export class Timeline implements Store<TimelineSnapshot> {
 		);
 	}
 
+	/** @internal The room is in another life than what is held is of; its head is at `head`. */
+	replaced(head: number): void {
+		if (head === 0) return this.deleted();
+		this.#reset();
+		this.#early = null;
+		if (this.#live) void this.#load(head);
+	}
+
 	/** @internal The socket is gone, or nobody is subscribed any more. */
 	down(status: 'reconnecting' | 'idle' | 'error', error: FluxError | null = null): void {
 		this.#live = false;
@@ -440,7 +448,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 		for (;;) {
 			const e = this.#ahead.get(this.#hi + 1);
 			if (e) run.push(e);
-			else if (this.#hi >= through) break;
+			else if (!(this.#hi < through)) break;
 			this.#hi++;
 		}
 		for (const seq of this.#ahead.keys()) if (seq <= this.#hi) this.#ahead.delete(seq);

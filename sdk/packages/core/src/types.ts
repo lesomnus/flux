@@ -202,6 +202,8 @@ export interface WireDraft {
 export interface WireSession {
 	token: string;
 	expires_at: string;
+	/** Seconds left. */
+	expires_in: number;
 	participant: Participant | null;
 	can_write: boolean;
 	board: Board;

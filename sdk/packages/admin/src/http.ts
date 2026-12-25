@@ -20,11 +20,11 @@ const RETRY_MS = 300;
 /** @internal */
 export class Http {
 	readonly #base: string;
-	readonly #token: () => string | Promise<string>;
+	readonly #token: (refused?: string) => string | Promise<string>;
 	readonly #fetch: typeof fetch;
 	readonly #retries: number;
 
-	constructor(base: string, token: () => string | Promise<string>, fetcher: typeof fetch, retries: number) {
+	constructor(base: string, token: (refused?: string) => string | Promise<string>, fetcher: typeof fetch, retries: number) {
 		this.#base = base;
 		this.#token = token;
 		this.#fetch = fetcher;
@@ -33,13 +33,24 @@ export class Http {
 
 	/** Makes a call; one that only reads is made again when it may help. */
 	async call<T>(c: Call): Promise<T> {
+		let token = await this.#token();
+		let renewed = false;
 		for (let tried = 0; ; tried++) {
 			try {
-				return await this.#once<T>(c);
+				return await this.#once<T>(c, token);
 			} catch (e) {
+				if (e instanceof FluxAdminError && e.code === 'unauthenticated' && !renewed) {
+					// Nothing was done, so a change can be asked for again as well.
+					renewed = true;
+					const next = await this.#token(token);
+					if (next === token) throw e;
+					token = next;
+					continue;
+				}
 				const again = e instanceof FluxAdminError && e.retryable && (c.method ?? 'GET') === 'GET';
 				if (!again || tried >= this.#retries) throw e;
-				await new Promise((r) => setTimeout(r, RETRY_MS * 2 ** tried * (0.5 + Math.random() / 2)));
+				const wait = RETRY_MS * 2 ** tried * (0.5 + Math.random() / 2);
+				await new Promise((r) => setTimeout(r, Math.max(e.retryAfter ?? 0, wait)));
 			}
 		}
 	}
@@ -50,19 +61,17 @@ export class Http {
 		return { items: items as T[], next: (next as string | undefined) || null };
 	}
 
-	async #once<T>({ method = 'GET', path, query = {}, body, signal, timeout = TIMEOUT_MS }: Call): Promise<T> {
+	async #once<T>({ method = 'GET', path, query = {}, body, signal, timeout = TIMEOUT_MS }: Call, token: string): Promise<T> {
 		const q = new URLSearchParams();
 		for (const [k, v] of Object.entries(query)) if (v !== undefined) q.set(k, String(v));
 
 		const gone = () => new FluxAdminError('aborted', 'aborted', { cause: signal?.reason });
 		if (signal?.aborted) throw gone();
-		const token = await this.#token();
 		const abort = new AbortController();
 		const stop = () => abort.abort();
 		signal?.addEventListener('abort', stop, { once: true });
 		const timer = setTimeout(stop, timeout);
 		try {
-			if (signal?.aborted) throw gone();
 			const res = await this.#fetch(`${this.#base}/v1/admin${path}${q.size > 0 ? `?${q}` : ''}`, {
 				method,
 				headers: {

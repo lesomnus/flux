@@ -27,6 +27,9 @@ try {
 		});
 		if (values.out !== undefined) writeFileSync(values.out, k.key, { flag: 'wx', mode: 0o600 });
 		console.log(`# Under "keys" of the tenant, in flux's directory file:\n${k.registration}`);
+		if (k.publicKey) {
+			console.log(`# Or register this with the control plane, and sign with the kid that it gives:\n${k.publicKey}`);
+		}
 		console.log(
 			values.out === undefined
 				? `# For the site's backend only, to sign with (kid ${k.kid}, ${k.alg}):\n${k.key}`
