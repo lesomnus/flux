@@ -22,6 +22,10 @@ export const fake = await new FakeServer({
 		{ id: 'rich', preset: 'comments', publicRead: true, content: { format: 'markdown', previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
 		{ id: 'talk', preset: 'chat', files, content: { format: 'markdown', previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
 		{ id: 'circle', preset: 'chat', roomList: true, search: true, memberRooms: { create: 'anyone' }, direct: { from: 'users' } },
+		{ id: 'pow', preset: 'comments', publicRead: true, guard: { challenge: { kind: 'pow', difficulty: 21 } } },
+		{ id: 'quick', preset: 'comments', publicRead: true, guard: { challenge: { kind: 'pow', difficulty: 12 } } },
+		{ id: 'captcha', preset: 'chat', guard: { challenge: { kind: 'captcha', provider: 'turnstile', siteKey: 'site' } } },
+		{ id: 'slow', preset: 'chat', guard: { slowMode: 20 } },
 		{ id: 'members', preset: 'comments', publicRead: true, write: 'users' },
 	],
 	keys: { test: secret },
@@ -32,10 +36,17 @@ export const token = (sub: string, name: string, roles: string[] = []) =>
 
 let html = '';
 /** Changes the script before it is served, to try what an older browser would do. */
-export const script = { change: (js: string) => js };
-const bundle = await readFile(at('../dist/flux-elements.iife.js'), 'utf8');
-const site = createServer((req, res) => {
-	if (req.url === '/flux.js') return void res.setHeader('Content-Type', 'text/javascript').end(script.change(bundle));
+export const script = { change: (js: string) => js, file: 'flux-elements.iife.js' };
+/** What the pages loaded of it, in the order they did. */
+export const loaded: string[] = [];
+const site = createServer(async (req, res) => {
+	const file = /^\/(flux-elements\.[\w.]+)/.exec(req.url!)?.[1];
+	if (file) {
+		loaded.push(file);
+		const js = await readFile(at(`../dist/${file}`), 'utf8').catch(() => null);
+		if (js === null) return void res.writeHead(404).end();
+		return void res.setHeader('Content-Type', 'text/javascript').end(script.change(js));
+	}
 	// The strictest policy that a page with it can have.
 	const csp = `default-src 'none'; script-src 'self'; style-src 'self'; connect-src ${fake.url} ${fake.url.replace('http', 'ws')}; img-src ${fake.url} blob:; require-trusted-types-for 'script'`;
 	res.setHeader('Content-Security-Policy', csp).setHeader('Content-Type', 'text/html; charset=utf-8').end(html);
@@ -52,7 +63,7 @@ export const problems: string[] = [];
 /** 403 and 404 are provoked. In WebKit the style that Playwright adds for a screenshot is refused. */
 const expected = /favicon|404|403|Refused to apply a stylesheet/;
 export async function open(body: string, o: Record<string, unknown> = {}, lang = 'en', dir = 'ltr') {
-	html = `<!doctype html><html lang="${lang}" dir="${dir}"><meta charset="utf-8"><title>t</title><script src="/flux.js" data-url="${fake.url}" defer></script><body>${body}</body></html>`;
+	html = `<!doctype html><html lang="${lang}" dir="${dir}"><meta charset="utf-8"><title>t</title><script src="/${script.file}" data-url="${fake.url}" defer></script><body>${body}</body></html>`;
 	const context = await browser.newContext({ viewport: { width: 640, height: 760 }, deviceScaleFactor: 1.5, ...o });
 	const page = await context.newPage();
 	page.setDefaultTimeout(8_000);

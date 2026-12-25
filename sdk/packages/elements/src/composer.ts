@@ -1,6 +1,6 @@
 import { type FluxError, isFluxError, type MessageDraft, type Participant, type UploadList } from '@lesomnus/flux';
-import { type Child, h, type VNode } from './dom.ts';
-import { PollForm } from './poll.ts';
+import { type Child, h, icon, type VNode } from './node.ts';
+import type { PollForm } from './poll.ts';
 import type { RoomElement } from './room.ts';
 
 export interface ComposerOptions {
@@ -29,11 +29,6 @@ const CLIP = 'M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.8 1
 
 const BARS = 'M5 20V11M12 20V4M19 20v-6';
 const SMILE = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.01M15 9.5v.01';
-
-export function icon(path: string): VNode {
-	const look = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
-	return h('svg', { ...look, 'aria-hidden': 'true' }, h('path', { d: path }));
-}
 
 /** A form for a message: text, files, whom it mentions. Its text outlives a redraw and a new client. */
 export class Composer {
@@ -250,13 +245,25 @@ export class Composer {
 		const tools = [
 			this.#polls &&
 				tool(this.#poll ? 'removePoll' : 'addPoll', BARS, this.#poll !== null, () => {
-					this.#poll = this.#poll ? null : new PollForm(host, id);
 					this.#lacks = false;
-					host.focusOn(this.#poll ? `${id}-option-0` : `${id}-poll`);
+					if (this.#poll) {
+						this.#poll = null;
+						return host.focusOn(`${id}-poll`);
+					}
+					host.act(
+						host.need('poll').then(({ PollForm }) => {
+							this.#poll = new PollForm(host, id);
+							host.focusOn(`${id}-option-0`);
+						}),
+					);
 				}),
 			tool('emoji', SMILE, this.#picking, () => {
-				this.#picking = !this.#picking;
-				host.focusOn(this.#picking ? `${id}-pick` : `${id}-emoji`);
+				host.act(
+					host.need('rich').then(() => {
+						this.#picking = !this.#picking;
+						host.focusOn(this.#picking ? `${id}-pick` : `${id}-emoji`);
+					}),
+				);
 			}),
 		];
 		const poll = this.#polls && this.#poll && wide('asking', this.#poll.view());
@@ -291,7 +298,7 @@ export class Composer {
 		];
 		const submit = h('button', { key: 'send', class: 'primary', part: 'button submit', 'aria-disabled': !this.options.free && host.waits !== null ? 'true' : null }, button());
 		const people = offer && this.#people(offer);
-		const uploads = state && state.uploads.length > 0 && wide('uploading', this.#list(state.uploads));
+		const uploads = state && state.uploads.length > 0 && wide('uploading', host.use('files')?.uploading(host, this.#uploads!, id));
 		const lacks = this.#lacks && wide('lacks', h('p', { class: 'error small', role: 'alert', part: 'error' }, host.t('pollNeeds')));
 		const wrong = problem && wide('wrong', h('p', { class: 'error small', role: 'alert', part: 'error' }, host.explain(problem)));
 		const said = [host.checks(this), !this.options.free && host.paces()];
@@ -348,49 +355,12 @@ export class Composer {
 		);
 	}
 
-	#list(uploads: ReturnType<UploadList['getSnapshot']>['uploads']): VNode {
-		const host = this.#host;
-		return h(
-			'ul',
-			{ class: 'uploads', part: 'uploads' },
-			uploads.map(({ key, file, status, progress, error }) =>
-				h(
-					'li',
-					{ key },
-					file.url && picture.test(file.type) && h('img', { src: file.url, alt: '' }),
-					h('span', { class: 'name', title: file.name }, file.name),
-					status === 'uploading' && h('progress', { value: progress, 'aria-label': host.t('uploading', { name: file.name }) }),
-					status === 'failed' && h('span', { class: 'error small', role: 'alert' }, host.explain(error)),
-					status === 'failed' &&
-						error?.retryable &&
-						h('button', { key: 'again', type: 'button', class: 'link', onclick: () => this.#uploads?.retry(key) }, host.t('tryAgain')),
-					h(
-						'button',
-						{
-							key: 'remove',
-							type: 'button',
-							'aria-label': host.t('remove', { name: file.name }),
-							onclick: () => {
-								this.#uploads?.remove(key);
-								host.focusOn(this.options.id);
-							},
-						},
-						'✕',
-					),
-				),
-			),
-		);
-	}
-
 	/** After a draw: the field is as high as its text. */
 	fit(): void {
 		const field = this.#field;
 		if (field) grow(field);
 	}
 }
-
-/** What a browser shows of what the server serves; the rest is a download. */
-export const picture = /^image\/(png|jpeg|gif|webp|avif)$/;
 
 function grow(field: HTMLTextAreaElement): void {
 	field.style.blockSize = 'auto';

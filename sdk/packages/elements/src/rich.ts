@@ -2,8 +2,8 @@
 // without HTML at any time, which a page may forbid with Trusted Types. A server that renders
 // draws the same.
 import type { BoardContent, Preview } from '@lesomnus/flux';
-import { type Block, type Inline, parse, safeURL } from '@lesomnus/flux-content';
-import { type Child, h, type VNode } from './dom.ts';
+import { type Block, type Inline, parse, safeURL, toText } from '@lesomnus/flux-content';
+import { type Child, h, type VNode } from './node.ts';
 
 export interface Looks {
 	content: BoardContent | null;
@@ -62,6 +62,9 @@ export function rich(body: string, { content, emoji: find, name }: Looks): Child
 	const [first] = tree;
 	return tree.length === 1 && first?.type === 'paragraph' ? inline(first.children) : blocks(tree);
 }
+
+/** A text in one line, without its marks. */
+export const plain = (body: string, { content, name }: Looks): string => toText(body, { format: content?.format ?? 'plain', name, urls: false });
 
 /** What is behind a link. All of it was written by strangers. */
 export function card(p: Preview): Child {

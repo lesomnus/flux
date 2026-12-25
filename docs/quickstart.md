@@ -33,7 +33,7 @@ the package for the site's backend that is used further down, and put them there
 ```sh
 mkdir -p ../my-site
 (cd sdk && npm ci && npm run build && npm pack -w @lesomnus/flux-server --pack-destination ../../my-site)
-cp sdk/packages/elements/dist/flux-elements.iife.js ../my-site/
+cp sdk/packages/elements/dist/flux-elements.all.iife.js ../my-site/
 ```
 
 The page, `../my-site/index.html`:
@@ -46,7 +46,7 @@ The page, `../my-site/index.html`:
   <title>My site</title>
 
   <!-- Once: the script, and where flux is -->
-  <script defer src="flux-elements.iife.js"
+  <script defer src="flux-elements.all.iife.js"
     data-url="http://localhost:8080"
     data-board="demo"></script>
 
@@ -95,7 +95,7 @@ The first build takes some minutes. Then:
 5. Paste the snippet into a page of yours, as the one above without its script and tags.
 
 The script comes from the console here, and your browser has to have accepted its
-certificate. For a real site, copy `flux-elements.iife.js` to the site.
+certificate. For a real site, copy `flux-elements.all.iife.js` to the site.
 
 `mia` at the same address is a moderator, and `olga` at
 <https://ops.flux.localhost:18443> runs the deployment. [console.md](console.md) has every
@@ -144,8 +144,8 @@ createServer(async (req, res) => {
     res.writeHead(204).end();
     const hook = JSON.parse(body);
     console.log('webhook', hook.kind, hook.room ?? '');
-  } else if (url.pathname === '/flux-elements.iife.js') {
-    res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(await readFile('flux-elements.iife.js'));
+  } else if (url.pathname === '/flux-elements.all.iife.js') {
+    res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(await readFile('flux-elements.all.iife.js'));
   } else {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await readFile('index.html'));
   }

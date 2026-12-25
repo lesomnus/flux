@@ -199,7 +199,7 @@ export function Embed({ board: b }: { board: Board }) {
 			{way === 'tag' && (
 				<>
 					<Snippet label={t.boards.withTag} code={tagSnippet(url, id, b)} />
-					<p className="hint">{t.boards.tagFile(<a href={elementsFile} download>{elementsFile.slice(1)}</a>)}</p>
+					<p className="hint">{t.boards.tagFile(<a href={wholeFile} download>{wholeFile.slice(1)}</a>)}</p>
 				</>
 			)}
 			{way === 'react' && <Snippet label={t.boards.withReact} code={reactSnippet(url, id, b)} />}
@@ -253,6 +253,8 @@ const options = (url: string, id: string, b: Board, indent: string) =>
 
 /** The tags of @lesomnus/flux-elements, which the console's own server has at this path (`npm run elements`). */
 export const elementsFile = '/flux-elements.iife.js';
+/** The same in one file, to copy; the other one loads what is next to it. */
+const wholeFile = '/flux-elements.all.iife.js';
 export const tagOf = (b: Board) => (b.preset === Preset.CHAT ? 'flux-chat' : 'flux-comments');
 
 export function tagSnippet(url: string, id: string, b: Board): string {

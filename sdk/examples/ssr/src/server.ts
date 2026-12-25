@@ -9,7 +9,8 @@ import { renderComments, renderCounts } from '@lesomnus/flux-server';
 
 const flux = { url: process.env['FLUX_URL'] ?? 'http://localhost:8080', board: process.env['FLUX_BOARD'] ?? 'demo' };
 const posts: Record<string, string> = { hello: 'Hello', second: 'The second post' };
-const script = await readFile(new URL(import.meta.resolve('@lesomnus/flux-elements/flux-elements.iife.js')));
+/** The script, and the parts that it loads from next to it. */
+const scripts = new URL('./', import.meta.resolve('@lesomnus/flux-elements/flux-elements.iife.js'));
 
 function send(res: ServerResponse, nonce: string, title: string, body: string): void {
 	res.setHeader(
@@ -24,7 +25,7 @@ function send(res: ServerResponse, nonce: string, title: string, body: string): 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>${title}</title>
-<script defer src="/flux-elements.js"></script>
+<script defer src="/flux-elements.iife.js"></script>
 <body>${body}</body>
 </html>`);
 }
@@ -51,8 +52,9 @@ async function list(res: ServerResponse): Promise<void> {
 export const server = createServer((req: IncomingMessage, res) => {
 	const path = req.url!.split('?')[0]!;
 	const slug = /^\/posts\/(\w+)$/.exec(path)?.[1];
-	if (path === '/flux-elements.js') return void res.setHeader('Content-Type', 'text/javascript').end(script);
-	const done = path === '/' ? list(res) : slug && Object.hasOwn(posts, slug) ? page(res, slug) : void res.writeHead(404).end();
+	const script = /^\/(flux-elements\.[\w.]+)$/.exec(path)?.[1];
+	const file = async (name: string) => void res.setHeader('Content-Type', 'text/javascript').setHeader('Access-Control-Allow-Origin', '*').end(await readFile(new URL(name, scripts)));
+	const done = script ? file(script) : path === '/' ? list(res) : slug && Object.hasOwn(posts, slug) ? page(res, slug) : void res.writeHead(404).end();
 	done?.catch((e: unknown) => {
 		console.error(e);
 		res.writeHead(500).end();

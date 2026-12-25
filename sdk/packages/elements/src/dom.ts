@@ -2,27 +2,9 @@
 // children match them. Nodes keep their identity by tag and key, so focus, scroll
 // position and what is being typed stay.
 
+import { type Child, h, flatten, type Props, type VNode } from './node.ts';
+
 type Handler = (e: any) => unknown;
-
-export interface Props {
-	key?: string;
-	/** Called once with the new element. */
-	ref?: (el: any) => void;
-	style?: Record<string, string>;
-	[name: string]: unknown;
-}
-
-export interface VNode {
-	tag: string;
-	props: Props;
-	children: Child[];
-}
-
-export type Child = VNode | string | number | null | undefined | false | Child[];
-
-export function h(tag: string, props?: Props | null, ...children: Child[]): VNode {
-	return { tag, props: props ?? {}, children };
-}
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = new Set(['svg', 'path']);
@@ -37,7 +19,7 @@ export function patch(parent: Node, children: Child[]): void {
 	const old = new Map(named([...parent.childNodes], (n) => [n.nodeName.toLowerCase(), drawn.get(n)?.props.key]));
 
 	const next: Node[] = [];
-	const now = named(flat(children, []), (c) => (typeof c === 'string' ? ['#text', undefined] : [c.tag, c.props.key]));
+	const now = named(flatten(children), (c) => (typeof c === 'string' ? ['#text', undefined] : [c.tag, c.props.key]));
 	for (const [k, c] of now) {
 		let node = old.get(k);
 		old.delete(k);
@@ -70,7 +52,7 @@ export function patch(parent: Node, children: Child[]): void {
  */
 export function adopt(parent: Node, children: Child[]): void {
 	const there = [...parent.childNodes].filter((n) => n instanceof Element);
-	const elements = flat(children, []).filter((c) => typeof c !== 'string');
+	const elements = flatten(children).filter((c) => typeof c !== 'string');
 	elements.forEach((c, i) => {
 		const el = there[i];
 		if (el?.localName !== c.tag || drawn.has(el)) return;
@@ -79,9 +61,6 @@ export function adopt(parent: Node, children: Child[]): void {
 		adopt(el, c.children);
 	});
 }
-
-/** The children as one list of elements and texts, without what draws nothing. */
-export const flatten = (children: Child[]): (VNode | string)[] => flat(children, []);
 
 /** Gives each a name that is its own among its siblings. */
 function named<T>(items: readonly T[], of: (x: T) => [string, string | undefined]): [string, T][] {
@@ -93,15 +72,6 @@ function named<T>(items: readonly T[], of: (x: T) => [string, string | undefined
 		seen.set(tag, n + 1);
 		return [`${tag}#${n}`, x];
 	});
-}
-
-function flat(children: Child[], out: (VNode | string)[]): (VNode | string)[] {
-	for (const c of children) {
-		if (Array.isArray(c)) flat(c, out);
-		else if (typeof c === 'object' && c !== null) out.push(c);
-		else if (c !== null && c !== undefined && c !== false && c !== '') out.push(String(c));
-	}
-	return out;
 }
 
 function dress(el: HTMLElement, was: Props, now: Props): void {

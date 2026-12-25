@@ -9,7 +9,7 @@
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
     "./static": { "types": "./dist/static.d.ts", "default": "./dist/static.js" },
     "./flux-elements.js": { "types": "./dist/index.d.ts", "default": "./dist/flux-elements.js" },
-    "./flux-elements.iife.js": "./dist/flux-elements.iife.js"
+    "./flux-elements.*.js": "./dist/flux-elements.*.js"
   },
   "types": "./dist/index.d.ts",
   "files": ["dist", "!dist/.tsbuildinfo", "!dist/**/*.png"],

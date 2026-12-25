@@ -63,7 +63,15 @@ func TestTheConsoleIsServedFromItsDirectory(t *testing.T) {
 		x.Equal("nosniff", res.Header.Get("X-Content-Type-Options"))
 	}
 
-	res, body := get(t, v.URL+"/console.json")
+	// Sites load parts of the tags from here, and nothing else.
+	x.NoError(os.WriteFile(filepath.Join(dir, "flux-elements.chat.js"), []byte("export {}"), 0o644))
+	res, body := get(t, v.URL+"/flux-elements.chat.js")
+	x.Equal("export {}", body)
+	x.Equal("*", res.Header.Get("Access-Control-Allow-Origin"))
+	res, _ = get(t, v.URL+"/")
+	x.Empty(res.Header.Get("Access-Control-Allow-Origin"))
+
+	res, body = get(t, v.URL+"/console.json")
 	x.Equal("application/json", res.Header.Get("Content-Type"))
 	var info map[string]any
 	x.NoError(json.Unmarshal([]byte(body), &info))

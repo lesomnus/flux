@@ -1,6 +1,9 @@
 import { type CaptchaParams, createFlux, type Flux, type FluxOptions, type Store } from '@lesomnus/flux';
 import type { PushLike } from './bell.ts';
-import { adopt, type Child, patch } from './dom.ts';
+import { adopt, patch } from './dom.ts';
+import { isMissing, load, part } from './later.ts';
+import type { Child } from './node.ts';
+import { type Part, type Parts, worker } from './parts.ts';
 import { en, fill, ko, type Strings } from './strings.ts';
 import { css } from './style.ts';
 
@@ -21,6 +24,8 @@ export interface Defaults {
 	 * whose site is told by a webhook.
 	 */
 	push?: ((flux: Flux) => PushLike) | undefined;
+	/** Where the worker for proof of work is, when it is not next to the script: see `createFlux`. */
+	proofWorker?: string | false;
 	/**
 	 * Gets the token of a captcha, for boards that ask anonymous visitors for one: it shows the widget of
 	 * `provider` in `container`, which is in the page and not in a shadow tree, next to where they write. It
@@ -76,6 +81,7 @@ function take(o: Pick<FluxOptions, 'url' | 'board' | 'userToken' | 'name'>, any:
 			flux: createFlux({
 				...o,
 				publicRead: any || !(known || live),
+				proofWorker: defaults.proofWorker ?? worker,
 				captcha: (params) => {
 					if (!made.writer || !defaults.captcha) throw new Error(`the board asks for a captcha of ${params.provider}: give configure() a \`captcha\``);
 					return made.writer.captcha(params, defaults.captcha);
@@ -183,7 +189,7 @@ export abstract class FluxElement extends Base {
 	}
 
 	/** @internal Whether what is shown was drawn by a server. */
-	protected get served(): boolean {
+	get served(): boolean {
 		return this.#served.length > 0;
 	}
 
@@ -229,12 +235,12 @@ export abstract class FluxElement extends Base {
 	}
 
 	/** @internal The visitor is about to write in here. */
-	protected writes(): void {
+	writes(): void {
 		if (this.#shared) this.#shared.writer = this;
 	}
 
 	/** @internal Ends the asking for a captcha, as the visitor wants to. */
-	protected dismiss: (() => void) | null = null;
+	dismiss: (() => void) | null = null;
 
 	/** @internal A place in the page for the widget, which the slot `captcha` shows. */
 	async captcha(params: CaptchaParams, ask: NonNullable<Defaults['captcha']>): Promise<string> {
@@ -317,7 +323,7 @@ export abstract class FluxElement extends Base {
 	}
 
 	/** @internal */
-	protected halt(): void {
+	halt(): void {
 		this.dismiss?.();
 		for (const stop of this.#stops.splice(0)) stop();
 		if (this.#shared) release(this.#shared);
@@ -325,37 +331,37 @@ export abstract class FluxElement extends Base {
 	}
 
 	/** @internal Whether any client of the board will do. */
-	protected get shares(): boolean {
+	get shares(): boolean {
 		return false;
 	}
 	/** @internal */
-	protected get needsRoom(): boolean {
+	get needsRoom(): boolean {
 		return true;
 	}
 	/** @internal Whether it follows the room, which takes a session in any case. */
-	protected get follows(): boolean {
+	get follows(): boolean {
 		return false;
 	}
 	/** @internal */
-	protected wait(fn: () => void): void {
+	wait(fn: () => void): void {
 		queueMicrotask(fn);
 	}
 	/** @internal */
-	protected abstract start(flux: Flux): void;
+	abstract start(flux: Flux): void;
 	/** @internal */
-	protected abstract view(): Child[];
+	abstract view(): Child[];
 	/** @internal */
-	protected beforeDraw(): void {}
+	beforeDraw(): void {}
 	/** @internal */
-	protected drawn(): void {}
+	drawn(): void {}
 
 	/** @internal Runs when the element leaves the page or begins anew. */
-	protected onStop(stop: () => void): void {
+	onStop(stop: () => void): void {
 		this.#stops.push(stop);
 	}
 
 	/** @internal Draws whenever the store changes, and gives it back. */
-	protected watch<T extends Store<unknown>>(store: T): T {
+	watch<T extends Store<unknown>>(store: T): T {
 		this.onStop(store.subscribe(() => this.update()));
 		return store;
 	}
@@ -369,7 +375,10 @@ export abstract class FluxElement extends Base {
 			if (!this.isConnected) return;
 			if (this.#shared) {
 				this.beforeDraw();
+				this.#lacks = false;
 				const view = this.view();
+				// What a server drew is not to change into less.
+				if (this.served && this.#lacks) return;
 				if (this.served) adopt(this.#body, view);
 				patch(this.#body, view);
 				for (const el of this.#served.splice(0)) el.remove();
@@ -379,6 +388,35 @@ export abstract class FluxElement extends Base {
 			}
 			for (const fn of this.#after.splice(0)) fn();
 		});
+	}
+
+	#lacks = false;
+
+	/** @internal Something that is loaded when it is needed; null until it is there, and it is drawn again then. */
+	use<K extends Part>(name: K): Parts[K] | null {
+		const there = part(name);
+		if (there) return there;
+		if (isMissing(name)) return null;
+		this.#lacks = true;
+		if (this.#awaited.has(name)) return null;
+		this.#awaited.add(name);
+		const over = () => {
+			this.#awaited.delete(name);
+			this.redraw();
+		};
+		load(name).then(over, over);
+		return null;
+	}
+	readonly #awaited = new Set<Part>();
+
+	/** @internal */
+	need<K extends Part>(name: K): Promise<Parts[K]> {
+		return load(name);
+	}
+
+	/** @internal Draws all of it again. */
+	redraw(): void {
+		this.update();
 	}
 
 	/** @internal Moves the focus to what has the id, once it is drawn, or to the first button of a group. */

@@ -1,6 +1,5 @@
 import type { Flux, NotificationLevel, Room } from '@lesomnus/flux';
-import { icon } from './composer.ts';
-import { type Child, h } from './dom.ts';
+import { type Child, h, icon } from './node.ts';
 import type { RoomElement } from './room.ts';
 import type { Strings } from './strings.ts';
 

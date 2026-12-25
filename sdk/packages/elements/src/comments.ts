@@ -1,7 +1,7 @@
 import type { CountList, Flux, InitialRoom, Message, MessageList, Order } from '@lesomnus/flux';
 import { isOn } from './base.ts';
 import { Composer } from './composer.ts';
-import { type Child, h, type VNode } from './dom.ts';
+import { type Child, h, type VNode } from './node.ts';
 import { RoomElement } from './room.ts';
 
 const PAGE = 20;
@@ -43,7 +43,7 @@ export class FluxComments extends RoomElement {
 	}
 
 	/** @internal */
-	protected override get follows(): boolean {
+	override get follows(): boolean {
 		return this.live;
 	}
 
@@ -53,7 +53,7 @@ export class FluxComments extends RoomElement {
 	}
 
 	/** @internal `renderComments` of flux-server puts it into the tag. */
-	protected override get initial(): InitialRoom | null {
+	override get initial(): InitialRoom | null {
 		if (this.#initial !== undefined) return this.#initial;
 		try {
 			return (this.#initial = JSON.parse(this.querySelector(':scope > script[data-flux]')?.textContent ?? 'null') as InitialRoom | null);
@@ -63,7 +63,7 @@ export class FluxComments extends RoomElement {
 	}
 
 	/** @internal */
-	protected override start(flux: Flux): void {
+	override start(flux: Flux): void {
 		super.start(flux);
 		// Somebody may have been faster than the script.
 		const typed = this.served && (this.byId(this.main.options.id) as HTMLTextAreaElement | null)?.value;
@@ -122,7 +122,7 @@ export class FluxComments extends RoomElement {
 	}
 
 	/** @internal */
-	protected makeMain(): Composer {
+	makeMain(): Composer {
 		return new Composer(this, {
 			id: 'write',
 			label: () => this.t('writeComment'),
@@ -138,11 +138,11 @@ export class FluxComments extends RoomElement {
 		this.#initial = null; // it lacks this
 		this.say(this.t(event.held ? 'postedHeld' : 'posted'));
 		this.tell('flux-message', { event, mine: true });
-		this.bell.wrote();
+		this.bell?.wrote();
 	}
 
 	/** @internal */
-	protected *shown(): Iterable<Message> {
+	*shown(): Iterable<Message> {
 		yield* this.#list?.getSnapshot().messages ?? [];
 		for (const { list } of this.#threads.values()) yield* list.getSnapshot().messages;
 	}
@@ -198,7 +198,7 @@ export class FluxComments extends RoomElement {
 	}
 
 	/** @internal */
-	protected view(): Child[] {
+	view(): Child[] {
 		if (this.isShut) return [this.shut()];
 		const list = this.#list!.getSnapshot();
 		const n = this.#counts?.getSnapshot().counts[0]?.messages;
@@ -216,7 +216,7 @@ export class FluxComments extends RoomElement {
 						{ id: 'title', class: 'grow', part: 'title' },
 						this.getAttribute('label') ?? (n === undefined ? this.t('comments', { n: '' }).trim() : this.many('commentsOne', 'comments', n)),
 					),
-					this.bell.button(),
+					this.bell?.button(),
 					h(
 						'select',
 						{
@@ -231,7 +231,7 @@ export class FluxComments extends RoomElement {
 						ORDERS.map((o) => h('option', { key: o, value: o }, this.t(o === 'new' ? 'sortNew' : o === 'old' ? 'sortOld' : 'sortTop'))),
 					),
 				),
-				this.bell.line(),
+				this.bell?.line(),
 				this.form(),
 				h('div', { key: 'notes' }, this.notes()),
 				list.error && this.#failure(() => void this.refresh()),
@@ -360,7 +360,7 @@ export class FluxComments extends RoomElement {
 	}
 
 	/** @internal */
-	protected override drawn(): void {
+	override drawn(): void {
 		super.drawn();
 		for (const { form } of this.#threads.values()) form.fit();
 	}
