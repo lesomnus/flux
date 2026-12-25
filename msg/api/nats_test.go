@@ -1,0 +1,103 @@
+package api
+
+import (
+	"net"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/nats-io/nats-server/v2/server"
+
+	"github.com/lesomnus/flux/msg/bus/natsbus"
+)
+
+func serveNATS(t *testing.T, port int) *server.Server {
+	t.Helper()
+	s, err := server.NewServer(&server.Options{Host: "127.0.0.1", Port: port, NoLog: true, NoSigs: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Start()
+	t.Cleanup(s.Shutdown)
+	if !s.ReadyForConnections(10 * time.Second) {
+		t.Fatal("NATS did not start")
+	}
+	return s
+}
+
+func startOnNATS(t *testing.T, tenant string, s *server.Server) *env {
+	t.Helper()
+	b, err := natsbus.Connect(natsbus.Options{URL: s.ClientURL()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.Close() })
+	return startWith(t, 0, tenant, &flakyBus{Bus: b})
+}
+
+func (s *socket) say(body string) {
+	s.Helper()
+	s.send(obj{"op": "send", "board": "chat", "room": "r", "event": message(body)})
+	s.next("ack")
+}
+
+func (s *socket) hears(body string) {
+	s.Helper()
+	if ev := s.next("event")["event"].(obj); ev["body"] != body {
+		s.Fatalf("want %q, got %v", body, ev)
+	}
+}
+
+func (s *socket) counts(n float64) {
+	s.Helper()
+	for s.next("presence")["count"] != n {
+	}
+}
+
+func TestNATS(t *testing.T) {
+	ns := serveNATS(t, -1)
+	tenant := "nats-" + uuid.NewString()
+	one, two := startOnNATS(t, tenant, ns), startOnNATS(t, tenant, ns)
+	a := one.join(one.anon("chat", "a"), "chat", "r")
+	// The first event after the answer to a subscription is heard, whoever took it in.
+	b := two.join(two.anon("chat", "b"), "chat", "r")
+	a.say("over")
+	b.hears("over")
+	b.say("and back")
+	a.hears("and back")
+
+	a.send(obj{"op": "typing", "board": "chat", "room": "r", "on": true})
+	b.next("typing")
+
+	c := two.join(two.anon("chat", "c"), "chat", "r")
+	a.counts(3)
+	b.counts(3)
+	c.send(obj{"op": "unsub", "board": "chat", "room": "r"})
+	a.counts(2)
+	// A process that dies says nothing, and is forgotten after three intervals.
+	two.bus.Close()
+	a.counts(1)
+}
+
+func TestNATSReconnect(t *testing.T) {
+	ns := serveNATS(t, -1)
+	tenant := "nats-" + uuid.NewString()
+	one, two := startOnNATS(t, tenant, ns), startOnNATS(t, tenant, ns)
+	a := one.join(one.anon("chat", "a"), "chat", "r")
+	near := one.join(one.anon("chat", "n"), "chat", "r")
+	b := two.join(two.anon("chat", "b"), "chat", "r")
+
+	port := ns.Addr().(*net.TCPAddr).Port
+	ns.Shutdown()
+	ns.WaitForShutdown()
+	a.say("into the void")
+	near.hears("into the void") // the same process needs no NATS
+
+	// The room stays quiet, and still b learns that it is behind.
+	serveNATS(t, port)
+	if at := b.next("sub"); at["head_seq"] != 1.0 || at["room"] != "r" || at["ref"] != nil {
+		t.Errorf("%v", at)
+	}
+	a.say("again")
+	b.hears("again")
+}
