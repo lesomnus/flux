@@ -80,7 +80,8 @@ Each entry is a word, or a part of one, and what to do: `reject`, `hold` or `mas
 
 ## Against abuse
 
-All of this is off until you turn it on, for a board, over the
+All of this is off until you turn it on. It is for messages, the options of a poll included; votes need the
+challenge and nothing else, and what your own backend posts is not looked at. You set it for a board, over the
 [API](protocol.md#guard) or in the [directory file](msg.md#the-directory-file) under
 `guard`. None of it touches your writers and moderators, but for shadow bans.
 
@@ -157,6 +158,7 @@ was sent meanwhile; the messages from before the ban are still there for all.
   they cannot pin or see that a report did anything;
 - the number (`seq`) of a message of theirs is used again by the next one of somebody else,
   and on a page that was open the order may change when it is loaded again;
+- links in their messages get no previews, and the list of who voted in a named poll does not have them;
 - the latest 100 of theirs in a room are kept, and for 30 days. Older ones are gone for them as well.
 
 Anonymous ones can do this too, of course, and then take a new seed. It is a way to win time, not a lock.

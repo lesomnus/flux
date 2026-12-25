@@ -1,15 +1,17 @@
 export type { MentionPage, PageQuery, RoomPage, RoomsQuery } from './board.ts';
 export { createFlux, type Flux, type FluxOptions } from './client.ts';
 export type { CountList, CountListSnapshot } from './counts.ts';
-export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason } from './errors.ts';
+export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason, type RestrictedReason } from './errors.ts';
 export {
 	checkFile,
+	type LocalFile,
 	type Upload,
 	type UploadList,
 	type UploadListSnapshot,
 	type UploadOptions,
 	type UploadSnapshot,
 } from './files.ts';
+export type { InitialCounts, InitialRoom } from './initial.ts';
 export type { ListOptions, ListSnapshot, MessageList } from './list.ts';
 export type { MentionList, MentionListOptions, MentionListSnapshot } from './mention-list.ts';
 export type { Followed, FollowPage, NotificationLevel, NotificationPrefs } from './notifications.ts';
@@ -27,10 +29,10 @@ export {
 	type SearchSnapshot,
 	type Segment,
 } from './search.ts';
-export type { SessionSnapshot } from './session.ts';
+export type { SessionKeeper, SessionSnapshot } from './session.ts';
 export type { ConnectionSnapshot, SocketOptions, WebSocketConstructor, WebSocketLike } from './socket.ts';
 export type { SeedStorage } from './storage.ts';
-export type { Store } from './store.ts';
+export type { Activity, Store } from './store.ts';
 export type { Timeline, TimelineOptions, TimelineSnapshot } from './timeline.ts';
 export {
 	allows,
@@ -54,4 +56,4 @@ export {
 	type RoomListing,
 	type Target,
 } from './types.ts';
-export { uuidv7 } from './uuid.ts';
+export { setRandomSource, uuidv7 } from './uuid.ts';

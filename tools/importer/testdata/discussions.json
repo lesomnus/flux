@@ -1,0 +1,4 @@
+{"data":{"repository":{"threads":{"pageInfo":{"hasNextPage":false,"endCursor":"Y3Vyc29y"},"nodes":[
+{"id":"D_kw1","number":5,"title":"2019/05/oak-chair","body":"# 2019/05/oak-chair\n\nA chair.\n\n[https://chairs.example/2019/05/oak-chair](https://chairs.example/2019/05/oak-chair)\n\n<!-- sha1: 0123 -->","author":{"login":"giscus"},"category":{"name":"Announcements","slug":"announcements"}},
+{"id":"D_kw2","number":6,"title":"How do I sit?","body":"Tell me","author":{"login":"ada"},"category":{"name":"Q&A","slug":"q-a"}}
+]}}}}

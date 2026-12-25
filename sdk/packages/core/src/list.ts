@@ -1,4 +1,5 @@
 import { asFluxError, type FluxError } from './errors.ts';
+import type { InitialRoom } from './initial.ts';
 import { type Outgoing, outgoingView, weave } from './outbox.ts';
 import { Derived, type Store } from './store.ts';
 import { erased, type FluxEvent, type Message, type Order, type Participant } from './types.ts';
@@ -17,6 +18,12 @@ export interface ListOptions {
 	 * room is live. What is about a message that is shown changes in place all the same.
 	 */
 	hold?: boolean;
+	/**
+	 * What a server read already. It shows at once, and `load()` reads again only when it
+	 * is old, or when the visitor may have something of their own in it. It is ignored when it
+	 * is of another room or order, or has nothing of `thread`.
+	 */
+	initial?: InitialRoom | undefined;
 }
 
 /** What a {@link MessageList} holds. */
@@ -106,15 +113,23 @@ export class MessageList implements Store<ListSnapshot> {
 	#seen = new Set<string>();
 	#listeners = 0;
 	#detach: (() => void) | null = null;
+	/** What is shown was read by somebody else, and is to be read again. */
+	#stale = false;
 
 	/** @internal */
-	constructor(host: ListHost, opts: ListOptions) {
+	constructor(host: ListHost, opts: ListOptions, first?: { page: Page; fresh: boolean }) {
 		this.#host = host;
 		this.#order = opts.order ?? 'new';
 		this.#thread = opts.thread ?? null;
 		this.#limit = opts.limit ?? 50;
 		this.#hold = opts.hold ?? false;
 		this.#store = new Derived(() => this.#compute());
+		if (!first) return;
+		this.#firstHead = first.page.headSeq;
+		this.#generation = first.page.generation;
+		this.#status = 'ready';
+		this.#stale = !first.fresh;
+		this.#take(first.page);
 	}
 
 	/** The list now. The same object until something changes. */
@@ -139,12 +154,13 @@ export class MessageList implements Store<ListSnapshot> {
 	/** Reads the first page unless it was read already. Never rejects: see `error` in the snapshot. */
 	load(): Promise<void> {
 		if (this.#first) return this.#first;
-		return this.#status === 'ready' ? Promise.resolve() : this.refresh();
+		return this.#status === 'ready' && !this.#stale ? Promise.resolve() : this.refresh();
 	}
 
 	/** Reads the first page again and forgets the others. Never rejects. */
 	refresh(): Promise<void> {
 		const gen = ++this.#gen;
+		this.#stale = false;
 		this.#status = 'loading';
 		this.#store.invalidate();
 		const p = this.#read(undefined)

@@ -147,6 +147,7 @@ func (s *Server) sessionAnswer(ctx context.Context, b *directory.Board, token st
 			"id": b.ID, "preset": b.Preset, "write": b.Write, "react": b.React,
 			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence, "room_list": b.Features.RoomList, "search": b.Features.Search, "files": s.takesFiles(b), "notifications": b.Features.Notifications},
 			"files":    s.filePolicy(b, sess.Allowed),
+			"content":  contentPolicy(b, sess.Allowed),
 		},
 		"challenge": s.challenge(g, sess),
 	}, nil

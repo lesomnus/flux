@@ -460,6 +460,8 @@ func (x *exporter) room(ctx context.Context, r RoomInfo) error {
 		return pgx.CollectRows(rows, func(row pgx.CollectableRow) (storedEvent, error) {
 			v, err := scanStored(row)
 			v.Board, v.Room = r.Board, r.Room
+			v.Event.ConcealVote("", true)
+			v.Event.ShowResults()
 			return v, err
 		})
 	}, x.event)

@@ -37,7 +37,7 @@ install. They are ESM only.
 | ![live comments, with a button for two new ones](packages/elements/docs/comments-live-light.png) | ![a search in the chat](packages/elements/docs/search-en-light.png) |
 
 The script is `dist/flux-elements.iife.js` of `@lesomnus/flux-elements`, one file with the
-client in it, 40 kB with gzip. `dist/flux-elements.js` is the same as a module;
+client in it, 43 kB with gzip. `dist/flux-elements.js` is the same as a module;
 `import '@lesomnus/flux-elements'` in a bundler shares the client with the rest of the
 page's code. [`examples/embed`](examples/embed/index.html) is a page with all three.
 
@@ -107,6 +107,12 @@ to `configure()`.
 | React 19 | `<flux-comments room={id} live userToken={fn} />`; events with `onflux-message={fn}`. Before 19, set properties and events through a `ref` |
 | Vue 3 | tell the compiler that the tags are not components: `isCustomElement: (tag) => tag.startsWith('flux-')`. `:userToken="fn"`, `@flux-message="fn"` |
 | Svelte 5 | `userToken={fn}`, `onflux-message={fn}` |
+
+### Drawn on your server
+
+`renderComments` of `@lesomnus/flux-server` gives the tag with the comments in it, which search
+engines and visitors without JavaScript see, and which the script takes over without reading
+anything again or moving anything: [docs/seo.md](../docs/seo.md).
 
 ### What they do not do
 
@@ -190,6 +196,11 @@ No hook suspends or throws what flux answers. Each has a state to show:
 A server that renders the page gets the empty state of every hook and calls nobody; the
 browser goes on from there. `createFlux` may be called there, too. In Next.js put the client,
 the provider and what uses the hooks in files with `'use client'`.
+
+To have the comments in the page, read them with `renderComments` and hand its `data` to
+`useRoom(post, { initial })` and `useMessages(post, { initial })`, and the `initial` of `renderCounts`
+to `useCounts(posts, { initial })`. The server draws them then, and the browser does not read them again
+while they are fresh: [docs/seo.md](../docs/seo.md#react-and-nextjs).
 
 An error boundary around the provider is for the rest, such as a missing provider or a mistake
 in drawing: [`Boundary.tsx`](examples/comments/src/Boundary.tsx) is one, to put around
@@ -342,6 +353,9 @@ Without React: `room.following()`, `room.follow()`, `room.unfollow()`, `flux.fol
 `flux.notificationPrefs()` and `flux.setNotificationLevel()`. Two components that ask about the same room do not
 hear of each other, and with `autoFollow` the first message in a room follows it at the server: call `refresh()`.
 
+The tags have a bell in their header for it, which turns push messages on too with
+`configure({ push: (flux) => createPush(flux, { … }) })`: [docs/notifications.md](../docs/notifications.md#the-bell-of-flux-comments-and-flux-chat).
+
 ## Moderation
 
 What staff can set up is in [moderation.md](../docs/moderation.md). A page has to do with
@@ -402,13 +416,19 @@ createFlux({ url, board, userToken });
 `canReact` and `closed` with roles, bans and mutes counted. While the room is live
 it follows what staff change; it is read again when a write is refused, too.
 
-A mute or a ban is in `restriction`, `{ code: 'muted' | 'banned', until }`. It comes with the
+A mute or a ban is in `restriction`, `{ code, until }` with the code `muted` or `banned`. It comes with the
 first read, with the socket when staff change it, and goes when its time is over.
 
 ```tsx
 const { canWrite, closed, restriction } = useRoom(post);
+if (restriction?.code === 'restricted') return <p>Writing is paused for now.</p>;
 if (restriction) return <p>You are {restriction.code}{restriction.until && ` until ${new Date(restriction.until).toLocaleString()}`}.</p>;
 ```
+
+The code `restricted` is of everybody: the site is read-only for now, which staff did not do
+to anybody. `reason` is `billing` once a write was refused for it, which is for the site to know
+and not for its visitors. Such a write is not sent again by itself. Nobody tells when it is
+over, so a room that is shown is asked about again every 5 minutes or so.
 
 Whoever is banned from the board goes on reading, live too, in a session that is
 nobody's: `useSession()` has the `restriction` and no participant. One who is banned
@@ -496,6 +516,18 @@ Up to 100 items go into one `approve` or `reject`, and each has a result of its 
 search, and `room.pin(event)` and `room.unpin(event)` are there for staff who are nobody's
 participant; `(await room.get()).pins` has what is pinned. `body` of an event is null when it
 was redacted.
+
+### Moving in
+
+`flux import` brings comments from Disqus, WordPress, GitHub and others, and boards from another
+flux: [docs/import.md](../docs/import.md). For a system of your own, `room.import(lines)` writes
+events with the times and the authors they had, in order, at most 1000 a call:
+
+```ts
+await admin.board('blog').room('post-42').import([
+	{ kind: 'event', event: { id: uuid, type: 'm.message', ts: '2019-05-01T10:00:00Z', sender: { kind: 'user', user: '42', name: 'Ada' }, body: 'First!' } },
+]);
+```
 
 ### Personal data
 
@@ -640,7 +672,8 @@ The elements are tried in a real browser with `npm run browser -w @lesomnus/flux
 which also takes the pictures above, looks for obstacles with axe, and goes through both by keyboard.
 It needs Playwright, which is not among the
 dependencies: `PLAYWRIGHT` is the path of its `index.mjs`, or `npm install --no-save playwright`. `BROWSER` is
-`firefox` or `webkit` for another browser. `node packages/elements/scripts/long.ts` measures a chat with thousands of messages.
+`firefox` or `webkit` for another browser. `npm run ssr -w @lesomnus/flux-elements` opens pages that were
+drawn on a server, with JavaScript and without. `node packages/elements/scripts/long.ts` measures a chat with thousands of messages.
 
 `npm run browser -w @lesomnus/flux-push` tries push messages the same way. With `BROWSER=firefox` and
 `FLUX_TEST_URL` at a server that has the board `notified`, one goes through Mozilla's push service, for which it

@@ -144,8 +144,9 @@ func readVerdict(raw []byte, d *store.Draft) (*verdict, error) {
 		v.Action = "allow"
 	case "allow", "hold", "reject":
 	case "replace":
-		empty := v.Body == nil || *v.Body == ""
-		if empty && len(d.Content) == 0 && len(d.Files) == 0 ||
+		empty := v.Body == nil || strings.TrimSpace(*v.Body) == ""
+		poll := d.Extra != nil && d.Extra.Poll != nil // whose question it is
+		if empty && (poll || len(d.Content) == 0 && len(d.Files) == 0) ||
 			!empty && (len(*v.Body) > maxBody || strings.ContainsRune(*v.Body, 0)) {
 			return nil, errors.New("the body to replace it with is not good")
 		}

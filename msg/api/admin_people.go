@@ -241,6 +241,7 @@ func (s *Server) adminParticipantEvents(ctx context.Context, c *staffCall) (any,
 func (s *Server) eventsBy(ctx context.Context, tenant, id, cursor string, limit int) ([]store.PlacedEvent, string, error) {
 	rows, next, err := s.Store.EventsBy(ctx, tenant, id, cursor, limit)
 	for _, p := range rows {
+		p.Event.ShowResults()
 		s.linkFiles(p.Board, false, p.Event)
 	}
 	return rows, next, err

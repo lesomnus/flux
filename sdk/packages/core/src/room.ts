@@ -1,7 +1,8 @@
 import { asFluxError, FluxError, isFluxError } from './errors.ts';
 import type { Answer, Api } from './api.ts';
-import { checkCount, Upload, UploadList, type UploadOptions } from './files.ts';
+import { checkCount, isSource, type LocalFile, Upload, UploadList, type UploadOptions } from './files.ts';
 import { type Request, retrying } from './http.ts';
+import { type InitialRoom, isFresh } from './initial.ts';
 import { type ListHost, type ListOptions, MessageList, type Page } from './list.ts';
 import { type Attached, heldBack, type Outgoing, outgoingView } from './outbox.ts';
 import type { Notifications } from './notifications.ts';
@@ -9,7 +10,7 @@ import type { SearchPage, SearchQuery } from './search.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
 import { type Store, Value } from './store.ts';
-import { type RoomSnapshot, RoomState } from './room-state.ts';
+import { type RoomSnapshot, RoomState, stateOf } from './room-state.ts';
 import { type LogPage, Timeline, type TimelineOptions } from './timeline.ts';
 import {
 	decodeEvent,
@@ -26,11 +27,37 @@ import {
 	type Policy,
 	type Restriction,
 	type RoomChange,
+	type RoomCount,
 	type RoomInfo,
 	type Target,
 	type WireEvent,
 } from './types.ts';
 import { uuidv7 } from './uuid.ts';
+
+interface WireRoom {
+	head_seq: number;
+	floor_seq: number;
+	generation: string | null;
+	write: Policy;
+	react: Policy;
+	moderation?: Moderation;
+	closed: boolean;
+	can_write: boolean;
+	can_react: boolean;
+	can_pin?: boolean;
+	messages?: number;
+	last_activity?: string | null;
+	pins?: WireEvent[];
+	read_seq?: number | null;
+	refused?: Restriction | null;
+}
+
+interface WirePage {
+	events: WireEvent[];
+	head_seq?: number;
+	next?: string | null;
+	generation?: string | null;
+}
 
 /** What a room's `messages()` takes. */
 export interface MessagesQuery {
@@ -97,6 +124,8 @@ export interface RoomHost {
 	/** The room is in another life than before. */
 	replaced(room: string): void;
 	search(room: string, q: string, query: SearchQuery): Promise<SearchPage>;
+	/** A server counted the room's messages already. */
+	counted(count: RoomCount): void;
 	notifications: Notifications;
 }
 
@@ -222,28 +251,38 @@ export class Room {
 	async info(options: { signal?: AbortSignal } = {}): Promise<RoomInfo> {
 		const done = this.#state.reading();
 		const life = this.#lives;
-		const { answer: w, shared } = await this.#get<{
-			head_seq: number;
-			floor_seq: number;
-			generation: string | null;
-			write: Policy;
-			react: Policy;
-			moderation?: Moderation;
-			closed: boolean;
-			can_write: boolean;
-			can_react: boolean;
-			can_pin?: boolean;
-			messages?: number;
-			last_activity?: string | null;
-			pins?: WireEvent[];
-			read_seq?: number | null;
-			refused?: Restriction | null;
-		}>('', {}, options.signal, { mine: true }).catch((e: unknown) => {
+		const { answer: w, shared } = await this.#get<WireRoom>('', {}, options.signal, { mine: true }).catch((e: unknown) => {
 			done(asFluxError(e));
 			throw e;
 		});
 		this.#heard(w.generation, w.head_seq, life, shared);
-		const info: RoomInfo = {
+		const info = this.#infoOf(w);
+		// There is no read position without a participant.
+		done(info, w.read_seq == null ? null : (this.#host.sessions.participant?.id ?? null));
+		if (this.#bannedOut && !info.refused) this.#acquire();
+		return info;
+	}
+
+	/**
+	 * Reads one page of messages with their summaries: top-level ones, or the
+	 * replies of `thread`. Plain HTTP; no socket is opened. {@link Room.list} does
+	 * the paging for you.
+	 */
+	async messages(query: MessagesQuery = {}): Promise<MessagePage> {
+		const { signal, ...q } = query;
+		const life = this.#lives;
+		const { answer: w, shared } = await this.#get<WirePage>(
+			'/events',
+			{ view: 'messages', order: 'new', ...q },
+			signal,
+		);
+		this.#heard(w.generation, w.head_seq, life, shared);
+		for (const e of w.events) for (const [key, id] of Object.entries(e.my_reactions ?? {})) this.#noteMine(id, e.id, key);
+		return this.#pageOf(w);
+	}
+
+	#infoOf(w: WireRoom): RoomInfo {
+		return {
 			headSeq: w.head_seq,
 			floorSeq: w.floor_seq,
 			write: w.write,
@@ -259,36 +298,36 @@ export class Room {
 			readSeq: w.read_seq ?? 0,
 			refused: w.refused ?? null,
 		};
-		// There is no read position without a participant.
-		done(info, w.read_seq == null ? null : (this.#host.sessions.participant?.id ?? null));
-		if (this.#bannedOut && !info.refused) this.#acquire();
-		return info;
+	}
+
+	#pageOf(w: WirePage): MessagePage {
+		return {
+			messages: w.events.map((e) => this.#message(decodeEvent(e))),
+			headSeq: w.head_seq ?? 0,
+			next: w.next || null,
+			generation: w.generation ?? null,
+		};
 	}
 
 	/**
-	 * Reads one page of messages with their summaries: top-level ones, or the
-	 * replies of `thread`. Plain HTTP; no socket is opened. {@link Room.list} does
-	 * the paging for you.
+	 * Has `state` and the counts begin with what a server read, unless they know something.
+	 * Returns whether that will do: when it is false, read `info()` as if there were none.
 	 */
-	async messages(query: MessagesQuery = {}): Promise<MessagePage> {
-		const { signal, ...q } = query;
-		const life = this.#lives;
-		const { answer: w, shared } = await this.#get<{
-			events: WireEvent[];
-			head_seq?: number;
-			next?: string | null;
-			generation?: string | null;
-		}>(
-			'/events',
-			{ view: 'messages', order: 'new', ...q },
-			signal,
-		);
-		this.#heard(w.generation, w.head_seq, life, shared);
-		const messages = w.events.map((e) => {
-			for (const [key, id] of Object.entries(e.my_reactions ?? {})) this.#noteMine(id, e.id, key);
-			return this.#message(decodeEvent(e));
-		});
-		return { messages, headSeq: w.head_seq ?? 0, next: w.next || null, generation: w.generation ?? null };
+	prime(initial: InitialRoom): boolean {
+		if (!this.#isOfThis(initial)) return false;
+		const w = initial.info as WireRoom;
+		this.#state.prime(this.#infoOf(w));
+		this.#host.counted({ room: this.name, messages: w.messages ?? 0, headSeq: w.head_seq, lastActivity: w.last_activity ?? null });
+		return this.#host.api.bare && isFresh(initial);
+	}
+
+	#isOfThis(initial: InitialRoom | undefined): initial is InitialRoom {
+		return initial?.room === this.name && initial.board === this.#host.board;
+	}
+
+	/** What `state` says of it for somebody who is not known, for a server that renders. It changes nothing. */
+	preview(initial: InitialRoom): RoomSnapshot {
+		return stateOf(this.#infoOf(initial.info as WireRoom));
 	}
 
 	/**
@@ -317,7 +356,13 @@ export class Room {
 				return () => void this.#lists.delete(list);
 			},
 		};
-		return new MessageList(host, options);
+		const { initial, thread = null } = options;
+		if (!this.#isOfThis(initial)) return new MessageList(host, options);
+		// Replies are read in the order they came.
+		const page = (options.order ?? 'new') !== (thread === null ? initial.order : 'old') ? undefined : thread === null ? initial.page : initial.threads[thread];
+		if (!page) return new MessageList(host, options);
+		const fresh = this.#host.api.bare && isFresh(initial);
+		return new MessageList(host, options, { page: this.#pageOf(page as WirePage) as Page, fresh });
 	}
 
 	/**
@@ -361,7 +406,7 @@ export class Room {
 		const draft = typeof message === 'string' ? { body: message } : message;
 		const o: Outgoing = {
 			id: uuidv7(),
-			draft: { ...draft, type: 'm.message', files: draft.files?.map((f) => (f instanceof Blob ? this.upload(f) : f)) },
+			draft: { ...draft, type: 'm.message', files: draft.files?.map((f) => (isSource(f) ? this.upload(f) : f)) },
 			ts: new Date().toISOString(),
 			status: 'pending',
 			event: null,
@@ -403,7 +448,7 @@ export class Room {
 	 * board does not take fails before anything is sent, with `forbidden`,
 	 * `too_large` or `invalid` and a `reason`.
 	 */
-	upload(file: Blob, options?: UploadOptions): Upload {
+	upload(file: Blob | LocalFile, options?: UploadOptions): Upload {
 		const { api } = this.#host;
 		const upload = new Upload({ path: this.#path, api, limits: () => this.#limits() }, file, options);
 		this.#uploads.add(upload);
@@ -963,7 +1008,7 @@ export class Room {
 				this.#state.refused(asFluxError(e));
 				throw e;
 			});
-			this.#state.wrote();
+			this.#state.wrote(event.type);
 			stored?.(event);
 			if (event.seq === 0) {
 				// It is not in the log: it waits, or it took back something that did.

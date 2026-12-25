@@ -1,3 +1,4 @@
+import { type InitialCounts, isFresh } from './initial.ts';
 import { Api } from './api.ts';
 import { BoardReads, type MentionPage, type PageQuery, type RoomPage, type RoomsQuery } from './board.ts';
 import type { CountList } from './counts.ts';
@@ -8,11 +9,11 @@ import { type FollowPage, type NotificationLevel, type NotificationPrefs, Notifi
 import type { PagedOptions } from './paged.ts';
 import { Room } from './room.ts';
 import type { RoomList, RoomListOptions } from './room-list.ts';
-import { Sessions, type SessionSnapshot } from './session.ts';
+import { type SessionKeeper, Sessions, type SessionSnapshot } from './session.ts';
 import { Connection, type ConnectionSnapshot, type SocketOptions, type WebSocketConstructor } from './socket.ts';
 import type { SearchList, SearchOptions, SearchPage, SearchQuery } from './search.ts';
 import { defaultStorage, loadSeed, type SeedStorage } from './storage.ts';
-import type { Store } from './store.ts';
+import type { Activity, Store } from './store.ts';
 import type { TimelineOptions } from './timeline.ts';
 import type { Mention, RoomCount } from './types.ts';
 import { checkRoom } from './util.ts';
@@ -26,9 +27,10 @@ export interface FluxOptions {
 	/**
 	 * What makes an anonymous visitor who they are; whoever holds it is them.
 	 * Without it the SDK makes one at random and keeps it in `storage`. Null asks
-	 * for no identity at all, which gives a reader on most boards.
+	 * for no identity at all, which gives a reader on most boards. As a function it is
+	 * called whenever a session is opened for an anonymous visitor; give the same each time.
 	 */
-	seed?: string | null;
+	seed?: string | null | (() => string | null | Promise<string | null>);
 	/**
 	 * A JWT signed by the site's backend that says who the visitor is. As a
 	 * function it is called whenever a session is opened or renewed, about once an
@@ -49,6 +51,14 @@ export interface FluxOptions {
 	fetch?: typeof fetch;
 	/** Used in place of the global `WebSocket`. */
 	WebSocket?: WebSocketConstructor;
+	/**
+	 * Says when the app is in the background or the device offline, for where the
+	 * browser's events do not: there is no socket and lists do not `poll` meanwhile, and
+	 * both catch up when that is over. Without it, the `window` is listened to.
+	 */
+	activity?: Store<Activity>;
+	/** Keeps the session of an anonymous visitor for the next start of the app. Nothing does by default. */
+	sessionKeeper?: SessionKeeper;
 	/** How the socket is kept. */
 	socket?: SocketOptions;
 	/** How timelines are kept. */
@@ -84,13 +94,15 @@ export class Flux {
 		const http = new Http(base, options.fetch ?? ((...args) => globalThis.fetch(...args)));
 		let kept: string | undefined;
 		const sessions = new Sessions(http, options.board, {
-			seed: () => (seed === undefined ? (kept ??= loadSeed(storage ?? defaultStorage())) : seed),
+			seed: () =>
+				typeof seed === 'function' ? seed() : seed === undefined ? (kept ??= loadSeed(storage ?? defaultStorage())) : seed,
 			userToken: typeof userToken === 'string' ? () => userToken : userToken,
 			name: options.name,
+			keeper: options.sessionKeeper,
 		});
 		const retryDelay = options.retryDelay ?? 500;
 		const api = new Api(http, sessions, { retryDelay, bare: options.publicRead ?? false });
-		const reads = new BoardReads(api, options.board);
+		const reads = new BoardReads(api, options.board, options.activity);
 		const notifications = new Notifications(api, options.board);
 		const socket = new Connection(
 			`${base.replace(/^http/, 'ws')}/v1/ws`,
@@ -109,6 +121,7 @@ export class Flux {
 			},
 			options.WebSocket ?? (globalThis.WebSocket as WebSocketConstructor | undefined),
 			options.socket ?? {},
+			options.activity,
 		);
 
 		this.board = options.board;
@@ -133,6 +146,7 @@ export class Flux {
 				changed: (room, change) => reads.changed(room, change),
 				replaced: (room) => reads.replaced(room),
 				search: (room, q, query) => reads.search(q, room, query),
+				counted: (count) => reads.counter.prime(count),
 				notifications,
 			});
 
@@ -182,6 +196,15 @@ export class Flux {
 	/** The same as a store, which follows the writes this page hears of. Nothing is read before its `refresh()`. */
 	countList(names: readonly string[]): CountList {
 		return this.#reads.countList(names);
+	}
+
+	/**
+	 * Has the counts begin with what a server read, where nothing is known. Returns whether
+	 * that will do, or `refresh()` of a list should be called as if there were none.
+	 */
+	primeCounts(initial: InitialCounts): boolean {
+		for (const c of initial.counts) this.#reads.counter.prime(c);
+		return isFresh(initial);
 	}
 
 	/**

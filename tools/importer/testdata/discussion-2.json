@@ -1,0 +1,2 @@
+{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"c2"},"nodes":[
+{"id":"DC_4","body":"spam spam","createdAt":"2021-05-02T10:00:00Z","lastEditedAt":null,"isMinimized":true,"author":{"login":"spammer","name":null},"reactions":{"totalCount":0,"nodes":[]},"replies":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}]}}}}

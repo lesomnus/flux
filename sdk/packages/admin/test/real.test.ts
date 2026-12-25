@@ -138,6 +138,21 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		expect(entry).toMatchObject({ action: 'redact', by: 'staff/moe', room: name, event: m.id, detail: { reason: 'was rude' } });
 	});
 
+	it('imports what was said elsewhere', async () => {
+		const staff = ann.board(target.chat).room(freshRoom());
+		const said = (ts: string, body: string, more = {}) => ({
+			kind: 'event' as const,
+			event: { id: crypto.randomUUID(), type: 'm.message', ts, sender: { kind: 'anon' as const, id: 'old:1', name: 'Grace' }, body, ...more },
+		});
+		const first = said('2020-01-01T00:00:00Z', 'first');
+		const lines = [first, said('2020-01-02T00:00:00Z', 'a reply', { thread: first.event.id })];
+		expect(await staff.import(lines)).toEqual({ imported: 2, duplicates: 0, dangling: 0, expiring: 0, headSeq: 2 });
+		expect(await staff.import(lines)).toMatchObject({ imported: 0, duplicates: 2 });
+		expect(await staff.messages().take(9)).toMatchObject([{ body: 'first', replyCount: 1, ts: '2020-01-01T00:00:00Z', sender: { name: 'Grace' } }]);
+		await expect(staff.import([said('2019-01-01T00:00:00Z', 'before')])).rejects.toMatchObject({ code: 'already' });
+		await expect(moe.board(target.chat).room(staff.name).import(lines)).rejects.toMatchObject({ code: 'forbidden' });
+	});
+
 	it('mutes, and the visitor hears until when', async () => {
 		const flux = visitor();
 		const room = flux.room(freshRoom());

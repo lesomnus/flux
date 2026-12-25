@@ -304,6 +304,7 @@ interface Logged<Action extends string, Detail> {
 /** A change that staff made. */
 export type LogEntry =
 	| Logged<'set_room', RoomPatch>
+	| Logged<'import', { readonly events: number }>
 	| Logged<'delete_room', { readonly headSeq: number }>
 	| Logged<'redact' | 'reject' | 'dismiss', { readonly reason: string }>
 	| Logged<'pin' | 'unpin' | 'approve' | 'export' | 'erase', null>
@@ -536,4 +537,47 @@ export interface ParticipantsQuery extends ListQuery {
 export interface UsageQuery extends CallOptions {
 	from?: string | Date;
 	to?: string | Date;
+}
+
+/** Who wrote something that is imported: a user by the site's own id, or somebody by any text that tells them apart. */
+export type ImportSender =
+	| { readonly kind: 'user'; readonly user: string; readonly name?: string }
+	| { readonly kind: 'user' | 'anon'; readonly id: string; readonly name?: string }
+	| { readonly kind: 'staff' };
+
+/**
+ * A line of an import, as the protocol names its fields. The lines of `flux export` are
+ * some, and are best passed on as the text they are.
+ */
+export type ImportLine =
+	| { readonly kind: 'participant'; readonly participant: { readonly id: string; readonly kind: 'user' | 'anon'; readonly user?: string } }
+	| {
+			readonly kind: 'event';
+			readonly event: {
+				/** A UUID. The same is written once. */
+				readonly id: string;
+				readonly type: string;
+				/** Not before that of the line above. */
+				readonly ts: string;
+				readonly sender: ImportSender;
+				readonly body?: string | null;
+				readonly content?: unknown;
+				readonly target?: string;
+				readonly thread?: string;
+				readonly reply_to?: string;
+				readonly key?: string;
+				readonly mentions?: readonly string[];
+				readonly redacted?: boolean;
+			};
+	  };
+
+export interface Imported {
+	readonly imported: number;
+	/** Those that were there already. */
+	readonly duplicates: number;
+	/** Those about something that is not in the room. */
+	readonly dangling: number;
+	/** Those that are older than the board keeps, which the next sweep removes. */
+	readonly expiring: number;
+	readonly headSeq: number;
 }

@@ -1,3 +1,22 @@
+let fill = (bytes: Uint8Array<ArrayBuffer>): unknown => crypto.getRandomValues(bytes);
+
+/**
+ * Has ids and seeds made with another source of random bytes than
+ * `crypto.getRandomValues`, for where there is no such global, as in React Native.
+ * It must be a cryptographic one: whoever guesses a seed is that visitor. It is for
+ * all clients of the page.
+ */
+export function setRandomSource(source: (bytes: Uint8Array<ArrayBuffer>) => unknown): void {
+	fill = source;
+}
+
+/** @internal */
+export function randomBytes(n: number): Uint8Array {
+	const b = new Uint8Array(n);
+	fill(b);
+	return b;
+}
+
 let lastMs = 0;
 let counter = 0;
 
@@ -6,8 +25,7 @@ let counter = 0;
  * within a millisecond (RFC 9562 section 6.2, method 1).
  */
 export function uuidv7(): string {
-	const b = new Uint8Array(16);
-	crypto.getRandomValues(b);
+	const b = randomBytes(16);
 
 	const now = Date.now();
 	if (now > lastMs) {

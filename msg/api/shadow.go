@@ -24,15 +24,19 @@ func (s *Server) shadow(ctx context.Context, q *request, from *session.Participa
 		return e, true, nil
 	}
 	s.metrics.held.Inc(store.CauseShadow)
-	s.Webhooks.Notify(ctx, q.key.Tenant, q.key.Board, q.key.Room, webhook.MessageHeld,
-		map[string]any{"event": e, "cause": store.CauseShadow})
+	if d.Type != store.TypeVote { // which is nobody's business
+		s.Webhooks.Notify(ctx, q.key.Tenant, q.key.Board, q.key.Room, webhook.MessageHeld,
+			map[string]any{"event": e, "cause": store.CauseShadow})
+	}
 	s.tellOwn(ctx, q.key, e)
 	return e, false, nil
 }
 
 // tellOwn gives an event to the sockets of its sender alone, as others get theirs.
 func (s *Server) tellOwn(ctx context.Context, k store.RoomKey, e *store.Event) {
-	frame := encode(eventFrame{Op: "event", Board: k.Board, Room: k.Room, Event: e})
+	told := *e
+	told.ConcealVote("", false) // as [Server.publishStored] does
+	frame := encode(eventFrame{Op: "event", Board: k.Board, Room: k.Room, Event: &told})
 	if err := s.hub.publish(ctx, subject(k), signal{Kind: signalOwn, To: []string{e.Sender.ID}}, frame); err != nil {
 		s.Log.Warn("event not published", "error", err)
 	}
@@ -99,7 +103,7 @@ func (s *Server) addToLog(ctx context.Context, q *request, room *store.Room, es 
 	span := logSpan(es, after, before, room.HeadSeq, limit)
 	es = store.Overlay(es, mine, before != nil, false, span.has)
 	for _, e := range es {
-		e.MyReactions = nil // that is of the other view
+		e.HideMine()
 	}
 	room.HeadSeq = max(room.HeadSeq, mine[len(mine)-1].Seq)
 	return es, nil

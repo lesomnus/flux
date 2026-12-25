@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -26,6 +27,14 @@ func (s *Store) Shadow(ctx context.Context, k RoomKey, from *session.Participant
 	mine, err := s.Shadows(ctx, k, from.ID)
 	if err != nil {
 		return nil, false, err
+	}
+	if d.Type == TypeVote || d.Type == TypePollClose {
+		if e, dup, err := s.Sent(ctx, k, from, d.ID); err != nil || dup {
+			return e, dup, err
+		}
+		if err := s.checkShadowPoll(ctx, k, from, d, mine); err != nil {
+			return nil, false, err
+		}
 	}
 	if d.Type == TypeReaction {
 		if e, dup, err := s.Sent(ctx, k, from, d.ID); err != nil || dup {
@@ -53,6 +62,36 @@ func (s *Store) Shadow(ctx context.Context, k RoomKey, from *session.Participant
 			ORDER BY id DESC OFFSET $5)`, k.Tenant, k.Board, k.Room, from.ID, maxShadows)
 	}
 	return h.Event, false, err
+}
+
+// checkShadowPoll refuses a vote, or the end of a poll, for what only its sender knows of
+// the poll. [Store.prepareContent] sees to the rest, where the poll is in the log.
+func (s *Store) checkShadowPoll(ctx context.Context, k RoomKey, from *session.Participant, d Draft, mine []*Event) error {
+	for _, e := range mine {
+		switch {
+		case e.ID == *d.Target && e.Poll == nil:
+			return refuse("invalid", "the target is not a poll")
+		case e.ID == *d.Target && e.Poll.Closed || e.Type == TypePollClose && deref(e.Target) == *d.Target:
+			if d.Type == TypePollClose {
+				return refuse("already", "the poll is closed")
+			}
+			return refuse("forbidden", "the poll is closed")
+		case e.ID == *d.Target && d.Type == TypeVote:
+			o := d.Extra.Vote.Options
+			if len(o) > 1 && !e.Poll.Multiple || slices.Max(o) >= len(e.Poll.Options) {
+				return refuse("invalid", "the poll has no such option, or takes one only")
+			}
+		case d.Type == TypeVote && e.Type == TypeVote && deref(e.Target) == *d.Target:
+			return &Refusal{Code: "already", Message: "already voted; take that back first", EventID: e.ID}
+		}
+	}
+	if d.Type != TypeVote {
+		return nil
+	}
+	if err := s.standingVote(ctx, k, from, *d.Target); !errors.Is(err, errAgain) {
+		return err
+	}
+	return nil
 }
 
 // ofShadow reports whether an event relates to one that only its sender knows of.
@@ -83,9 +122,18 @@ func (s *Store) Shadows(ctx context.Context, k RoomKey, participant string) ([]*
 		h, err := scanHeld(row)
 		return h.Event, err
 	})
+	es = slices.DeleteFunc(es, func(e *Event) bool { return e.ExpiresAt != nil && !time.Now().Before(*e.ExpiresAt) })
 	slices.Reverse(es)
 	slices.SortStableFunc(es, func(a, b *Event) int { return cmp.Compare(a.Seq, b.Seq) })
 	return es, err
+}
+
+// HideMine takes out of an event what the log does not say of the one who reads it.
+func (e *Event) HideMine() {
+	e.MyReactions, e.MyVote = nil, nil
+	if e.Poll != nil && !e.Poll.Closed && e.Poll.Results != ResultsAlways {
+		e.Poll.Votes = nil
+	}
 }
 
 // Overlay adds shadows to a page of a list for the one who sent them: those that pick
@@ -145,6 +193,23 @@ func Overlay(page, shadows []*Event, desc, atEnd bool, pick func(*Event) bool) [
 				t.MyReactions = map[string]string{}
 			}
 			t.MyReactions[deref(e.Key)] = e.ID
+		case TypeVote:
+			t := byID[deref(e.Target)]
+			if t == nil || t.Poll == nil {
+				continue
+			}
+			t.Poll.Voters++
+			for _, o := range e.Options {
+				if o < len(t.Poll.votes) {
+					t.Poll.votes[o]++
+				}
+			}
+			t.voted(&MyVote{ID: e.ID, Options: e.Options})
+		case TypePollClose:
+			if t := byID[deref(e.Target)]; t != nil && t.Poll != nil {
+				t.Poll.Closed = true
+				t.ShowResults()
+			}
 		case TypeEdit:
 			t := byID[deref(e.Target)]
 			if t == nil || t.Redacted || t.EditedSeq != nil && *t.EditedSeq > e.Seq {

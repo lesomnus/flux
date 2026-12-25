@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<disqus xmlns="http://disqus.com" xmlns:dsq="http://disqus.com/disqus-internals" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://disqus.com/api/schemas/1.0/disqus.xsd http://disqus.com/api/schemas/1.0/internals.xsd">
+<category dsq:id="7001"><forum>chairs</forum><title>General</title><isDefault>true</isDefault></category>
+<thread dsq:id="1001">
+<id>post-12</id>
+<forum>chairs</forum>
+<category dsq:id="7001" />
+<link>https://chairs.example/2019/05/oak-chair/</link>
+<title>Oak chair &amp; table</title>
+<message />
+<createdAt>2019-05-01T09:00:00Z</createdAt>
+<author><name>Site</name><isAnonymous>false</isAnonymous><username>chairs-admin</username></author>
+<isClosed>false</isClosed>
+<isDeleted>false</isDeleted>
+</thread>
+<thread dsq:id="1002">
+<id />
+<forum>chairs</forum>
+<category dsq:id="7001" />
+<link>https://chairs.example/?p=77</link>
+<title>No path</title>
+<message />
+<createdAt>2019-06-01T09:00:00Z</createdAt>
+<author><name>Site</name><isAnonymous>false</isAnonymous><username>chairs-admin</username></author>
+<isClosed>false</isClosed>
+<isDeleted>false</isDeleted>
+</thread>
+<post dsq:id="501">
+<id>wp_id=3</id>
+<message><![CDATA[<p>Lovely chair, <b>where</b> from?</p><p>1 &lt; 2</p>]]></message>
+<createdAt>2019-05-01T10:00:00Z</createdAt>
+<isDeleted>false</isDeleted>
+<isSpam>false</isSpam>
+<author><name>Ada Example</name><isAnonymous>false</isAnonymous><username>ada</username></author>
+<thread dsq:id="1001" />
+</post>
+<post dsq:id="502">
+<id />
+<message><![CDATA[<p>See <a href="https://shop.example/oak/chairs/1234567890" rel="nofollow noopener" title="https://shop.example/oak/chairs/1234567890">https://shop.example/oak...</a></p>]]></message>
+<createdAt>2019-05-01T11:00:00Z</createdAt>
+<isDeleted>true</isDeleted>
+<isSpam>false</isSpam>
+<author><name>Gone</name><isAnonymous>true</isAnonymous></author>
+<thread dsq:id="1001" />
+<parent dsq:id="501" />
+</post>
+<post dsq:id="503">
+<id />
+<message><![CDATA[<p>Thanks! See <a href="https://shop.example/oak/chairs/1234567890" rel="nofollow noopener">https://shop.example/oak...</a></p>]]></message>
+<createdAt>2019-05-01T12:00:00Z</createdAt>
+<isDeleted>false</isDeleted>
+<isSpam>false</isSpam>
+<author><name>Guest</name><isAnonymous>true</isAnonymous></author>
+<thread dsq:id="1001" />
+<parent dsq:id="502" />
+</post>
+<post dsq:id="504">
+<id />
+<message><![CDATA[<p>cheap pills</p>]]></message>
+<createdAt>2019-05-02T12:00:00Z</createdAt>
+<isDeleted>false</isDeleted>
+<isSpam>true</isSpam>
+<author><name>Pills</name><isAnonymous>true</isAnonymous></author>
+<thread dsq:id="1001" />
+</post>
+<post dsq:id="505">
+<id />
+<message><![CDATA[<p>On a page without a path</p>]]></message>
+<createdAt>2019-06-02T12:00:00Z</createdAt>
+<isDeleted>false</isDeleted>
+<isSpam>false</isSpam>
+<author><name>Ada Example</name><isAnonymous>false</isAnonymous><username>ada</username></author>
+<thread dsq:id="1002" />
+</post>
+</disqus>

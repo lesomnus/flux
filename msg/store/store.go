@@ -46,6 +46,7 @@ type Store struct {
 	firstSeen  *cache[participantKey, time.Time]
 	searched   *cache[boardKey, searchedBoard]
 	searches   chan struct{} // of those under way
+	emoji      *cache[boardKey, map[string]bool]
 	// searchTimeout is of each statement of a search.
 	searchTimeout time.Duration
 	searchRecent  int
@@ -80,6 +81,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		guards:       newCache[boardKey, json.RawMessage](cacheSize, settingsCacheTTL),
 		firstSeen:    newCache[participantKey, time.Time](cacheSize, participantCacheTTL),
 		searched:     newCache[boardKey, searchedBoard](cacheSize, searchedCacheTTL),
+		emoji:        newCache[boardKey, map[string]bool](cacheSize, settingsCacheTTL),
 		searches:     make(chan struct{}, max(1, pool.Config().MaxConns/4)),
 
 		searchTimeout: SearchTimeout,

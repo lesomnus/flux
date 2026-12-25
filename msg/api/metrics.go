@@ -25,6 +25,8 @@ type serverMetrics struct {
 	hooked   *metrics.Counter
 	hookTime *metrics.Histogram
 	proofs   *metrics.Counter
+	posted   *metrics.Counter
+	polls    *metrics.Counter
 	hub      hubMetrics
 
 	searches   *metrics.Counter
@@ -54,6 +56,8 @@ func newServerMetrics(r *metrics.Registry) *serverMetrics {
 		proofs:     r.Counter("flux_challenges_total", "Challenges for anonymous writers: asked, proven, wrong, or unavailable when a captcha could not be verified.", "result"),
 		searches:   r.Counter("flux_searches_total", "Searches made: found, nothing, left when the client did not wait, or the code of the refusal.", "result"),
 		searchTime: r.Histogram("flux_search_seconds", "Time to search, of those that were not refused outright.", metrics.Latencies),
+		posted:     r.Counter("flux_system_messages_total", "Messages that backends of sites posted over the administration API."),
+		polls:      r.Counter("flux_polls_total", "What was sent about polls: created, voted or closed.", "what"),
 		hub: hubMetrics{
 			published: r.Counter("flux_bus_publishes_total", "Payloads handed to the bus, by kind.", "kind"),
 			failed:    r.Counter("flux_bus_publish_failures_total", "Payloads that other servers may not have heard."),

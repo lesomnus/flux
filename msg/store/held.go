@@ -59,6 +59,13 @@ func scanHeld(row pgx.CollectableRow) (HeldItem, error) {
 	d := &h.draft
 	e.Body, e.Content, e.Target, e.Thread, e.ReplyTo, e.Key = d.Body, d.Content, d.Target, d.Thread, d.ReplyTo, d.Key
 	e.Mentions, e.Files = append([]string{}, d.Mentions...), d.Files
+	if err == nil {
+		if e.Shadow {
+			e.fillDraft(d, e.TS)
+		} else {
+			err = e.fill(d.Extra, nil)
+		}
+	}
 	return h, err
 }
 
@@ -182,15 +189,16 @@ func (s *Store) Withdraw(ctx context.Context, k RoomKey, from *session.Participa
 		cause, typ  string
 		target, key *string
 		seq         int64
+		extra       []byte
 	)
 	err := s.pool.QueryRow(ctx, `
 		WITH gone AS (
 			DELETE FROM held WHERE room_id = `+roomID+` AND event_id = $4 AND sender_id = $5 AND rejected_at IS NULL
 			RETURNING *
-		) SELECT cause, type, draft ->> 'Target', draft ->> 'Key', 1 + greatest(gone.seq, r.head_seq,
+		) SELECT cause, type, draft ->> 'Target', draft ->> 'Key', draft -> 'Extra', 1 + greatest(gone.seq, r.head_seq,
 				(SELECT max(h.seq) FROM held h WHERE h.room_id = r.id AND h.sender_id = $5 AND h.cause = 'shadow'))
 			FROM gone JOIN rooms r ON r.id = gone.room_id`,
-		k.Tenant, k.Board, k.Room, *d.Target, from.ID).Scan(&cause, &typ, &target, &key, &seq)
+		k.Tenant, k.Board, k.Room, *d.Target, from.ID).Scan(&cause, &typ, &target, &key, &extra, &seq)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -202,6 +210,10 @@ func (s *Store) Withdraw(ctx context.Context, k RoomKey, from *session.Participa
 		e.Held, e.Shadow, e.Seq = false, true, seq
 		if typ == TypeReaction {
 			e.RelatesTo, e.Key = target, key
+		}
+		if x := (Extra{}); typ == TypeVote && json.Unmarshal(extra, &x) == nil {
+			e.RelatesTo = target
+			_ = e.fill(&Extra{Vote: x.Vote}, nil)
 		}
 	}
 	return e, nil
@@ -223,6 +235,8 @@ func (s *Store) Held(ctx context.Context, tenant string, hq HeldQuery) ([]HeldIt
 	sql := `SELECT ` + heldColumns + fromHeld + `WHERE h.tenant = $1 AND h.rejected_at IS NULL`
 	if hq.Cause == "" {
 		sql += ` AND h.cause <> 'shadow'`
+	} else {
+		sql += ` AND h.type <> 'm.vote'` // staff are not told who votes for what
 	}
 	for column, v := range map[string]string{"h.board": hq.Board, "r.key": hq.Room, "h.sender_id": hq.Participant, "h.cause": hq.Cause} {
 		if v != "" {
@@ -251,7 +265,7 @@ func (s *Store) Held(ctx context.Context, tenant string, hq HeldQuery) ([]HeldIt
 // HeldItem finds one that waits.
 func (s *Store) HeldItem(ctx context.Context, tenant string, id int64) (HeldItem, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+heldColumns+fromHeld+`
-		WHERE h.tenant = $1 AND h.id = $2 AND h.rejected_at IS NULL`, tenant, id)
+		WHERE h.tenant = $1 AND h.id = $2 AND h.rejected_at IS NULL AND (h.cause, h.type) <> ('shadow', 'm.vote')`, tenant, id)
 	if err != nil {
 		return HeldItem{}, err
 	}
@@ -342,6 +356,7 @@ func (s *Store) Tidy(ctx context.Context) error {
 		// Retention does not look at reports.
 		`DELETE FROM reports r WHERE resolved_at IS NULL
 			AND NOT EXISTS (SELECT 1 FROM events e WHERE e.room_id = r.room_id AND e.id = r.event_id)`,
+		`DELETE FROM preview_pages WHERE expires_at < now()`,
 		`DELETE FROM deliveries WHERE state <> 'pending' AND finished_at < now() - interval '` + keptDeliveries + `'`,
 	} {
 		_, err := s.pool.Exec(ctx, sql)

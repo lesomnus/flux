@@ -1,0 +1,12 @@
+{
+  "name": "@lesomnus/flux-content",
+  "version": "0.0.0",
+  "description": "Reads the markup of flux messages, and writes it as safe HTML or plain text",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/content" },
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "!dist/.tsbuildinfo"]
+}

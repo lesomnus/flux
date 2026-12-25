@@ -84,13 +84,14 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*Mess
 
 	// The head is read by the same statement, and so of the same moment.
 	const ofRoom = ` FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`
-	mine := `NULL::json`
+	mine, vote := `NULL::json`, `NULL::json`
 	if q.Reader != "" {
 		mine = `CASE WHEN score > 0 THEN (SELECT json_object_agg(r.key, r.id) FROM events r
 			WHERE r.room_id = events.room_id AND r.target = events.id AND r.sender_id = ` + arg(q.Reader) + `
 				AND r.type = 'm.reaction' AND NOT r.redacted) END`
+		vote = myVote(fmt.Sprintf("$%d", len(args)))
 	}
-	sql := `SELECT (SELECT head_seq` + ofRoom + `), (SELECT created_at` + ofRoom + `), ` + mine + `, ` + eventColumns + ` FROM events WHERE room_id = ` + roomID + ` AND type = 'm.message'`
+	sql := `SELECT (SELECT head_seq` + ofRoom + `), (SELECT created_at` + ofRoom + `), ` + mine + `, ` + vote + `, ` + eventColumns + ` FROM events WHERE room_id = ` + roomID + ` AND type = 'm.message'`
 	if q.Thread != nil {
 		sql += ` AND thread = ` + arg(*q.Thread)
 	} else {
@@ -135,9 +136,13 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*Mess
 		})
 	b.Queue(sql, args...).Query(func(rows pgx.Rows) (err error) {
 		page.Events, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*Event, error) {
-			var mine map[string]string
-			e, err := scanEventAfter(row, &page.HeadSeq, &created, &mine)
+			var (
+				mine map[string]string
+				vote *MyVote
+			)
+			e, err := scanEventAfter(row, &page.HeadSeq, &created, &mine, &vote)
 			e.MyReactions = mine
+			e.voted(vote)
 			return e, err
 		})
 		return err

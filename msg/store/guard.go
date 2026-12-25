@@ -92,7 +92,7 @@ func (s *Store) FirstSeen(ctx context.Context, tenant, participant string) (time
 }
 
 // notRedactable are the types that a redaction cannot be about, or that go with others.
-var notRedactable = []string{TypeEdit, TypeRedaction, TypePin, TypeUnpin, TypeHold, TypeRelease}
+var notRedactable = []string{TypeEdit, TypeRedaction, TypePin, TypeUnpin, TypeHold, TypeRelease, TypePollClose, TypePreview}
 
 // PurgeQuery is what of a participant [Store.PurgeBy] removes.
 type PurgeQuery struct {

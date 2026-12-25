@@ -4,6 +4,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
 COPY msg ./msg
+COPY tools ./tools
 ARG VERSION=
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/lesomnus/flux/msg/api.version=$VERSION" -o /flux ./cmd/flux
 
