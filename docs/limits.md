@@ -226,3 +226,11 @@ checked, by whom, and how far the real number can be from the stated one.
 | React Native: messages not sent yet | in memory only | | lost when the system or the person ends the app. There is no outbox on the disk |
 | React Native: an upload | goes on as long as the system lets the app run | 3 tries | each begins from zero. There are no uploads in the background |
 | React Native: `useUnreadBadge` | the latest 200 rooms or mentions, every 30 s (`poll`) | while the app is in front | the number is never more for `rooms` and `mentions`. In the background it stands still |
+| SDK: counts of a poll | added up as votes come, and read again 2 to 4 s after the last | by a live timeline or list | in between a count may be off by one, where a vote fell between two reads. Without `live` they are as of the last read |
+| SDK: one's own vote | one read for each poll that comes into view | by a timeline | a vote cast in another tab shows as one's own when the poll is read again |
+| SDK: changing a vote | takes the old one back, then votes | two writes | when the second fails, there is no vote left, and `vote()` says why |
+| SDK: emoji of a board | read once for a page | when something needs them | a new one shows on a reload or after `flux.emoji.refresh()`, and as `:name:` until then |
+| SDK: a message with `expiresIn` | gone at that time by the server's clock, as far as the page knows it | in the browser | the server may take it back some time later, and other clients of the protocol show it until then |
+| `renderComments`: emoji | `:name:` | on a server that draws | the images come when the script runs, which may move a line a little |
+| Tags: who voted | the first page of votes | when it is pressed | the others are not shown; `room.votes()` has them |
+| Tags: names of mentions in markup | those who wrote what is on the page | in the browser | anybody else is "Somebody" |

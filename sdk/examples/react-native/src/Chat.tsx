@@ -15,6 +15,7 @@ import {
 import { memo, useCallback, useMemo, useState } from 'react';
 import { FlatList, Text, TextInput, View } from 'react-native';
 import { Attachment } from './Attachment';
+import { Poll } from './Poll';
 import { Button, closedNote, explain, nameOf, styles } from './ui';
 
 export interface ChatProps {
@@ -171,6 +172,7 @@ const Row = memo(function Row({ room, message: m, named, reported, report, toggl
 					</Text>
 				)
 			)}
+			{m.poll && <Poll room={room} message={m} />}
 			{m.files.map((f) => (
 				<Attachment key={f.id} room={room} file={f} />
 			))}

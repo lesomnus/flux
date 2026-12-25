@@ -75,7 +75,8 @@ it('draws markup as the content package does, in a browser and on a server', asy
 	expect(flat(body)).toEqual(flat(model));
 	expect(root.querySelector('script, [onerror], a[href^="javascript"]')).toBeNull();
 
-	const { html } = await renderComments({ url: server.url, board: 'rich', room });
+	const { html, jsonLd } = await renderComments({ url: server.url, board: 'rich', room });
+	expect(JSON.stringify(jsonLd)).toContain('bold it no x < y ▒▒▒ site');
 	expect(html).toContain('<strong>bold</strong> <em>it</em> <s>no</s> <code>x &lt; y</code>');
 	expect(html).toContain('<blockquote><p>quoted</p></blockquote><ol><li><p>one</p></li><li><p>two</p></li></ol>');
 	expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');

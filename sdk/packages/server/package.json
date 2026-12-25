@@ -12,5 +12,5 @@
   "types": "./dist/index.d.ts",
   "files": ["dist", "!dist/.tsbuildinfo"],
   "scripts": { "bundle": "vite build" },
-  "devDependencies": { "@lesomnus/flux-elements": "0.0.0" }
+  "devDependencies": { "@lesomnus/flux-content": "0.0.0", "@lesomnus/flux-elements": "0.0.0" }
 }

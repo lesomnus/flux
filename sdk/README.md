@@ -9,6 +9,7 @@ no components and no CSS.
 | `@lesomnus/flux` | the client; no dependencies. Browsers and Node 22 or later |
 | `@lesomnus/flux-react` | hooks over it, for React 18 or later |
 | [`@lesomnus/flux-elements`](#tags-to-paste) | `<flux-comments>`, `<flux-chat>` and `<flux-count>`, for any page. No framework |
+| [`@lesomnus/flux-content`](#more-than-text) | the markup of a board as safe HTML or as text. No dependencies |
 | [`@lesomnus/flux-push`](#notifications) | push messages, with the service worker that shows them |
 | [`@lesomnus/flux-react-native`](../docs/mobile.md) | the client and the hooks for apps in React Native and Expo: storage, background, files, lists |
 | [`@lesomnus/flux-server`](#the-sites-backend) | signs who a user is; for the site's backend, on Node 22 or later |
@@ -38,7 +39,7 @@ install. They are ESM only.
 | ![live comments, with a button for two new ones](packages/elements/docs/comments-live-light.png) | ![a search in the chat](packages/elements/docs/search-en-light.png) |
 
 The script is `dist/flux-elements.iife.js` of `@lesomnus/flux-elements`, one file with the
-client in it, 43 kB with gzip. `dist/flux-elements.js` is the same as a module;
+client in it, 53 kB with gzip. `dist/flux-elements.js` is the same as a module;
 `import '@lesomnus/flux-elements'` in a bundler shares the client with the rest of the
 page's code. [`examples/embed`](examples/embed/index.html) is a page with all three.
 
@@ -78,6 +79,17 @@ rest there are parts: `flux-chat::part(message)`, `mine`, `mentioned`, `author`,
 `files`, `file`, `image`, `reaction`, `button`, `submit`, `composer`, `input`, `uploads`, `people`, `notice`,
 `error`, `header`, `title`, `list`; of comments `comments`, `sort`, `replies`, `fresh`; of the chat `chat`, `log`, `pins`,
 `divider`, `jump`, `typing`, `found`; and `count`.
+
+### Markup, polls and emoji
+
+They come with the board: see [docs/content.md](../docs/content.md). On a board with `format: markdown` bodies are
+drawn as such. Where the board has polls, whoever may make one has a button for it in the form. The emoji of
+the board are in the pickers, and `reactions` offers only what the board takes. A message of
+the site itself has the badge "Automated", since its name may be any. More parts: `poll`, `option`,
+`new-poll`, `picker`, `previews`, `preview`.
+
+A page with a Content-Security-Policy needs in `img-src` what is behind previews, `images` and the avatars of the
+site's messages, which are at any https address. Without it they do not show.
 
 ### Live comments
 
@@ -304,6 +316,36 @@ the hour; `useFileUrl(name, file)` gives a `url` and the `onError` that gets ano
 
 What a board can set up is in [files.md](../docs/files.md).
 
+## More than text
+
+What a board takes is in `useRoom(name).content`, or `room.info()`: the `format`, `polls`, `reactions`.
+
+```ts
+import { toHTML } from '@lesomnus/flux-content';
+
+const { content } = await room.info();
+await flux.emoji.load();
+el.innerHTML = toHTML(m.body, { format: content.format, images: content.images, emoji: flux.emoji.url });
+
+const asked = await room.send({ body: 'Lunch?', poll: { options: ['yes', 'no'], results: 'voted', closesIn: 3600 } });
+await room.vote(asked, 0); // or [0, 1], where it is `multiple`; again to change it
+await room.unvote(asked);
+await room.closePoll(asked);
+const { votes, next } = await room.votes(asked); // of a `named` one
+
+await room.send({ body: 'moved to room 3', silent: true, expiresIn: 600 }); // nobody is notified; gone in 10 minutes
+await room.react(asked, ':party:');
+```
+
+A message has `poll`, `myVote`, `previews`, `silent` and `expiresAt`. A timeline and a list that is live count
+votes as they come. `preview.image` is at a stranger's address: show it with `referrerpolicy="no-referrer"`.
+Mark who has `sender.kind` `system`, since the name of such a sender is whatever the site's backend said.
+
+```tsx
+const { poll, myVote, canVote, vote, unvote, close, error } = usePoll(room, message);
+const { emoji, url } = useEmoji(); // read once for the page
+```
+
 ## Search
 
 Where the board has the feature `search` (`useSession().board?.features.search`):
@@ -517,6 +559,19 @@ Up to 100 items go into one `approve` or `reject`, and each has a result of its 
 search, and `room.pin(event)` and `room.unpin(event)` are there for staff who are nobody's
 participant; `(await room.get()).pins` has what is pinned. `body` of an event is null when it
 was redacted.
+
+### Messages of the site, and emoji
+
+```ts
+const { event } = await room.post({ body: 'Ann joined', silent: true, as: { id: 'greeter', name: 'Greeter' } }); // role admin
+await room.closePoll(event);
+await room.removePreviews(event);
+
+await admin.board('blog').setEmoji('party', await readFile('party.png')); // tenant('acme') for all of its boards
+await admin.board('blog').deleteEmoji('party');
+```
+
+`post` with an `id` writes once, however often it is called. A network failure does not repeat it by itself.
 
 ### Moving in
 

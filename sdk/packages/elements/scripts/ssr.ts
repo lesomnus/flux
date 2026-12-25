@@ -3,9 +3,10 @@
 //
 //   npm run build && npm run ssr -w @lesomnus/flux-elements
 import assert from 'node:assert/strict';
-import type { Server } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createFlux } from '@lesomnus/flux';
+import { renderComments } from '@lesomnus/flux-server';
 import { browser, browserName, close, fake, problems } from './site.ts';
 
 /** Google calls 0.1 good. */
@@ -147,6 +148,45 @@ const said = ['See https://example.com/docs for more.\nIt has two lines.', '<b>A
 	await moved(page, 'the element, for a visitor who was here before');
 	assert.ok(again().some((r) => r.startsWith('POST /v1/session')));
 	await page.context().close();
+}
+
+// Markup, a poll and a preview are drawn alike by both.
+{
+	const flux = createFlux({ url: fake.url, board: 'rich', seed: 'Ada', name: 'Ada' });
+	const room = flux.room('rich');
+	const m = await room.send('**bold** ||secret||\n\n- one\n- two\n\n```\ncode\n```\nhttps://example.com/a');
+	fake.preview('rich', 'rich', m.id, [{ url: 'https://example.com/a', title: 'A page', description: 'About it.' }]);
+	const asked = await room.send({ body: 'Lunch?', poll: { options: ['yes', 'no'] } });
+	await room.vote(asked, 0);
+	flux.close();
+	const { html } = await renderComments({ url: fake.url, board: 'rich', room: 'rich' });
+	const server = createServer((_, res) => {
+		res.setHeader('Content-Type', 'text/html').end(`<!doctype html><meta charset="utf-8"><title>t</title>${html}<script src="${plain.url}/flux-elements.js" defer></script>`);
+	});
+	await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+	const page = await visit(url, {}, async (p) => {
+		await p.route('**/flux-elements.js', async (route: any) => {
+			await p.evaluate(() => {
+				(window as any).was = [...document.querySelector('flux-comments')!.shadowRoot!.querySelectorAll('.message *')];
+			});
+			await route.continue();
+		});
+	});
+	await page.waitForFunction(() => document.querySelector('flux-comments')!.shadowRoot!.querySelector('style') === null);
+	await moved(page, 'markup and a poll');
+	const kept = await page.evaluate(() => {
+		const was = (window as any).was as Element[];
+		return { was: was.length, gone: was.filter((e) => !e.isConnected).map((e) => e.outerHTML) };
+	});
+	assert.ok(kept.was > 30, String(kept.was));
+	assert.deepEqual(kept.gone, [], 'elements were made anew');
+	assert.equal(await page.locator('.body strong').textContent(), 'bold');
+	assert.equal(await page.locator('.option').first().textContent(), 'yes1 · 100%');
+	await page.locator('.option', { hasText: 'no' }).click();
+	await page.locator('.option[aria-pressed=true]', { hasText: 'no' }).waitFor();
+	await page.context().close();
+	server.close();
 }
 
 {
