@@ -197,17 +197,36 @@ export function TryIt({ board }: { board: Board }) {
 		return true;
 	});
 	const ready = !why && !!elements.data;
+	const [trouble, setTrouble] = useState<Failure>();
 	useEffect(() => {
+		setTrouble(undefined);
 		const place = at.current;
 		if (!ready || !place) return;
 		const el = document.createElement(tag);
 		for (const [k, v] of Object.entries({ url: info.messageServer, board: id, room, name: t.guide.visitor, lang: language, theme: document.documentElement.dataset.theme ?? '' })) if (v) el.setAttribute(k, v);
 		const hear = (e: FluxElementEvents['flux-message']) => {
-			if (e.detail.mine) setSent({ id: e.detail.event.id, held: e.detail.event.held });
+			if (!e.detail.mine) return;
+			setTrouble(undefined);
+			setSent({ id: e.detail.event.id, held: e.detail.event.held });
 		};
+		const failed = (e: FluxElementEvents['flux-error']) => setTrouble(new Failure(e.detail.error.code, e.detail.error.message, true));
 		el.addEventListener('flux-message', hear);
+		el.addEventListener('flux-error', failed);
 		place.replaceChildren(el);
-		return () => el.remove();
+		// A socket that does not open is only "Reconnecting…" to a visitor, but staff can do something about it.
+		let stop: (() => void) | undefined;
+		queueMicrotask(() => {
+			const connection = el.flux?.connection;
+			stop = connection?.subscribe(() => {
+				const { status, error } = connection.getSnapshot();
+				if (status === 'open') setTrouble(undefined);
+				else if (error) setTrouble(new Failure('network', t.guide.noSocket(info.messageServer)));
+			});
+		});
+		return () => {
+			stop?.();
+			el.remove();
+		};
 	}, [ready, tag, id, info.messageServer, language]);
 	if (why) return <Note>{why}</Note>;
 	return (
@@ -215,6 +234,7 @@ export function TryIt({ board }: { board: Board }) {
 			<p>{t.guide.tryHint(<code>{`<${tag}>`}</code>, <code>{room}</code>)}</p>
 			<Problem error={elements.error} retry={elements.reload} />
 			<div ref={at} className="tried" />
+			<Problem error={trouble} />
 			{sent?.held && (
 				<Note title={t.guide.held}>
 					<Link to={`${base}/held`}>{t.guide.heldHint}</Link>

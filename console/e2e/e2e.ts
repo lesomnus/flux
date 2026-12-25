@@ -150,7 +150,7 @@ try {
 	await alice.goto(`${new URL(alice.url()).origin}/boards/new`);
 	await alice.getByLabel('Alias').fill('lounge');
 	await alice.getByLabel('Name', { exact: true }).fill('The lounge');
-	await alice.getByRole('group', { name: 'Kind' }).getByLabel(/^Chat/).check();
+	await alice.getByRole('group', { name: 'Type' }).getByLabel(/^Chat/).check();
 	await alice.getByRole('button', { name: 'Create the board' }).click();
 	await alice.getByRole('heading', { name: /The lounge/ }).waitFor();
 	await alice.getByRole('link', { name: 'Try it step by step' }).click();
@@ -160,7 +160,12 @@ try {
 	await alice.getByText('It arrived').waitFor();
 	await chat.getByRole('log').getByText('Anybody here?').waitFor();
 	await shot(alice, 'start-chat', true);
-	console.log('ok: a chat is tried in <flux-chat>');
+	assert.equal(await alice.getByRole('alert').count(), 0);
+	await alice.routeWebSocket(/\/v1\/ws$/, (ws) => ws.close());
+	await alice.reload();
+	await alice.getByRole('alert').getByText(/WebSocket .* does not stay open/).waitFor();
+	await alice.unrouteAll();
+	console.log('ok: a chat is tried in <flux-chat>, and the page says so when it has no socket');
 
 	// Files and search, which are read back as they were saved.
 	await alice.goto(`${new URL(alice.url()).origin}/boards/${board}/settings`);

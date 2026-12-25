@@ -174,6 +174,7 @@ export const en = {
 		try: 'Send a test message',
 		tryHint: (tag: ReactNode, room: ReactNode): ReactNode => <>This is {tag} as your visitors get it, in the room {room}. Write something in it: this browser is an anonymous visitor there. The room is an ordinary one: delete it when you are done.</>,
 		noElements: (file: string) => `This console was built without ${file}, which draws the tags.`,
+		noSocket: (url: string) => `The WebSocket to ${url} does not stay open. A proxy in front of the message server may not pass WebSockets on.`,
 		visitor: 'Test visitor',
 		arrived: 'It arrived',
 		arrivedHint: 'This is what your staff see. Remove a message or ban its writer on the page of the room.',

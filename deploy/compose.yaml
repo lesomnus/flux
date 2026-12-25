@@ -2,6 +2,10 @@
 # directory.example.yaml. The secrets are examples; do not serve anybody with them.
 #
 #   docker compose -f deploy/compose.yaml up --build
+#
+# FLUX_BOARDS is the whole path of another file of boards. FLUX_WEBHOOKS_PRIVATE=true
+# lets webhooks go to this machine, http://host.docker.internal:<port>. FLUX_PORT is
+# another port. docs/quickstart.md goes from here to a page with comments.
 name: flux
 
 services:
@@ -31,8 +35,11 @@ services:
       FLUX_DATABASE_URL: postgres://flux:flux@postgres:5432/flux?sslmode=disable&pool_max_conns=20
       FLUX_DIRECTORY_FILE: /etc/flux/directory.yaml
       FLUX_SESSION_SECRETS: dev:only-for-development-0123456789abcdef
+      FLUX_WEBHOOKS_PRIVATE: ${FLUX_WEBHOOKS_PRIVATE:-false}
+    extra_hosts:
+      - host.docker.internal:host-gateway
     volumes:
-      - ./directory.example.yaml:/etc/flux/directory.yaml:ro
+      - ${FLUX_BOARDS:-./directory.example.yaml}:/etc/flux/directory.yaml:ro
 
 volumes:
   postgres:
