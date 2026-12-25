@@ -45,6 +45,7 @@ type control struct {
 	mu      sync.Mutex
 	down    bool // every call is answered with a 503
 	hang    chan struct{}
+	stuck   string // the method that alone hangs, or all
 	board   obj
 	closed  bool // the tenant
 	keys    map[string]obj
@@ -89,6 +90,9 @@ func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	method := path.Base(r.URL.Path)
 	c.mu.Lock()
 	hang := c.hang
+	if c.stuck != "" && c.stuck != method {
+		hang = nil
+	}
 	c.mu.Unlock()
 	if hang != nil {
 		<-hang
@@ -609,4 +613,26 @@ func TestRemoteStaff(t *testing.T) {
 	if _, err := both.Authenticate(t.Context(), "junk"); !errors.Is(err, admin.ErrUnauthenticated) {
 		t.Error(err)
 	}
+}
+
+// Anybody can send passes that are none, each of which has to be asked about.
+func TestMadeUpPassesDoNotHoldUpBoards(t *testing.T) {
+	c := serveControl(t)
+	c.stuck, c.hang = "GetStaff", make(chan struct{})
+	r, err := NewRemote(RemoteOptions{URL: c.url, Token: token, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 2 * maxCalls {
+		wg.Go(func() { r.Authenticate(t.Context(), "fxp_"+strings.Repeat("x", i+1)+".y") })
+	}
+	time.Sleep(200 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if _, err := r.Board(ctx, boardID); err != nil {
+		t.Error(err)
+	}
+	close(c.hang)
+	wg.Wait()
 }
