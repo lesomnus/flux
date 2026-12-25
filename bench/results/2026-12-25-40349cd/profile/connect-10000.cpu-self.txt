@@ -1,0 +1,49 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:55:51 UTC
+Duration: 9s, Total samples = 9s (  100%)
+Showing nodes accounting for 4.60s, 51.11% of 9s total
+Dropped 555 nodes (cum <= 0.04s)
+Showing top 40 nodes out of 291
+      flat  flat%   sum%        cum   cum%
+     2.58s 28.67% 28.67%      2.58s 28.67%  internal/runtime/syscall/linux.Syscall6
+     0.25s  2.78% 31.44%      0.34s  3.78%  runtime.tryDeferToSpanScan
+     0.15s  1.67% 33.11%      0.23s  2.56%  runtime.mapaccess2_faststr
+     0.10s  1.11% 34.22%      0.10s  1.11%  runtime.lock2
+     0.08s  0.89% 35.11%      0.11s  1.22%  internal/sync.(*Mutex).Lock (inline)
+     0.07s  0.78% 35.89%      0.08s  0.89%  runtime.mapaccess2_fast32
+     0.07s  0.78% 36.67%      0.07s  0.78%  runtime.memequal
+     0.06s  0.67% 37.33%      0.06s  0.67%  runtime.(*mspan).writeHeapBitsSmall
+     0.06s  0.67% 38.00%      0.17s  1.89%  runtime.pcvalue
+     0.05s  0.56% 38.56%      0.05s  0.56%  internal/runtime/atomic.(*Uint32).CompareAndSwap (inline)
+     0.05s  0.56% 39.11%      0.05s  0.56%  internal/runtime/maps.h2 (inline)
+     0.05s  0.56% 39.67%      0.07s  0.78%  internal/sync.(*Mutex).Unlock (inline)
+     0.05s  0.56% 40.22%      0.05s  0.56%  runtime.(*mspan).specialFindSplicePoint (inline)
+     0.05s  0.56% 40.78%      0.05s  0.56%  runtime.acquirem (inline)
+     0.05s  0.56% 41.33%      0.64s  7.11%  runtime.mallocgc
+     0.05s  0.56% 41.89%      0.11s  1.22%  runtime.scanObject
+     0.05s  0.56% 42.44%      0.15s  1.67%  runtime.selectgo
+     0.05s  0.56% 43.00%      0.06s  0.67%  runtime.step
+     0.05s  0.56% 43.56%      0.06s  0.67%  time.now
+     0.04s  0.44% 44.00%      0.13s  1.44%  runtime.(*unwinder).resolveInternal
+     0.04s  0.44% 44.44%      0.12s  1.33%  runtime.adjustframe
+     0.04s  0.44% 44.89%      0.06s  0.67%  runtime.bulkBarrierPreWrite
+     0.04s  0.44% 45.33%      0.10s  1.11%  runtime.mallocgcSmallScanNoHeaderSC2
+     0.04s  0.44% 45.78%      0.06s  0.67%  runtime.mallocgcSmallScanNoHeaderSC5
+     0.04s  0.44% 46.22%      0.12s  1.33%  runtime.mapassign
+     0.04s  0.44% 46.67%      0.30s  3.33%  runtime.newobject
+     0.03s  0.33% 47.00%      0.25s  2.78%  encoding/json/v2.makeStructArshaler.func2
+     0.03s  0.33% 47.33%      0.61s  6.78%  github.com/coder/websocket.(*Conn).reader
+     0.03s  0.33% 47.67%      0.22s  2.44%  github.com/jackc/pgx/v5/pgtype.(*Map).planScan
+     0.03s  0.33% 48.00%      0.10s  1.11%  github.com/jackc/pgx/v5/pgtype.TryFindUnderlyingTypeScanPlan
+     0.03s  0.33% 48.33%      0.07s  0.78%  internal/runtime/maps.(*Map).getWithoutKeySmallFastStr
+     0.03s  0.33% 48.67%      0.34s  3.78%  io.(*multiReader).Read
+     0.03s  0.33% 49.00%      6.34s 70.44%  net/http.(*conn).serve
+     0.03s  0.33% 49.33%      0.13s  1.44%  runtime.makechan
+     0.03s  0.33% 49.67%      0.05s  0.56%  runtime.mapassign_fast64ptr
+     0.03s  0.33% 50.00%      0.24s  2.67%  runtime.scanObjectsSmall
+     0.03s  0.33% 50.33%      0.39s  4.33%  runtime.schedule
+     0.03s  0.33% 50.67%      0.06s  0.67%  runtime.sellock
+     0.02s  0.22% 50.89%      0.15s  1.67%  context.(*cancelCtx).propagateCancel
+     0.02s  0.22% 51.11%      0.20s  2.22%  context.WithDeadlineCause

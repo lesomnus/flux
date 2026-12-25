@@ -1,0 +1,12 @@
+time=2026-12-25T03:49:46.232Z level=INFO msg="serving metrics and profiles" address=127.0.0.1:16491
+time=2026-12-25T03:49:46.390Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:52:32.941Z level=INFO msg="shutting down"
+time=2026-12-25T03:52:33.060Z level=INFO msg="serving metrics and profiles" address=127.0.0.1:16491
+time=2026-12-25T03:52:33.073Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:52:52.358Z level=INFO msg="shutting down"
+time=2026-12-25T03:52:52.401Z level=INFO msg="serving metrics and profiles" address=127.0.0.1:16491
+time=2026-12-25T03:52:52.413Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:55:48.127Z level=INFO msg="shutting down"
+time=2026-12-25T03:55:48.180Z level=INFO msg="serving metrics and profiles" address=127.0.0.1:16491
+time=2026-12-25T03:55:48.192Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:56:06.114Z level=INFO msg="shutting down"

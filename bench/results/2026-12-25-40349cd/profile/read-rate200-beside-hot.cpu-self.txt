@@ -1,0 +1,49 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:55:37 UTC
+Duration: 9s, Total samples = 6.16s (68.44%)
+Showing nodes accounting for 3.30s, 53.57% of 6.16s total
+Dropped 433 nodes (cum <= 0.03s)
+Showing top 40 nodes out of 250
+      flat  flat%   sum%        cum   cum%
+     1.28s 20.78% 20.78%      1.28s 20.78%  internal/runtime/syscall/linux.Syscall6
+     0.39s  6.33% 27.11%      0.39s  6.33%  runtime.futex
+     0.24s  3.90% 31.01%      0.27s  4.38%  runtime.tryDeferToSpanScan
+     0.14s  2.27% 33.28%      0.63s 10.23%  encoding/json/v2.makeStructArshaler.func2
+     0.10s  1.62% 34.90%      0.12s  1.95%  encoding/json/internal/jsonwire.AppendQuote
+     0.08s  1.30% 36.20%      0.10s  1.62%  reflect.Value.Field
+     0.07s  1.14% 37.34%      0.17s  2.76%  runtime.scanObjectsSmall
+     0.07s  1.14% 38.47%      0.07s  1.14%  runtime.usleep
+     0.06s  0.97% 39.45%      0.06s  0.97%  runtime.memmove
+     0.05s  0.81% 40.26%      0.05s  0.81%  internal/runtime/atomic.(*Uint32).CompareAndSwap (inline)
+     0.05s  0.81% 41.07%      0.80s 12.99%  runtime.findRunnable
+     0.05s  0.81% 41.88%      0.23s  3.73%  runtime.scanObject
+     0.05s  0.81% 42.69%      0.19s  3.08%  runtime.stealWork
+     0.04s  0.65% 43.34%      0.04s  0.65%  internal/runtime/maps.h2 (inline)
+     0.04s  0.65% 43.99%      0.35s  5.68%  runtime.mallocgc
+     0.04s  0.65% 44.64%      0.06s  0.97%  runtime.selectgo
+     0.03s  0.49% 45.13%      0.04s  0.65%  encoding/json/v2.makeString
+     0.03s  0.49% 45.62%      0.27s  4.38%  github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage
+     0.03s  0.49% 46.10%      0.13s  2.11%  runtime.(*mcache).nextFree
+     0.03s  0.49% 46.59%      0.04s  0.65%  runtime.ifaceeq
+     0.03s  0.49% 47.08%      0.06s  0.97%  runtime.mallocgcSmallScanNoHeaderSC4
+     0.03s  0.49% 47.56%      0.10s  1.62%  runtime.runqgrab
+     0.03s  0.49% 48.05%      0.05s  0.81%  runtime.scanObjectSmall
+     0.02s  0.32% 48.38%      0.07s  1.14%  encoding/json/v2.makeStringArshaler.func2
+     0.02s  0.32% 48.70%      0.15s  2.44%  encoding/json/v2.makeStructArshaler.func3
+     0.02s  0.32% 49.03%      0.28s  4.55%  github.com/jackc/pgx/v5.(*baseRows).Scan
+     0.02s  0.32% 49.35%      0.22s  3.57%  github.com/jackc/pgx/v5/pgconn.(*Pipeline).getResultsQueryStatement
+     0.02s  0.32% 49.68%      0.08s  1.30%  github.com/jackc/pgx/v5/pgtype.(*Map).planScan
+     0.02s  0.32% 50.00%      0.04s  0.65%  github.com/jackc/pgx/v5/pgtype.(*wrapIntEncodePlan).Encode
+     0.02s  0.32% 50.32%      0.04s  0.65%  github.com/lesomnus/flux/msg/api.(*Server).review
+     0.02s  0.32% 50.65%      0.13s  2.11%  github.com/lesomnus/flux/msg/api.(*hub).publish
+     0.02s  0.32% 50.97%      1.07s 17.37%  github.com/lesomnus/flux/msg/store.(*Store).Append
+     0.02s  0.32% 51.30%      1.05s 17.05%  github.com/lesomnus/flux/msg/store.(*Store).append
+     0.02s  0.32% 51.62%      0.04s  0.65%  runtime.(*unwinder).resolveInternal
+     0.02s  0.32% 51.95%      0.04s  0.65%  runtime.chansend
+     0.02s  0.32% 52.27%      0.05s  0.81%  runtime.makeslice
+     0.02s  0.32% 52.60%      0.11s  1.79%  runtime.mallocgcSmallNoscan
+     0.02s  0.32% 52.92%      0.08s  1.30%  runtime.mapaccess2
+     0.02s  0.32% 53.25%      0.20s  3.25%  runtime.notewakeup
+     0.02s  0.32% 53.57%      0.12s  1.95%  runtime.runqsteal

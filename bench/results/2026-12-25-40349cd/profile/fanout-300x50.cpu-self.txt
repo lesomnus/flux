@@ -1,0 +1,49 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:54:10 UTC
+Duration: 9s, Total samples = 4.26s (47.33%)
+Showing nodes accounting for 3.27s, 76.76% of 4.26s total
+Dropped 170 nodes (cum <= 0.02s)
+Showing top 40 nodes out of 188
+      flat  flat%   sum%        cum   cum%
+     1.34s 31.46% 31.46%      1.34s 31.46%  internal/runtime/syscall/linux.Syscall6
+     0.14s  3.29% 34.74%      0.14s  3.29%  internal/runtime/atomic.(*Uint32).CompareAndSwap (inline)
+     0.14s  3.29% 38.03%      0.14s  3.29%  runtime.unlock2
+     0.11s  2.58% 40.61%      0.53s 12.44%  runtime.chansend
+     0.11s  2.58% 43.19%      0.11s  2.58%  runtime.futex
+     0.11s  2.58% 45.77%      0.22s  5.16%  runtime.selectgo
+     0.09s  2.11% 47.89%      0.65s 15.26%  github.com/lesomnus/flux/msg/api.(*room).deliver
+     0.09s  2.11% 50.00%      0.22s  5.16%  runtime.(*waitq).dequeue (inline)
+     0.07s  1.64% 51.64%      0.07s  1.64%  runtime.tryDeferToSpanScan
+     0.05s  1.17% 52.82%      2.04s 47.89%  github.com/coder/websocket.(*Conn).write
+     0.05s  1.17% 53.99%      0.05s  1.17%  runtime.memmove
+     0.05s  1.17% 55.16%      0.05s  1.17%  runtime.nanotime (inline)
+     0.05s  1.17% 56.34%      0.34s  7.98%  runtime.schedule
+     0.05s  1.17% 57.51%      0.08s  1.88%  runtime.sellock
+     0.05s  1.17% 58.69%      0.05s  1.17%  sync/atomic.CompareAndSwapPointer
+     0.04s  0.94% 59.62%      0.05s  1.17%  bufio.(*Writer).WriteByte
+     0.04s  0.94% 60.56%      0.04s  0.94%  context.(*cancelCtx).Deadline
+     0.04s  0.94% 61.50%      0.04s  0.94%  context.(*valueCtx).Deadline
+     0.04s  0.94% 62.44%      0.10s  2.35%  encoding/json/v2.makeStructArshaler.func2
+     0.04s  0.94% 63.38%      0.04s  0.94%  internal/sync.(*Mutex).Lock (inline)
+     0.04s  0.94% 64.32%      0.08s  1.88%  runtime.chanrecv
+     0.04s  0.94% 65.26%      0.06s  1.41%  runtime.lock2
+     0.04s  0.94% 66.20%      0.04s  0.94%  runtime.nextFreeFast (inline)
+     0.03s   0.7% 66.90%      2.69s 63.15%  github.com/lesomnus/flux/msg/api.(*conn).writeAll
+     0.03s   0.7% 67.61%      0.03s   0.7%  internal/runtime/atomic.(*Uint8).Load (inline)
+     0.03s   0.7% 68.31%      1.32s 30.99%  net.(*netFD).Write
+     0.03s   0.7% 69.01%      0.03s   0.7%  runtime.(*mspan).writeHeapBitsSmall
+     0.03s   0.7% 69.72%      0.04s  0.94%  runtime.casgstatus
+     0.03s   0.7% 70.42%      0.03s   0.7%  runtime.empty
+     0.03s   0.7% 71.13%      0.03s   0.7%  runtime.interhash
+     0.03s   0.7% 71.83%      0.12s  2.82%  runtime.mapassign
+     0.03s   0.7% 72.54%      0.11s  2.58%  runtime.scanObject
+     0.03s   0.7% 73.24%      0.04s  0.94%  runtime.scanObjectsSmall
+     0.03s   0.7% 73.94%      0.03s   0.7%  runtime.typePointers.next
+     0.02s  0.47% 74.41%      0.08s  1.88%  context.(*cancelCtx).Done
+     0.02s  0.47% 74.88%      0.44s 10.33%  context.WithDeadlineCause
+     0.02s  0.47% 75.35%      1.82s 42.72%  github.com/coder/websocket.(*Conn).writeFrame
+     0.02s  0.47% 75.82%      0.21s  4.93%  github.com/coder/websocket.(*mu).lock
+     0.02s  0.47% 76.29%      0.03s   0.7%  reflect.Value.Field
+     0.02s  0.47% 76.76%      0.06s  1.41%  runtime.(*timers).cleanHead

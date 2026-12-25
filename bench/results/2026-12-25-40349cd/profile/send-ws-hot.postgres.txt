@@ -1,0 +1,32 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |       wal_bytes        | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+------------------------+-----+--------------------------------------------------------------------------------------------
+  6933 |   184935 |  26.675 |  332.5 |  1.0 |  66 |   969.9123034761286600 |   0 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, messages = m
+    13 |        1 |   0.087 |    0.1 |  1.0 |   9 | 0.00000000000000000000 |   0 | SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), co
+    15 |        1 |   0.060 |    0.1 |  0.0 |   1 | 0.00000000000000000000 |   0 | SELECT tenant, id, nullif(board, $3), url, kinds, created_by, created_at, failing_since, d
+    15 |        0 |   0.021 |    0.0 |  0.0 |   2 | 0.00000000000000000000 |   0 | SELECT id, filled_at IS NOT NULL FROM search_boards WHERE tenant = $1 AND board = $2 AND o
+(4 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 59249
+wal_fpi          | 0
+wal_bytes        | 6488482
+wal_buffers_full | 0
+wal_write        | 6450
+wal_sync         | 6450
+wal_write_time   | 245.266
+wal_sync_time    | 3614.416
+stats_reset      | 2026-12-25 03:52:58.856798+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+   1783 Lock|transactionid| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+   1071 Lock|tuple| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    607 LWLock|LockManager| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    197 || WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     90 IO|WalSync| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     36 LWLock|BufferContent| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     12 Timeout|SpinDelay| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      8 IO|WalWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      8 Client|ClientRead| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 ||SELECT tenant, id, nullif(board, ''), url, kinds, created_by

@@ -1,0 +1,99 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:53:47 UTC
+Duration: 9s, Total samples = 2.13s (23.66%)
+Showing nodes accounting for 0.94s, 44.13% of 2.13s total
+Dropped 184 nodes (cum <= 0.01s)
+Showing top 90 nodes out of 216
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      1.42s 66.67%  github.com/lesomnus/flux/msg/api.(*Server).ServeHTTP
+         0     0%     0%      1.42s 66.67%  github.com/lesomnus/flux/msg/api.(*Server).serveWS
+     0.01s  0.47%  0.47%      1.42s 66.67%  github.com/lesomnus/flux/msg/api.(*conn).run
+         0     0%  0.47%      1.42s 66.67%  net/http.(*ServeMux).ServeHTTP
+         0     0%  0.47%      1.42s 66.67%  net/http.(*conn).serve
+         0     0%  0.47%      1.42s 66.67%  net/http.HandlerFunc.ServeHTTP
+         0     0%  0.47%      1.42s 66.67%  net/http.serverHandler.ServeHTTP
+     0.01s  0.47%  0.94%      1.07s 50.23%  github.com/lesomnus/flux/msg/api.(*conn).handle
+     0.01s  0.47%  1.41%      1.06s 49.77%  github.com/lesomnus/flux/msg/api.(*conn).onRoom
+     0.01s  0.47%  1.88%      0.98s 46.01%  github.com/lesomnus/flux/msg/api.(*Server).send
+         0     0%  1.88%      0.98s 46.01%  github.com/lesomnus/flux/msg/api.(*Server).timedSend
+         0     0%  1.88%      0.57s 26.76%  github.com/lesomnus/flux/msg/store.(*Store).Append
+         0     0%  1.88%      0.57s 26.76%  github.com/lesomnus/flux/msg/store.(*Store).append
+     0.53s 24.88% 26.76%      0.53s 24.88%  internal/runtime/syscall/linux.Syscall6
+         0     0% 26.76%      0.46s 21.60%  internal/poll.ignoringEINTRIO (inline)
+         0     0% 26.76%      0.46s 21.60%  syscall.Syscall
+         0     0% 26.76%      0.41s 19.25%  syscall.RawSyscall6
+         0     0% 26.76%      0.39s 18.31%  runtime.mcall
+     0.01s  0.47% 27.23%      0.39s 18.31%  runtime.park_m
+     0.01s  0.47% 27.70%      0.38s 17.84%  runtime.schedule
+         0     0% 27.70%      0.37s 17.37%  internal/poll.(*FD).Write
+         0     0% 27.70%      0.37s 17.37%  net.(*conn).Write
+         0     0% 27.70%      0.37s 17.37%  net.(*netFD).Write
+         0     0% 27.70%      0.36s 16.90%  syscall.Write (inline)
+         0     0% 27.70%      0.36s 16.90%  syscall.write
+     0.01s  0.47% 28.17%      0.35s 16.43%  runtime.findRunnable
+         0     0% 28.17%      0.33s 15.49%  github.com/jackc/pgx/v5/pgxpool.(*Pool).SendBatch
+         0     0% 28.17%      0.30s 14.08%  github.com/jackc/pgx/v5.(*Conn).SendBatch
+         0     0% 28.17%      0.30s 14.08%  github.com/jackc/pgx/v5.(*Conn).sendBatch
+         0     0% 28.17%      0.30s 14.08%  github.com/jackc/pgx/v5/pgxpool.(*Conn).SendBatch
+         0     0% 28.17%      0.28s 13.15%  github.com/jackc/pgx/v5.(*Conn).sendBatchQueryExecModeCacheStatement
+         0     0% 28.17%      0.28s 13.15%  github.com/lesomnus/flux/msg/api.(*Server).publish
+         0     0% 28.17%      0.27s 12.68%  github.com/jackc/pgx/v5.(*Conn).sendBatchExtendedWithDescription
+         0     0% 28.17%      0.26s 12.21%  github.com/lesomnus/flux/msg/api.(*hub).publishEvent
+         0     0% 28.17%      0.23s 10.80%  encoding/json.Marshal (inline)
+     0.03s  1.41% 29.58%      0.23s 10.80%  encoding/json/v2.Marshal
+         0     0% 29.58%      0.23s 10.80%  github.com/lesomnus/flux/msg/api.(*conn).run.func1
+         0     0% 29.58%      0.23s 10.80%  github.com/lesomnus/flux/msg/api.(*conn).writeAll
+         0     0% 29.58%      0.22s 10.33%  github.com/coder/websocket.(*Conn).Write
+         0     0% 29.58%      0.22s 10.33%  github.com/coder/websocket.(*Conn).write
+         0     0% 29.58%      0.22s 10.33%  github.com/coder/websocket.(*Conn).writeFrame
+         0     0% 29.58%      0.22s 10.33%  github.com/lesomnus/flux/msg/api.(*conn).writeAll.func1 (inline)
+         0     0% 29.58%      0.21s  9.86%  github.com/jackc/pgx/v5/pgconn.(*PgConn).flushWithPotentialWriteReadDeadlock
+         0     0% 29.58%      0.21s  9.86%  github.com/jackc/pgx/v5/pgconn.(*Pipeline).Flush
+         0     0% 29.58%      0.21s  9.86%  github.com/jackc/pgx/v5/pgconn.(*Pipeline).Sync
+         0     0% 29.58%      0.20s  9.39%  bufio.(*Writer).Flush
+         0     0% 29.58%      0.20s  9.39%  github.com/lesomnus/flux/msg/api.unmarshal
+         0     0% 29.58%      0.19s  8.92%  encoding/json.Unmarshal (inline)
+         0     0% 29.58%      0.19s  8.92%  encoding/json/v2.Unmarshal
+     0.01s  0.47% 30.05%      0.18s  8.45%  encoding/json/v2.unmarshalDecode
+         0     0% 30.05%      0.17s  7.98%  github.com/jackc/pgx/v5/pgproto3.(*Frontend).Flush
+         0     0% 30.05%      0.17s  7.98%  github.com/jackc/pgx/v5/pgxpool.(*poolBatchResults).Close
+     0.01s  0.47% 30.52%      0.16s  7.51%  encoding/json/v2.makeStructArshaler.func2
+         0     0% 30.52%      0.16s  7.51%  encoding/json/v2.marshalEncode
+         0     0% 30.52%      0.16s  7.51%  github.com/jackc/pgx/v5.(*pipelineBatchResults).Close
+     0.16s  7.51% 38.03%      0.16s  7.51%  runtime.futex
+     0.04s  1.88% 39.91%      0.13s  6.10%  encoding/json/v2.makeStructArshaler.func3
+         0     0% 39.91%      0.13s  6.10%  github.com/coder/websocket.(*Conn).Read
+         0     0% 39.91%      0.13s  6.10%  github.com/coder/websocket.(*Conn).Reader (inline)
+     0.01s  0.47% 40.38%      0.13s  6.10%  github.com/coder/websocket.(*Conn).reader
+         0     0% 40.38%      0.13s  6.10%  github.com/jackc/pgx/v5.(*QueuedQuery).QueryRow.func1
+         0     0% 40.38%      0.13s  6.10%  runtime.netpoll
+         0     0% 40.38%      0.12s  5.63%  internal/runtime/syscall/linux.EpollWait
+     0.01s  0.47% 40.85%      0.12s  5.63%  net.(*conn).Read
+     0.01s  0.47% 41.31%      0.11s  5.16%  github.com/coder/websocket.(*Conn).readLoop
+         0     0% 41.31%      0.11s  5.16%  internal/poll.(*FD).Read
+         0     0% 41.31%      0.11s  5.16%  net.(*netFD).Read
+     0.02s  0.94% 42.25%      0.11s  5.16%  runtime.mallocgc
+         0     0% 42.25%      0.10s  4.69%  github.com/coder/websocket.(*Conn).readFrameHeader
+         0     0% 42.25%      0.10s  4.69%  github.com/jackc/pgx/v5.(*pipelineBatchResults).Query
+         0     0% 42.25%      0.10s  4.69%  github.com/jackc/pgx/v5.(*pipelineBatchResults).QueryRow
+         0     0% 42.25%      0.10s  4.69%  github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage
+         0     0% 42.25%      0.10s  4.69%  github.com/jackc/pgx/v5/pgconn.(*PgConn).receiveMessage
+         0     0% 42.25%      0.10s  4.69%  github.com/jackc/pgx/v5/pgconn.(*Pipeline).getResults
+         0     0% 42.25%      0.10s  4.69%  github.com/jackc/pgx/v5/pgconn.(*Pipeline).receiveMessage
+         0     0% 42.25%      0.10s  4.69%  github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive
+     0.01s  0.47% 42.72%      0.10s  4.69%  github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next
+         0     0% 42.72%      0.10s  4.69%  io.ReadAtLeast
+         0     0% 42.72%      0.10s  4.69%  runtime.systemstack
+         0     0% 42.72%      0.10s  4.69%  syscall.Read (inline)
+         0     0% 42.72%      0.10s  4.69%  syscall.read
+         0     0% 42.72%      0.09s  4.23%  github.com/jackc/pgx/v5/pgconn.(*Pipeline).GetResults
+         0     0% 42.72%      0.09s  4.23%  github.com/jackc/pgx/v5/pgconn.(*Pipeline).getResultsQueryStatement
+         0     0% 42.72%      0.09s  4.23%  github.com/jackc/pgx/v5/pgconn.(*Pipeline).receiveBindComplete
+         0     0% 42.72%      0.09s  4.23%  github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read
+         0     0% 42.72%      0.09s  4.23%  runtime.futexwakeup
+         0     0% 42.72%      0.09s  4.23%  runtime.notewakeup
+     0.01s  0.47% 43.19%      0.09s  4.23%  runtime.stopm
+     0.01s  0.47% 43.66%      0.08s  3.76%  context.AfterFunc.func1
+     0.01s  0.47% 44.13%      0.08s  3.76%  encoding/json/v2.makePointerArshaler.func2

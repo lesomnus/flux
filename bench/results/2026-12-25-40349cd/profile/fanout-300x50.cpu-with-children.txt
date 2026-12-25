@@ -1,0 +1,99 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:54:10 UTC
+Duration: 9s, Total samples = 4.26s (47.33%)
+Showing nodes accounting for 2.66s, 62.44% of 4.26s total
+Dropped 170 nodes (cum <= 0.02s)
+Showing top 90 nodes out of 188
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      2.69s 63.15%  github.com/lesomnus/flux/msg/api.(*conn).run.func1
+     0.03s   0.7%   0.7%      2.69s 63.15%  github.com/lesomnus/flux/msg/api.(*conn).writeAll
+         0     0%   0.7%      2.04s 47.89%  github.com/coder/websocket.(*Conn).Write
+     0.05s  1.17%  1.88%      2.04s 47.89%  github.com/coder/websocket.(*Conn).write
+         0     0%  1.88%      2.04s 47.89%  github.com/lesomnus/flux/msg/api.(*conn).writeAll.func1 (inline)
+     0.02s  0.47%  2.35%      1.82s 42.72%  github.com/coder/websocket.(*Conn).writeFrame
+     0.01s  0.23%  2.58%      1.34s 31.46%  bufio.(*Writer).Flush
+     1.34s 31.46% 34.04%      1.34s 31.46%  internal/runtime/syscall/linux.Syscall6
+         0     0% 34.04%      1.33s 31.22%  net.(*conn).Write
+     0.03s   0.7% 34.74%      1.32s 30.99%  net.(*netFD).Write
+         0     0% 34.74%      1.31s 30.75%  internal/poll.ignoringEINTRIO (inline)
+     0.01s  0.23% 34.98%      1.31s 30.75%  syscall.Syscall
+         0     0% 34.98%      1.29s 30.28%  internal/poll.(*FD).Write
+         0     0% 34.98%      1.28s 30.05%  syscall.Write (inline)
+         0     0% 34.98%      1.28s 30.05%  syscall.write
+         0     0% 34.98%      1.27s 29.81%  syscall.RawSyscall6
+         0     0% 34.98%      0.94s 22.07%  github.com/lesomnus/flux/msg/api.(*Server).ServeHTTP
+         0     0% 34.98%      0.94s 22.07%  github.com/lesomnus/flux/msg/api.(*Server).serveWS
+         0     0% 34.98%      0.94s 22.07%  github.com/lesomnus/flux/msg/api.(*conn).run
+         0     0% 34.98%      0.94s 22.07%  net/http.(*ServeMux).ServeHTTP
+         0     0% 34.98%      0.94s 22.07%  net/http.(*conn).serve
+         0     0% 34.98%      0.94s 22.07%  net/http.HandlerFunc.ServeHTTP
+         0     0% 34.98%      0.94s 22.07%  net/http.serverHandler.ServeHTTP
+         0     0% 34.98%      0.92s 21.60%  github.com/lesomnus/flux/msg/api.(*conn).handle
+         0     0% 34.98%      0.92s 21.60%  github.com/lesomnus/flux/msg/api.(*conn).onRoom
+         0     0% 34.98%      0.90s 21.13%  github.com/lesomnus/flux/msg/api.(*Server).send
+         0     0% 34.98%      0.90s 21.13%  github.com/lesomnus/flux/msg/api.(*Server).timedSend
+         0     0% 34.98%      0.79s 18.54%  github.com/lesomnus/flux/msg/api.(*Server).publish
+         0     0% 34.98%      0.78s 18.31%  github.com/lesomnus/flux/msg/api.(*hub).publishEvent
+         0     0% 34.98%      0.67s 15.73%  github.com/lesomnus/flux/msg/api.(*hub).publish
+         0     0% 34.98%      0.65s 15.26%  github.com/lesomnus/flux/msg/api.(*hub).join.func1
+     0.09s  2.11% 37.09%      0.65s 15.26%  github.com/lesomnus/flux/msg/api.(*room).deliver
+         0     0% 37.09%      0.65s 15.26%  github.com/lesomnus/flux/msg/bus.(*Local).Publish
+         0     0% 37.09%      0.53s 12.44%  github.com/lesomnus/flux/msg/api.(*conn).enqueue (inline)
+     0.11s  2.58% 39.67%      0.53s 12.44%  runtime.chansend
+         0     0% 39.67%      0.53s 12.44%  runtime.selectnbsend
+         0     0% 39.67%      0.48s 11.27%  context.WithTimeout
+         0     0% 39.67%      0.44s 10.33%  context.WithDeadline (inline)
+     0.02s  0.47% 40.14%      0.44s 10.33%  context.WithDeadlineCause
+     0.01s  0.23% 40.38%      0.39s  9.15%  runtime.systemstack
+         0     0% 40.38%      0.36s  8.45%  runtime.mcall
+     0.01s  0.23% 40.61%      0.35s  8.22%  runtime.park_m
+     0.05s  1.17% 41.78%      0.34s  7.98%  runtime.schedule
+     0.01s  0.23% 42.02%      0.26s  6.10%  runtime.mallocgc
+     0.09s  2.11% 44.13%      0.22s  5.16%  runtime.(*waitq).dequeue (inline)
+         0     0% 44.13%      0.22s  5.16%  runtime.findRunnable
+     0.11s  2.58% 46.71%      0.22s  5.16%  runtime.selectgo
+     0.02s  0.47% 47.18%      0.21s  4.93%  github.com/coder/websocket.(*mu).lock
+     0.01s  0.23% 47.42%      0.20s  4.69%  context.(*cancelCtx).propagateCancel
+         0     0% 47.42%      0.20s  4.69%  runtime.gcBgMarkWorker
+         0     0% 47.42%      0.20s  4.69%  runtime.gcBgMarkWorker.func2
+         0     0% 47.42%      0.20s  4.69%  runtime.gcDrain
+     0.01s  0.23% 47.65%      0.18s  4.23%  runtime.send
+         0     0% 47.65%      0.17s  3.99%  github.com/coder/websocket.(*Conn).setupWriteTimeout
+         0     0% 47.65%      0.17s  3.99%  github.com/coder/websocket.(*msgWriter).reset
+         0     0% 47.65%      0.17s  3.99%  runtime.newobject
+         0     0% 47.65%      0.15s  3.52%  context.AfterFunc
+     0.01s  0.23% 47.89%      0.15s  3.52%  runtime.unlock (inline)
+         0     0% 47.89%      0.14s  3.29%  encoding/json.Marshal (inline)
+         0     0% 47.89%      0.14s  3.29%  encoding/json/v2.Marshal
+     0.14s  3.29% 51.17%      0.14s  3.29%  internal/runtime/atomic.(*Uint32).CompareAndSwap (inline)
+     0.01s  0.23% 51.41%      0.14s  3.29%  runtime.mallocgcSmallScanNoHeader
+     0.14s  3.29% 54.69%      0.14s  3.29%  runtime.unlock2
+         0     0% 54.69%      0.14s  3.29%  runtime.unlockWithRank (inline)
+     0.03s   0.7% 55.40%      0.12s  2.82%  runtime.mapassign
+         0     0% 55.40%      0.12s  2.82%  time.AfterFunc
+     0.01s  0.23% 55.63%      0.11s  2.58%  context.AfterFunc.func1
+         0     0% 55.63%      0.11s  2.58%  github.com/lesomnus/flux/msg/store.(*Store).Append
+         0     0% 55.63%      0.11s  2.58%  github.com/lesomnus/flux/msg/store.(*Store).append
+     0.11s  2.58% 58.22%      0.11s  2.58%  runtime.futex
+         0     0% 58.22%      0.11s  2.58%  runtime.gcDrainMarkWorkerDedicated (inline)
+     0.03s   0.7% 58.92%      0.11s  2.58%  runtime.scanObject
+     0.04s  0.94% 59.86%      0.10s  2.35%  encoding/json/v2.makeStructArshaler.func2
+         0     0% 59.86%      0.10s  2.35%  encoding/json/v2.marshalEncode
+         0     0% 59.86%      0.10s  2.35%  github.com/coder/websocket.swapTimeoutStop
+         0     0% 59.86%      0.10s  2.35%  runtime.chansend.func1
+         0     0% 59.86%      0.10s  2.35%  time.newTimer
+         0     0% 59.86%      0.09s  2.11%  github.com/coder/websocket.(*Conn).clearWriteTimeout
+         0     0% 59.86%      0.09s  2.11%  github.com/jackc/pgx/v5/pgxpool.(*poolBatchResults).Close
+         0     0% 59.86%      0.09s  2.11%  runtime.(*timer).maybeAdd
+         0     0% 59.86%      0.09s  2.11%  runtime.(*timer).modify
+         0     0% 59.86%      0.09s  2.11%  runtime.gcDrainMarkWorkerIdle (inline)
+     0.02s  0.47% 60.33%      0.08s  1.88%  context.(*cancelCtx).Done
+     0.04s  0.94% 61.27%      0.08s  1.88%  runtime.chanrecv
+         0     0% 61.27%      0.08s  1.88%  runtime.netpoll
+         0     0% 61.27%      0.08s  1.88%  runtime.selectnbrecv
+     0.05s  1.17% 62.44%      0.08s  1.88%  runtime.sellock
+         0     0% 62.44%      0.07s  1.64%  encoding/json/v2.makePointerArshaler.func2
+         0     0% 62.44%      0.07s  1.64%  github.com/jackc/pgx/v5.(*pipelineBatchResults).Close
+         0     0% 62.44%      0.07s  1.64%  internal/runtime/syscall/linux.EpollWait
