@@ -1,7 +1,6 @@
 // History that was written elsewhere, put into a room.
 
 import { useEffect, useRef, useState } from 'react';
-import { failure } from '../api/failure.ts';
 import { BadLine, type FromRoom, importRoom, look, type Sum } from '../api/import.ts';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
@@ -28,14 +27,9 @@ export function ImportPage({ board, name: given }: { board: string; name: string
 	useEffect(() => () => abort.current?.abort(), []);
 	const there = useLoad(`import into ${board} ${settled}`, async () => {
 		if (badRoom(settled)) return null;
-		return admin
-			.board(board)
-			.room(settled)
-			.get()
-			.catch((e) => {
-				if (failure(e).code === 'not_found') return null;
-				throw e;
-			});
+		// Of the names that begin so, it is the first. Asking for the room itself is an error while there is none.
+		const { items } = await admin.board(board).rooms({ order: 'name', prefix: settled, limit: 1 }).page();
+		return items.find((r) => r.room === settled) ?? null;
 	});
 	const maxAge = boards.data?.items.find((b) => uuid(b.id) === board)?.retention?.maxAgeSeconds;
 
