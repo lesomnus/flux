@@ -29,9 +29,11 @@ their convenience: the two servers refuse it in any case.
 | screen | what for |
 | --- | --- |
 | Getting started | comes up once when there is no board, and can be skipped: make a board, copy its snippet, add a key if you have users to sign in, write in the very tag that visitors get, comments or chat by the kind of the board, and see the message arrive as staff see it. A board's overview leads back to it |
-| Boards | make one, change every setting of it, files, search, formatting, previews of links, polls and allowed reactions among them, copy its id and the snippet that embeds it (a tag, React or plain JavaScript), delete it |
-| Rooms of a board | look one up by the beginning of its name; set one up, for announcements or not, before anybody writes |
+| Boards | make one, change every setting of it, files, search, formatting, previews of links, polls, allowed reactions, [rooms for members and conversations](private-rooms.md) among them, copy its id and the snippet that embeds it (a tag, React or plain JavaScript), delete it |
+| Rooms of a board | look one up by the beginning of its name; set one up, for announcements, for members only or neither, before anybody writes; list the conversations alone |
 | A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; pin and unpin; open the files of a message; its own rule for who writes, who reacts and what waits, with one button for announcements; close, reopen, delete; close a poll, take the previews off a message, and, for administrators, [write as the site](content.md#messages-of-the-site) |
+| Members of a room | who reads it and from where, the name it shows; who is in it, added a line each by the site's own user id or a participant id, or taken out. Administrators only, but moderators see who is in a room for members |
+| A conversation | who is in it. Its messages come only after a click, as that is in the staff log, and only what was reported where the board says so. To begin one there is only the [API](protocol.md#10-rooms-for-members) |
 | Emoji | of one board, or of all boards of the tenant: add one, give it another image, delete it |
 | Blocklist of a board | add words, many at once; say what each does; delete them |
 | Import | administrators only, from the rooms of a board or a room: takes one room of a file, an export of flux or [lines like it](protocol.md#moving-in), into a room, and says how much was imported, was there already, is about nothing in the room, or is older than the board keeps. The files of Disqus, WordPress and others are read by the [command](import.md) alone, which the page shows |
@@ -69,6 +71,8 @@ and reopen rooms.
 ![Analytics](console/analytics.png)
 ![Import](console/import.png)
 ![A poll, and a message of the site](console/poll.png)
+![A room for members](console/room-members.png)
+![A conversation, as staff see it](console/conversation.png)
 ![Usage](console/usage.png)
 ![Plan and usage](console/billing.png)
 

@@ -120,11 +120,11 @@ try {
 	// The board changes, and a second change on top of the first is not refused.
 	await alice.goto(`${new URL(alice.url()).origin}/boards/${board}/settings`);
 	await alice.getByLabel('Number of events').fill('5000');
-	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Saved.').waitFor();
 	await alice.getByLabel('Number of events').fill('6000');
 	await alice.getByLabel('Description').fill('Under the articles');
-	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Under the articles').first().waitFor();
 	assert.equal(await alice.getByRole('alert').count(), 0);
 	console.log('ok: she changes its settings, twice');
@@ -210,7 +210,7 @@ try {
 	await alice.getByRole('group', { name: 'Who may begin a conversation' }).getByLabel('Signed-in users').check();
 	await alice.getByText('Conversations are not end-to-end encrypted').waitFor();
 	await alice.getByLabel('Let anonymous visitors take part').check();
-	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Saved.').waitFor();
 	await alice.reload();
 	await alice.getByLabel('Size of one file').waitFor();
@@ -422,7 +422,7 @@ try {
 	// A room of its own mind: what a visitor writes in it waits, and is read once approved.
 	await alice.goto(`${at}/room?name=post-3`);
 	await alice.getByLabel('Moderation').selectOption({ label: 'Hold every message' });
-	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Saved.').waitFor();
 	const waits = await jo.send('post-3', { body: `May I say something here? ${run}` });
 	assert.equal(waits.body.event?.held, true, JSON.stringify(waits.body));
@@ -452,7 +452,7 @@ try {
 	await alice.goto(`${at}/settings`);
 	await alice.getByLabel('Reports that hide a message').fill('1');
 	await alice.getByLabel('Hold every message').check();
-	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Saved.').waitFor();
 	let whole = { body: {} as { event?: { held?: boolean } } };
 	for (let i = 0; i < 60 && !whole.body.event?.held; i++) {
