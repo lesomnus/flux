@@ -43,6 +43,7 @@ inline     = "**" inline "**"                   ; bold
 - An opening mark has no space after it, and a closing one none before it. No mark is within itself.
 - Quotes and lists go 4 deep together. What is deeper is text.
 - There are no headings, tables, footnotes or HTML entities.
+- Notifications have a text without its marks, and `▒▒▒` for a spoiler. flux makes that itself (`msg/markup`).
 - On a `plain` board only `url`, `:name:` and `<@...>` are looked for.
 - An image by URL is loaded by every reader from wherever the writer said, who learns their
   addresses. That is why `images` is off; [files](files.md) do not have that.
@@ -83,8 +84,9 @@ does not want it can refuse the agent.
 | `none` | no images |
 
 The URLs through flux are signed, so that nobody has it get other things, with a key made of
-the first of `FLUX_SESSION_SECRETS`. They do not end, and are written down in the message: once that secret is dropped,
-the images of old previews are gone, though not their texts. Private boards are no different: who has the URL has the image.
+the tenant's secret. They do not end, as they are written down in the message, and another
+`FLUX_SESSION_SECRETS` does not touch them. Another secret of the tenant ends them all: the
+images of old previews are gone then, though not their texts. Private boards are no different: who has the URL has the image.
 
 `FLUX_PREVIEWS=false` keeps a server from asking anything. If all of them are that way there are none.
 

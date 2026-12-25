@@ -27,6 +27,7 @@ import (
 	"github.com/lesomnus/flux/msg/retention"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
+	"github.com/lesomnus/flux/msg/webhook"
 )
 
 type contentEnv struct {
@@ -83,7 +84,7 @@ boards:
 	}
 	e.api.Directory, e.api.Admin, e.api.Sessions = dir, dir, issuer
 	e.api.Previews = preview.New(preview.Config{
-		Store: e.api.Store, Directory: dir, URL: e.url, Secrets: secrets, Private: private, Metrics: metrics.New(),
+		Store: e.api.Store, Directory: dir, URL: e.url, Private: private, Metrics: metrics.New(),
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -576,6 +577,47 @@ func TestSilentIsNotPushed(t *testing.T) {
 	}
 }
 
+// On a markdown board nobody is told what is under a spoiler, in whatever tells of it.
+func TestNotificationsHideSpoilers(t *testing.T) {
+	const body, want = "**the end**: ||everybody dies|| <@p_x> [more](https://x.example/)\n> `||x||`", "the end: ▒▒▒ @… more\n\n> ||x||"
+	e := startNotify(t, func(n *directory.Notifications) { n.Snippet = true })
+	e.runWebhooks()
+	b, err := e.api.Directory.Board(t.Context(), "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Content.Format = directory.FormatMarkdown
+	hook, digest := receive(t, "0123456789abcdef"), receive(t, "0123456789abcdef")
+	e.want(200, "POST", e.of(e.a, "/webhooks"), e.admin, obj{"url": hook.URL, "secret": "0123456789abcdef", "kinds": []string{webhook.Notify}})
+	e.want(200, "POST", e.of(e.a, "/webhooks"), e.admin, obj{"url": digest.URL, "secret": "0123456789abcdef", "kinds": []string{webhook.NotifyDigest}})
+	ann, bob := e.user("chat", "ann"), e.anon("chat", "bob")
+	e.subscribe("chat", ann)
+	mine := e.post("chat", "r", ann, "well?")
+	e.sendTo(200, "chat", bob, with(message(body), "reply_to", mine))
+	if m := e.next(1); m.Data["text"] != want {
+		t.Errorf("%q", m.Data["text"])
+	}
+	// The event is as it was sent, for a site that makes its own of it.
+	if d := hook.wait(t, 1)["data"].(obj); d["text"] != want || d["event"].(obj)["body"] != body {
+		t.Error(d)
+	}
+	eventually(t, func() bool { return e.scalar(`SELECT count(*) FROM digests WHERE tenant = $1`, e.a) == 1 })
+	e.exec(`UPDATE digests SET created_at = now() - interval '25 hours' WHERE tenant = $1`, e.a)
+	if d := digest.wait(t, 1)["data"].(obj); d["items"].([]any)[0].(obj)["text"] != want {
+		t.Error(d)
+	}
+
+	// A plain board has no markup, so all of it is what somebody wrote.
+	b.Content.Format = directory.FormatPlain
+	e.sendTo(200, "chat", bob, with(message("||a|| **b**"), "mention_users", []string{"cat"}))
+	cat := e.user("chat", "cat")
+	e.subscribe("chat", cat)
+	e.sendTo(200, "chat", bob, with(message("||a|| **b**"), "mention_users", []string{"cat"}))
+	if m := e.next(2); m.Data["text"] != "||a|| **b**" {
+		t.Errorf("%q", m.Data["text"])
+	}
+}
+
 func TestExpiry(t *testing.T) {
 	e := startContent(t, false)
 	a := e.anon("rich", "a")
@@ -826,7 +868,23 @@ func TestPreviewImage(t *testing.T) {
 	if st, _ := get(strings.Replace(link, "/proxied/", "/rich/", 1)); st != 404 {
 		t.Error(st)
 	}
-	signed := func(path string) string { return e.api.Previews.ImageURL("proxied", srv.URL+path) }
+	b, err := e.api.Directory.Board(t.Context(), "proxied")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed := func(path string) string {
+		link, err := e.api.Previews.ImageURL(t.Context(), b, srv.URL+path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return link
+	}
+	// Another tenant's board has another key.
+	other := *b
+	other.Tenant = e.b
+	if link, _ := e.api.Previews.ImageURL(t.Context(), &other, srv.URL+"/i.png"); link == signed("/i.png") {
+		t.Error("the same for two tenants")
+	}
 	if st, h := get(signed("/i.png")); st != 200 || h.Get("Content-Type") != "image/png" || h.Get("X-Content-Type-Options") != "nosniff" {
 		t.Error(st, h)
 	}

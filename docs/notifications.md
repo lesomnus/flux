@@ -32,7 +32,7 @@ does not work for anonymous visitors of a board whose `anonymity` is `session`.
 | `window` | 1 min | how long to wait for more messages; 1 s to 1 h |
 | `pause` | 10 min | between two notifications of a room that is not read; 1 s to 24 h |
 | `daily` | 20 | for each person, by the day in UTC; 1000 at most |
-| `snippet` | off | the name of the sender and the first 200 characters go in the push message |
+| `snippet` | off | the name of the sender and the first 200 characters go in the push message, on a `markdown` board without marks and spoilers |
 | `digest_hour` | 0 | when the digests of the day are sent, in UTC |
 
 Think about `snippet`. The message is encrypted from flux to the browser, and the push service
@@ -138,7 +138,8 @@ Only people signed in by your site are in them, and only those whom flux has see
 mentioned by your id but never wrote, followed or chose anything is not. There is no
 mail in flux, and no link to unsubscribe: make one that sets the level to `off`.
 
-A plan without webhooks has neither; push messages do not depend on it. A webhook has the text of the message, whatever `snippet` says.
+A plan without webhooks has neither; push messages do not depend on it. A webhook has the text of the message, whatever `snippet` says:
+`text` for showing, without markup and with spoilers as `▒▒▒`, and the `body` of `event` as it was sent.
 
 ## What can go wrong
 

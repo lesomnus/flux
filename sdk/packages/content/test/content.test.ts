@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type Block, type Inline, maxDepth, parse, safeURL, toHTML, toText } from "../src/index.ts";
 
@@ -142,6 +143,36 @@ const pieces = [
 	"https://x.example/", "http://", "javascript:alert(1)", "[a](https://x.example/)", "![a](https://x.example/", "[x](javascript:alert(1))",
 	"<script>alert(1)</script>", '" onmouseover="x', "<@p_1>", ":wave:", "&lt;", "data:text/html,", "<img src=x onerror=alert(1)>", "\t", "\r",
 ];
+
+describe("the server", () => {
+	// msg/markup makes the text of notifications, and has the same file to go by.
+	// `UPDATE_TEXTS=1 npx vitest run packages/content` writes it anew.
+	const file = new URL("../../../../msg/markup/testdata/text.json", import.meta.url);
+	const text = (body: string) => toText(body, { urls: false, name: () => "…" });
+
+	it("says the same in plain words", () => {
+		if (process.env.UPDATE_TEXTS) {
+			const next = random(23);
+			const bodies = [
+				"**a** ||b|| `c ||d||` \\||e||",
+				"|| x ||secret||",
+				"https://x.example/||a d||secret||",
+				"[||a](https://x.example/) b||",
+				"**a ||b** c||",
+				"||a\nb||\n\n||c\n\nd||",
+				"```\n||a||\n```\n> ||b||\n- ||c||\n  1. ||d||",
+				"<@p_1> :wave: [x](https://x.example/(y)) [z](javascript:a) 안녕 _하_세요_",
+			];
+			while (bodies.length < 1500) {
+				let body = "";
+				for (let i = next(25); i >= 0; i--) body += next(4) ? pieces[next(pieces.length)]!.replace("\ud800", "한") : ["||", "|| ", " ||", "a||"][next(4)];
+				bodies.push(body);
+			}
+			writeFileSync(file, `[\n${bodies.map((b) => JSON.stringify([b, text(b)])).join(",\n")}\n]\n`);
+		}
+		for (const [body, want] of JSON.parse(readFileSync(file, "utf8")) as [string, string][]) expect(text(body), body).toBe(want);
+	});
+});
 
 describe("hostile texts", () => {
 	it("never makes anything but its own HTML", () => {

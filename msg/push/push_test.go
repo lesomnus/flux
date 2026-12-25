@@ -15,6 +15,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
 
+	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/push/pushtest"
 	"github.com/lesomnus/flux/msg/store"
 )
@@ -73,7 +74,7 @@ func TestLargestPayloadFits(t *testing.T) {
 	e := &store.Event{ID: uuid.NewString(), Seq: 1 << 60}
 	text := strings.Repeat("\x01", 1000)
 	e.Body, e.Sender.Name = &text, strings.Repeat("\u2028", 80)
-	raw, _ := json.Marshal(payloadOf(&store.Missed{
+	raw, _ := json.Marshal(payloadOf(&store.Missed{Text: textOf(&directory.Board{}, e),
 		Key: store.RoomKey{Board: strings.Repeat("b", 64), Room: strings.Repeat("\x01", 200)}, Reason: "mention", Count: 200, Event: e,
 	}, true))
 	if len(raw) > maxPlain {

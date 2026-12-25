@@ -235,6 +235,8 @@ type Missed struct {
 	// Reason is the strongest there is: mention, reply or follow.
 	Reason string `json:"reason"`
 	Count  int    `json:"count"`
+	// Text is how the message begins, without its markup. Whoever composes sets it.
+	Text string `json:"text"`
 	// Event is the latest message with that reason.
 	Event *Event `json:"event"`
 }
@@ -384,6 +386,7 @@ func notified(ctx context.Context, tx pgx.Tx, tenant, participant string) (Notif
 type DigestItem struct {
 	Room   string `json:"room"`
 	Reason string `json:"reason"`
+	Text   string `json:"text"`
 	Event  *Event `json:"event"`
 }
 
