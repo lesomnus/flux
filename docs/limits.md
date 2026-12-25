@@ -93,7 +93,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | `moderation` of a room, blocklists | remembered 10 s and 30 s | each server, on sends | in effect at once on the server that made the change and on those that hear it over the bus |
 | patterns of a blocklist | 500 of 100 characters, 4 `*` each | when added | exact but for two who add at the same moment. Each message is searched for all: 0.02 ms for 100 bytes and 6 ms for 16 KiB with 500 patterns, on a development machine |
 | what a blocklist finds | | on sends of who has no role | parts of words count, so a short pattern hits harmless ones. Spaces, dots and look-alike letters of other scripts between or for the letters are not seen through. Nothing written before a pattern was added is looked at |
-| where a blocklist looks | `body`, the strings in `content`, the name of an anonymous participant, the key of a reaction | the same | in `content` words are refused or held but not masked, and may be found in data that nobody reads as text. File names and what is behind links are not looked at |
+| where a blocklist looks | `body`, the strings in `content`, the name of an anonymous participant, the key of a reaction | the same | in `content` words are refused or held but not masked, and may be found in data that nobody reads as text. In names of files a word to be masked holds the message. What is in files and behind links is not looked at |
 | links in a message | none, by board | by a pattern: `http(s)://`, `www.` and names in some 30 common domains | bare names in other domains are not seen, and `a.co` in running text may be taken for one. Only `body` is looked at |
 | the same message again | none, by board | each server, in memory, 100,000 texts | N servers allow N times as much. A token bucket: `3/m:3` lets a fourth through 20 s after the first. One changed character makes another text, and short ones like "ㅋㅋ" count |
 | reports of a participant | 20 an hour, 10 at once, by board | each server, in memory | N times with N servers. They count as sends as well |
@@ -109,3 +109,19 @@ checked, by whom, and how far the real number can be from the stated one.
 | outcomes of deliveries | 1 day | every 10 min | the payload is erased as soon as the delivery is over |
 | where webhooks go | addresses of the internet | at each connection, after the name is resolved | an address of the operator's own that is public is reached. The text of an error may tell a refused connection from a timeout |
 | update of the database to 0004 | | at the start of the first new server | takes no time to speak of, but a server of the version before does not know of hidden messages and shows their text until it is replaced |
+| size of a file | 10 MiB, by board | when it is asked for, and by the store on the upload | exact: the size is part of what is signed. A store that ignores a signed `Content-Length` takes any, and the message is refused then, but the bytes are there for a day |
+| type of a file | by board | when it is asked for | what the sender says. Nobody looks into the file |
+| files of a message | 10, by board | each send | exact |
+| uploads asked for | 300 an hour, 40 at once, of a participant on a board | each server, in memory | N times with N servers; somebody with a new seed is a new participant |
+| uploads that no message carries | 50 of a participant on a board | before the insert, without a lock | those asked for at the same moment can each add one more. They count from the asking, uploaded or not, until a day later |
+| files stored in all | no limit | | usage tells. `max_bytes` of the retention does not count them |
+| an upload link | 15 min | by the store | an upload that began before goes on. **Until then a bucket takes the bytes again**: the sender can replace a file by another of the same size, after it was sent or approved as well. With a directory that ends with the message |
+| a link to a file | half an hour to an hour (`FLUX_FILES_TTL`), forever on a public board | by the server's clock | good for whoever has it, a banned reader included. The redirection to a bucket is good for up to 15 min more, whatever becomes of the message, or until the bytes are removed |
+| a file that was removed, or hidden | links stop at once | on each download | browsers keep what they loaded for an hour, and on public boards a CDN may as well; a redirection for 5 min |
+| removing the bytes | every 30 s, 10,000 files a turn | each server | later when there are more, or when the store is away: tried again every 5 min. One removed within 20 min of its asking is removed a second time, since it could be uploaded again until then |
+| uploads never sent | 1 day | the same | removed that much later, never earlier |
+| bytes without a message | not looked for | | only from uploads that ended after their file was removed, a restored database, or a store no longer used. [files.md](files.md) says how to find them |
+| `width` and `height` of an image | | on upload to a directory; never with a bucket | what the sender said, up to 100,000. A photo that has to be turned is the wrong way round when the sender said nothing |
+| files in usage | when asked | | the sizes asked for, of files that messages carry, those that wait for staff included. Reads an index over all files of the tenant |
+| the same file in two messages sent at once | | on the send | refused for one of them, but where both wait for staff: then it goes with the first that does |
+| update of the database to 0006 | | at the start of the first new server | takes no time to speak of. A server of the version before does not know of files, and answers messages without them |

@@ -220,6 +220,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Typing   bool `json:"typing"`
 			Presence bool `json:"presence"`
 			RoomList bool `json:"roomList"`
+			Files    bool `json:"files"`
 		} `json:"features"`
 		// Empty, and absent from a control plane that has none, is the default.
 		Limits struct {
@@ -234,6 +235,12 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			MaxLinks  int            `json:"maxLinks"`
 			Repeat    ratelimit.Rate `json:"repeat"`
 		} `json:"moderation"`
+		Files struct {
+			MaxBytes int64    `json:"maxBytes,string"`
+			MaxCount int      `json:"maxCount"`
+			Types    []string `json:"types"`
+			Upload   Access   `json:"upload"`
+		} `json:"files"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
 	}
 	if err := r.call(ctx, "GetBoard", map[string]string{"id": id}, &a); err != nil {
@@ -248,6 +255,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		},
 		Features:   Features(a.Features),
 		Moderation: Moderation(a.Moderation),
+		Files:      Files(a.Files),
 	}
 	err := errors.Join(readRate(&b.Limits.Participant, a.Limits.Participant), readRate(&b.Limits.Room, a.Limits.Room))
 	if err := errors.Join(err, sameID(id, a.ID), b.Normalize()); err != nil {

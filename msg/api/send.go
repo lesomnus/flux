@@ -36,6 +36,8 @@ type clientEvent struct {
 	// Mentions are participant ids, and MentionUsers the site's own ids of users.
 	Mentions     []string `json:"mentions"`
 	MentionUsers []string `json:"mention_users"`
+	// Files are uploads of the sender.
+	Files []clientFile `json:"files"`
 }
 
 // checkRoom checks the name of a room. The dots are refused because a URL cannot
@@ -84,8 +86,8 @@ func (e *clientEvent) draft() (store.Draft, error) {
 	d := store.Draft{ID: e.ID, Type: e.Type}
 	switch e.Type {
 	case store.TypeMessage:
-		if empty {
-			return none, refuse("invalid", "a message needs a body or a content")
+		if empty && len(e.Files) == 0 {
+			return none, refuse("invalid", "a message needs a body, a content or files")
 		}
 		d.Body, d.Content, d.Thread, d.ReplyTo = e.Body, e.Content, e.Thread, e.ReplyTo
 		return d, nil
@@ -173,10 +175,14 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if err := s.limitSend(q, d.Type); err != nil {
 		return nil, false, err
 	}
-	from, cause, err := s.review(ctx, q, &room, &d)
+	from, cause, err := q.participant(), "", s.attach(ctx, q, ev, &d)
+	if err == nil {
+		from, cause, err = s.review(ctx, q, &room, &d)
+	}
 	if err != nil {
 		// It may be the answer of one that got through that was lost.
 		if e, dup, sentErr := s.Store.Sent(ctx, q.key, q.participant(), d.ID); sentErr == nil && dup {
+			s.link(q.board, e)
 			return e, true, nil
 		}
 		return nil, false, err
@@ -188,8 +194,12 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if refusal := (*store.Refusal)(nil); d.Type == store.TypeRedaction && errors.As(err, &refusal) && refusal.Code == "not_found" {
 		return s.withdraw(ctx, q, d, err)
 	}
-	if err != nil || dup {
-		return e, dup, err
+	if err != nil {
+		return nil, false, err
+	}
+	s.link(q.board, e)
+	if dup {
+		return e, true, nil
 	}
 	s.publish(ctx, q.key, e)
 	return e, false, nil

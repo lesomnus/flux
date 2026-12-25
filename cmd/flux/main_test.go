@@ -60,6 +60,37 @@ func TestSoftConfig(t *testing.T) {
 	}
 }
 
+func TestFilesConfig(t *testing.T) {
+	parse := func(kv ...string) error {
+		env := map[string]string{"FLUX_DATABASE_URL": "postgres://x", "FLUX_DIRECTORY_FILE": "d.yaml"}
+		for i := 0; i < len(kv); i += 2 {
+			env[kv[i]] = kv[i+1]
+		}
+		_, err := parseConfig(nil, func(k string) string { return env[k] })
+		return err
+	}
+	s3 := []string{"FLUX_FILES", "s3", "FLUX_FILES_URL", "http://x", "FLUX_FILES_S3_URL", "http://s3/b", "FLUX_FILES_S3_ACCESS_KEY", "a"}
+	for _, kv := range [][]string{
+		{"FLUX_FILES", "dir", "FLUX_FILES_URL", "http://x", "FLUX_FILES_DIR", "/x"},
+		append(s3, "FLUX_FILES_S3_SECRET_KEY", "s"),
+	} {
+		if err := parse(kv...); err != nil {
+			t.Errorf("%v: %v", kv, err)
+		}
+	}
+	for _, kv := range [][]string{
+		{"FLUX_FILES", "tape", "FLUX_FILES_URL", "http://x"},
+		{"FLUX_FILES", "dir", "FLUX_FILES_DIR", "/x"},
+		{"FLUX_FILES", "dir", "FLUX_FILES_URL", "http://x"},
+		{"FLUX_FILES", "dir", "FLUX_FILES_URL", "http://x", "FLUX_FILES_DIR", "/x", "FLUX_FILES_TTL", "1s"},
+		s3,
+	} {
+		if parse(kv...) == nil {
+			t.Errorf("%v is accepted", kv)
+		}
+	}
+}
+
 func TestDirectoryConfig(t *testing.T) {
 	env := map[string]string{"FLUX_DATABASE_URL": "postgres://x"}
 	getenv := func(k string) string { return env[k] }

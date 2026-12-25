@@ -87,6 +87,7 @@ type Board struct {
 	Limits     Limits
 	Features   Features
 	Moderation Moderation
+	Files      Files
 }
 
 // Retention bounds what a room keeps. Zero means no bound.
@@ -160,6 +161,8 @@ type Features struct {
 	Presence bool
 	// RoomList lets whoever reads the board list all of its rooms.
 	RoomList bool
+	// Files lets messages carry files, where the server has a place for them.
+	Files bool
 }
 
 // AllowsOrigin reports whether a page of the given origin may use the board. A
@@ -224,6 +227,9 @@ func (b *Board) Normalize() error {
 		return fmt.Errorf("board %q: negative retention", b.ID)
 	}
 	if err := b.Moderation.normalize(); err != nil {
+		return fmt.Errorf("board %q: %w", b.ID, err)
+	}
+	if err := b.Files.normalize(); err != nil {
 		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
 	if b.Limits.Participant.IsZero() {

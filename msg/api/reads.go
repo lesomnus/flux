@@ -155,6 +155,7 @@ func (s *Server) getMentions(r *http.Request, q *request) (any, error) {
 	found, next, err := s.Store.Mentions(r.Context(), q.key.Tenant, q.key.Board, p.ID, r.URL.Query().Get("cursor"), limit)
 	for _, m := range found {
 		m.Event.Conceal(p.ID)
+		s.link(q.board, m.Event)
 	}
 	return page("mentions", found, next, err)
 }

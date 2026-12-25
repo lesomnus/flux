@@ -713,6 +713,7 @@ export const ko: Messages = {
 			'BoardService/Add': '보드 생성',
 			'BoardService/Update': '보드 변경',
 			'BoardService/Erase': '보드 삭제',
+			'OperatorKeyService/Add': '키 추가',
 			'OperatorKeyService/Issue': '키 발급',
 			'OperatorKeyService/Rename': '키 이름 변경',
 			'OperatorKeyService/Erase': '키 폐기',

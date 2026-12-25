@@ -718,6 +718,7 @@ export const en = {
 			'BoardService/Add': 'Created a board',
 			'BoardService/Update': 'Changed a board',
 			'BoardService/Erase': 'Deleted a board',
+			'OperatorKeyService/Add': 'Added a key',
 			'OperatorKeyService/Issue': 'Issued a key',
 			'OperatorKeyService/Rename': 'Renamed a key',
 			'OperatorKeyService/Erase': 'Revoked a key',

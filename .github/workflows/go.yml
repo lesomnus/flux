@@ -34,9 +34,17 @@ jobs:
         run: test -z "$(gofmt -l cmd msg | tee /dev/stderr)"
       - run: go vet ./...
       - run: go build ./...
+      # Not a service, since those cannot be given a command.
+      - name: MinIO
+        run: |
+          docker run -d -p 127.0.0.1:9000:9000 -e MINIO_ROOT_USER=flux -e MINIO_ROOT_PASSWORD=flux-secret-key \
+            --tmpfs /data:mode=1777 cgr.dev/chainguard/minio:latest server /data
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -X PUT \
+            --aws-sigv4 aws:amz:us-east-1:s3 -u flux:flux-secret-key http://127.0.0.1:9000/flux
       - run: go test -race -count=1 ./...
         env:
           FLUX_TEST_DATABASE_URL: postgres://flux:flux@localhost:5432/flux?sslmode=disable&pool_max_conns=20
+          FLUX_TEST_S3_URL: http://127.0.0.1:9000/flux
 
   deploy:
     runs-on: ubuntu-latest
@@ -46,8 +54,10 @@ jobs:
         run: |
           docker compose -f deploy/compose.yaml config -q
           docker compose -f deploy/compose.yaml -f deploy/compose.nats.yaml config -q
+          docker compose -f deploy/compose.yaml -f deploy/compose.files.yaml config -q
           docker compose -f deploy/compose.control.yaml config -q
           docker compose -f deploy/compose.full.yaml config -q
+          docker compose -f deploy/compose.full.yaml -f deploy/compose.files.yaml config -q
       - name: scripts
         run: |
           for f in scripts/*.sh deploy/*.sh; do bash -n "$f"; done

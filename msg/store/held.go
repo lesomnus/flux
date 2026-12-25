@@ -55,7 +55,7 @@ func scanHeld(row pgx.CollectableRow) (HeldItem, error) {
 	e.TS = e.TS.UTC()
 	d := &h.draft
 	e.Body, e.Content, e.Target, e.Thread, e.ReplyTo, e.Key = d.Body, d.Content, d.Target, d.Thread, d.ReplyTo, d.Key
-	e.Mentions = append([]string{}, d.Mentions...)
+	e.Mentions, e.Files = append([]string{}, d.Mentions...), d.Files
 	return h, err
 }
 
@@ -97,9 +97,13 @@ func (s *Store) hold(ctx context.Context, k RoomKey, from *session.Participant, 
 			WHERE (SELECT count(*) FROM held WHERE room_id = $1 AND sender_id = $6 AND rejected_at IS NULL) < $11
 				AND (SELECT count(*) FROM held WHERE tenant = $2 AND board = $3 AND rejected_at IS NULL) < $12
 			ON CONFLICT DO NOTHING RETURNING *
+		), kept AS (
+			UPDATE files f SET room_id = h.room_id, event_id = h.event_id, remove_at = NULL FROM h
+			WHERE f.id = ANY($13::uuid[]) AND f.tenant = $2 AND f.board = $3 AND f.room = $14 AND f.sender_id = $6
+				AND f.event_id IS NULL AND f.created_at > now() - $15::interval
 		) SELECT `+heldColumns+` FROM h JOIN rooms r ON r.id = h.room_id`,
 		room.ID, k.Tenant, k.Board, d.ID, d.Type, from.ID, string(from.Kind), from.Name, draft, cause,
-		maxHeldBySender, maxHeld)
+		maxHeldBySender, maxHeld, fileIDs(d.Files), k.Room, FileGrace)
 	if err != nil {
 		return none, false, err
 	}

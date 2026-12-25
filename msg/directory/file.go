@@ -129,7 +129,9 @@ type fileDoc struct {
 			Typing   *bool `yaml:"typing"`
 			Presence *bool `yaml:"presence"`
 			RoomList bool  `yaml:"room_list"`
+			Files    bool  `yaml:"files"`
 		} `yaml:"features"`
+		Files Files `yaml:"files"`
 	} `yaml:"boards"`
 }
 
@@ -189,13 +191,13 @@ func parse(raw []byte) (*snapshot, error) {
 		b := &Board{
 			ID: d.ID, Tenant: d.Tenant, Preset: d.Preset, Anonymity: d.Anonymity,
 			PublicRead: d.PublicRead, Write: d.Write, React: d.React, Origins: d.Origins,
-			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation,
+			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation, Files: d.Files,
 		}
 		if err := b.Normalize(); err != nil {
 			return nil, err
 		}
 		// A feature nobody mentioned follows the preset.
-		b.Features = Features{Typing: b.Preset == PresetChat, Presence: b.Preset == PresetChat, RoomList: d.Features.RoomList}
+		b.Features = Features{Typing: b.Preset == PresetChat, Presence: b.Preset == PresetChat, RoomList: d.Features.RoomList, Files: d.Features.Files}
 		if v := d.Features.Typing; v != nil {
 			b.Features.Typing = *v
 		}

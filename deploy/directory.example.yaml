@@ -25,11 +25,13 @@ boards:
     tenant: demo
     preset: comments
     public_read: true
+    features: { files: true } # with compose.files.yaml
 
   - id: demo-chat
     tenant: demo
     preset: chat
     anonymity: tenant
+    features: { files: true }
 
   - id: demo-news
     tenant: demo

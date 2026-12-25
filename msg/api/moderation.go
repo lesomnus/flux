@@ -77,6 +77,7 @@ func (s *Server) review(ctx context.Context, q *request, room *store.Room, d *st
 	if list != nil {
 		action, masked := list.Check(body)
 		inContent, _ := list.Check(moderation.Strings(d.Content))
+		inFiles := checkFileNames(list, d.Files)
 		inName := moderation.Action("")
 		// A site answers for the names of its own users.
 		if from.Kind == session.KindAnon {
@@ -87,10 +88,10 @@ func (s *Server) review(ctx context.Context, q *request, room *store.Room, d *st
 			}
 		}
 		switch {
-		case action == moderation.Reject || inContent == moderation.Reject || inName == moderation.Reject:
+		case action == moderation.Reject || inContent == moderation.Reject || inName == moderation.Reject || inFiles == moderation.Reject:
 			s.metrics.filtered.Inc("reject")
 			return nil, "", blocked
-		case action != "" || inContent != "" || inName != "":
+		case action != "" || inContent != "" || inName != "" || inFiles != "":
 			s.metrics.filtered.Inc("hold")
 			cause = causeFilter
 		case masked != body || from != q.participant():
@@ -104,6 +105,9 @@ func (s *Server) review(ctx context.Context, q *request, room *store.Room, d *st
 		h := sha256.New()
 		h.Write([]byte(moderation.Normalize(body) + "\x00"))
 		h.Write(d.Content)
+		for _, f := range d.Files { // the same words under another picture are not the same
+			h.Write([]byte(f.ID))
+		}
 		k := repeatKey{who: participantKey{q.key.Tenant, q.key.Board, from.ID}}
 		h.Sum(k.text[:0])
 		if _, ok := s.limits.repeats.Allow(k, rules.Repeat); !ok {
@@ -130,8 +134,12 @@ func (s *Server) review(ctx context.Context, q *request, room *store.Room, d *st
 
 func (s *Server) hold(ctx context.Context, k store.RoomKey, from *session.Participant, d store.Draft, cause string) (*store.Event, bool, error) {
 	h, dup, err := s.Store.Hold(ctx, k, from, d, cause)
-	if err != nil || dup {
-		return h.Event, dup, err
+	if err != nil {
+		return nil, false, err
+	}
+	if dup {
+		s.linkFiles(k.Board, false, h.Event)
+		return h.Event, true, nil
 	}
 	s.tellHeld(ctx, k, h.Event, cause)
 	return h.Event, false, nil
@@ -139,6 +147,7 @@ func (s *Server) hold(ctx context.Context, k store.RoomKey, from *session.Partic
 
 func (s *Server) tellHeld(ctx context.Context, k store.RoomKey, e *store.Event, cause string) {
 	s.metrics.held.Inc(cause)
+	s.linkFiles(k.Board, false, e)
 	s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MessageHeld, map[string]any{"event": e, "cause": cause})
 }
 
@@ -155,18 +164,19 @@ func (s *Server) withdraw(ctx context.Context, q *request, d store.Draft, notFou
 	return store.Withdrawn(p, d), false, nil
 }
 
-// conceal hides from the caller what only staff and the sender may read.
-func (q *request) conceal(es []*store.Event) {
-	if q.staff {
-		return
+// show makes events what the caller gets: it hides what only staff and the sender may
+// read, and links to the files that are left.
+func (s *Server) show(q *request, es []*store.Event) {
+	if !q.staff {
+		viewer := ""
+		if p := q.participant(); p != nil {
+			viewer = p.ID
+		}
+		for _, e := range es {
+			e.Conceal(viewer)
+		}
 	}
-	viewer := ""
-	if p := q.participant(); p != nil {
-		viewer = p.ID
-	}
-	for _, e := range es {
-		e.Conceal(viewer)
-	}
+	s.link(q.board, es...)
 }
 
 func (s *Server) listHeld(w http.ResponseWriter, r *http.Request) {
@@ -178,7 +188,9 @@ func (s *Server) listHeld(w http.ResponseWriter, r *http.Request) {
 		if q.participant() == nil {
 			return nil, refuse("forbidden", "the session has no participant")
 		}
-		return s.Store.HeldBy(r.Context(), q.key, q.participant().ID)
+		es, err := s.Store.HeldBy(r.Context(), q.key, q.participant().ID)
+		s.link(q.board, es...)
+		return es, err
 	}()
 	if err != nil {
 		s.fail(w, r, err)
@@ -239,6 +251,7 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.metrics.reports.Inc()
+	s.link(q.board, got.Event)
 	if got.First {
 		s.Webhooks.Notify(ctx, q.key.Tenant, q.key.Board, q.key.Room, webhook.ReportOpened, map[string]any{
 			"event": got.Event, "participant": p.ID, "reason": body.Reason,
