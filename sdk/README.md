@@ -36,7 +36,7 @@ install. They are ESM only.
 | ![live comments, with a button for two new ones](packages/elements/docs/comments-live-light.png) | ![a search in the chat](packages/elements/docs/search-en-light.png) |
 
 The script is `dist/flux-elements.iife.js` of `@lesomnus/flux-elements`, one file with the
-client in it, 40 kB with gzip. `dist/flux-elements.js` is the same as a module;
+client in it, 41 kB with gzip. `dist/flux-elements.js` is the same as a module;
 `import '@lesomnus/flux-elements'` in a bundler shares the client with the rest of the
 page's code. [`examples/embed`](examples/embed/index.html) is a page with all three.
 
@@ -378,13 +378,19 @@ createFlux({ url, board, userToken });
 `canReact` and `closed` with roles, bans and mutes counted. While the room is live
 it follows what staff change; it is read again when a write is refused, too.
 
-A mute or a ban is in `restriction`, `{ code: 'muted' | 'banned', until }`. It comes with the
+A mute or a ban is in `restriction`, `{ code, until }` with the code `muted` or `banned`. It comes with the
 first read, with the socket when staff change it, and goes when its time is over.
 
 ```tsx
 const { canWrite, closed, restriction } = useRoom(post);
+if (restriction?.code === 'restricted') return <p>Writing is paused for now.</p>;
 if (restriction) return <p>You are {restriction.code}{restriction.until && ` until ${new Date(restriction.until).toLocaleString()}`}.</p>;
 ```
+
+The code `restricted` is of everybody: the site is read-only for now, which staff did not do
+to anybody. `reason` is `billing` once a write was refused for it, which is for the site to know
+and not for its visitors. Such a write is not sent again by itself. Nobody tells when it is
+over, so a room that is shown is asked about again every 5 minutes or so.
 
 Whoever is banned from the board goes on reading, live too, in a session that is
 nobody's: `useSession()` has the `restriction` and no participant. One who is banned

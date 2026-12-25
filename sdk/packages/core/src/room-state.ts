@@ -11,6 +11,9 @@ import {
 	type RoomInfo,
 } from './types.ts';
 
+/** How long after a read that found the site restricted it is asked again; up to a fifth more. */
+const LOOK_AGAIN_MS = 300_000;
+
 /** What `room.state` holds. */
 export interface RoomSnapshot {
 	/** What `room.info()` read last; null until then. */
@@ -103,11 +106,26 @@ export class RoomState implements Store<RoomSnapshot> {
 				this.#info = { ...outcome, readSeq: Math.max(outcome.readSeq, as === null ? 0 : this.#readSeq) };
 				this.#as = as;
 				this.#error = null;
-				if (as !== null || outcome.refused) this.#restrict(outcome.refused);
+				if (as !== null || outcome.refused) this.#restrict(outcome.refused ?? this.#blocked(outcome, as));
 			}
+			if (this.#restriction?.code === 'restricted') this.#lookAgain();
 			this.#applied = n;
 			this.invalidate();
 		};
+	}
+
+	/** The policies let this participant write and the server does not: nobody may for now, and only a refusal says why. */
+	#blocked(info: RoomInfo, as: string | null): Restriction | null {
+		const me = this.#session.getSnapshot().participant;
+		if (!me || me.id !== as || info.closed) return null;
+		if ((info.canWrite || !allows(info.write, me)) && (info.canReact || !allows(info.react, me))) return null;
+		return this.#restriction?.code === 'restricted' ? this.#restriction : { code: 'restricted', until: null, reason: null };
+	}
+
+	/** Nobody tells when a site is let write again. */
+	#lookAgain(): void {
+		clearTimeout(this.#end);
+		if (!this.#disposed) this.#end = setTimeout(() => this.reread(SPREAD_MS), LOOK_AGAIN_MS * (1 + Math.random() / 5));
 	}
 
 	/** What a server read already, unless something is known. */
@@ -181,7 +199,11 @@ export class RoomState implements Store<RoomSnapshot> {
 	refused(error: FluxError): void {
 		const { code } = error;
 		if (code === 'muted' || code === 'banned') this.#restrict({ code, until: error.until ?? null });
-		else if (code !== 'forbidden') return;
+		else if (code === 'restricted') {
+			this.#restrict({ code, until: null, reason: error.reason ?? null });
+			// What was read before may still say that one may write.
+			this.#lookAgain();
+		} else if (code !== 'forbidden') return;
 		this.reread(0);
 	}
 
@@ -190,9 +212,9 @@ export class RoomState implements Store<RoomSnapshot> {
 		this.reread(200, STANDING_MS);
 	}
 
-	/** The server took something, which it does of nobody it restricts. */
-	wrote(): void {
-		if (!this.#restriction) return;
+	/** The server took something, which it does of nobody it restricts, but for what is taken back on a site that is. */
+	wrote(type: string): void {
+		if (!this.#restriction || (this.#restriction.code === 'restricted' && type === 'm.redaction')) return;
 		this.#restrict(null);
 		this.reread(0);
 	}
@@ -210,7 +232,8 @@ export class RoomState implements Store<RoomSnapshot> {
 	}
 
 	#restrict(r: Restriction | null): void {
-		if (r?.code === this.#restriction?.code && r?.until === this.#restriction?.until) return;
+		const was = this.#restriction;
+		if (r?.code === was?.code && r?.until === was?.until && r?.reason === was?.reason) return;
 		clearTimeout(this.#end);
 		this.#restriction = r;
 		if (r?.until && !this.#disposed) this.#waitFor(Date.parse(r.until));

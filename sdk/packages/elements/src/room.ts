@@ -8,6 +8,7 @@ import {
 	isFluxError,
 	type Message,
 	type Participant,
+	type Restriction,
 	type Room,
 	type RoomSnapshot,
 	type SessionSnapshot,
@@ -30,6 +31,7 @@ const REASONS: Record<string, keyof Strings> = {
 	unavailable: 'errNetwork',
 	too_large: 'errTooLarge',
 	forbidden: 'errForbidden',
+	restricted: 'restricted',
 };
 const LINK = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}]/g;
 const PICTURE_PX = 300;
@@ -187,7 +189,8 @@ export abstract class RoomElement extends FluxElement {
 		return this.t(REASONS[error.reason ?? ''] ?? REASONS[error.code] ?? 'errOther');
 	}
 
-	#refusal(code: 'muted' | 'banned', until: string | null): string {
+	#refusal(code: Restriction['code'], until: string | null): string {
+		if (code === 'restricted') return this.t(code);
 		const time = until && this.when(until, { dateStyle: 'medium', timeStyle: 'short' });
 		return time ? this.t(`${code}Until`, { time }) : this.t(code);
 	}

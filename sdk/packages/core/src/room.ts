@@ -991,7 +991,7 @@ export class Room {
 				this.#state.refused(asFluxError(e));
 				throw e;
 			});
-			this.#state.wrote();
+			this.#state.wrote(event.type);
 			stored?.(event);
 			if (event.seq === 0) {
 				// It is not in the log: it waits, or it took back something that did.

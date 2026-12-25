@@ -1,8 +1,10 @@
 import { createFlux, type Flux, type InitialRoom } from '@lesomnus/flux';
 import { renderComments, renderCounts } from '@lesomnus/flux-server';
 import { FakeServer } from '@lesomnus/flux-testing';
-import { JSDOM } from 'jsdom';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+
+// It has no types.
+const { JSDOM } = (await import('jsdom' as string)) as { JSDOM: new (html: string) => { window: { document: Document } } };
 
 const server = new FakeServer({
 	boards: [{ id: 'blog', preset: 'comments', publicRead: true }, { id: 'chat', preset: 'chat' }],
@@ -136,7 +138,7 @@ it('lets nothing out of a text, a name, a reaction or a file', async () => {
 });
 
 it('does not take attributes that do something', async () => {
-	for (const attributes of [{ onclick: 'x' }, { 'a b': 'x' }, { 'x><b': '' }]) {
+	for (const attributes of [{ onclick: 'x' }, { 'a b': 'x' }, { 'x><b': '' }] as Record<string, string>[]) {
 		await expect(renderComments({ ...where(), room: 'post', attributes })).rejects.toThrow(TypeError);
 	}
 	const { html } = await renderComments({ ...where(), room: 'post', attributes: { label: '"><script>' }, strings: { reply: '<b>' } });

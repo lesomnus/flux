@@ -206,6 +206,28 @@ describe('<flux-comments>', () => {
 		await comments('blog', room).ui.findByText('This is closed. You can read, but not write.');
 	});
 
+	it('says that nobody can write for now, to whoever comes and whoever tries', async () => {
+		const [name, later] = [freshRoom(), freshRoom()];
+		const { el, ui } = comments('blog', name);
+		await ui.findByLabelText('Write a comment');
+		server.restrictBoard('blog');
+		try {
+			await write(ui, 'Write a comment', 'too late');
+			await ui.findByText('Writing is paused on this site for now. You can go on reading.');
+			expect(ui.queryByLabelText('Write a comment')).toBeNull();
+			// What was written is given back, for when it goes on.
+			await until(() => el.shadowRoot!.querySelector('.message') === null);
+			expect(el.shadowRoot!.textContent).not.toMatch(/billing/i);
+
+			document.documentElement.lang = 'ko';
+			// Whoever was here before is known, so it is said before they try.
+			await comments('blog', later).ui.findByText(/지금은 이 사이트에 글을 쓸 수 없어요/);
+		} finally {
+			document.documentElement.lang = 'en';
+			server.restrictBoard('blog', null);
+		}
+	});
+
 	it('speaks the language of the page, or of the site', async () => {
 		document.documentElement.lang = 'ko-KR';
 		const { el, ui } = comments('blog', freshRoom());

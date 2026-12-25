@@ -88,6 +88,7 @@ export const en = {
 
 	signIn: 'Sign in to write here.',
 	readOnly: 'You can read here, but not write.',
+	restricted: 'Writing is paused on this site for now. You can go on reading.',
 	closed: 'This is closed. You can read, but not write.',
 	muted: 'You cannot write here.',
 	mutedUntil: 'You cannot write here until {time}.',
@@ -200,6 +201,7 @@ export const ko: Strings = {
 
 	signIn: '로그인하면 쓸 수 있어요.',
 	readOnly: '읽기만 할 수 있어요.',
+	restricted: '지금은 이 사이트에 글을 쓸 수 없어요. 읽는 것은 그대로 할 수 있어요.',
 	closed: '닫힌 곳이에요. 읽기만 할 수 있어요.',
 	muted: '여기에 글을 쓸 수 없어요.',
 	mutedUntil: '{time}까지 글을 쓸 수 없어요.',

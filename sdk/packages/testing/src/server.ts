@@ -197,6 +197,8 @@ export class FakeServer {
 	/** What staff set of a room, which need not have been written to. */
 	readonly #overrides = new Map<string, Overrides>();
 	/** By participant id. */
+	/** The boards that take nothing, and why. */
+	readonly #restricted = new Map<string, string>();
 	readonly #sanctions = new Map<string, Sanction>();
 	readonly #http: Server;
 	readonly #wss: WebSocketServer;
@@ -384,6 +386,12 @@ export class FakeServer {
 		this.#make(board, room);
 		this.#overrides.set(key, { ...this.#overrides.get(key), ...change });
 		if (tell) this.tellRoom(board, room, false);
+	}
+
+	/** Has the board take nothing from anybody but redactions, and with null as before. As the server, it tells nobody. */
+	restrictBoard(board: string, reason: string | null = 'billing'): void {
+		if (reason === null) this.#restricted.delete(board);
+		else this.#restricted.set(board, reason);
 	}
 
 	deleteRoom(board: string, room: string, tell = true): void {
@@ -689,6 +697,7 @@ export class FakeServer {
 	#askFile(session: Session, name: string, d: Record<string, unknown>): unknown {
 		const { board, participant } = session;
 		if (!participant) throw forbidden('a reader cannot write');
+		this.#refuseRestricted(board);
 		this.#admit(participant, name, true);
 		if (!this.#may(board, name, participant).can_write) throw forbidden('the policy of the room does not allow it');
 		if (!this.#mayAttach(board, participant)) throw forbidden('the board takes no files from you');
@@ -736,9 +745,15 @@ export class FakeServer {
 		res.writeHead(200, { 'Content-Type': f.info.type, 'X-Content-Type-Options': 'nosniff' }).end(f.bytes);
 	}
 
+	/** Refuses while nobody may write to the board: see `restrictBoard`. */
+	#refuseRestricted(board: FakeBoard): void {
+		const reason = this.#restricted.get(board.id);
+		if (reason) throw new Refusal(403, 'restricted', 'nothing can be written on this site for now', { reason });
+	}
+
 	#may(board: FakeBoard, name: string, who: Participant | null): { can_write: boolean; can_react: boolean } {
 		const { write, react, closed } = this.#policy(board, name);
-		let may = !closed;
+		let may = !closed && !this.#restricted.has(board.id);
 		try {
 			this.#admit(who, name, true);
 		} catch {
@@ -909,7 +924,7 @@ export class FakeServer {
 			expires_at: new Date(expires + this.clockAhead).toISOString(),
 			expires_in: secondsLeft(expires),
 			participant,
-			can_write: allowed(board.write ?? 'anyone', participant),
+			can_write: allowed(board.write ?? 'anyone', participant) && !this.#restricted.has(board.id),
 			board: {
 				id: board.id,
 				preset: board.preset ?? 'comments',
@@ -1015,6 +1030,7 @@ export class FakeServer {
 		}
 		if (!decided && (type === 'm.hold' || type === 'm.release')) throw invalid('only the server writes this');
 
+		if (!decided && type !== 'm.redaction') this.#refuseRestricted(board);
 		if (this.#limit.left > 0) {
 			this.#limit.left--;
 			throw new Refusal(429, 'rate_limited', 'too fast', { retry_after: this.#limit.retryAfter });

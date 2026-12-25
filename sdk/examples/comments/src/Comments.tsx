@@ -25,7 +25,8 @@ export function Comments({ room }: { room: string }) {
 			</label>
 			{canWrite && <Form label="Comment" onSend={(body) => writer.send(body)} />}
 			{closed && <p>Comments are closed.</p>}
-			{restriction && (
+			{restriction?.code === 'restricted' && <p>Writing is paused for now.</p>}
+			{restriction && restriction.code !== 'restricted' && (
 				<p>
 					You are {restriction.code}
 					{restriction.until && ` until ${new Date(restriction.until).toLocaleString()}`}.

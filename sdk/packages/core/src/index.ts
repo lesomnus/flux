@@ -1,7 +1,7 @@
 export type { MentionPage, PageQuery, RoomPage, RoomsQuery } from './board.ts';
 export { createFlux, type Flux, type FluxOptions } from './client.ts';
 export type { CountList, CountListSnapshot } from './counts.ts';
-export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason } from './errors.ts';
+export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason, type RestrictedReason } from './errors.ts';
 export {
 	checkFile,
 	type Upload,
