@@ -185,11 +185,9 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
   sees every tenant.
 - What a control plane does not know of a board, one of an earlier version, is the default:
   the rates above, no `room_list`, and no `moderation`.
-- Search is off until the control plane answers `search` among a board's `features`, which it
-  does not do yet.
-- Files are off until the control plane answers `files` among a board's `features`, which
-  it does not do yet; their rules would be `files`, with `maxBytes`, `maxCount`, `types`
-  and `upload`, and are the defaults without.
+- A board there has its `features`, `files` and `search` among them, and the rules for its
+  files, `maxBytes`, `maxCount`, `types` and `upload`, where what is absent is the
+  default. Files take a store here as well, `FLUX_FILES`.
 
 ### The whole product
 
