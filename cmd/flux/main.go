@@ -21,6 +21,7 @@ import (
 	"github.com/lesomnus/flux/msg/bus/natsbus"
 	"github.com/lesomnus/flux/msg/files"
 	"github.com/lesomnus/flux/msg/metrics"
+	"github.com/lesomnus/flux/msg/reindex"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 	"github.com/lesomnus/flux/msg/webhook"
@@ -32,11 +33,11 @@ func main() {
 		command = os.Args[1]
 	}
 	jobs := map[string]func(context.Context, []string, func(string) string, io.Writer) error{
-		"sweep": sweep, "export": export, "purge": purge,
+		"sweep": sweep, "reindex": refill, "export": export, "purge": purge,
 	}
 	job := jobs[command]
 	if command != "serve" && job == nil {
-		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep|export|purge [flags]")
+		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep|reindex|export|purge [flags]")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -214,6 +215,7 @@ func serve(ctx context.Context, args []string) error {
 	if c.soft.sweep {
 		go c.soft.sweeper(st, dir, log, reg).Run(ctx)
 	}
+	go reindex.New(reindex.Config{Store: st, Directory: dir, Log: log, Metrics: reg}).Run(ctx)
 	srv := &http.Server{
 		Handler:           app,
 		ReadHeaderTimeout: 10 * time.Second,

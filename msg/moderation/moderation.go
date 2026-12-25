@@ -186,6 +186,10 @@ func Normalize(s string) string {
 	return plain
 }
 
+// NormalizeAt is [Normalize] that also returns, for each byte, where in s the piece
+// begins that it is of.
+func NormalizeAt(s string) (string, []int) { return normalize(s, true) }
+
 // normalize also returns, for each byte, where in s the piece begins that it is of.
 func normalize(s string, places bool) (string, []int) {
 	var (

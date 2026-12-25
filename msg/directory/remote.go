@@ -220,6 +220,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Typing   bool `json:"typing"`
 			Presence bool `json:"presence"`
 			RoomList bool `json:"roomList"`
+			Search   bool `json:"search"`
 			Files    bool `json:"files"`
 		} `json:"features"`
 		// Empty, and absent from a control plane that has none, is the default.
