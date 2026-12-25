@@ -299,9 +299,9 @@ type ParticipantInfo struct {
 	Kind session.Kind `json:"kind"`
 	Name string       `json:"name"`
 	// User is the site's own id of a participant it vouched for.
-	User      *string   `json:"user"`
-	FirstSeen time.Time `json:"first_seen"`
-	LastSeen  time.Time `json:"last_seen"`
+	User      *string    `json:"user"`
+	FirstSeen *time.Time `json:"first_seen"`
+	LastSeen  *time.Time `json:"last_seen"`
 }
 
 const participantInfoColumns = `id, kind, name, CASE WHEN kind = 'user' THEN subject END, first_seen, last_seen`
@@ -309,7 +309,11 @@ const participantInfoColumns = `id, kind, name, CASE WHEN kind = 'user' THEN sub
 func scanParticipantInfo(row pgx.CollectableRow) (ParticipantInfo, error) {
 	var p ParticipantInfo
 	err := row.Scan(&p.ID, &p.Kind, &p.Name, &p.User, &p.FirstSeen, &p.LastSeen)
-	p.FirstSeen, p.LastSeen = p.FirstSeen.UTC(), p.LastSeen.UTC()
+	for _, t := range []*time.Time{p.FirstSeen, p.LastSeen} {
+		if t != nil {
+			*t = t.UTC()
+		}
+	}
 	return p, err
 }
 
@@ -373,6 +377,19 @@ func (s *Store) Participants(ctx context.Context, tenant string, pq Participants
 	return out, next, nil
 }
 
+// OnBoard reports whether somebody wrote on a board, has something waiting there or is in one
+// of its rooms.
+func (s *Store) OnBoard(ctx context.Context, tenant, board, participant string) (is bool, err error) {
+	// The two of events are for the two indexes by sender.
+	const wrote = `SELECT 1 FROM events e JOIN rooms r ON r.id = e.room_id
+		WHERE e.sender_id = $3 AND r.tenant = $1 AND r.board = $2 AND e.type `
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS (`+wrote+`<> 'm.reaction') OR EXISTS (`+wrote+`= 'm.reaction')
+		OR EXISTS (SELECT 1 FROM held WHERE tenant = $1 AND board = $2 AND sender_id = $3)
+		OR EXISTS (SELECT 1 FROM room_members m JOIN rooms r ON r.id = m.room_id
+			WHERE m.participant_id = $3 AND r.tenant = $1 AND r.board = $2)`, tenant, board, participant).Scan(&is)
+	return is, explain(err)
+}
+
 // PlacedEvent is an event with where it is.
 type PlacedEvent struct {
 	Board string `json:"board"`
@@ -383,12 +400,15 @@ type PlacedEvent struct {
 }
 
 // EventsBy lists what a participant wrote and the reader gets to see, reactions aside, the
-// latest first.
-func (s *Store) EventsBy(ctx context.Context, tenant, participant string, who Reader, cursor string, limit int) ([]PlacedEvent, string, error) {
+// latest first, on all boards of the tenant or on the one given.
+func (s *Store) EventsBy(ctx context.Context, tenant, board, participant string, who Reader, cursor string, limit int) ([]PlacedEvent, string, error) {
 	q := &query{args: []any{tenant, participant}}
 	// Votes are left out as well, and that one was taken back, or the staff would know who
 	// voted where nobody is to.
 	where := `e.sender_id = $2 AND e.type <> 'm.reaction' AND e.extra -> 'vote' IS NULL AND r.tenant = $1 AND ` + q.visible(who, "r", "e.seq")
+	if board != "" {
+		where += ` AND r.board = ` + q.arg(board)
+	}
 	if cursor != "" {
 		var (
 			at        time.Time

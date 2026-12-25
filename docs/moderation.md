@@ -27,6 +27,12 @@ are not welcome here", never which.
 
 Afterwards readers may **report** it, and enough reports can hide it.
 
+## Who does it
+
+Staff of the tenant, for all boards, or staff whose credential is [for some boards](protocol.md#9-administration), such as the backend of one
+of several apps. Those find all of this for each of their boards: the queue, the reports, bans and mutes, roles, search, the blocklist and webhooks.
+They cannot see or lift a ban from the whole tenant, nor purge, export or erase somebody. Ask staff of the tenant for that.
+
 ## Settings
 
 Of a board, in the [console](console.md) or, without a control plane, in the
@@ -152,7 +158,7 @@ you allow it, hold it, reject it with a reason, or replace its text.
 
 A ban tells a troll to come back under another name. A shadow ban (`kind: shadow`) does not:
 all looks as ever to them, and nobody else sees what they send. You find it with
-`GET T/held?cause=shadow`, and can publish one after all. Lifting the ban shows nothing of what
+`GET T/held?cause=shadow`, or `B/held` for one board, and can publish one after all. Lifting the ban shows nothing of what
 was sent meanwhile; the messages from before the ban are still there for all.
 
 **It fools those who do not look.** Whoever suspects it finds out in a minute:
@@ -188,7 +194,7 @@ person with patience, can hide what they do not like for a while. Where that hap
 ## Webhooks
 
 Your own server can be told of new messages, messages that wait, reports, mentions, bans
-and closed rooms. Register a URL and a secret, choose the kinds, and send a test.
+and closed rooms, on all boards or on one. Register a URL and a secret, choose the kinds, and send a test.
 **Check the signature** ([how](protocol.md#webhooks)): anybody can find your URL. It has to be
 `https`, and on the internet, unless whoever runs flux allowed the address of your network
 ([how](msg.md#moderation-and-webhooks)).

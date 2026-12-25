@@ -131,7 +131,7 @@ a second.
 | **staff and operator tokens** in the file | no | add another entry under a new `name`, hand it out, take the old one out: it stops within 5 s |
 | **the directory's token** | no | add the new one to `directory.tokens` of the control plane and restart that, which signs staff out of the consoles; change `FLUX_DIRECTORY_TOKEN` and restart flux; take the old one out |
 | **a tenant's secret** | **every anonymous visitor of the tenant becomes somebody else**, once their session ends | so only when it leaked and you mind: it does not let anybody in, as that takes the visitor's seed as well. File: change it. Control plane: `TenantSecretService/Rotate`. No overlap and no way back but a backup. Signed-in users do not notice |
-| **the secret of a webhook** | | `PATCH T/webhooks/{id}` with `secret`. One at a time: the endpoint has to take both for a moment |
+| **the secret of a webhook** | | `PATCH T/webhooks/{id}` or `B/webhooks/{id}` with `secret`. One at a time: the endpoint has to take both for a moment |
 | **the password of the database** | no | a second role with the same rights (`GRANT flux TO flux_b`, and `ALTER ROLE flux_b SET role flux`), change the URL, restart, drop the first |
 | **the password of NATS** | no | in an account of yours add a second user first. That of the chart: change the secret, restart the NATS, then flux at once. In between servers do not hear each other |
 | **the key of the bucket** | no | make a second, change, restart, delete the first. Links to files that were given out before stop with the old key, within 15 min anyway |

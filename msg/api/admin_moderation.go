@@ -15,11 +15,14 @@ const maxDecided = 100
 // down by.
 func (c *staffCall) matterQuery() (store.HeldQuery, error) {
 	v := c.URL.Query()
-	q := store.HeldQuery{Board: v.Get("board"), Room: v.Get("room"), Cursor: v.Get("cursor")}
+	q := store.HeldQuery{Room: v.Get("room"), Cursor: v.Get("cursor")}
+	var err error
+	if q.Board, err = c.scope(v.Get("board")); err != nil {
+		return q, err
+	}
 	if q.Room != "" && q.Board == "" {
 		return q, refuse("invalid", "a room needs its board")
 	}
-	var err error
 	if v.Get("participant") != "" || v.Get("user") != "" {
 		if q.Participant, err = subjectOf(c.tenant, v.Get("participant"), v.Get("user")); err != nil {
 			return q, err
@@ -88,7 +91,7 @@ func (s *Server) decide(ctx context.Context, c *staffCall, do func(h store.HeldI
 	}
 	out := make([]decided, len(body.IDs))
 	for i, id := range body.IDs {
-		h, err := s.Store.HeldItem(ctx, c.tenant, id, who)
+		h, err := s.Store.HeldItem(ctx, c.tenant, c.boardID(), id, who)
 		out[i].ID = id
 		if err == nil {
 			out[i].Event, err = do(h, body.Reason)

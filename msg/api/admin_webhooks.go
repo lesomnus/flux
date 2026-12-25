@@ -29,6 +29,10 @@ func (s *Server) webhookBody(c *staffCall) (*webhookBody, error) {
 	if err := c.decode(&b); err != nil {
 		return nil, err
 	}
+	var err error
+	if b.Board, err = c.scope(b.Board); err != nil {
+		return nil, err
+	}
 	if b.URL != nil {
 		if err := s.Webhooks.CheckURL(*b.URL); err != nil {
 			return nil, refuse("invalid", err.Error())
@@ -62,7 +66,7 @@ func (s *Server) mayHaveWebhooks(ctx context.Context, c *staffCall) error {
 }
 
 func (s *Server) adminWebhooks(ctx context.Context, c *staffCall) (any, error) {
-	rows, err := s.Store.Webhooks(ctx, c.tenant)
+	rows, err := s.Store.Webhooks(ctx, c.tenant, c.boardID())
 	if rows == nil {
 		rows = []store.Webhook{}
 	}
@@ -118,7 +122,7 @@ func (s *Server) adminSetWebhook(ctx context.Context, c *staffCall) (any, error)
 			return nil, err
 		}
 	}
-	v, err := s.Store.SetWebhook(ctx, c.tenant, id, store.WebhookPatch{
+	v, err := s.Store.SetWebhook(ctx, c.tenant, c.boardID(), id, store.WebhookPatch{
 		URL: b.URL, Secret: b.Secret, Kinds: b.Kinds, Disabled: b.Disabled,
 	}, c.caller.String())
 	if err != nil {
@@ -133,7 +137,7 @@ func (s *Server) adminDeleteWebhook(ctx context.Context, c *staffCall) (any, err
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Store.DeleteWebhook(ctx, c.tenant, id, c.caller.String()); err != nil {
+	if err := s.Store.DeleteWebhook(ctx, c.tenant, c.boardID(), id, c.caller.String()); err != nil {
 		return nil, err
 	}
 	s.tellWebhooks(ctx, c)
@@ -145,7 +149,7 @@ func (s *Server) adminTestWebhook(ctx context.Context, c *staffCall) (any, error
 	if err != nil {
 		return nil, err
 	}
-	h, err := s.Store.Webhook(ctx, c.tenant, id)
+	h, err := s.Store.Webhook(ctx, c.tenant, c.boardID(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +165,7 @@ func (s *Server) adminDeliveries(ctx context.Context, c *staffCall) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	rows, next, err := s.Store.Deliveries(ctx, c.tenant, id, c.URL.Query().Get("cursor"), limit)
+	rows, next, err := s.Store.Deliveries(ctx, c.tenant, c.boardID(), id, c.URL.Query().Get("cursor"), limit)
 	return page("deliveries", rows, next, err)
 }
 

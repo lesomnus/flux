@@ -77,6 +77,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | active participants per day | | | those who wrote anything, a reaction included. Exact but for the row above; a seed each is a participant each |
 | a sweep and the deletion of a room | | by the lock of the room | one waits for the other. A sweep that meets a room being deleted, and all rooms after it, wait up to the minute it may take |
 | recent events of a participant | | | reactions are left out. Those of deleted rooms and past retention are gone |
+| a participant on one board (`B/participants/{p}`) | when asked | | reads what they wrote on all boards until it finds enough of this one, so somebody with very many events elsewhere takes longer. Who wrote nothing that is still there, or only read, is not known on the board |
 | staff log | | in the transaction of the change | kept for good, nothing removes old entries |
 | stats | | | of the one server that answers; behind a balancer each call may ask another |
 | `ref` of a frame | 256 B | each frame | exact |
@@ -142,8 +143,8 @@ checked, by whom, and how far the real number can be from the stated one.
 | a shadow ban and rooms for members | | on each event | only events are hidden. Rooms that the participant makes, their titles, whom they add and conversations they begin are seen, empty. A shadow of before a member left and came back may show again when nobody wrote since, to that member alone |
 | a purge of one participant | 20 s for each call | between one event and the next | as an erasure: some 500 events a second. What comes in at that moment may be missed; ban in the same call. The number it answers counts conversations, too, so staff that do not read them learn how many events the participant had there |
 | update of the database to 0008 | | at the start of the first new server | adds columns and a table, no time to speak of |
-| list of reports | when asked | | reads all open reports of the tenant. Those of messages that retention removed are left out, and gone within 10 min. Dismissed ones are remembered for 30 days, and then the same participant may report again |
-| webhooks | 20 a tenant | when added, without a lock | two added at the same moment may make it 21 |
+| list of reports | when asked | | reads all open reports of the tenant, also for one board. Those of messages that retention removed are left out, and gone within 10 min. Dismissed ones are remembered for 30 days, and then the same participant may report again |
+| webhooks | 20 a tenant | when added, without a lock | two added at the same moment may make it 21. Those of single boards count too, so one app of a tenant can use up all 20. There is no share for each board |
 | what a webhook is told of | | after the event is stored, in a statement of its own | a server that is killed between the two, or a database that fails in that moment, loses the notice. The send does not fail for it, and takes about 1 ms longer on boards with a webhook for its kind |
 | a delivery | at least once, 5 attempts over some 70 min, 5 s each | by any server | a server killed while it sends has it sent again a minute later. No order. One queued before a message is redacted still has the text |
 | deliveries waiting | 2000 a webhook | when queued, without a lock | senders at the same moment can each add one more. Each may have 80 KiB, so 160 MB in the worst case |

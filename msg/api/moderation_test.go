@@ -615,7 +615,7 @@ func TestWebhookGivesUp(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if v, _ := st.Webhook(t.Context(), e.a, id); v.Dropped != 1 {
+	if v, _ := st.Webhook(t.Context(), e.a, "", id); v.Dropped != 1 {
 		t.Error(v)
 	}
 	// Not for a webhook of somebody else, whatever the caller says.
@@ -634,7 +634,7 @@ func TestWebhookGivesUp(t *testing.T) {
 	if off, err := st.Finish(t.Context(), e.a, id, ds[1].ID, store.Outcome{Error: "x"}); !off || err != nil {
 		t.Error(off, err)
 	}
-	if v, _ := st.Webhook(t.Context(), e.a, id); !v.Disabled || *v.DisabledBy != "failing" {
+	if v, _ := st.Webhook(t.Context(), e.a, "", id); !v.Disabled || *v.DisabledBy != "failing" {
 		t.Error(v)
 	}
 	if ds, _ := st.Claim(t.Context(), id, 10); len(ds) != 0 {

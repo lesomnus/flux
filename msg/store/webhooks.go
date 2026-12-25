@@ -59,8 +59,15 @@ func scanWebhook(row pgx.CollectableRow) (Webhook, error) {
 	return v, err
 }
 
-func (s *Store) Webhooks(ctx context.Context, tenant string) ([]Webhook, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+webhookColumns+` FROM webhooks WHERE tenant = $1 ORDER BY id`, tenant)
+// ofBoard is a condition on a row found by its id, $2. What takes it is held to the board $3,
+// or to none when that is empty.
+const ofBoard = ` AND ($3::text = '' OR board = $3::text)`
+
+// Webhooks lists those of a tenant, or with a board those that are for it alone: one for all
+// boards is not among them.
+func (s *Store) Webhooks(ctx context.Context, tenant, board string) ([]Webhook, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+webhookColumns+` FROM webhooks
+		WHERE tenant = $1 AND ($2::text = '' OR board = $2::text) ORDER BY id`, tenant, board)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +80,7 @@ func (s *Store) WebhooksFor(ctx context.Context, tenant, board, kind string) ([]
 	hooks, ok := s.webhooks.get(tenant)
 	if !ok {
 		var err error
-		if hooks, err = s.Webhooks(ctx, tenant); err != nil {
+		if hooks, err = s.Webhooks(ctx, tenant, ""); err != nil {
 			return nil, err
 		}
 		s.webhooks.put(tenant, hooks)
@@ -93,8 +100,10 @@ func (s *Store) ForgetWebhooks(tenant string) { s.webhooks.drop(tenant) }
 
 var errNoWebhook = refuse("not_found", "no such webhook")
 
-func (s *Store) Webhook(ctx context.Context, tenant string, id int64) (Webhook, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+webhookColumns+` FROM webhooks WHERE tenant = $1 AND id = $2`, tenant, id)
+// Webhook finds one by its id, on the board only when one is given, as do the others that take
+// a board and an id.
+func (s *Store) Webhook(ctx context.Context, tenant, board string, id int64) (Webhook, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+webhookColumns+` FROM webhooks WHERE tenant = $1 AND id = $2`+ofBoard, tenant, id, board)
 	if err != nil {
 		return Webhook{}, err
 	}
@@ -141,15 +150,15 @@ type WebhookPatch struct {
 }
 
 // SetWebhook changes a webhook. Turning it off drops what waits for it.
-func (s *Store) SetWebhook(ctx context.Context, tenant string, id int64, p WebhookPatch, actor string) (Webhook, error) {
+func (s *Store) SetWebhook(ctx context.Context, tenant, board string, id int64, p WebhookPatch, actor string) (Webhook, error) {
 	var out Webhook
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			UPDATE webhooks SET url = coalesce($3::text, url), secret = coalesce($4::text, secret), kinds = coalesce($5::text[], kinds),
-				disabled_at = CASE $6::boolean WHEN true THEN coalesce(disabled_at, now()) WHEN false THEN NULL ELSE disabled_at END,
-				disabled_by = CASE $6::boolean WHEN true THEN coalesce(disabled_by, 'staff') WHEN false THEN NULL ELSE disabled_by END,
-				failing_since = CASE WHEN $6::boolean = false THEN NULL ELSE failing_since END
-			WHERE tenant = $1 AND id = $2 RETURNING `+webhookColumns, tenant, id, p.URL, p.Secret, p.Kinds, p.Disabled)
+			UPDATE webhooks SET url = coalesce($4::text, url), secret = coalesce($5::text, secret), kinds = coalesce($6::text[], kinds),
+				disabled_at = CASE $7::boolean WHEN true THEN coalesce(disabled_at, now()) WHEN false THEN NULL ELSE disabled_at END,
+				disabled_by = CASE $7::boolean WHEN true THEN coalesce(disabled_by, 'staff') WHEN false THEN NULL ELSE disabled_by END,
+				failing_since = CASE WHEN $7::boolean = false THEN NULL ELSE failing_since END
+			WHERE tenant = $1 AND id = $2`+ofBoard+` RETURNING `+webhookColumns, tenant, id, board, p.URL, p.Secret, p.Kinds, p.Disabled)
 		if err != nil {
 			return err
 		}
@@ -185,10 +194,10 @@ func (s *Store) SetWebhook(ctx context.Context, tenant string, id int64, p Webho
 }
 
 // DeleteWebhook removes a webhook with its deliveries.
-func (s *Store) DeleteWebhook(ctx context.Context, tenant string, id int64, actor string) error {
+func (s *Store) DeleteWebhook(ctx context.Context, tenant, board string, id int64, actor string) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var board, url string
-		err := tx.QueryRow(ctx, `DELETE FROM webhooks WHERE tenant = $1 AND id = $2 RETURNING board, url`, tenant, id).Scan(&board, &url)
+		var was, url string
+		err := tx.QueryRow(ctx, `DELETE FROM webhooks WHERE tenant = $1 AND id = $2`+ofBoard+` RETURNING board, url`, tenant, id, board).Scan(&was, &url)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNoWebhook
 		}
@@ -196,7 +205,7 @@ func (s *Store) DeleteWebhook(ctx context.Context, tenant string, id int64, acto
 			return err
 		}
 		return logStaff(ctx, tx, tenant, StaffAction{
-			Actor: actor, Action: "delete_webhook", Board: board, Detail: map[string]any{"id": id, "url": url},
+			Actor: actor, Action: "delete_webhook", Board: was, Detail: map[string]any{"id": id, "url": url},
 		})
 	})
 	s.ForgetWebhooks(tenant)
@@ -281,8 +290,8 @@ func scanDelivery(row pgx.CollectableRow) (Delivery, error) {
 }
 
 // Deliveries lists those of a webhook, the latest first.
-func (s *Store) Deliveries(ctx context.Context, tenant string, webhook int64, cursor string, limit int) ([]Delivery, string, error) {
-	if _, err := s.Webhook(ctx, tenant, webhook); err != nil {
+func (s *Store) Deliveries(ctx context.Context, tenant, board string, webhook int64, cursor string, limit int) ([]Delivery, string, error) {
+	if _, err := s.Webhook(ctx, tenant, board, webhook); err != nil {
 		return nil, "", err
 	}
 	q := &query{args: []any{webhook}}

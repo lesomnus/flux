@@ -28,11 +28,11 @@ and not how much. What shows staff something of conversations, and what the log 
 | --- | --- | --- |
 | `GET B/rooms/{room}/events`, whatever is asked for | with `all` everything, with `reported` what is near an open report | `read_direct`, also when there is nothing to see |
 | `GET B/rooms/{room}` | with `all` the pinned messages, with `reported` none | `read_direct` when there are any |
-| `GET T/search` | with `all` the messages found, with `reported` nothing | `read_direct` for each conversation on the page |
-| `GET T/participants/{p}` and `.../events` | with `all` what they wrote, with `reported` nothing | the same |
-| `GET T/reports` | the reported messages, in either case | the same |
-| `GET T/held` | the messages that wait, in either case; those of a shadow ban only with `all` | the same |
-| `POST T/held/approve` | the message that was approved | `approve` |
+| `GET T/search`, `B/search` | with `all` the messages found, with `reported` nothing | `read_direct` for each conversation on the page |
+| `GET T/participants/{p}`, `B/participants/{p}` and `.../events` | with `all` what they wrote, with `reported` nothing | the same |
+| `GET T/reports`, `B/reports` | the reported messages, in either case | the same |
+| `GET T/held`, `B/held` | the messages that wait, in either case; those of a shadow ban only with `all` | the same |
+| `POST T/held/approve`, `B/held/approve` | the message that was approved | `approve` |
 | `POST T/participants/{p}/purge` | nothing of it; it removes what they sent there too, and says how many events it removed in all | `purge`, without the conversations |
 | `POST T/export`, `POST T/participants/{p}/export` | everything, or what one wrote | `export`, without the conversations in it |
 | files | their links come with the messages above | the call that gave the link. Not the download: a link works for up to an hour for whoever has it |
