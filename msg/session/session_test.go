@@ -219,3 +219,16 @@ func TestUserToken(t *testing.T) {
 		t.Errorf("an outage must not look like a refusal: %v", err)
 	}
 }
+
+func TestDisplayName(t *testing.T) {
+	made := displayName("", KindAnon, "p_x")
+	for name, want := range map[string]string{
+		" Lee ": "Lee", "a\x00b\nc": "abc", "이름": "이름", "می\u200cخواهم": "می\u200cخواهم", "👩\u200d💻": "👩\u200d💻", "é": "é",
+		"\u202egnp.exe": "gnp.exe", "\u2066a\u2069": "a", "a\u2028b": "ab",
+		"\u200b": made, "\u3164": made, "\u2800 \u115f": made, "\u0301": made, "\U000e0041": made, "\u200d\ufe0f": made,
+	} {
+		if got := displayName(name, KindAnon, "p_x"); got != want {
+			t.Errorf("%+q: want %+q, got %+q", name, want, got)
+		}
+	}
+}

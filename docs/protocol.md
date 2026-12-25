@@ -59,7 +59,9 @@ POST /v1/session
   this participant may attach; it is null when that is nothing. "Files" in section 5.
 - `name` names an anonymous participant only. Without it the server makes one from
   the subject (`anon-7f3a`). A participant the site vouches for is named by the
-  token's `name` claim, or `user-7f3a`. Names are cut at 80 characters.
+  token's `name` claim, or `user-7f3a`. Names are cut at 80 characters, and lose
+  control characters and those that turn the direction of the text. One with nothing to
+  see in it is no name.
 
 ### Anonymous participants
 
