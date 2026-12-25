@@ -50,7 +50,7 @@ func refuseText(reason, message string) error {
 // the draft and of the participant's name. A cause is what the event is held for.
 func (s *Server) review(ctx context.Context, q *request, room *store.Room, d *store.Draft) (from *session.Participant, cause string, err error) {
 	from = q.participant()
-	if d.Type == store.TypeRedaction || trusted(from) {
+	if d.Type == store.TypeRedaction || d.Type == store.TypeVote || d.Type == store.TypePollClose || trusted(from) {
 		return from, "", nil
 	}
 	list, err := s.Store.Blocklist(ctx, q.key.Tenant, q.key.Board)
@@ -71,12 +71,12 @@ func (s *Server) review(ctx context.Context, q *request, room *store.Room, d *st
 		body = *d.Body
 	}
 	rules, mode := &q.board.Moderation, moderationOf(q.board, room)
-	if rules.MaxLinks > 0 && moderation.Links(body, rules.MaxLinks+1) > rules.MaxLinks {
+	if rules.MaxLinks > 0 && moderation.Links(body+optionTexts(d), rules.MaxLinks+1) > rules.MaxLinks {
 		return nil, "", refuseText("too_many_links", "the message has too many links")
 	}
 	if list != nil {
 		action, masked := list.Check(body)
-		inContent, _ := list.Check(moderation.Strings(d.Content))
+		inContent, _ := list.Check(moderation.Strings(d.Content) + optionTexts(d))
 		inFiles := checkFileNames(list, d.Files)
 		inName := moderation.Action("")
 		// A site answers for the names of its own users.
@@ -125,7 +125,7 @@ func (s *Server) review(ctx context.Context, q *request, room *store.Room, d *st
 			cause = causePolicy
 		}
 	case directory.ModerateLinks:
-		if moderation.Links(body, 1) > 0 {
+		if moderation.Links(body+optionTexts(d), 1) > 0 {
 			cause = causeLinks
 		}
 	}
@@ -167,12 +167,15 @@ func (s *Server) withdraw(ctx context.Context, q *request, d store.Draft, notFou
 // show makes events what the caller gets: it hides what only staff and the sender may
 // read, and links to the files that are left.
 func (s *Server) show(ctx context.Context, q *request, es []*store.Event) {
-	if !q.staff {
-		viewer := ""
-		if p := q.participant(); p != nil {
-			viewer = p.ID
-		}
-		for _, e := range es {
+	viewer := ""
+	if p := q.participant(); p != nil {
+		viewer = p.ID
+	}
+	for _, e := range es {
+		e.ConcealVote(viewer, q.staff)
+		if q.staff {
+			e.ShowResults()
+		} else {
 			e.Conceal(viewer)
 		}
 	}

@@ -98,6 +98,7 @@ func (s *Server) stored(k store.RoomKey, es []*store.Event) {
 func (s *Server) publishStored(k store.RoomKey, e *store.Event) {
 	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
 	defer cancel()
+	e.ConcealVote("", false) // its sender has the answer
 	if len(e.Files) > 0 {
 		s.linkFiles(k.Board, s.isPublic(ctx, k), e)
 	}
@@ -106,7 +107,7 @@ func (s *Server) publishStored(k store.RoomKey, e *store.Event) {
 		s.Log.Warn("event not published", "error", err)
 	}
 	s.Push.Stored(k, e)
-	if len(e.Mentions) > 0 {
+	if len(e.Mentions) > 0 && !e.Silent {
 		to, err := s.insiders(ctx, k, e.Mentions)
 		if err != nil {
 			s.Log.Warn("participants not told", "error", err)

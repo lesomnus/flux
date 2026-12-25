@@ -44,6 +44,7 @@ type Store struct {
 	webhooks   *cache[string, []Webhook] // by tenant
 	searched   *cache[boardKey, searchedBoard]
 	searches   chan struct{} // of those under way
+	emoji      *cache[boardKey, map[string]bool]
 	// searchTimeout is of each statement of a search.
 	searchTimeout time.Duration
 	searchRecent  int
@@ -77,6 +78,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		blocklists:   newCache[boardKey, *moderation.Blocklist](cacheSize, settingsCacheTTL),
 		webhooks:     newCache[string, []Webhook](cacheSize, settingsCacheTTL),
 		searched:     newCache[boardKey, searchedBoard](cacheSize, searchedCacheTTL),
+		emoji:        newCache[boardKey, map[string]bool](cacheSize, settingsCacheTTL),
 		searches:     make(chan struct{}, max(1, pool.Config().MaxConns/4)),
 
 		searchTimeout: SearchTimeout,

@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -152,6 +153,9 @@ func readImport(tenant *directory.Tenant, raw []byte) (_ []store.ImportEvent, pr
 				return nil, false, atLine(n, refuse("invalid", "events of more than one room"))
 			}
 			place = &l
+			if staysBehind(&l) {
+				continue
+			}
 			lines = append(lines, numbered{n, l})
 		case "room":
 			private = private || l.Access == directory.RoomMembers
@@ -196,6 +200,7 @@ func (in *importReader) event(l *importedLine) (store.ImportEvent, error) {
 	out.From = *from
 
 	reason := string(ev.Content)
+	ev.Poll = nil // its votes stay behind: [pollText]
 	if l.Original != nil {
 		ev.Body, ev.Content = l.Original.Body, l.Original.Content
 	}
@@ -208,6 +213,9 @@ func (in *importReader) event(l *importedLine) (store.ImportEvent, error) {
 		ev.Type = store.TypeUnpin
 	case ev.Redacted:
 		ev.Body, ev.Content = new("-"), nil
+	}
+	if p := l.Event.Poll; p != nil && ev.Body != nil && !ev.Redacted {
+		ev.Body = new(pollText(*ev.Body, p.Options))
 	}
 	if len(ev.Files) > 0 && (ev.Body == nil || *ev.Body == "") {
 		// The files do not come along, and it may have been nothing else.
@@ -247,9 +255,14 @@ func (in *importReader) sender(l *importedLine) (*session.Participant, error) {
 	switch p.Kind {
 	case session.KindStaff:
 		return &session.Participant{ID: "staff", Kind: session.KindStaff, Name: "staff"}, nil
+	case session.KindSystem:
+		if p.ID != "system" && !senderID.MatchString(strings.TrimPrefix(p.ID, "system:")) {
+			return nil, refuse("invalid", "sender.id is not that of a message of the site")
+		}
+		return &session.Participant{ID: p.ID, Kind: p.Kind, Name: cmp.Or(session.CleanName(p.Name), "system")}, nil
 	case session.KindUser, session.KindAnon:
 	default:
-		return nil, refuse("invalid", "sender.kind is anon, user or staff")
+		return nil, refuse("invalid", "sender.kind is anon, user, staff or system")
 	}
 	if p.ID == store.ErasedSender {
 		return &session.Participant{ID: p.ID, Kind: p.Kind, Name: p.ID}, nil

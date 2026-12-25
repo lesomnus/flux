@@ -200,7 +200,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | `access` of a room | remembered 10 s, as `room policy` above | the same | the same. Making a room private does not call back what browsers and CDNs have: 2 s |
 | `access` of a board | with the directory | at each call; sockets each minute | sockets in rooms that were open hear them for up to a minute more |
 | `rooms` of a user token | 50 names, 2048 bytes | when the session is opened | exact. **Good until the session ends**, 1 h by default, whatever the site says meanwhile. No `mention` frames for those who are in a room only by it |
-| notifications of private rooms | | when one is made | only to members by a row, not to those let in by a token. A push message that is on its way when somebody is removed still arrives |
+| notifications of private rooms | | when one is made | only to members by a row, not to those let in by a token. What waits for somebody who is removed is dropped; a push message that is being sent in that moment still arrives |
 | importing rooms for members | | | a line `room` with `access` null, of a board that was `access: members`, does not say that the room was private: set the board here to the same first. `flux import` takes a room with members for private in any case |
 | links to files of a room for members | 30 min to 1 h | by the signature | work until then for whoever has one, removed or not |
 | members of a room | 10,000 | when some are added, under the lock of the room | exact, but that those already in it are counted twice, so a call that adds them again may be refused early. One call of staff takes 1000, of an owner 50 |
@@ -214,6 +214,21 @@ checked, by whom, and how far the real number can be from the stated one.
 | `messages` and `last_activity` with `since_join` | | | count what came before the reader joined, too |
 | search over private rooms | | on boards that have any | those hidden are left out by the search itself. On a board with many, a common word costs a look at each match, and may take too long (`unavailable`) |
 | what staff read of a conversation | 10 seqs around each open report, 200 events | on reading | seqs of reactions and edits count, so there may be fewer messages. Dismissing the report ends it. Exports, webhooks and the database have everything |
+| a poll | 20 options of 200 bytes, one vote each | on the send | exact, by a unique key. **Where anonymous participants may vote, a new seed is a new vote**: only the rate of sessions of an address slows that down. `vote: users` is the default for that reason |
+| `closes_in`, `expires_in` | 10 s to 366 days | on the send | `closes_in` ends by the clock of the server that takes the vote |
+| a vote sent as its poll is closed | | outside the lock of the room | may count after the `m.poll_close` in the log, one or a few |
+| a secret poll | | when votes are read | the site and staff are not told who voted. Who has the database is, and the export of a participant has their own votes. In a small room, who was there at the time says much |
+| a message whose `expires_at` came | redacted by the sweep | every `FLUX_SWEEP_INTERVAL`, 5000 at a time | 30 s late, more after an outage or many at once, and not at all with `FLUX_SWEEP=false`; `flux sweep` does it too. It waits while there is an open report about it, or it is hidden. Clients hide it on time by themselves. Who read it has read it |
+| previews of a message | the board's `previews`, 5 at most | a second or so after the send | a page is asked for 5 s and 512 KiB, with 3 redirects, on ports 80 and 443. A message is tried 3 times, a page once: one that did not answer has no preview for an hour |
+| messages of a board that wait for previews | 500 | on the send, uncounted for sends at once | those past it have none, nobody is told, `flux_preview_dropped_total` counts |
+| pages asked of one host | 60 a minute, 5 at once; 8 connections | each server, in memory | N times with N servers. Subdomains are hosts of their own. More wait their turn. robots.txt is not looked at |
+| what a page said | 24 hours, or 1 hour of nothing | remembered for a tenant | a page that changed shows as it was, and a message keeps the preview it got |
+| images of previews through flux | 5 MiB, 10 s; 32 at once, 20 a second of one host | each server | `unavailable` past that. Nothing is kept: put a CDN in front, which may for a day |
+| emoji | 200 for a board, 200 for the tenant; 256 KiB, 1024 pixels a side | on `PUT` | two at once may pass the 200 by one. The image is not made smaller |
+| an emoji or its removal, in the check of reactions | known within 30 s, at once on the server that took it | each server | a reaction with one that was just removed may still be taken |
+| a new `content` setting | | from the next send | what is there stays: reactions that are no longer allowed, previews, polls. Images through flux stop when `preview_images` is not `proxy` any more, and the links in old previews with them |
+| update of the database to 0012 | | at the start of the first new server | takes a moment for each index over `events`, some seconds for each 10 million, while which nothing is written |
+| `@lesomnus/flux-content` | 64 Ki characters, quotes and lists 4 deep | in `parse` | what is past the length is left out, what is deeper is text |
 | a call of an import | 1000 lines, 4 MiB | each call, exact | written in one transaction, or not at all. Sends to the room wait for it, some 0.2 s for a full one. Calls are not limited in number |
 | where imported history goes | after what is in the room | by `ts`, under the lock of the room | nothing goes in front of, or between, what is there: once somebody wrote to a room, older history is refused for good, unless the room is deleted |
 | importing something again | recognised by its id, for as long as the room keeps it | each call | what retention or a deleted room took is written anew. A message that was edited or deleted at the source since the last time is not brought up to date |

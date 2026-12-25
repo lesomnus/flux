@@ -1,6 +1,7 @@
 import type { Api } from './api.ts';
 import { CountList, Counter } from './counts.ts';
 import { MentionList, type MentionListOptions } from './mention-list.ts';
+import type { Activity, Store } from './store.ts';
 import type { Happening, ItemPage, Paged, PagedHost } from './paged.ts';
 import { RoomList, type RoomListOptions } from './room-list.ts';
 import { SearchList, type SearchOptions, type SearchPage, type SearchQuery } from './search.ts';
@@ -77,10 +78,12 @@ export class BoardReads {
 	readonly #told = new Set<string>();
 	/** Messages hidden by reports, which do not count already when they are redacted. */
 	readonly #hidden = new Set<string>();
+	readonly #activity: Store<Activity> | undefined;
 	#recent: Happening[] = [];
 
-	constructor(api: Api, board: string) {
+	constructor(api: Api, board: string, activity?: Store<Activity>) {
 		this.#api = api;
+		this.#activity = activity;
 		this.#path = `/v1/boards/${encodeURIComponent(board)}`;
 		this.counter = new Counter(api, `${this.#path}/counts`);
 	}
@@ -215,6 +218,7 @@ export class BoardReads {
 		return {
 			read,
 			me: () => this.#api.sessions.participant?.id ?? null,
+			activity: this.#activity,
 			since: (at) => this.#recent.filter((h) => h.at >= at),
 			attach: (list) => {
 				this.#lists.add(list);

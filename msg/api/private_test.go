@@ -748,6 +748,16 @@ func TestPrivateNotifications(t *testing.T) {
 		t.Error(got)
 	}
 	e.quiet(1) // and nothing for her
+	// Whoever is taken out is not told of what waited.
+	f.closeOff("club", "left", "ann", "bob")
+	e.follow("club", "left", bob, true)
+	e.post("club", "left", ann, "bob will not hear of this")
+	e.want(200, "POST", adminRoom("club", "left")+"/members", e.admin, obj{"remove": []string{"user:bob"}})
+	e.quiet(1)
+	if out := e.want(200, "GET", boardPath("club", "/follows"), bob, nil); len(list(out, "follows")) != 1 {
+		t.Error("still follows", out)
+	}
+	e.want(403, "PUT", roomPath("club", "left")+"/follow", bob, obj{"following": true})
 	if got := hook.wait(t, 1)["data"].(obj); got["private"] != true || got["participant"].(obj)["user"] != "bob" {
 		t.Error(got)
 	}
@@ -820,4 +830,37 @@ func TestPrivateRoomsMove(t *testing.T) {
 		e.importTo(200, "shared", room, first+line)
 		e.want(403, "GET", roomPath("shared", room)+"/events", e.user("shared", "ann"), nil)
 	}
+}
+
+func TestPrivatePolls(t *testing.T) {
+	e := startPrivate(t)
+	b, err := e.api.Directory.Board(t.Context(), "club")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Content.Polls, b.Content.Vote = directory.AccessAnyone, directory.AccessAnyone
+	ann, bob, cat := e.user("club", "ann"), e.user("club", "bob"), e.user("club", "cat")
+	made := e.want(200, "POST", boardPath("club", "/rooms"), ann, obj{"title": "Plans", "history": "since_join"})
+	room := made["room"].(string)
+	m := message("When?")
+	m["poll"] = obj{"options": []string{"now", "later"}, "named": true}
+	poll := e.say(ann, "club", room, m)["id"].(string)
+	e.want(200, "POST", adminRoom("club", room)+"/members", e.admin, obj{"add": []string{"user:bob"}})
+	vote := func(status int, token string) {
+		t.Helper()
+		ev := related("m.vote", poll, "options", []int{0})
+		e.want(status, "POST", roomPath("club", room)+"/events", token, ev)
+	}
+	vote(200, ann)
+	vote(403, cat)
+	for _, read := range []string{"/poll", "/votes"} {
+		path := roomPath("club", room) + "/events/" + poll + read
+		e.want(200, "GET", path, ann, nil)
+		e.want(404, "GET", path, bob, nil) // from before
+		e.want(403, "GET", path, cat, nil)
+		e.want(401, "GET", path, "", nil)
+	}
+	// A post of the site makes no open room of such a name.
+	e.want(404, "POST", adminRoom("club", "~nothing")+"/messages", e.admin, message("x"))
+	e.want(200, "POST", adminRoom("club", room)+"/messages", e.admin, message("x"))
 }

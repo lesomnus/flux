@@ -201,7 +201,7 @@ func importParticipants(ctx context.Context, tx pgx.Tx, tenant string, events []
 	}
 	people := map[string]*seen{}
 	for _, e := range events {
-		if e.From.Kind == session.KindStaff || e.From.ID == ErasedSender {
+		if e.From.Kind == session.KindStaff || e.From.Kind == session.KindSystem || e.From.ID == ErasedSender {
 			continue
 		}
 		p := people[e.From.ID]

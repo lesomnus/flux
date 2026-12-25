@@ -136,6 +136,7 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence, "room_list": b.Features.RoomList, "search": b.Features.Search, "files": s.takesFiles(b), "notifications": b.Features.Notifications},
 			"files":    s.filePolicy(b, sess.Allowed),
 			"access":   b.Access, "member_rooms": memberRoomsFor(b, sess), "direct": directFor(b, sess),
+			"content": contentPolicy(b, sess.Allowed),
 		},
 	})
 }

@@ -26,12 +26,28 @@ export interface Session {
 	renew: number;
 }
 
+/**
+ * Where the session of an anonymous visitor is kept between two starts of an app.
+ * What it is given is a secret, good for an hour or so; what it gives must be of the
+ * same server, board and seed.
+ */
+export interface SessionKeeper {
+	/** What was saved last, or null. */
+	load(): string | null | Promise<string | null>;
+	/** Null when there is none to keep. */
+	save(session: string | null): void | Promise<void>;
+}
+
 /** @internal */
 export interface Identity {
-	seed(): string | null;
+	seed(): string | null | Promise<string | null>;
+	keeper?: SessionKeeper | undefined;
 	userToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
 	name?: string | undefined;
 }
+
+/** A kept session with less than this left is not worth taking up, in ms. */
+const KEPT_MIN_MS = 60_000;
 
 /** @internal Holds the board's session token and gets a new one when it is time. */
 export class Sessions {
@@ -58,6 +74,8 @@ export class Sessions {
 	#current: Session | null = null;
 	#opening: Promise<Session> | null = null;
 	#closed = false;
+	/** A kept session is looked for once, before any other is opened. */
+	#looked = false;
 	/** Local time before which the server will not open a session. */
 	#notBefore = 0;
 	/** By how much the server's clock is ahead of the one here. */
@@ -101,7 +119,7 @@ export class Sessions {
 		const s = this.#current;
 		if (s && Date.now() < s.renew) return s;
 		try {
-			return await this.renew();
+			return await this.#once(!this.#looked);
 		} catch (e) {
 			// The old one still works for a while: a failed renewal is not an outage.
 			if (s && Date.now() < s.expires && asFluxError(e).retryable) return s;
@@ -118,11 +136,32 @@ export class Sessions {
 		if (stale !== undefined && this.#current && this.#current.token !== stale) {
 			return Promise.resolve(this.#current);
 		}
-		const p = this.#open().finally(() => {
+		return this.#once(false);
+	}
+
+	#once(kept: boolean): Promise<Session> {
+		return (this.#opening ??= this.#open(kept).finally(() => {
 			this.#opening = null;
-		});
-		this.#opening = p;
-		return p;
+		}));
+	}
+
+	/** The kept session, as the server would tell of it now. */
+	async #kept(): Promise<WireSession | null> {
+		try {
+			const kept = JSON.parse((await this.#identity.keeper?.load()) ?? 'null') as (WireSession & { until: number }) | null;
+			const left = (kept?.until ?? 0) - Date.now();
+			// One that lasts longer than it was given for is of a clock that was set back.
+			return kept && left > KEPT_MIN_MS && left <= kept.expires_in * 1_000 ? { ...kept, expires_in: left / 1_000 } : null;
+		} catch {
+			return null; // unreadable is the same as absent
+		}
+	}
+
+	#keep(w: WireSession | null): void {
+		const { keeper } = this.#identity;
+		if (!keeper) return;
+		const save = async () => keeper.save(w && JSON.stringify({ ...w, until: Date.now() + w.expires_in * 1_000 }));
+		save().catch(() => {}); // the next start opens one
 	}
 
 	close(): void {
@@ -131,7 +170,8 @@ export class Sessions {
 		this.#current = null;
 	}
 
-	async #open(): Promise<Session> {
+	async #open(mayKeep: boolean): Promise<Session> {
+		this.#looked = true;
 		if (this.#closed) throw new FluxError('closed', 'the client is closed');
 		if (!this.#current) this.state.set({ ...this.state.getSnapshot(), status: 'opening', error: null });
 		try {
@@ -140,14 +180,15 @@ export class Sessions {
 
 			const body: Record<string, string> = { board: this.#board };
 			const user = await this.#userToken();
-			const seed = user ? null : this.#identity.seed();
+			const seed = user ? null : await this.#identity.seed();
 			if (user) body['user_token'] = user;
 			else if (seed) body['seed'] = seed;
 			if (this.#identity.name) body['name'] = this.#identity.name;
 
 			const open = (body: object) => this.#http.once<WireSession>({ method: 'POST', path: '/v1/session', body });
 			let restriction: Restriction | null = null;
-			const w = await open(body).catch(async (e: unknown) => {
+			const kept = mayKeep && seed ? await this.#kept() : null;
+			const w = kept ?? await open(body).catch(async (e: unknown) => {
 				if (!isFluxError(e, 'banned')) throw e;
 				// Whoever is banned may read as nobody. A board that makes somebody of
 				// nobody would let them write again.
@@ -157,6 +198,8 @@ export class Sessions {
 				return reader;
 			});
 			if (this.#closed) throw new FluxError('closed', 'the client is closed');
+			// A site's user may be another one at the next start, and a ban may be over.
+			if (!kept && !user) this.#keep(seed && !restriction ? w : null);
 
 			const now = Date.now();
 			this.#ahead = Date.parse(w.expires_at) - w.expires_in * 1_000 - now || 0;

@@ -58,6 +58,9 @@ POST /v1/session
   verify is 401; one good for another board or another tenant is 403.
 - `can_write` answers for the board's own policy. A room may override it, so what
   a room allows is in `GET R`.
+- `content` says what messages of the board may have in them:
+  `{ "format": "plain" | "markdown", "images": false, "previews": 0, "polls": { "create": true, "vote": true } | null,
+  "reactions": ["👍", ":*:"] | null }`. "Richer messages" in section 5 has them all.
 - `features.files` says whether messages of the board may carry files, and `files` what
   this participant may attach; it is null when that is nothing. "Files" in section 5.
 - `features.notifications` says whether participants can be told of what they miss.
@@ -110,7 +113,7 @@ A board says who may write, and a room may override it.
 | `users` | participants the site vouched for |
 | `writers` | participants with the role `writer` or `moderator`, from the user token or granted by staff (section 9) |
 
-`react` governs `m.reaction`; `write` governs every other type, except that either
+`react` governs `m.reaction` and `m.vote`; `write` governs every other type, except that either
 one is enough for `m.redaction`, so that whoever may react can take it back. An announcement
 room is `write: writers` with `react: anyone`. A moderator may redact anybody's
 event; everybody else only their own.
@@ -131,11 +134,14 @@ that the participant may write in the room.
 
 | type | fields a client sends | effect |
 | --- | --- | --- |
-| `m.message` | `body` (<= 16 KiB), `content` (any JSON, <= 64 KiB, at most 100 levels of arrays and objects), `thread` (root id), `reply_to`, `mentions`, `mention_users`, `files` | a message |
+| `m.message` | `body` (<= 16 KiB), `content` (any JSON, <= 64 KiB, at most 100 levels of arrays and objects), `thread` (root id), `reply_to`, `mentions`, `mention_users`, `files`, `poll`, `silent`, `expires_in`, `previews` | a message; "Richer messages" in section 5 has the last four |
 | `m.reaction` | `target`, `key` (<= 64 bytes) | one per (sender, target, key); a second is `already` |
 | `m.edit` | `target` (the sender's own message), `body`, `content` | replaces what the target shows; the target's `edited_seq` is this event's seq |
 | `m.redaction` | `target` | the target shows nothing and is `redacted`; redacting a reaction takes it back |
 | `m.pin`, `m.unpin` | `target` (a message) | the target is among the room's `pins` (section 5), or is not any more |
+| `m.vote` | `target` (a poll), `options` (numbers, from 0) | one per (sender, poll); a second is `already` |
+| `m.poll_close` | `target` (the sender's own poll) | the poll takes no votes any more |
+| `m.preview` | none: only the server writes it | what is behind the links of the target is its `content.previews` now |
 | `m.hold`, `m.release` | none: only the server writes them | the target is hidden until staff look at it, or shown again; "Held messages" in section 5 |
 | anything else, with a dot in it | `body`, `content`, `target` | stored and delivered as it is; flux reads no meaning into it |
 
@@ -147,8 +153,9 @@ message are the server's summary of those events, current as of the read.
 
 `target`, `thread` and `reply_to` are event ids. Details of the effects:
 
-- `sender.name` is the name at the time of writing. `sender.kind` is `anon`, `user`, or
-  `staff` for what staff do, which is not by a participant. Of a participant whose data
+- `sender.name` is the name at the time of writing. `sender.kind` is `anon`, `user`,
+  `staff` for what staff and the server do, or `system` for what the site's backend says
+  (section 9). The last two are no participants. Only `system` may have `sender.avatar`. Of a participant whose data
   was erased (section 9) `id` and `name` are `erased`, whoever it was.
 - `thread` names a top-level message; threads do not nest. `reply_count` counts
   the replies written, redacted ones included, since those are still listed.
@@ -180,6 +187,8 @@ message are the server's summary of those events, current as of the read.
   them. "Files" in section 5.
 - `held` is `true` on an event that waits for staff, and absent on all others. Section 5,
   "Held messages", says who sees what of it.
+- `poll`, `my_vote`, `options`, `previews`, `silent` and `expires_at` are absent where there is
+  nothing to say. "Richer messages" in section 5.
 - An event of a type nobody defined here is stored with whatever `target` it has. A
   type is at most 64 bytes.
 
@@ -243,7 +252,7 @@ Errors are the HTTP status and `{ "error": { "code", "message" } }`:
 room is for its members (section 10). `banned` and
 `muted` are 403, and have `until`, a time, unless it is for good. When `already`
 is about a reaction the caller has already made, the error has `event_id`, the id of
-that reaction. Sending an id that another participant used in the room is `already`.
+that reaction; the same goes for a vote. Sending an id that another participant used in the room is `already`.
 
 `restricted` is 403 as well, over HTTP and in the `err` of a socket: the board is read-only
 for everybody for now, whatever their role, and nobody did anything wrong. Its `reason` says
@@ -266,7 +275,7 @@ one can be cleaned.
 
 When a message is refused for what it says, the code is `invalid` and the error has a
 `reason` to tell the writer: `blocked_word`, `too_many_links` or `repeated`; for files
-`file_type` or `not_uploaded`. Sending the same again is refused again.
+`file_type` or `not_uploaded`; for a reaction `reaction_not_allowed`. Sending the same again is refused again.
 
 ### Held messages
 
@@ -383,6 +392,93 @@ The event has them in full, wherever it is read:
 flux stores the bytes as they come. It makes no thumbnails, does not take the place out of a
 photo, and looks for no viruses ([files.md](files.md)).
 
+### Richer messages
+
+[content.md](content.md) says how to show them, and what each costs. What a board allows is in
+`content` of the session's answer.
+
+**Formatting.** `body` is stored as it was sent, and the server reads nothing into it. `format`
+says what the board's bodies are written in: `plain`, or `markdown` for the small markup in
+[content.md](content.md#the-markup). `images` lets that show images by their URL. In both,
+`:name:` may be an emoji and `<@p_...>` the name of a participant. The latter mentions nobody:
+`mentions` does.
+
+**Polls.** A message may have a poll, whose question is its `body`:
+
+```json
+{ "id": "...", "type": "m.message", "body": "Lunch?",
+  "poll": { "options": ["noodles", "rice"], "multiple": false, "named": false,
+            "results": "always" | "voted" | "closed", "closes_in": 3600 } }
+```
+
+```json
+{ "type": "m.message", "body": "Lunch?",
+  "poll": { "options": ["noodles", "rice"], "multiple": false, "named": false, "results": "voted",
+            "closes_at": "..." | null, "closed": false, "votes": [3, 1] | null, "voters": 4 },
+  "my_vote": { "id": "0199...", "options": [0] } }
+```
+
+- 2 to 20 different options of a line and 200 bytes each. `closes_in` is in seconds, 10 to 366
+  days' worth, or left out; it counts from when the message is written to the log, so from its
+  approval where it waited for staff. A poll cannot be edited: `invalid`.
+- `polls.create` and `polls.vote` of the session say whether the participant may; `forbidden`
+  otherwise. Voting takes `can_react` as well.
+- `{ "type": "m.vote", "target": "<poll>", "options": [0] }` votes, for several options where
+  `multiple`. A second vote is `already`, with the `event_id` of the first. To vote again, redact
+  that one first. On a closed poll both are `forbidden`.
+- `votes` is by option. It is null for who may not see it yet: `results` is `voted` for those
+  who voted, and `closed` for nobody until the poll is closed; staff always see it.
+  `voters` always shows. `my_vote` is in `GET R/events` without `view=log`, with a session.
+- An `m.vote` in the log, and the `m.redaction` of one, have `options`, so that a client counts
+  along. They are left out where `results` is not `always`: ask `GET R/events/{id}/poll` then,
+  a few seconds later and once for several votes. It answers `{ "poll", "my_vote" }`.
+- Unless the poll is `named`, the `sender` of both is `{ "id": "voter", "kind": "anon", "name": "voter" }`
+  to everybody but the sender, staff included, over a socket to the sender's own as well: the answer to the
+  send has it in full.
+- `GET R/events/{id}/votes?limit=&cursor=` lists the votes of a `named` poll whose results the
+  reader may see: `{ "votes": [ { "participant": { }, "options": [0], "at": "..." } ], "next" }`, the
+  latest first. `forbidden` otherwise.
+- `m.poll_close` is for the poll's sender and moderators; `already` when it is closed. A poll whose
+  time is over is closed without an event.
+
+**Previews.** Where `previews` is over 0, the server looks at that many of the first links of a
+message a moment after it was sent, or edited, and appends an `m.preview` by `staff`:
+
+```json
+{ "type": "m.preview", "target": "<message>", "sender": { "id": "staff", "kind": "staff", "name": "staff" },
+  "content": { "previews": [ { "url": "https://...", "title": "...", "description": "...", "site_name": "...",
+                               "image": { "url": "https://...", "width": 1200, "height": 630 } } ] } }
+```
+
+The message has the same list as `previews` in every read from then on. The latest `m.preview` of
+a message is what counts, an empty list is none, and the `content` of those before is null.
+`url` is the link as the body has it. Only `url` and `title` are always there, and `width` and `height` are the page's word.
+All of it is plain text by strangers: escape it. Links have to begin with `http://` or `https://`;
+on a `markdown` board those in code and in spoilers are left alone. A message sent with
+`"previews": false` is never looked at. A redaction of the message takes its previews along.
+
+**Emoji.** `GET /v1/boards/{board}/emoji`, which needs what reading the board does, answers
+
+```json
+{ "emoji": [ { "name": "party", "url": "https://...", "type": "image/png", "size": 2048,
+               "width": 64, "height": 64, "shared": false, "created_at": "..." } ] }
+```
+
+by name, 400 at most. `shared` ones are of all boards of the tenant; one of the board's own goes
+before one of the same name. The `url` takes no token, and another image has another `url`.
+A reaction has `:party:` for its `key`. One that was removed stays in reactions and bodies as its
+name: show that.
+
+`reactions` of the session, when it is not null, are the only keys that the board takes, from
+anybody; `:*:` stands for all of its emoji. Any other is `invalid` with the reason `reaction_not_allowed`. What was
+reacted before stays.
+
+**Quiet and short-lived ones.** A message sent with `"silent": true` has `silent`, and the
+mentioned get no `mention` frame, nor anybody a notification; `mentions` and `unread` count it as any other. A message sent
+with `"expires_in": 3600`, 10 seconds to 366 days, has `expires_at`. The server redacts it some
+time after that, with an `m.redaction` by `staff` whose `content` is `{ "reason": "expired" }`.
+Hide it at `expires_at` without waiting. An edit changes neither.
+
 ### Counts
 
 ```
@@ -473,7 +569,8 @@ GET /v1/boards/demo/notifications
 - `PUT R/follow` with `{ "following": true }` follows a room, which need not exist yet, and
   `false` stops. A participant follows 1000 rooms of a board at most (`too_large`). With
   `auto_follow` whoever writes a message in a room follows it from then on, unless they stopped
-  following it before. A room for members takes a member to follow it (`not_member`), and nobody to stop.
+  following it before. A room for members takes a member to follow it (`not_member`), and nobody to stop. Who leaves one, or
+  is removed, does not follow it any more, and is not told of what waited for them.
 - `GET .../follows` answers `{ "follows": [ { "room": "post-1", "since": "..." } ], "next" }` by name.
 
 **Several become one.** A participant hears of a room once some time after the first
@@ -678,7 +775,7 @@ Between sweeps a room holds more than its limit.
 
 - `floor_seq` is the oldest seq still kept, or `head_seq + 1` when nothing is.
   `head_seq` never goes back.
-- A message removed this way takes the reactions to it and its edits with it,
+- A message removed this way takes the reactions to it, its edits, votes and previews with it,
   wherever they are in the log, however young. So **the log has holes above
   `floor_seq`**: seqs between it and `head_seq` that no read answers, ever, and the
   one at `head_seq` itself may be such a hole. A missing seq in what was read is not
@@ -738,9 +835,14 @@ grants and log entries are integers.
 | `POST B/rooms/{room}/members` | admin | `{ "added", "removed" }`; section 10 |
 | `POST B/direct` | admin | a conversation; section 10 |
 | `POST B/rooms/{room}/import` | admin | how much of the lines was written; "Moving in" |
+| `POST B/rooms/{room}/messages` | admin | `{ "event", "duplicate" }`; "Messages of the site" |
 | `POST B/rooms/{room}/events/{event}/redact` | moderator | `{ "event" }` |
 | `POST B/rooms/{room}/events/{event}/dismiss` | moderator | `{ "event" }`, the `m.release` or null |
 | `POST B/rooms/{room}/events/{event}/pin`, `.../unpin` | moderator | `{ "event" }`, the `m.pin` or `m.unpin` |
+| `POST B/rooms/{room}/events/{event}/remove_previews`, `.../close_poll` | moderator | `{ "event" }`, the `m.preview` or `m.poll_close` |
+| `GET B/emoji`, `GET T/emoji` | moderator | `emoji`, all of them |
+| `PUT B/emoji/{name}`, `PUT T/emoji/{name}` | moderator | the emoji |
+| `DELETE B/emoji/{name}`, `DELETE T/emoji/{name}` | moderator | 204 |
 | `GET B/filters` | moderator | `filters`, all of them |
 | `POST B/filters` | moderator | `filters`, those added |
 | `DELETE B/filters/{id}` | moderator | 204 |
@@ -989,6 +1091,36 @@ appends an `m.redaction` whose sender is `{ "id": "staff", "kind": "staff", "nam
 Who it was and the reason, 1000 bytes at most, are only in the log. `already` when it
 is redacted.
 
+`.../remove_previews` takes the previews off a message, and no later edit brings any. `.../close_poll`
+closes a poll. Both take no body and answer `{ "event" }`.
+
+### Messages of the site
+
+```
+POST B/rooms/{room}/messages
+{ "id": "0199...", "body": "Ann joined", "silent": true,
+  "as": { "id": "greeter", "name": "Greeter", "avatar": "https://..." } }
+
+{ "event": { "sender": { "id": "system:greeter", "kind": "system", "name": "Greeter", "avatar": "https://..." }, ... },
+  "duplicate": false }
+```
+
+For notices and bots, with the role `admin`. The body is that of a message in section 4, without
+`files`, and `as`, all of which may be left out: the sender is `system` then. `as.id` is 1 to 32 of
+`a-z`, `0-9`, `_` and `-`. No policy, rate, closed room, blocklist or moderation is in the way. Nobody is
+`joined` by it, and it does not count as an active participant. Such a message is redacted as any other by staff, and not edited.
+
+### Emoji by staff
+
+`B/emoji` is about one board and `T/emoji` about all of the tenant; both take a moderator.
+
+- `GET` lists them as section 5 does, with `created_by`. `B/emoji` has the tenant's as well, and `T/emoji` has no `url`s.
+- `PUT .../emoji/{name}` with the bytes of an image as its body adds one, or gives the one of the
+  name another image. `name` is 2 to 32 of `a-z`, `0-9` and `_`. PNG, JPEG, GIF or WebP by what is in
+  it, whatever the `Content-Type` says (`invalid`, reason `file_type`), 256 KiB and 1024 pixels a side at most.
+  200 for each board and 200 for the tenant; more is `too_large`. `forbidden` when the server keeps no files.
+- `DELETE .../emoji/{name}` answers 204.
+
 ### Pins by staff
 
 `.../pin` and `.../unpin` take no body, and append an `m.pin` or `m.unpin` with the sender
@@ -1187,6 +1319,8 @@ does all of it, from flux and from other systems.
   removed the other. `dangling` counts them: when it is not 0 for a source other than flux, the lines
   are in the wrong order.
 - `m.hold`, `m.release` and the redactions of staff are taken, too.
+- A poll comes in as a message with its options in the text. Votes, `m.poll_close` and
+  `m.preview` are passed over, and `silent` and `expires_at` are ignored.
 - A room that the call makes is `access: members` when a line `room` says so of it, or when its name begins
   with `~`. It has no members then: add them with `POST B/rooms/{room}/members`. A room that is there stays as it is.
 - Lines of the kinds `export`, `member`, `block`, `ban`, `grant` and `end` are passed over, and all else of `room`. Events of more than
@@ -1201,6 +1335,7 @@ does all of it, from flux and from other systems.
 | `anon` | `id`, a participant id | an anonymous participant with the same id. Who moves to a tenant with another id or `secret` is somebody new there |
 | `anon` | `id`, any other text to 255 bytes | somebody who is nobody here, the same one for the same text. The text is not told to anybody, and nobody can become them |
 | `staff`, or `id` `erased` | | as in section 4 |
+| `system` | `id`, `name` | as in section 9, without the avatar |
 
 Participant ids in `mentions` are looked up in the `participant` lines as well.
 
@@ -1262,7 +1397,7 @@ without rooms is not in it, whatever the directory knows: the control plane's
 when they did it: the name, or else the alias, that the control plane has of them, or the name of
 a token in the file, which is its id too. It is null when nobody said, as in entries older than this field. `action` and `detail` are
 `set_members` (`add`, `remove`, `role`), `open_direct` (`people`), `read_direct` (null), `set_room` (what was set of `write`, `react`, `moderation`, `access`, `history`, `title`, `closed`), `delete_room` (`head_seq`),
-`redact`, `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `pin` and `unpin` (null), `export` and `erase` (null; with a `participant`, unless all of the tenant was exported; one for each call), `add_filter` (`patterns`, `action`),
+`redact`, `remove_previews` and `close_poll` (null), `post` (null), `set_emoji` and `delete_emoji` (`name`), `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `pin` and `unpin` (null), `export` and `erase` (null; with a `participant`, unless all of the tenant was exported; one for each call), `add_filter` (`patterns`, `action`),
 `delete_filter` (`pattern`), `add_webhook`, `set_webhook` and `delete_webhook` (`id` and what was set, never the secret), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,
 `expires_at`), `unban` and `unmute` (null), `import` (`events`, those written; one for each call that wrote any).
 

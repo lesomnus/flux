@@ -1,3 +1,5 @@
+import { randomBytes } from './uuid.ts';
+
 /** Where the SDK keeps the seed it makes. `localStorage` fits. */
 export interface SeedStorage {
 	getItem(key: string): string | null;
@@ -31,8 +33,7 @@ export function loadSeed(storage: SeedStorage): string {
 	} catch {
 		// Unreadable is the same as absent.
 	}
-	const b = crypto.getRandomValues(new Uint8Array(32));
-	const seed = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+	const seed = Array.from(randomBytes(32), (x) => x.toString(16).padStart(2, '0')).join('');
 	try {
 		storage.setItem(SEED_KEY, seed);
 	} catch {

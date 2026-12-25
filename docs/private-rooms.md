@@ -84,3 +84,13 @@ With the feature `notifications` people hear of what is said in their conversati
   wrote to them, since that is of the others. It does not say who blocks them.
 - **An export of the tenant** has all rooms with their members, and **a purge** removes them.
 - **An import** makes such a room private before anything is in it, and brings its members. [import.md](import.md#another-flux)
+
+## Links, emoji and polls
+
+- **Previews of links work in private rooms, too.** Where the board has `previews` on, flux asks the site behind a link
+  that a member posts for its page. That site sees a request from flux, with the address of the page, but not from
+  which room or whom. A sender turns it off for a message with `previews: false`.
+- **Images of previews and of custom emoji are open to anyone who has their URL.** They say nothing of the room, but
+  whoever has the URL of a preview's image sees that image. Emoji are of the board or the tenant and never of a room.
+- **Polls and their votes** are for members like messages are; with `since_join` a poll from before somebody joined is
+  not there for them.

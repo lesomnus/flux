@@ -29,7 +29,7 @@ const (
 
 // notifiable is a message that somebody may be told of. Whatever hides a message from
 // readers has to be in it.
-const notifiable = `e.type = 'm.message' AND NOT e.redacted AND NOT e.held`
+const notifiable = `e.type = 'm.message' AND NOT e.redacted AND NOT e.held AND e.extra -> 'silent' IS NULL`
 
 // NotifyLevel is what a participant chose, or empty.
 func (s *Store) NotifyLevel(ctx context.Context, tenant, board, participant string) (level directory.NotifyLevel, err error) {

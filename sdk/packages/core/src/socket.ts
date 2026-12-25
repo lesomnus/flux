@@ -1,6 +1,6 @@
 import { asFluxError, FluxError, type WireError, wireError } from './errors.ts';
 import type { Sessions } from './session.ts';
-import { Value } from './store.ts';
+import { type Activity, isActive, type Store, Value } from './store.ts';
 import { decodeEvent, type FluxEvent, type Participant, type RoomChange, type WireDraft, type WireEvent } from './types.ts';
 import { backoff } from './util.ts';
 
@@ -22,7 +22,7 @@ export type WebSocketConstructor = new (url: string) => WebSocketLike;
 export interface ConnectionSnapshot {
 	/**
 	 * `idle`: nothing needs a socket. `waiting`: it dropped and is tried again
-	 * after a delay. `closed`: it will not be tried again, `error` says why;
+	 * after a delay, or when the app is in front and online again: see `activity`. `closed`: it will not be tried again, `error` says why;
 	 * subscribing a room again starts over.
 	 */
 	readonly status: 'idle' | 'connecting' | 'open' | 'waiting' | 'closed';
@@ -117,6 +117,8 @@ export class Connection {
 	#renewal: ReturnType<typeof setTimeout> | undefined;
 	#lingering: ReturnType<typeof setTimeout> | undefined;
 	#disposed = false;
+	readonly #activity: Store<Activity> | undefined;
+	readonly #deaf: (() => void) | undefined;
 
 	constructor(
 		url: string,
@@ -125,6 +127,7 @@ export class Connection {
 		person: PersonSink,
 		ctor: WebSocketConstructor | undefined,
 		opts: SocketOptions,
+		activity?: Store<Activity>,
 	) {
 		this.#url = url;
 		this.#board = board;
@@ -135,6 +138,8 @@ export class Connection {
 		// A session renewed for any reason is told to the open socket as well.
 		sessions.state.subscribe(() => this.#hello());
 		globalThis.addEventListener?.('online', this.#online);
+		this.#activity = activity;
+		this.#deaf = activity?.subscribe(this.#moved);
 	}
 
 	get ready(): boolean {
@@ -174,7 +179,8 @@ export class Connection {
 	#start(): void {
 		if (!this.#ws && this.#retry === undefined && this.state.getSnapshot().status !== 'connecting') {
 			this.#attempt = 0;
-			void this.#connect();
+			if (isActive(this.#activity)) void this.#connect();
+			else this.state.set({ status: 'waiting', error: null });
 		}
 	}
 
@@ -217,6 +223,7 @@ export class Connection {
 		this.#disposed = true;
 		clearTimeout(this.#lingering);
 		globalThis.removeEventListener?.('online', this.#online);
+		this.#deaf?.();
 		this.#stop('closed', new FluxError('closed', 'the client is closed'));
 	}
 
@@ -225,6 +232,25 @@ export class Connection {
 		clearTimeout(this.#retry);
 		this.#retry = undefined;
 		void this.#connect();
+	};
+
+	/** The app went to the background or offline, or came back. */
+	readonly #moved = (): void => {
+		const { status } = this.state.getSnapshot();
+		if (status === 'idle' || status === 'closed') return;
+		if (!isActive(this.#activity)) {
+			this.#gen++;
+			clearTimeout(this.#retry);
+			this.#retry = undefined;
+			this.#drop();
+			this.state.set({ status: 'waiting', error: null });
+		} else if (status === 'waiting') {
+			clearTimeout(this.#retry);
+			this.#retry = undefined;
+			this.#attempt = 0;
+			if (this.#wanted) void this.#connect();
+			else this.#stop('idle', null);
+		}
 	};
 
 	#ref(): string {
@@ -484,6 +510,7 @@ export class Connection {
 		}
 		this.state.set({ status: 'waiting', error });
 		clearTimeout(this.#retry);
+		if (!isActive(this.#activity)) return; // #moved goes on
 		const delay = Math.max(
 			error.retryAfter ?? 0,
 			backoff(this.#attempt++, this.#opts.minDelay, this.#opts.maxDelay),

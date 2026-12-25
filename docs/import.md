@@ -221,7 +221,7 @@ for members under the name it had. Where members read from when they joined, tho
 from the end of the import. A board whose rooms are all for members has to be so here before.
 
 Not carried: blocks, bans, roles, filters and webhooks, messages that wait for approval, read positions,
-reports, and files, whose names stand in where a message was nothing else. The command counts the
+reports, votes, whose polls become messages with the options in them, custom emoji, previews, and files, whose names stand in where a message was nothing else. The command counts the
 lines it passes over. An export that was cut short is imported as far as it goes, with an error.
 
 ## Not supported

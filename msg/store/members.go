@@ -337,6 +337,19 @@ func (s *Store) SetMembers(ctx context.Context, k RoomKey, c MemberChange) (adde
 			if _, err := tx.Exec(ctx, `DELETE FROM read_markers WHERE room_id = $1 AND participant_id = ANY($2)`, room, removed); err != nil {
 				return err
 			}
+			// What they are to be told of the room.
+			for _, sql := range []string{
+				`DELETE FROM notices WHERE tenant = $1 AND room_id = $2 AND participant_id = ANY($3)`,
+				`DELETE FROM digests WHERE tenant = $1 AND room_id = $2 AND participant_id = ANY($3)`,
+				`DELETE FROM pushes p USING push_subscriptions v WHERE p.tenant = $1 AND p.room_id = $2
+					AND v.id = p.subscription_id AND v.tenant = p.tenant AND v.participant_id = ANY($3)`,
+				`DELETE FROM follows f USING rooms r WHERE r.id = $2 AND f.tenant = $1 AND f.board = r.board
+					AND f.room = r.key AND f.participant_id = ANY($3)`,
+			} {
+				if _, err := tx.Exec(ctx, sql, k.Tenant, room, removed); err != nil {
+					return err
+				}
+			}
 		}
 		if c.Actor == "" {
 			return nil

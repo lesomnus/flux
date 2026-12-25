@@ -227,6 +227,7 @@ func (s *Server) eventsBy(ctx context.Context, tenant, id, cursor string, limit 
 	}
 	rows, next, err := s.Store.EventsBy(ctx, tenant, id, who, cursor, limit)
 	for _, p := range rows {
+		p.Event.ShowResults()
 		s.linkFiles(p.Board, false, p.Event)
 	}
 	return rows, next, err
