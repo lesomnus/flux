@@ -61,6 +61,7 @@ func webUrl(name, v string) (*url.URL, error) {
 // console serves the page and what it is told.
 func console(c Config) (pages, info http.Handler, err error) {
 	connect := "'self'"
+	socket := ""
 	if v := c.Console.MessageServer; v != "" {
 		u, err := webUrl("console.message_server", v)
 		if err != nil {
@@ -70,6 +71,8 @@ func console(c Config) (pages, info http.Handler, err error) {
 			return nil, nil, errors.New("console.message_server: a query or a fragment in it")
 		}
 		connect += " " + u.Scheme + "://" + u.Host
+		// A chat that is tried here has a socket, which the origin of http does not allow.
+		socket = " " + strings.Replace(u.Scheme, "http", "ws", 1) + "://" + u.Host
 	}
 	if v := c.Console.Roster; v != "" {
 		if _, err := webUrl("console.roster", strings.ReplaceAll(v, "{tenant}", "tenant")); err != nil {
@@ -109,7 +112,7 @@ func console(c Config) (pages, info http.Handler, err error) {
 	}
 	// Styles of attributes are set by script, which a policy does not look at. No
 	// `form-action`: signing out is a form whose answer goes on to the issuer.
-	policy := "default-src 'self'; connect-src " + connect + "; img-src 'self' data:" + images + "; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+	policy := "default-src 'self'; connect-src " + connect + socket + "; img-src 'self' data: blob:" + images + "; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 	next := web.Page(files)
 	pages = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
