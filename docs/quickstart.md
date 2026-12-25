@@ -13,8 +13,8 @@ each, in any order.
 
 You need Docker with Compose, Git, and Node 22.18 or later with npm; `jq` for some
 examples. Nothing is published yet, no image and no npm package, so both are built here.
-**All secrets below are in this repository.** Before anybody visits, read
-[Before it is real](#before-it-is-real).
+**All secrets below are in a public repository**, and the server logs `NOT FOR PRODUCTION`
+because of them. Before anybody visits, read [Before it is real](#before-it-is-real).
 
 ## The message server alone
 
@@ -243,7 +243,8 @@ curl -s http://localhost:8080/v1/session -d "{\"board\":\"demo\",\"user_token\":
 ## An announcement room
 
 A room where some write, and everybody reads and reacts. In the console: **Rooms** of a
-board, **Set up a room**. Without it, with the credential of staff in the directory file:
+board, **Set up a room**. Without it, with the credential of staff in the directory file
+(from here on in the checkout, in one shell, as `$A` and `$ADMIN` are used again):
 
 ```sh
 A=http://localhost:8080/v1/admin
@@ -285,7 +286,7 @@ adds:
 
 ```sh
 export FLUX_BOARDS=$(realpath ../my-site/boards.yaml)
-docker compose -f deploy/compose.yaml -f deploy/compose.files.yaml up -d --wait flux minio minio-bucket
+docker compose -f deploy/compose.yaml -f deploy/compose.files.yaml up -d
 ```
 
 After another change of the file, `docker compose -f deploy/compose.yaml -f deploy/compose.files.yaml restart flux`.
@@ -325,12 +326,13 @@ Your backend can hear of new messages, waiting ones and reports. flux sends only
 on the same machine:
 
 ```sh
-FLUX_WEBHOOKS_PRIVATE=true docker compose -f deploy/compose.yaml -f deploy/compose.files.yaml up -d --wait flux
+FLUX_WEBHOOKS_PRIVATE=true docker compose -f deploy/compose.yaml -f deploy/compose.files.yaml up -d
 curl -s $A/tenants/demo/webhooks -H "$ADMIN" \
   -d '{"url":"http://host.docker.internal:5500/flux-hook","kinds":["message.created","message.held"]}' | jq '{id, secret}'
 ```
 
-The secret is shown this once. Start `server.mjs` again with it, and send a test:
+The secret is shown this once. Start `server.mjs` again with it, and send a test, with the
+`id` that was answered in place of `1`:
 
 ```sh
 FLUX_HOOK_SECRET=<the secret> FLUX_KEY=only-for-development-user-tokens FLUX_KID=demo-hs node server.mjs
@@ -355,13 +357,19 @@ docker compose -f deploy/compose.full.yaml -f console/compose.yaml down -v
 
 ## Before it is real
 
-- **Secrets.** Make each one anew: `FLUX_SESSION_SECRETS`, the tenant's `secret`, the keys and
-  the staff tokens, with `openssl rand -hex 32`. [msg.md](msg.md#settings) lists the settings.
+Go through [the checklist in security.md](security.md#before-anybody-uses-it). What this page
+leaves open is:
+
+- **Secrets.** Make each one anew: `FLUX_SESSION_SECRETS`, the tenant's `secret`, the keys, the
+  staff and operator tokens, the password of the database. The server logs
+  `NOT FOR PRODUCTION` for those of the examples: see that it does not.
 - **TLS.** Put a proxy in front, one that passes WebSockets on, and set
   `FLUX_CLIENT_IP_HEADER`, or everybody shares one rate limit.
 - **Origins.** `origins: [https://www.example.com]` on a board keeps other sites from embedding it.
-- **Limits.** Read [limits.md](limits.md): flux says what it does not promise.
-- Your page's Content-Security-Policy, if it has one, needs flux in `connect-src` (`https:` and
-  `wss:`) and `img-src` (with `blob:`), and the script in `script-src`.
+- **Uploads.** `upload: users`, which is the default, unless strangers have to.
+- **Webhooks.** Leave `FLUX_WEBHOOKS_PRIVATE` off.
+- **Your page.** Its Content-Security-Policy, if it has one, needs flux in `connect-src`
+  (`https:` and `wss:`) and `img-src` (with `blob:`), and the script in `script-src`.
 
-There are no files for a production deployment yet, and nobody runs one.
+[limits.md](limits.md) says what flux does not promise. There are no files for a production
+deployment yet, and nobody runs one.
