@@ -107,9 +107,8 @@ levyan-admin payer set --workspace TENANT --billing-account ACCOUNT --yes flux
 levyan-admin grant add --workspace TENANT --limit 500000 --yes flux flux.quota.events   # wins over the plan's
 ```
 
-**Plans and payers of a tenant take a levyan with these two changes**, which are not in its `main` yet:
-[lesomnus/levyan#97](https://github.com/lesomnus/levyan/pull/97) and [lesomnus/levyan#98](https://github.com/lesomnus/levyan/pull/98). `control/go.mod` and
-`deploy/compose.levyan.yaml` name the commit of the second.
+**Plans and payers of a tenant take levyan's `main` of `12c89859ecf2` or later.** `control/go.mod` and
+`deploy/compose.levyan.yaml` name that commit; move the two together.
 
 At flux:
 

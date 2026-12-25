@@ -38,7 +38,7 @@ tool (
 
 require (
 	github.com/lesomnus/flob v0.0.0-20261223155031-1de316a62b34
-	github.com/lesomnus/levyan/api v0.0.0-20261225064641-5c8d77cbd69e
+	github.com/lesomnus/levyan/api v0.0.0-20261225172346-12c89859ecf2
 	github.com/lesomnus/otx v0.0.0-20261017184159-4cba7a26b155
 	github.com/lesomnus/payday v0.0.0-20261225002951-48ec52e50883
 	github.com/lesomnus/protobuf-patch v0.0.0-20260907061053-07bbf2b842da
