@@ -3,6 +3,7 @@ import { CountList, Counter } from './counts.ts';
 import { MentionList, type MentionListOptions } from './mention-list.ts';
 import type { Happening, ItemPage, Paged, PagedHost } from './paged.ts';
 import { RoomList, type RoomListOptions } from './room-list.ts';
+import { SearchList, type SearchOptions, type SearchPage, type SearchQuery } from './search.ts';
 import {
 	decodeEvent,
 	type FluxEvent,
@@ -119,6 +120,26 @@ export class BoardReads {
 		}>(`${this.#path}/mentions`, { cursor: q.cursor, limit: q.limit }, q.signal, { session: true });
 		const items = answer.mentions.map((m) => ({ room: m.room, read: m.read, event: decodeEvent(m.event) }));
 		return { items, next: answer.next || null, as };
+	}
+
+	/** Asking again rarely helps a search that took too long, so it is asked once. */
+	async search(q: string, room: string | undefined, { signal, ...query }: SearchQuery): Promise<SearchPage> {
+		const path =
+			room === undefined ? `${this.#path}/search` : `${this.#path}/rooms/${encodeURIComponent(room)}/search`;
+		const { answer } = await this.#api.get<{
+			results: { room: string; event: WireEvent; matches?: [number, number][] | null }[];
+			complete: boolean;
+			next?: string | null;
+		}>(path, { q, ...query }, signal, { tries: 1 });
+		return {
+			results: answer.results.map((r) => ({ room: r.room, event: decodeEvent(r.event), matches: r.matches ?? [] })),
+			complete: answer.complete,
+			next: answer.next || null,
+		};
+	}
+
+	searchList(o: SearchOptions): SearchList {
+		return new SearchList((q, query) => this.search(q, o.room, query), o);
 	}
 
 	roomList(which: 'all' | 'mine' | 'unread', o: RoomListOptions): RoomList {

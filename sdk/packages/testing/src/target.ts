@@ -21,6 +21,8 @@ export interface TestTarget {
 	strict: string;
 	/** Anybody attaches up to 3 files of 100,000 bytes, pictures and `text/plain`. Reads need a session. */
 	files: string;
+	/** Anybody writes, and it may be searched. */
+	search: string;
 	/** Signs a user token the server accepts. */
 	userToken(sub: string, claims?: { name?: string; roles?: string[] }): string;
 	/** Credentials of the administration API; null for the fake, which has none. */
@@ -49,6 +51,7 @@ export async function startTarget(): Promise<TestTarget> {
 		held: 'held',
 		strict: 'strict',
 		files: 'files',
+		search: 'search',
 	};
 	const userToken: TestTarget['userToken'] = (sub, claims = {}) =>
 		signUserToken(kid, secret, { sub, exp: Math.floor(Date.now() / 1000) + 600, ...claims });
@@ -67,6 +70,7 @@ export async function startTarget(): Promise<TestTarget> {
 			{ id: names.chat, preset: 'chat', roomList: true },
 			{ id: names.comments, preset: 'comments', publicRead: true },
 			{ id: names.news, preset: 'comments', write: 'writers' },
+			{ id: names.search, preset: 'chat', search: true },
 			{ id: names.held, preset: 'comments', moderation: { mode: 'hold_all' } },
 			{ id: names.strict, preset: 'chat', moderation: { mode: 'hold_links', hideAfter: 2, maxLinks: 2, repeat: 2 } },
 			{

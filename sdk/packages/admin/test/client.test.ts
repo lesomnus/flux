@@ -82,6 +82,7 @@ describe('calls', () => {
 			[() => r.pin('e1'), `POST ${at}/events/e1/pin`],
 			[() => r.unpin({ id: 'e1' }), `POST ${at}/events/e1/unpin`],
 			[() => t.participantEvents({ user: 'a/b' }).page(), `GET ${T}/participants/user%3Aa%2Fb/events`],
+			[() => t.search({ q: 'a b', board: 'b', user: '4' }).page(), `GET ${T}/search?q=a+b&board=b&user=4`],
 			[() => b.filters(), 'GET /boards/blog/filters'],
 			[() => b.addFilters('rude', 'mask'), 'POST /boards/blog/filters', { patterns: ['rude'], action: 'mask' }],
 			[() => b.deleteFilter(5), 'DELETE /boards/blog/filters/5'],

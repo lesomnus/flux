@@ -22,6 +22,8 @@ export interface FakeBoard {
 	presence?: boolean;
 	/** Whether all of its rooms may be listed. */
 	roomList?: boolean;
+	/** Whether it may be searched. */
+	search?: boolean;
 	moderation?: {
 		mode?: Moderation;
 		reports?: 'anyone' | 'users' | 'off';
@@ -573,9 +575,9 @@ export class FakeServer {
 	#route(req: IncomingMessage, url: URL, body: Record<string, unknown>, res: ServerResponse): unknown {
 		if (req.method === 'POST' && url.pathname === '/v1/session') return this.#openSession(body);
 
-		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions)$/.exec(url.pathname);
+		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions|search)$/.exec(url.pathname);
 		const report = /^(.+\/events)\/([^/]+)\/report$/.exec(url.pathname);
-		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/read|\/held|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? url.pathname);
+		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? url.pathname);
 		if (!m && !b) throw new Refusal(404, 'not_found', 'no such path');
 		const board = this.#boards.get(decodeURIComponent((m ?? b)![1]!));
 		if (!board) throw new Refusal(404, 'not_found', 'no such board');
@@ -606,6 +608,9 @@ export class FakeServer {
 			return { file: f };
 		}
 		switch (`${req.method} ${m[3] ?? ''}`) {
+			case 'GET /search':
+				q.set('room', name);
+				return this.#readBoard(board, 'search', session, q);
 			case 'POST /files':
 				return this.#askFile(session!, name, body);
 			case 'GET ': {
@@ -747,6 +752,7 @@ export class FakeServer {
 				}),
 			};
 		}
+		if (what === 'search') return this.#search(board, rooms, session, q);
 		const mine = what === 'unread' || ['1', 'true'].includes(q.get('mine') ?? '');
 		if (what === 'rooms' && !mine && !board.roomList) throw forbidden('the board does not list its rooms');
 		if (!me && (mine || what === 'mentions')) {
@@ -793,6 +799,40 @@ export class FakeServer {
 			}),
 			next,
 		};
+	}
+
+	/** It looks at so many messages for one page, and then answers what it has. */
+	searchScan = 1_000;
+	/** What searches answer as `complete`. */
+	searchComplete = true;
+
+	#search(board: FakeBoard, rooms: Room[], session: Session | null, q: URLSearchParams): unknown {
+		if (!board.search) throw forbidden('the board has no search');
+		const text = q.get('q') ?? '';
+		if ([...text].length > 100) throw new Refusal(413, 'too_large', 'a query has 100 characters at most');
+		const words = [...text.matchAll(/"([^"]*)"|[^\s"]+/g)].map((m) => (m[1] ?? m[0]).trim().toLowerCase()).filter(Boolean);
+		if (words.length === 0) throw invalid('there is nothing to look for');
+		if (words.length > 10) throw new Refusal(413, 'too_large', 'a query has 10 words at most');
+		const limit = Math.min(200, intOf(q, 'limit') ?? 50);
+		const all = rooms
+			.filter((r) => !q.has('room') || r.name === q.get('room'))
+			.flatMap((r) => r.log.filter((e) => e.type === 'm.message').map((event) => ({ r, event })))
+			.sort((x, y) => (x.event.ts === y.event.ts ? y.event.seq - x.event.seq : x.event.ts < y.event.ts ? 1 : -1));
+		const results: object[] = [];
+		let at = q.has('before') ? all.findIndex((x) => x.event.id === q.get('before')) + 1 : 0;
+		const end = at + this.searchScan;
+		for (; at < all.length && at < end && results.length < limit; at++) {
+			const { r, event } = all[at]!;
+			if (event.redacted || event.held) continue;
+			const body = (event.body ?? '').toLowerCase();
+			const names = (event.files ?? []).map((f) => f.info.name.toLowerCase());
+			if (!words.every((w) => body.includes(w) || names.some((n) => n.includes(w)))) continue;
+			const matches: [number, number][] = [];
+			for (const w of words) for (let i = body.indexOf(w); i >= 0; i = body.indexOf(w, i + w.length)) matches.push([i, i + w.length]);
+			matches.sort((x, y) => x[0] - y[0]);
+			results.push({ room: r.name, matches: matches.slice(0, 20), event: conceal([event], r.log, session?.participant?.id)[0] });
+		}
+		return { results, complete: this.searchComplete, ...(at < all.length ? { next: all[at - 1]!.event.id } : {}) };
 	}
 
 	#report(session: Session, name: string, id: string): unknown {
@@ -864,7 +904,7 @@ export class FakeServer {
 				preset: board.preset ?? 'comments',
 				write: board.write ?? 'anyone',
 				react: board.react ?? 'anyone',
-				features: { typing: board.typing ?? true, presence: board.presence ?? true, room_list: board.roomList ?? false, files: board.files !== undefined },
+				features: { typing: board.typing ?? true, presence: board.presence ?? true, room_list: board.roomList ?? false, files: board.files !== undefined, search: board.search ?? false },
 				files: this.#mayAttach(board, participant)
 					? { max_bytes: limitsOf(board).maxBytes, max_count: limitsOf(board).maxCount, types: limitsOf(board).types }
 					: null,

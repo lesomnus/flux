@@ -66,6 +66,8 @@ export interface Board {
 		readonly roomList: boolean;
 		/** Whether messages may carry files. */
 		readonly files: boolean;
+		/** Whether whoever reads the board may search it. */
+		readonly search: boolean;
 	};
 	/** What this visitor may attach; null when that is nothing. */
 	readonly files: FileLimits | null;
@@ -328,7 +330,7 @@ export interface WireSession {
 	participant: Participant | null;
 	can_write: boolean;
 	board: Omit<Board, 'features' | 'files'> & {
-		features?: { typing?: boolean; presence?: boolean; room_list?: boolean; files?: boolean };
+		features?: { typing?: boolean; presence?: boolean; room_list?: boolean; files?: boolean; search?: boolean };
 		files?: { max_bytes: number; max_count: number; types: string[] } | null;
 	};
 }

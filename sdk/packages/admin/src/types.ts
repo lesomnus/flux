@@ -154,6 +154,12 @@ export interface PlacedEvent {
 	readonly event: AdminEvent;
 }
 
+/** A message that a search found. */
+export interface FoundEvent extends PlacedEvent {
+	/** Where in the body the words are, for `body.slice(from, to)`; none when only the name of a file has them. */
+	readonly matches: readonly (readonly [from: number, to: number])[];
+}
+
 /** Somebody who wrote. */
 export interface AdminParticipant {
 	readonly id: string;
@@ -471,6 +477,12 @@ export interface MessagesQuery extends ListQuery {
 export interface EventsQuery extends ListQuery {
 	after?: number;
 	before?: number;
+}
+
+/** What to search the messages of a tenant for, on every board that has search, or on one. */
+export interface SearchQuery extends SubjectQuery {
+	/** Words or parts of them, all of which have to be there; those in double quotes follow each other. */
+	q: string;
 }
 
 /** Whom a list is about, when it is about one. */

@@ -183,6 +183,7 @@ export class Sessions {
 					features: {
 						typing: w.board.features?.typing ?? false,
 						presence: w.board.features?.presence ?? false,
+						search: w.board.features?.search ?? false,
 						roomList: w.board.features?.room_list ?? false,
 						files: w.board.features?.files ?? false,
 					},

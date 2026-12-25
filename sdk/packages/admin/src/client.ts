@@ -15,6 +15,7 @@ import type {
 	EventsQuery,
 	ExportLine,
 	Filter,
+	FoundEvent,
 	FilterAction,
 	Grant,
 	GrantInput,
@@ -33,6 +34,7 @@ import type {
 	ReportsQuery,
 	RoomPatch,
 	RoomsQuery,
+	SearchQuery,
 	Stats,
 	SubjectQuery,
 	TenantTotals,
@@ -279,6 +281,15 @@ export class TenantAdmin {
 			events += w.events;
 			if (w.done) return { rooms, events, files: w.files };
 		}
+	}
+
+	/**
+	 * Messages with certain words, the newest first, on the boards that have the feature
+	 * `search`. A page may have none and still have a `next`, which walking takes care of.
+	 * Common words over a large tenant may take too long (`unavailable`): name a board.
+	 */
+	search(query: SearchQuery): Pages<FoundEvent> {
+		return list(this.#http, 'results', `${this.#path}/search`, query, (r: FoundEvent) => ({ ...placed(r), matches: r.matches ?? [] }));
 	}
 
 	/** What waits for staff, the oldest first. */

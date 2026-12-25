@@ -1,4 +1,4 @@
-import type { FileInfo, Message } from '@lesomnus/flux';
+import { type FileInfo, highlight, isErased, type Message, type Participant } from '@lesomnus/flux';
 import {
 	type ReportState,
 	useFileUrl,
@@ -7,6 +7,7 @@ import {
 	useReport,
 	useRoom,
 	useRooms,
+	useSearch,
 	useSend,
 	useSession,
 	useTimeline,
@@ -72,8 +73,9 @@ export function Chat({ room: name }: { room: string }) {
 	const { messages, status, error, hasMore, loadingMore, loadMore, headSeq, room } = useTimeline(name);
 	const { typing, setTyping } = useTyping(name);
 	const count = usePresence(name);
-	const { pins, canPin } = useRoom(name);
-	const { participant } = useSession();
+	const { info, pins, canPin, canWrite, closed, restriction } = useRoom(name);
+	const mute = info !== null && !canWrite; // it is not known before
+	const { participant, board } = useSession();
 	const { report, reported } = useReport(name);
 	const writer = useSend(name);
 	const end = useRef<HTMLDivElement>(null);
@@ -117,6 +119,7 @@ export function Chat({ room: name }: { room: string }) {
 				{count !== null && `, about ${count} here`}
 			</p>
 			{error && <p role="alert">{error.message}</p>}
+			{board?.features.search && <Search room={name} />}
 			{pins.length > 0 && (
 				<ul aria-label="Pinned">
 					{pins.map((m) => (
@@ -151,7 +154,7 @@ export function Chat({ room: name }: { room: string }) {
 			</ol>
 			<div ref={end} />
 			<p aria-live="polite">
-				{typing.length > 0 && `${typing.map((p) => p.name || 'someone').join(', ')} typing…`}
+				{typing.length > 0 && `${typing.map(nameOf).join(', ')} typing…`}
 			</p>
 			{writer.error && <p role="alert">{writer.error.message}</p>}
 			{files.uploads.length > 0 && (
@@ -174,7 +177,16 @@ export function Chat({ room: name }: { room: string }) {
 				</ul>
 			)}
 			{files.error && <p role="alert">{files.error.message}</p>}
-			<form onSubmit={submit}>
+			{mute && (
+				<p>
+					{closed
+						? 'The channel is closed.'
+						: restriction
+							? `You are ${restriction.code}${restriction.until ? ` until ${new Date(restriction.until).toLocaleString()}` : ''}.`
+							: 'You can read here, but not write.'}
+				</p>
+			)}
+			<form onSubmit={submit} hidden={mute}>
 				{files.limits && (
 					<input
 						type="file"
@@ -198,6 +210,40 @@ export function Chat({ room: name }: { room: string }) {
 				<button>Send</button>
 			</form>
 		</main>
+	);
+}
+
+/** The person's name. What an erased person is called is up to the app. */
+function nameOf(p: Participant | null): string {
+	return isErased(p) ? 'someone who left' : p?.name || 'someone';
+}
+
+function Search({ room }: { room: string }) {
+	const [text, setText] = useState('');
+	const { query, status, results, error, complete, hasMore, loadMore, loadingMore } = useSearch(text, { room });
+	return (
+		<search>
+			<input type="search" aria-label="Search" value={text} onChange={(e) => setText(e.target.value)} />
+			{error && <p role="alert">{error.message}</p>}
+			{query && (
+				<ul aria-label="Found" aria-busy={status === 'loading'}>
+					{results.map(({ event: e, matches }) => (
+						<li key={e.id}>
+							<b>{nameOf(e.sender)}</b>:{' '}
+							{highlight(e.body, matches).map((s, i) => (s.match ? <mark key={i}>{s.text}</mark> : s.text))}
+							{matches.length === 0 && e.files.map((f) => f.name).join(', ')}
+						</li>
+					))}
+				</ul>
+			)}
+			{status === 'ready' && results.length === 0 && <p>{hasMore ? 'Nothing so far.' : 'Nothing found.'}</p>}
+			{status === 'ready' && !complete && <p>Older messages cannot be found yet.</p>}
+			{hasMore && (
+				<button onClick={loadMore} disabled={loadingMore}>
+					Search further back
+				</button>
+			)}
+		</search>
 	);
 }
 
@@ -238,7 +284,7 @@ type RowProps = { room: string; message: Message; named: boolean; reported: bool
 const Row = memo(function Row({ room, message: m, named, reported, report, toggleReaction, retry, discard, redact, pin }: RowProps) {
 	return (
 		<li style={{ opacity: m.status === 'sent' ? 1 : 0.5, background: named ? 'lightyellow' : undefined }}>
-			<b>{m.mine ? 'me' : m.sender?.name || 'someone'}</b>: {m.redacted ? <i>removed</i> : m.hidden && !m.mine ? <i>hidden until it is looked at</i> : m.body}
+			<b>{m.mine ? 'me' : nameOf(m.sender)}</b>: {m.redacted ? <i>removed</i> : m.hidden && !m.mine ? <i>hidden until it is looked at</i> : m.body}
 			{m.edited && ' (edited)'}
 			{m.files.map((f) => (
 				<div key={f.id}>

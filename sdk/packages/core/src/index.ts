@@ -16,6 +16,16 @@ export type { PagedOptions, PagedSnapshot } from './paged.ts';
 export type { LogQuery, MessagePage, MessagesQuery, Room, Subscription } from './room.ts';
 export type { RoomList, RoomListOptions, RoomListSnapshot } from './room-list.ts';
 export type { RoomSnapshot } from './room-state.ts';
+export {
+	highlight,
+	type SearchList,
+	type SearchOptions,
+	type SearchPage,
+	type SearchQuery,
+	type SearchResult,
+	type SearchSnapshot,
+	type Segment,
+} from './search.ts';
 export type { SessionSnapshot } from './session.ts';
 export type { ConnectionSnapshot, SocketOptions, WebSocketConstructor, WebSocketLike } from './socket.ts';
 export type { SeedStorage } from './storage.ts';

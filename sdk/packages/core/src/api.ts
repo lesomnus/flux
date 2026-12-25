@@ -46,9 +46,9 @@ export class Api {
 		path: string,
 		query: Request['query'],
 		signal: AbortSignal | undefined,
-		opts: { mine?: boolean; fresh?: boolean; session?: boolean } = {},
+		opts: { mine?: boolean; fresh?: boolean; session?: boolean; tries?: number } = {},
 	): Promise<Answer<T>> {
-		return retrying(3, this.retryDelay, signal, async () => {
+		return retrying(opts.tries ?? 3, this.retryDelay, signal, async () => {
 			const r: Request = { method: 'GET', path, query: query ?? {}, fresh: opts.fresh ?? false, signal };
 			// A read that must be fresh carries the token so a shared cache lets it by.
 			if (this.#bare && !opts.session && !opts.fresh && !(opts.mine && this.sessions.current)) {

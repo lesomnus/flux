@@ -7,6 +7,7 @@ import {
 	useMentions,
 	useReport,
 	useRooms,
+	useSearch,
 	useUnread,
 	useMessages,
 	usePresence,
@@ -278,4 +279,17 @@ it('useUpload uploads what is picked, and useFileUrl gets another url once', asy
 	expect(link.result.current.failed).toBe(false);
 	act(() => link.result.current.onError());
 	expect(link.result.current.failed).toBe(true);
+});
+
+it('useSearch asks when the typing pauses', async () => {
+	const name = freshRoom();
+	const { flux, wrapper } = client({ board: target.search });
+	await flux.room(name).send('hello there');
+	const { result, rerender } = renderHook(({ q }) => useSearch(q, { room: name, delay: 30 }), { wrapper, initialProps: { q: '' } });
+	expect(result.current.status).toBe('idle');
+	for (const q of ['h', 'he', 'hell']) rerender({ q });
+	await waitFor(() => expect(result.current.results).toMatchObject([{ room: name, matches: [[0, 4]] }]));
+	if (target.fake) expect(target.fake.requests.filter((r) => r.includes(`${encodeURIComponent(name)}/search`))).toHaveLength(1);
+	rerender({ q: '' });
+	await waitFor(() => expect(result.current).toMatchObject({ status: 'idle', results: [] }));
 });

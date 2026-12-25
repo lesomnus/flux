@@ -129,3 +129,23 @@ it('chat: attaches what is picked, dropped and pasted', async () => {
 	expect(screen.queryByText(/dropped/)).toBeNull();
 	expect(screen.queryByLabelText('Attachments')).toBeNull();
 });
+
+it('chat: search, and a mute that closes the form', async () => {
+	const name = freshRoom();
+	const flux = client(target.search);
+	render(
+		<FluxProvider flux={flux}>
+			<Chat room={name} />
+		</FluxProvider>,
+	);
+	fireEvent.change(await screen.findByLabelText('Message'), { target: { value: '회의실의자' } });
+	fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+	await screen.findByText('회의실의자');
+	await waitFor(() => expect(flux.room(name).timeline.getSnapshot().messages[0]!.status).toBe('sent'));
+	fireEvent.change(await screen.findByLabelText('Search'), { target: { value: '의자' } });
+	expect((await within(await screen.findByRole('list', { name: 'Found' })).findByText('의자')).tagName).toBe('MARK');
+	if (!target.fake) return;
+	target.fake.restrict(flux.session.getSnapshot().participant!.id, { code: 'muted' });
+	await screen.findByText(/You are muted/);
+	expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+});

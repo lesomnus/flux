@@ -4,6 +4,7 @@ import { checkCount, Upload, UploadList, type UploadOptions } from './files.ts';
 import { type Request, retrying } from './http.ts';
 import { type ListHost, type ListOptions, MessageList, type Page } from './list.ts';
 import { type Attached, heldBack, type Outgoing, outgoingView } from './outbox.ts';
+import type { SearchPage, SearchQuery } from './search.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
 import { type Store, Value } from './store.ts';
@@ -94,6 +95,7 @@ export interface RoomHost {
 	changed(room: string, change: RoomChange): void;
 	/** The room is in another life than before. */
 	replaced(room: string): void;
+	search(room: string, q: string, query: SearchQuery): Promise<SearchPage>;
 }
 
 const TYPING_REPEAT_MS = 3_000;
@@ -330,6 +332,11 @@ export class Room {
 			.reverse();
 		if (gone === this.#gone && as === me?.id) this.#tookHeld(messages, began);
 		return messages.map((o) => outgoingView(o, me));
+	}
+
+	/** Reads one page of what is found in this room: see `flux.search()`. */
+	search(q: string, query: SearchQuery = {}): Promise<SearchPage> {
+		return this.#host.search(this.name, q, query);
 	}
 
 	// Writing.

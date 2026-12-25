@@ -430,4 +430,18 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		expect(await gone.purge('leaving')).toMatchObject({ rooms: 1, events: 1 });
 		expect(await operator.board('leaving').rooms().take(9)).toEqual([]);
 	});
+
+	it('searches the boards of a tenant', async () => {
+		const name = freshRoom();
+		const flux = visitor({ board: target.search });
+		const word = `의자${name.slice(-6)}`;
+		await flux.room(name).send(`회의실${word}`);
+		await visitor({ board: target.search }).room(name).send(word);
+		const bodies = async (q: object) => (await all(moe.tenant('sdk').search({ q: word, limit: 1, ...q }))).map((r) => r.event.body);
+		await expect.poll(() => bodies({}), { timeout: 15_000 }).toEqual([word, `회의실${word}`]);
+		expect(await bodies({ board: target.search, room: name, participant: await idOf(flux) })).toEqual([`회의실${word}`]);
+		const [first] = await moe.tenant('sdk').search({ q: word, board: target.search }).take(1);
+		expect(first).toMatchObject({ board: target.search, room: name, matches: [[0, word.length]] });
+		await expect(moe.tenant('sdk').search({ q: word, board: target.chat }).page()).rejects.toMatchObject({ code: 'forbidden' });
+	});
 });

@@ -85,6 +85,12 @@ boards:
     anonymity: tenant
     features: { typing: true, presence: true, files: true }
     files: { max_bytes: 100000, max_count: 3, types: ["image/*", "text/plain"], upload: anyone }
+  - id: search
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    features: { typing: true, presence: true, search: true }
   - id: leaving
     tenant: leaving
     preset: chat
