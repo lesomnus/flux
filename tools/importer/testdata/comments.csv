@@ -1,0 +1,5 @@
+nr,answers,where,when,changed,who,uid,message,state
+1,,https://chairs.example/oak,2019-05-01 10:00:00,,Ada,42,"Hello, ""there""",approved
+2,1,https://chairs.example/oak,2019-05-01T09:00:00Z,2019-05-02 10:00:00,Grace,,"Earlier than what it answers,
+on two lines",approved
+3,,https://chairs.example/oak,1556798400,,Bot,,pills,spam

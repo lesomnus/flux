@@ -1,0 +1,3 @@
+{"data":{"repository":{"threads":{"pageInfo":{"hasNextPage":false,"endCursor":"x"},"nodes":[
+{"id":"I_1","number":9,"title":"2019/05/oak-chair/","body":"# 2019/05/oak-chair/\n\n\n\n[https://chairs.example/2019/05/oak-chair/](https://chairs.example/2019/05/oak-chair/)","author":{"login":"utterances-bot"},"labels":{"nodes":[{"name":"comments"}]}},
+{"id":"I_2","number":10,"title":"A bug","body":"It breaks","author":{"login":"ada"},"labels":{"nodes":[]}}]}}}}

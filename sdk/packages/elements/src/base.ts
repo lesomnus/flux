@@ -1,5 +1,6 @@
 import { createFlux, type Flux, type FluxOptions, type Store } from '@lesomnus/flux';
-import { type Child, patch } from './dom.ts';
+import type { PushLike } from './bell.ts';
+import { adopt, type Child, patch } from './dom.ts';
 import { en, fill, ko, type Strings } from './strings.ts';
 import { css } from './style.ts';
 
@@ -14,6 +15,12 @@ export interface Defaults {
 	name?: string;
 	/** Texts to use in place of the built-in ones. */
 	strings?: Partial<Strings>;
+	/**
+	 * Push messages for who presses the bell, made of `@lesomnus/flux-push`:
+	 * `(flux) => createPush(flux, { … })`. Without it the bell only follows the room, for boards
+	 * whose site is told by a webhook.
+	 */
+	push?: ((flux: Flux) => PushLike) | undefined;
 }
 
 // `<script src="…" data-url="…" data-board="…">` says it for the page. A module has no such script.
@@ -34,6 +41,7 @@ interface Shared {
 	flux: Flux;
 	place: string;
 	uses: number;
+	push?: { by: Defaults['push']; made: PushLike | null };
 	end?: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -68,6 +76,7 @@ function release(shared: Shared): void {
 	if (--shared.uses > 0) return;
 	shared.end = setTimeout(() => {
 		for (const [k, c] of clients) if (c === shared) clients.delete(k);
+		shared.push?.made?.close?.();
 		shared.flux.close();
 	}, KEEP_MS);
 }
@@ -108,8 +117,17 @@ export const isOn = (v: unknown): boolean => v === '' || Boolean(v);
 /** Making one takes longer than all else about a message. */
 const formats = new Map<string, Intl.DateTimeFormat>();
 
+/** @internal While static.ts makes an element, which is one of no page, though there may be a DOM as in tests. */
+export const making = { still: false };
+
 // Importing this where there is no DOM must not fail.
-const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement;
+const Base = class extends ((globalThis.HTMLElement ?? class {}) as typeof HTMLElement) {
+	constructor() {
+		// Only a registry can make a real one.
+		if (making.still) return Object.create(new.target.prototype) as HTMLElement;
+		super();
+	}
+} as typeof HTMLElement;
 
 /** What the elements have in common: where they connect, their language, and drawing. */
 export abstract class FluxElement extends Base {
@@ -121,7 +139,9 @@ export abstract class FluxElement extends Base {
 	/** @internal What is a property that a script may set before the element is defined. */
 	static readonly settable: readonly string[] = ['userToken', 'strings'];
 
-	readonly #body: HTMLElement;
+	readonly #body!: HTMLElement;
+	/** What a server put next to the body, such as the styles. They go once it is drawn here. */
+	#served: Element[] = [];
 	#shared: Shared | null = null;
 	#stops: (() => void)[] = [];
 	#starting = false;
@@ -133,9 +153,18 @@ export abstract class FluxElement extends Base {
 
 	constructor() {
 		super();
-		const root = this.attachShadow({ mode: 'open' });
-		this.#body = document.createElement('div');
+		if (making.still) return;
+		const there = this.shadowRoot;
+		const body = there && [...there.children].find((el): el is HTMLElement => el.localName === 'div');
+		if (body) this.#served = [...there.children].filter((el) => el !== body);
+		const root = there ?? this.attachShadow({ mode: 'open' });
+		this.#body = body ?? document.createElement('div');
 		root.append(...dress(root), this.#body);
+	}
+
+	/** @internal Whether what is shown was drawn by a server. */
+	protected get served(): boolean {
+		return this.#served.length > 0;
 	}
 
 	/** The site's signed token of the visitor, or a function that gets one, asked again whenever a session is renewed. */
@@ -162,6 +191,23 @@ export abstract class FluxElement extends Base {
 		return this.#shared?.flux ?? null;
 	}
 
+	/** @internal One for each client, since it goes by who the visitor is. */
+	get push(): PushLike | null {
+		const shared = this.#shared;
+		const by = defaults.push;
+		if (!shared || !by) return null;
+		if (shared.push?.by !== by) {
+			shared.push?.made?.close?.();
+			shared.push = { by, made: null };
+			try {
+				shared.push.made = by(shared.flux);
+			} catch (error) {
+				console.error(error);
+			}
+		}
+		return shared.push.made;
+	}
+
 	/** Asks for the token again: call it when the visitor signed in or out. */
 	async renew(): Promise<void> {
 		await this.flux?.renew();
@@ -184,7 +230,7 @@ export abstract class FluxElement extends Base {
 	/** @internal */
 	disconnectedCallback(): void {
 		all.delete(this);
-		this.#stop();
+		this.halt();
 	}
 
 	/** @internal */
@@ -200,7 +246,7 @@ export abstract class FluxElement extends Base {
 		this.#starting = true;
 		this.wait(() => {
 			this.#starting = false;
-			this.#stop();
+			this.halt();
 			if (!this.isConnected) return;
 			const url = this.getAttribute('url') ?? defaults.url;
 			const board = this.getAttribute('board') ?? defaults.board;
@@ -212,7 +258,7 @@ export abstract class FluxElement extends Base {
 					this.start(this.#shared.flux);
 				} catch (error) {
 					console.error(error);
-					this.#stop();
+					this.halt();
 					this.tell('flux-error', { error });
 				}
 			} else {
@@ -222,7 +268,8 @@ export abstract class FluxElement extends Base {
 		});
 	}
 
-	#stop(): void {
+	/** @internal */
+	protected halt(): void {
 		for (const stop of this.#stops.splice(0)) stop();
 		if (this.#shared) release(this.#shared);
 		this.#shared = null;
@@ -269,7 +316,10 @@ export abstract class FluxElement extends Base {
 			if (!this.isConnected) return;
 			if (this.#shared) {
 				this.beforeDraw();
-				patch(this.#body, this.view());
+				const view = this.view();
+				if (this.served) adopt(this.#body, view);
+				patch(this.#body, view);
+				for (const el of this.#served.splice(0)) el.remove();
 				this.drawn();
 			} else {
 				patch(this.#body, []);

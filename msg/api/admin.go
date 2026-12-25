@@ -68,6 +68,7 @@ func (s *Server) adminRoutes() {
 	ofBoard("PATCH "+room, admin.RoleModerator, s.adminSetRoom)
 	ofBoard("DELETE "+room, admin.RoleAdmin, s.adminDeleteRoom)
 	ofBoard("GET "+room+"/events", admin.RoleModerator, s.adminEvents)
+	ofBoard("POST "+room+"/import", admin.RoleAdmin, s.adminImport)
 	ofBoard("POST "+room+"/events/{event}/redact", admin.RoleModerator, s.adminRedact)
 	ofBoard("POST "+room+"/events/{event}/dismiss", admin.RoleModerator, s.adminDismiss)
 	ofBoard("POST "+room+"/events/{event}/pin", admin.RoleModerator, s.adminPin(store.TypePin))

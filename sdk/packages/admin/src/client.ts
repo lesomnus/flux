@@ -26,6 +26,8 @@ import type {
 	GrantsQuery,
 	HeldItem,
 	HeldResult,
+	Imported,
+	ImportLine,
 	ListQuery,
 	LogEntry,
 	Me,
@@ -564,6 +566,16 @@ export class RoomAdmin {
 			return { items: items.map(eventOf), next: items.length < size ? null : String(items.at(-1)!.seq) };
 		};
 		return new Pages(read, cursor ?? String(start));
+	}
+
+	/**
+	 * Role `admin`. Writes history after what is in the room, with the times and the
+	 * authors it had: lines of an export, at most 1000 and 4 MiB a call, all of them or none.
+	 * Nobody is told. What is there already is left alone, so a call can be made again.
+	 */
+	import(lines: string | readonly ImportLine[], { signal }: CallOptions = {}): Promise<Imported> {
+		const text = typeof lines === 'string' ? lines : lines.map((l) => JSON.stringify(l)).join('\n');
+		return this.#http.call({ method: 'POST', path: `${this.#path}/import`, lines: text, signal, timeout: DELETE_TIMEOUT_MS });
 	}
 
 	/**

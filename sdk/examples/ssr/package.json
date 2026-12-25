@@ -1,0 +1,8 @@
+{
+  "name": "flux-example-ssr",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/server.ts" },
+  "dependencies": { "@lesomnus/flux-elements": "0.0.0", "@lesomnus/flux-server": "0.0.0" }
+}

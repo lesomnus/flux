@@ -2,9 +2,9 @@ name: sdk
 
 on:
   push:
-    paths: ['sdk/**', 'msg/**', 'cmd/**', 'go.mod', 'Dockerfile', '.github/workflows/sdk.yml']
+    paths: ['sdk/**', 'msg/**', 'cmd/**', 'tools/**', 'go.mod', 'Dockerfile', '.github/workflows/sdk.yml']
   pull_request:
-    paths: ['sdk/**', 'msg/**', 'cmd/**', 'go.mod', 'Dockerfile', '.github/workflows/sdk.yml']
+    paths: ['sdk/**', 'msg/**', 'cmd/**', 'tools/**', 'go.mod', 'Dockerfile', '.github/workflows/sdk.yml']
 
 permissions:
   contents: read
@@ -73,6 +73,7 @@ jobs:
       - run: npm run browser -w @lesomnus/flux-elements
         env:
           FLUX_SHOTS: ${{ runner.temp }}/shots
+      - run: npm run ssr -w @lesomnus/flux-elements
       - uses: actions/upload-artifact@v4
         if: always()
         with:
