@@ -171,7 +171,14 @@ server:
 2. flux tells your server with [a webhook](protocol.md#webhooks).
 3. Your server sends the message to Expo's push service, FCM or APNs.
 
-@@PUSH@@
+Use the webhook `notify` ([notifications.md](notifications.md#by-your-own-server)). It comes once for each person to tell,
+with **your own id** of them, for mentions, replies and the rooms they follow, and what they read or have open is
+left out already. It needs the board's feature `notifications`, and tells only of people whom your site signed
+in, never of anonymous visitors. An app in the background counts as closed 3 seconds later, when its
+socket goes. For the switches in the app there are `useFollow` and `useNotificationPrefs`.
+
+Without that feature there are `mention.created` and `message.created`, which name participants of flux and leave it to
+you to find out who they are, whom to tell and how often.
 
 [`server/push.ts`](../sdk/examples/react-native/server/push.ts) is such a server, for Expo.
 

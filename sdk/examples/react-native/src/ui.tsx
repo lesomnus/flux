@@ -66,5 +66,6 @@ export function closedNote({ info, canWrite, closed, restriction }: RoomSnapshot
 	if (info === null || canWrite) return null; // it is not known before
 	if (closed) return 'This is closed.';
 	if (!restriction) return 'You can read here, but not write.';
+	if (restriction.code === 'restricted') return 'Nobody can write here for now.';
 	return `You are ${restriction.code}${restriction.until ? ` until ${new Date(restriction.until).toLocaleString()}` : ''}.`;
 }
