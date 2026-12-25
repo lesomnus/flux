@@ -370,6 +370,9 @@ func (s *Store) ExportParticipant(ctx context.Context, tenant, participant strin
 			return err
 		}
 	}
+	if err := x.notifications(ctx, participant); err != nil {
+		return err
+	}
 	err = export(x, func(last *exportReport) ([]exportReport, error) {
 		id := int64(0)
 		if last != nil {

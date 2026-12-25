@@ -127,7 +127,7 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 		"can_write":   sess.CanWrite,
 		"board": map[string]any{
 			"id": b.ID, "preset": b.Preset, "write": b.Write, "react": b.React,
-			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence, "room_list": b.Features.RoomList, "search": b.Features.Search, "files": s.takesFiles(b)},
+			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence, "room_list": b.Features.RoomList, "search": b.Features.Search, "files": s.takesFiles(b), "notifications": b.Features.Notifications},
 			"files":    s.filePolicy(b, sess.Allowed),
 		},
 	})

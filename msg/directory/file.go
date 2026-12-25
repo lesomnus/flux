@@ -132,13 +132,15 @@ type fileDoc struct {
 		Limits     Limits     `yaml:"limits"`
 		Moderation Moderation `yaml:"moderation"`
 		Features   struct {
-			Typing   *bool `yaml:"typing"`
-			Presence *bool `yaml:"presence"`
-			RoomList bool  `yaml:"room_list"`
-			Search   bool  `yaml:"search"`
-			Files    bool  `yaml:"files"`
+			Typing        *bool `yaml:"typing"`
+			Presence      *bool `yaml:"presence"`
+			RoomList      bool  `yaml:"room_list"`
+			Search        bool  `yaml:"search"`
+			Files         bool  `yaml:"files"`
+			Notifications bool  `yaml:"notifications"`
 		} `yaml:"features"`
-		Files Files `yaml:"files"`
+		Files         Files         `yaml:"files"`
+		Notifications Notifications `yaml:"notifications"`
 	} `yaml:"boards"`
 }
 
@@ -199,12 +201,13 @@ func parse(raw []byte) (*snapshot, error) {
 			ID: d.ID, Tenant: d.Tenant, Preset: d.Preset, Anonymity: d.Anonymity,
 			PublicRead: d.PublicRead, Write: d.Write, React: d.React, Origins: d.Origins,
 			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation, Files: d.Files,
+			Notifications: d.Notifications,
 		}
 		if err := b.Normalize(); err != nil {
 			return nil, err
 		}
 		// A feature nobody mentioned follows the preset.
-		b.Features = Features{Typing: b.Preset == PresetChat, Presence: b.Preset == PresetChat, RoomList: d.Features.RoomList, Search: d.Features.Search, Files: d.Features.Files}
+		b.Features = Features{Typing: b.Preset == PresetChat, Presence: b.Preset == PresetChat, RoomList: d.Features.RoomList, Search: d.Features.Search, Files: d.Features.Files, Notifications: d.Features.Notifications}
 		if v := d.Features.Typing; v != nil {
 			b.Features.Typing = *v
 		}
