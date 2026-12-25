@@ -1,0 +1,22 @@
+edition = "2023";
+
+package flux;
+
+import "flux/payday/tenant.proto";
+
+// A tenant appears here when roster has flux installed in it; nobody makes one
+// by a call. What the operator may do is stop serving it.
+service TenantService {
+  // Close takes every board and key of a tenant away from the message server.
+  // Nothing is erased, and its staff still sign in.
+  rpc Close(TenantCloseRequest) returns (Tenant);
+  rpc Reopen(TenantReopenRequest) returns (Tenant);
+}
+
+message TenantCloseRequest {
+  TenantRef ref = 1;
+}
+
+message TenantReopenRequest {
+  TenantRef ref = 1;
+}

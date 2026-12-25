@@ -1,0 +1,159 @@
+edition = "2023";
+
+package flux;
+
+import "flux/payday/tenant.proto";
+import "google/protobuf/timestamp.proto";
+import "orm.proto";
+import "payday.proto";
+
+option features.field_presence = IMPLICIT;
+option go_package = "github.com/lesomnus/flux/control";
+
+// Board is one place a customer embeds: a comment section, a chat. Its `id`,
+// written as a UUID string, is the board id the SDK is handed.
+//
+// The settings are read by the message server through `DirectoryService`, which
+// caches them, so a change is felt there a moment later (docs/control.md).
+message Board {
+  bytes id = 1 [(orm.field) = {
+    type: TYPE_UUID
+    key: true
+    default: ""
+  }];
+  Tenant tenant = 2 [(orm.edge) = {immutable: true}];
+
+  // Unique in the tenant, for a person and a script to name it by. The SDK does
+  // not use it.
+  string alias = 4;
+  string name = 5;
+  string desc = 6;
+
+  // What the settings nobody gave are filled from when the board is made.
+  // Changing it later changes nothing else.
+  Preset preset = 8;
+
+  // Within what one anonymous seed is one participant.
+  Anonymity anonymity = 9;
+
+  // Whether somebody with no token may read.
+  bool public_read = 10;
+
+  Who write = 11;
+  Who react = 12;
+
+  // The web origins that may use the board, as a browser spells them:
+  // `https://www.example.com`. Empty is any. A soft guard: anything that is not
+  // a browser sends whatever origin it likes.
+  //
+  // WORKAROUND(payday#?): a message holding a list and not a list, since the
+  // generated Patch reads an empty `repeated` as "leave it", and a board has to
+  // be able to go back to any origin.
+  Origins origins = 16;
+
+  // What a room keeps. Replaced whole by an Update that names it.
+  Retention retention = 17;
+
+  // Replaced whole by an Update that names it.
+  Features features = 18;
+
+  google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
+  google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
+  google.protobuf.Timestamp date_created = 15 [(orm.field) = {
+    immutable: true
+    default: ""
+  }];
+
+  option (orm.message) = {
+    rpc: {
+      add: {}
+      get: {}
+      patch: {}
+      erase: {}
+    }
+    indexes: [
+      {
+        name: "tenant_page"
+        refs: [
+          {name: "tenant", number: 2},
+          {name: "date_created", number: 15},
+          {name: "id", number: 1}
+        ]
+      },
+      {
+        name: "page"
+        refs: [
+          {name: "date_created", number: 15},
+          {name: "id", number: 1}
+        ]
+      },
+      {
+        name: "slug"
+        refs: [
+          {name: "alias", number: 4},
+          {name: "tenant", number: 2}
+        ]
+        unique: true
+      }
+    ]
+  };
+  option (payday.entity) = {
+    domain: 7
+    list: {
+      order: [
+        {field: {name: "date_created", number: 15}},
+        {field: {name: "id", number: 1}}
+      ]
+      by: [
+        {name: "ref"},
+        {name: "tenant"}
+      ]
+      size: 20
+      max: 100
+    }
+    watch: {}
+  };
+}
+
+enum Preset {
+  PRESET_UNSPECIFIED = 0;
+  PRESET_COMMENTS = 1;
+  PRESET_CHAT = 2;
+}
+
+enum Anonymity {
+  ANONYMITY_UNSPECIFIED = 0;
+  ANONYMITY_TENANT = 1;
+  ANONYMITY_BOARD = 2;
+  ANONYMITY_SESSION = 3;
+  // Nobody without a token takes part.
+  ANONYMITY_OFF = 4;
+}
+
+// Who may do something in a room.
+enum Who {
+  WHO_UNSPECIFIED = 0;
+  // Anonymous participants too.
+  WHO_ANYONE = 1;
+  // Holders of a user token.
+  WHO_USERS = 2;
+  // Only those a user token names as a writer: an announcement room.
+  WHO_WRITERS = 3;
+}
+
+message Origins {
+  repeated string items = 1;
+}
+
+// Retention bounds what a room keeps, each on its own and zero for no bound.
+// The bounds are soft: events go in batches, after they are over one.
+message Retention {
+  uint32 max_age_seconds = 1;
+  uint32 max_events = 2;
+  int64 max_bytes = 3;
+}
+
+message Features {
+  bool typing = 1 [features.field_presence = EXPLICIT];
+  bool presence = 2 [features.field_presence = EXPLICIT];
+}

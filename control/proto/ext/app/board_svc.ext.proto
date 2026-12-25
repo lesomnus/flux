@@ -1,0 +1,31 @@
+edition = "2023";
+
+package flux;
+
+import "app/board.proto";
+import "google/protobuf/timestamp.proto";
+
+service BoardService {
+  // Update changes what it names and leaves the rest. A change of a list or a
+  // message replaces it whole.
+  rpc Update(BoardUpdateRequest) returns (Board);
+}
+
+message BoardUpdateRequest {
+  BoardRef ref = 1;
+
+  // What the caller read. Given, a row written since is `Aborted`.
+  google.protobuf.Timestamp date_updated = 13;
+
+  string alias = 4;
+  string name = 5;
+  string desc = 6;
+  Preset preset = 8;
+  Anonymity anonymity = 9;
+  bool public_read = 10;
+  Who write = 11;
+  Who react = 12;
+  Origins origins = 16;
+  Retention retention = 17;
+  Features features = 18;
+}

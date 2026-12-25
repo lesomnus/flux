@@ -1,0 +1,107 @@
+edition = "2023";
+
+package flux;
+
+import "flux/payday/tenant.proto";
+import "google/protobuf/timestamp.proto";
+import "orm.proto";
+import "payday.proto";
+
+option features.field_presence = IMPLICIT;
+option go_package = "github.com/lesomnus/flux/control";
+
+// OperatorKey is what a customer's backend signs user tokens with.
+//
+// Its `id`, written as a UUID string, is the `kid` of the token's header. flux
+// makes it, so it names one key of one tenant in the whole deployment and a
+// tenant can neither choose one nor take another's.
+//
+// Made by `Issue` and by nothing else, never changed but for its label, and
+// ended by `Erase`: another key is another row, so a rotation is an `Issue`, a
+// deploy of the customer's, and an `Erase`.
+message OperatorKey {
+  bytes id = 1 [(orm.field) = {
+    type: TYPE_UUID
+    key: true
+    default: ""
+  }];
+  Tenant tenant = 2 [(orm.edge) = {immutable: true}];
+
+  // What the key is for, for whoever reads the list. Not unique.
+  string name = 5;
+
+  KeyAlg alg = 8 [(orm.field) = {immutable: true}];
+
+  // The verifying half, as PEM of a SubjectPublicKeyInfo. Empty with HS256.
+  string public_key = 9 [(orm.field) = {immutable: true}];
+
+  // The shared secret of HS256, the bytes themselves. Never answered with but
+  // once, by the `Issue` that made it; it is in the database as it is.
+  bytes secret = 10 [
+    (orm.field) = {
+      nullable: true
+      immutable: true
+    },
+    (payday.field) = {secret: true}
+  ];
+
+  google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
+  google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
+  google.protobuf.Timestamp date_created = 15 [(orm.field) = {
+    immutable: true
+    default: ""
+  }];
+
+  option (orm.message) = {
+    rpc: {
+      add: {}
+      get: {}
+      patch: {}
+      erase: {}
+    }
+    indexes: [
+      {
+        name: "tenant_page"
+        refs: [
+          {name: "tenant", number: 2},
+          {name: "date_created", number: 15},
+          {name: "id", number: 1}
+        ]
+      },
+      {
+        name: "page"
+        refs: [
+          {name: "date_created", number: 15},
+          {name: "id", number: 1}
+        ]
+      }
+    ]
+  };
+  option (payday.entity) = {
+    domain: 8
+    closed: {
+      add: {why: "OperatorKeyService.Issue makes one, having checked the key"}
+    }
+    list: {
+      order: [
+        {field: {name: "date_created", number: 15}},
+        {field: {name: "id", number: 1}}
+      ]
+      by: [
+        {name: "ref"},
+        {name: "tenant"}
+      ]
+      size: 20
+      max: 100
+    }
+    watch: {}
+  };
+}
+
+enum KeyAlg {
+  KEY_ALG_UNSPECIFIED = 0;
+  KEY_ALG_EDDSA = 1;
+  KEY_ALG_ES256 = 2;
+  KEY_ALG_RS256 = 3;
+  KEY_ALG_HS256 = 4;
+}
