@@ -1,5 +1,6 @@
 import { type FluxError, isFluxError, type MessageDraft, type Participant, type UploadList } from '@lesomnus/flux';
 import { type Child, h, icon, type VNode } from './node.ts';
+import type { Part } from './parts.ts';
 import type { PollForm } from './poll.ts';
 import type { RoomElement } from './room.ts';
 
@@ -236,15 +237,15 @@ export class Composer {
 				if (this.#attach(e.clipboardData?.files)) e.preventDefault();
 			},
 		});
-		const tool = (text: 'addPoll' | 'removePoll' | 'emoji', path: string, on: boolean, press: () => void) =>
+		const tool = (text: 'addPoll' | 'removePoll' | 'emoji', path: string, on: boolean, needs: Part, press: () => void) =>
 			h(
 				'button',
-				{ key: path, id: `${id}-${path === BARS ? 'poll' : 'emoji'}`, type: 'button', class: 'icon', part: 'button', 'aria-label': host.t(text), title: host.t(text), 'aria-expanded': String(on), onclick: press },
+				{ key: path, id: `${id}-${path === BARS ? 'poll' : 'emoji'}`, type: 'button', class: 'icon', part: 'button', 'aria-label': host.t(text), title: host.t(text), 'aria-expanded': String(on), ...host.soon(needs), onclick: press },
 				icon(path),
 			);
 		const tools = [
 			this.#polls &&
-				tool(this.#poll ? 'removePoll' : 'addPoll', BARS, this.#poll !== null, () => {
+				tool(this.#poll ? 'removePoll' : 'addPoll', BARS, this.#poll !== null, 'poll', () => {
 					this.#lacks = false;
 					if (this.#poll) {
 						this.#poll = null;
@@ -257,7 +258,7 @@ export class Composer {
 						}),
 					);
 				}),
-			tool('emoji', SMILE, this.#picking, () => {
+			tool('emoji', SMILE, this.#picking, 'rich', () => {
 				host.act(
 					host.need('rich').then(() => {
 						this.#picking = !this.#picking;
@@ -278,6 +279,7 @@ export class Composer {
 					part: 'button',
 					'aria-label': host.t('attach'),
 					title: host.t('attach'),
+					...host.soon('files'),
 					onclick: () => host.byId(`${id}-file`)?.click(),
 				},
 				icon(CLIP),

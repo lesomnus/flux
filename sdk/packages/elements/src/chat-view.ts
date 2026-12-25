@@ -40,6 +40,7 @@ export class ChatView {
 	#members: People | null = null;
 	#flash: string | null = null;
 	#jumping = 0;
+	#idled = false;
 
 	constructor(host: RoomElement, flux: Flux) {
 		this.#host = host;
@@ -124,6 +125,17 @@ export class ChatView {
 			if (!this.#stuck) this.#reachUp();
 		}
 		this.#read();
+		if (!this.#idled && (this.#finds || this.#hasMembers)) {
+			this.#idled = true;
+			const ahead = () => this.#host.isConnected && this.#host.ahead('panels');
+			// Safari has no such callback.
+			if ('requestIdleCallback' in globalThis) requestIdleCallback(ahead);
+			else setTimeout(ahead, 500);
+		}
+	}
+
+	get #finds(): boolean {
+		return this.#host.session.board?.features.search ?? false;
 	}
 
 	/** The keys that scroll go to what has the focus. */
@@ -252,7 +264,6 @@ export class ChatView {
 		const away = room.timeline.getSnapshot().status === 'reconnecting';
 		const typing = room.typing.getSnapshot();
 		const line = typing.length === 1 ? this.#host.t('typingOne', { name: this.#host.nameOf(typing[0]!) }) : this.#host.t('typingMany', { n: this.#host.number(typing.length) });
-		const finds = this.#host.session.board?.features.search;
 		if (this.#host.isShut) return [h('section', { class: 'chat', part: 'chat', 'aria-label': this.#title() }, this.#host.shut())];
 		return [
 			h(
@@ -276,11 +287,12 @@ export class ChatView {
 								part: 'button',
 								'aria-label': this.#host.t('members'),
 								'aria-expanded': String(this.#members !== null),
+								...this.#host.soon('panels'),
 								onclick: () => (this.#members ? this.#endMembers() : this.#beginMembers()),
 							},
 							icon('M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.9 3.5 2.9 3.5 5.6'),
 						),
-					finds &&
+					this.#finds &&
 						h(
 							'button',
 							{
@@ -291,6 +303,7 @@ export class ChatView {
 								part: 'button',
 								'aria-label': this.#host.t(this.#search ? 'closeSearch' : 'search'),
 								'aria-expanded': String(this.#search !== null),
+								...this.#host.soon('panels'),
 								onclick: () => (this.#search ? this.#endSearch() : this.#beginSearch()),
 							},
 							icon(this.#search ? 'M6 6l12 12M18 6 6 18' : 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16.2 16.2 20.5 20.5'),

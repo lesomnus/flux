@@ -21,6 +21,10 @@ describe('search', () => {
 		expect(await bodies('meeting 의자')).toEqual(['😀 의자 meeting']);
 		expect(await bodies('"meeting room"')).toEqual(['Party at the meeting room']);
 		expect(await bodies('"room meeting"')).toEqual([]);
+		expect(await bodies('“meeting room”')).toEqual(['Party at the meeting room']);
+		// One that is not closed goes to the end.
+		expect(await bodies('"meeting ro')).toEqual(['Party at the meeting room']);
+		expect(await bodies('"room meeting')).toEqual([]);
 
 		const { results } = await flux.search('의자', { room: room.name, limit: 1 });
 		expect(results[0]!.room).toBe(room.name);
@@ -52,7 +56,7 @@ describe('search', () => {
 
 	it('refuses what it cannot do', async () => {
 		const { flux } = client();
-		await expect(flux.search(' ')).rejects.toMatchObject({ code: 'invalid' });
+		for (const q of [' ', '"', '""', '“', '\u200b']) await expect(flux.search(q)).rejects.toMatchObject({ code: 'invalid', status: 400 });
 		await expect(flux.search('x'.repeat(101))).rejects.toMatchObject({ code: 'too_large' });
 		await expect(t.client().flux.search('x')).rejects.toMatchObject({ code: 'forbidden' });
 		await flux.open();

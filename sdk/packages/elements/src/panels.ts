@@ -98,6 +98,8 @@ export class Finder {
 	view(): Child {
 		const list = this.#list;
 		const { results, status, error, hasMore, loadingMore, complete, query } = list.getSnapshot();
+		// Nothing to look for yet, such as a quote that was just opened.
+		const wrong = status === 'error' && error?.code === 'invalid' ? null : error;
 		return [
 			h(
 				'div',
@@ -121,7 +123,7 @@ export class Finder {
 			h(
 				'div',
 				{ key: 'found', class: 'found', part: 'found', 'aria-busy': String(status === 'loading') },
-				error && h('p', { key: 'error', class: 'error center', role: 'alert' }, this.#host.explain(error)),
+				wrong && h('p', { key: 'error', class: 'error center', role: 'alert' }, this.#host.explain(wrong)),
 				h('ul', { key: 'list', 'aria-label': this.#host.t('found') }, results.map((r) => this.#result(r))),
 				status === 'ready' && results.length === 0 && h('p', { key: 'none', class: 'muted center', role: 'status' }, this.#host.t(hasMore ? 'nothingYet' : 'nothingFound')),
 				hasMore && h('p', { key: 'more', class: 'center' }, this.#host.button('searchOn', () => void list.loadMore(), { disabled: loadingMore })),

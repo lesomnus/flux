@@ -46,9 +46,12 @@ all of `dist/flux-elements.*.js`**. With gzip:
 | --- | --- |
 | counts, or comments in plain words | 51 kB |
 | comments with links, emoji or markup | 55 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
-| a chat | 56 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB |
+| a chat | 56 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
 | all there is | 70 kB |
 | `dist/flux-elements.all.iife.js`, the same in **one file** | 65 kB |
+
+What a button needs begins to load when the pointer or the focus comes to it; on a slow connection it may
+still open a moment after it is pressed, and what is typed before its field is there is lost.
 
 Take the one file where you want to copy a single one, pin it with `integrity`, or allow
 scripts by `nonce` alone, which lets no script load another. From another origin than the page's the others

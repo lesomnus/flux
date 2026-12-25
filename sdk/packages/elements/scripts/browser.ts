@@ -595,15 +595,24 @@ step('colours of an older browser');
 	await plain.getByText('Nothing but words.').waitFor();
 	await plain.waitForTimeout(200);
 	assert.equal(names(), 'iife', 'plain comments take the first file alone');
+	await plain.locator('flux-comments').getByRole('button', { name: 'Emoji' }).hover();
+	await plain.waitForTimeout(200);
+	assert.equal(names(), 'rich', 'before it is pressed');
 	await plain.locator('flux-comments').getByRole('button', { name: 'Emoji' }).click();
 	await plain.locator('flux-comments').getByRole('button', { name: '👍' }).first().waitFor();
-	assert.equal(names(), 'rich');
+	assert.equal(names(), '');
 	await plain.context().close();
+
+	const poll = await open('<flux-comments board="rich" room="no-polls"></flux-comments>');
+	await poll.locator('flux-comments').getByRole('button', { name: 'Add a poll' }).focus();
+	await poll.waitForTimeout(200);
+	assert.match(names(), /\bpoll\b/, 'the focus will do');
+	await poll.context().close();
 
 	const chat = await open('<flux-chat board="chat" room="plain"></flux-chat>');
 	await chat.getByLabel('Write a message').waitFor();
-	await chat.waitForTimeout(200);
-	assert.equal(names(), 'iife chat bell', 'its board has notifications');
+	await chat.waitForTimeout(browserName === 'webkit' ? 1_000 : 300);
+	assert.equal(names(), 'iife chat bell panels', 'its board has notifications, and a search, which comes once the page is idle');
 	await chat.context().close();
 
 	// One file, for who wants one.

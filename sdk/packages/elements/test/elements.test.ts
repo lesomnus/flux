@@ -369,6 +369,25 @@ describe('<flux-chat>', () => {
 		fireEvent.click(mark);
 		await until(() => el.shadowRoot!.activeElement?.id === `m-${target.id}`);
 	});
+
+	it('takes a quote that was just opened for no search yet', async () => {
+		const { el, ui } = chat('chat', freshRoom());
+		fireEvent.click(await ui.findByRole('button', { name: 'Search messages' }));
+		const field = await ui.findByLabelText('Search messages', { selector: 'input' });
+		const found = () => el.shadowRoot!.querySelector('.found')!;
+		const search = async (value: string) => {
+			server.requests.length = 0;
+			fireEvent.input(field, { target: { value } });
+			await until(() => server.requests.some((r) => r.includes('/search?')));
+			await until(() => found().getAttribute('aria-busy') === 'false');
+		};
+		await search('"');
+		expect(found().textContent).toBe('');
+		await search('"nowhere');
+		expect(found().querySelector('[role=status]')!.textContent).toBe('Nothing found.');
+		await search('x'.repeat(101));
+		expect(found().querySelector('[role=alert]')).not.toBeNull();
+	});
 });
 
 describe('a page', () => {
