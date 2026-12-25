@@ -1,0 +1,11 @@
+# Two servers, boards from a file, behind an ingress.
+image: { repository: registry.example.com/flux, tag: abc123 }
+existingSecret: flux
+directory: { file: { existingSecret: flux-directory } }
+clientIPHeader: X-Forwarded-For
+ingress:
+  enabled: true
+  className: nginx
+  host: flux.example.com
+  tlsSecret: flux-tls
+  annotations: { nginx.ingress.kubernetes.io/proxy-read-timeout: "3600" }

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: flux
+description: The message server of flux, for comments and chat on any site
+type: application
+version: 0.1.0
+# There is no release yet: set image.tag to what you built.
+appVersion: "0.0.0"
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/lesomnus/flux

@@ -189,6 +189,9 @@ func (b *Bus) Flush(ctx context.Context) error {
 	return b.nc.FlushWithContext(ctx)
 }
 
+// Connected reports whether NATS is there now.
+func (b *Bus) Connected() bool { return b.nc.IsConnected() }
+
 // Kind names the bus in the stats.
 func (b *Bus) Kind() string { return "nats" }
 

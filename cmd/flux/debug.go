@@ -7,6 +7,7 @@ import (
 	"net/http/pprof"
 	"runtime"
 	rtmetrics "runtime/metrics"
+	"syscall"
 	"time"
 
 	"github.com/lesomnus/flux/msg/metrics"
@@ -28,6 +29,13 @@ func processMetrics(r *metrics.Registry) {
 	r.Gauge("flux_go_heap_bytes", "Memory of objects, those not collected yet included.", read("/memory/classes/heap/objects:bytes"))
 	r.Gauge("flux_go_memory_bytes", "Memory that the runtime has from the system.", read("/memory/classes/total:bytes"))
 	r.CounterFunc("flux_go_gc_cycles_total", "Garbage collections.", read("/gc/cycles/total:gc-cycles"))
+	r.CounterFunc("process_cpu_seconds_total", "Time on the CPU, the system's part included.", func() float64 {
+		var u syscall.Rusage
+		if syscall.Getrusage(syscall.RUSAGE_SELF, &u) != nil {
+			return 0
+		}
+		return time.Duration(u.Utime.Nano() + u.Stime.Nano()).Seconds()
+	})
 	start := float64(time.Now().UnixMilli()) / 1000
 	r.Gauge("process_start_time_seconds", "When the process started.", func() float64 { return start })
 }
@@ -60,7 +68,27 @@ func serveDebug(address string, r *metrics.Registry, log *slog.Logger) (stop fun
 	if !at.IP.IsLoopback() {
 		log.Warn("the debug listener is open to other machines, and asks nobody for a credential")
 	}
-	srv := &http.Server{Handler: debugHandler(r), ReadHeaderTimeout: 10 * time.Second}
+	return serveOn(l, debugHandler(r)), nil
+}
+
+// serveMetrics is for a Prometheus on another machine, which has no business with what a
+// profile shows.
+func serveMetrics(address string, r *metrics.Registry, log *slog.Logger) (stop func(), err error) {
+	if address == "" {
+		return func() {}, nil
+	}
+	l, err := net.Listen("tcp", address)
+	if err != nil {
+		return nil, err
+	}
+	log.Info("serving metrics", "address", l.Addr().String())
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", r)
+	return serveOn(l, mux), nil
+}
+
+func serveOn(l net.Listener, h http.Handler) (stop func()) {
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(l) }()
-	return func() { _ = srv.Close() }, nil
+	return func() { _ = srv.Close() }
 }

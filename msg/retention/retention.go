@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/lesomnus/flux/msg/directory"
@@ -56,6 +57,11 @@ type Sweeper struct {
 	gone map[store.BoardKey]time.Time
 
 	ticks, rooms, events, bytes, failed *metrics.Counter
+
+	// began is when the circle under way was begun, and seen when the last one that got
+	// around was, in Unix nanoseconds: since then every room was looked at.
+	began time.Time
+	seen  atomic.Int64
 }
 
 func New(c Config) *Sweeper {
@@ -75,7 +81,7 @@ func New(c Config) *Sweeper {
 		c.Gone = DefaultGone
 	}
 	m := c.Metrics
-	return &Sweeper{
+	s := &Sweeper{
 		Config: c,
 		gone:   map[store.BoardKey]time.Time{},
 		ticks:  m.Counter("flux_sweeps_total", "Turns of this server at sweeping: done, busy when another one was at it, or failed.", "result"),
@@ -83,7 +89,13 @@ func New(c Config) *Sweeper {
 		events: m.Counter("flux_sweep_events_total", "Events removed."),
 		bytes:  m.Counter("flux_sweep_bytes_total", "Bytes of body and content removed."),
 		failed: m.Counter("flux_sweep_failed_rooms_total", "Rooms that could not be swept."),
+		began:  time.Now(),
 	}
+	s.seen.Store(s.began.UnixNano())
+	m.Gauge("flux_sweep_age_seconds", "How long ago this server began the last circle around the rooms that it finished, or itself was started: retention is behind by as much.", func() float64 {
+		return time.Since(time.Unix(0, s.seen.Load())).Seconds()
+	})
+	return s
 }
 
 // Result is what a tick or a pass did.
@@ -144,6 +156,10 @@ func (s *Sweeper) Tick(ctx context.Context) (Result, error) {
 	}
 	defer unlock()
 	s.cursor, err = s.page(ctx, s.cursor, maxBatches, &r, nil)
+	if err == nil && s.cursor == 0 {
+		s.seen.Store(s.began.UnixNano())
+		s.began = time.Now()
+	}
 	return r, errors.Join(err, s.dropHeld(ctx))
 }
 

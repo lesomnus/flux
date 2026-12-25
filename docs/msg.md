@@ -44,10 +44,12 @@ variable, since flags show in the process list.
 | `FLUX_SESSION_SECRETS` | `-session-secrets` | required | `kid:secret[,kid:secret...]`, 32 bytes or more each. Every server of a deployment has the same |
 | `FLUX_LISTEN` | `-listen` | `:8080` | |
 | `FLUX_DEBUG_LISTEN` | `-debug-listen` | none | `127.0.0.1:6060` serves metrics and profiles there, below |
+| `FLUX_METRICS_LISTEN` | `-metrics-listen` | none | `:9464` serves `/metrics` there and nothing else, for a Prometheus on another machine |
 | `FLUX_SESSION_TTL` | `-session-ttl` | `1h` | |
 | `FLUX_DIRECTORY_INTERVAL` | `-directory-interval` | `5s` | how often the file is read again, or the control plane asked what changed |
 | `FLUX_PRESENCE_INTERVAL` | `-presence-interval` | `10s` | |
-| `FLUX_SHUTDOWN_GRACE` | `-shutdown-grace` | `10s` | what open sockets and requests get after SIGTERM |
+| `FLUX_SHUTDOWN_DELAY` | `-shutdown-delay` | `0s` | after SIGTERM, how long to serve on while `/healthz` says 503, for a balancer to notice |
+| `FLUX_SHUTDOWN_GRACE` | `-shutdown-grace` | `10s` | what open sockets and requests get after that. Sockets are closed 2000 a second, so a server with 20,000 needs more |
 | `FLUX_SWEEP` | `-sweep` | `true` | apply the retention of boards, below |
 | `FLUX_SWEEP_INTERVAL` | `-sweep-interval` | `30s` | |
 | `FLUX_SWEEP_ROOMS` | `-sweep-rooms` | `5000` | how many rooms a sweep looks at |
@@ -72,6 +74,12 @@ drop the old one after a session's life.
 restarting flux does not bring a database back. `GET /livez` answers 200 while the
 process does, and asks nobody: use that one for restarts. Neither looks at NATS or
 the control plane.
+
+On SIGTERM a server first goes on for `FLUX_SHUTDOWN_DELAY`, saying 503 on `/healthz` alone.
+Then it takes nothing new, finishes the requests under way, tells each socket
+`bye: shutdown`, and is gone within `FLUX_SHUTDOWN_GRACE`. A send that was under way on a
+socket is stored, but its `ack` may not get out: a client sends the same `id` again, as
+after any lost connection. A second signal does not hurry it; SIGKILL does.
 
 ## Several servers
 
@@ -243,14 +251,18 @@ go tool pprof http://localhost:6060/debug/pprof/heap
 ```
 
 Nobody is asked for a credential there, and a profile shows what is in memory. So it is
-off unless set, and never on the port of the rest. Where Prometheus is on another
-machine, give an address of a private network; flux logs a warning for one that is not
-loopback. In a container, `127.0.0.1` is the container's own.
+off unless set, and never on the port of the rest; flux logs a warning for an address that
+is not loopback. In a container, `127.0.0.1` is the container's own.
+
+Where Prometheus is on another machine, set `FLUX_METRICS_LISTEN=:9464` for it, which has
+the metrics and no profiles. It asks for no credential either, so keep it inside. A
+dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-watch).
 
 | metric | |
 | --- | --- |
 | `flux_http_requests_total{route,code}` | the route is the pattern, `GET /v1/boards/{board}/counts`, or `none` |
 | `flux_send_seconds` | histogram: from a checked session to the event stored and published, HTTP and sockets alike |
+| `flux_page_seconds` | histogram: to answer a `GET` of the events of a room |
 | `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
 | `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search` |
 | `flux_searches_total{result}` | `found`, `nothing`, `left` when the client did not wait, or the code of the refusal: `unavailable` are those that took too long |
@@ -260,19 +272,24 @@ loopback. In a container, `127.0.0.1` is the container's own.
 | `flux_socket_byes_total{code}` | sockets that flux closed; `slow` are the clients that did not keep up |
 | `flux_bus_publishes_total{kind}`, `flux_bus_publish_failures_total` | what this server told the others |
 | `flux_bus_gaps_total` | occasions on which this server may have missed something: a lost connection, or a room that dropped payloads. Not how many payloads |
+| `flux_bus_connected` | 1 while this server is connected to NATS. Absent with `FLUX_BUS=local` |
 | `flux_held_total{cause}` | messages kept back: `policy`, `links`, `filter`; or hidden: `reports` |
 | `flux_held_decided_total{result}` | `approved`, `rejected`, `withdrawn` by the sender, and `restored` after being hidden |
 | `flux_filter_hits_total{action}` | sends that a blocklist had a say in: `reject`, `hold`, `mask`; one for each send, the strongest |
 | `flux_reports_total` | reports made |
 | `flux_files_removed_total{result}` | files removed from their store: `removed`, or `failed`, to be tried again |
+| `flux_files_backlog` | files whose bytes are due to be removed, in the whole deployment. Every server says the same |
+| `flux_search_backlog_boards` | boards whose search index is not filled in or erased yet, in the whole deployment |
 | `flux_webhook_deliveries_total{outcome}` | attempts: `delivered`, `retry`, `failed` for good |
 | `flux_webhook_backlog` | deliveries that wait in the whole deployment. Every server says the same, so do not add them up |
 | `flux_webhooks_disabled_total` | webhooks turned off since they kept failing |
 | `flux_sweeps_total{result}`, `flux_sweep_{rooms,events,bytes,failed_rooms}_total` | retention, of the turns this server took |
+| `flux_sweep_age_seconds` | since when every room was looked at by this server. Each has its own circle, so take the least of them |
+| `flux_directory_age_seconds` | since the control plane last said what changed, or the directory file was last read and good |
 | `flux_directory_lookups_total{kind,result}` | with a control plane: `hit`, `stale`, `miss` |
 | `flux_directory_calls_total{method,result}` | calls to it |
 | `flux_db_connections`, `_in_use`, `_max`, `flux_db_acquires_total`, `flux_db_acquire_waits_total`, `flux_db_acquire_seconds_total` | the pool. Waits that grow mean that it is too small |
-| `go_goroutines`, `flux_go_*`, `process_start_time_seconds`, `flux_build_info` | the process |
+| `go_goroutines`, `flux_go_*`, `process_cpu_seconds_total`, `process_start_time_seconds`, `flux_build_info` | the process |
 
 No tenant, board or room is in a label: usage is in the [administration API](protocol.md#usage).
 

@@ -3,6 +3,7 @@ package files
 import (
 	"context"
 	"log/slog"
+	"math"
 	"sync"
 	"time"
 
@@ -38,6 +39,15 @@ func NewCleaner(st *store.Store, from Backend, interval time.Duration, log *slog
 	if log == nil {
 		log = slog.Default()
 	}
+	m.Gauge("flux_files_backlog", "Files of the whole deployment whose bytes are due to be removed.", func() float64 {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		n, err := st.FilesDue(ctx)
+		if err != nil {
+			return math.NaN()
+		}
+		return float64(n)
+	})
 	return &Cleaner{
 		store: st, from: from, log: log, interval: interval,
 		removed: m.Counter("flux_files_removed_total", "Files removed from their store, or not, by result.", "result"),

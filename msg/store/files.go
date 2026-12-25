@@ -192,6 +192,12 @@ func encodeFiles(files []File) ([]byte, error) {
 // GoneFile is a file to remove from where its bytes are.
 type GoneFile struct{ Board, ID string }
 
+// FilesDue is how many files are to be removed from their store by now.
+func (s *Store) FilesDue(ctx context.Context) (n int64, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT count(*) FROM files WHERE remove_at <= now()`).Scan(&n)
+	return n, err
+}
+
 // GoneFiles takes files of all tenants that are to be removed: those of messages that
 // are gone, and uploads that no message carries. Others get them again after a while
 // unless [Store.ForgetFiles] is told of them.

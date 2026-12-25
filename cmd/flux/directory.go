@@ -88,6 +88,7 @@ func (c *directoryConfig) open(ctx context.Context, log *slog.Logger, reg *metri
 		go file.Watch(ctx, c.every, log)
 	}
 	if c.kind == "file" {
+		directoryAge(reg, file)
 		return file, file, nil
 	}
 
@@ -98,9 +99,15 @@ func (c *directoryConfig) open(ctx context.Context, log *slog.Logger, reg *metri
 	if err := r.Check(ctx); err != nil {
 		return nil, nil, err
 	}
+	directoryAge(reg, r)
 	go r.Watch(ctx, c.every)
 	if file == nil {
 		return r, r, nil
 	}
 	return r, admin.Any{file, r}, nil
+}
+
+func directoryAge(reg *metrics.Registry, d interface{ Age() time.Duration }) {
+	reg.Gauge("flux_directory_age_seconds", "Since when the settings of tenants and boards may be out of date: the last good look at the directory.",
+		func() float64 { return d.Age().Seconds() })
 }

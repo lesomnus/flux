@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -299,6 +301,10 @@ func (h *hub) remove(c *conn) {
 	h.wg.Done()
 }
 
+// byesPerSecond is how fast sockets are closed at the end. Their clients come back within
+// half a second, all to the servers that are left.
+const byesPerSecond = 2000
+
 func (h *hub) shutdown(ctx context.Context) error {
 	h.mu.Lock()
 	if h.closed {
@@ -308,10 +314,17 @@ func (h *hub) shutdown(ctx context.Context) error {
 	h.closed = true
 	close(h.stop)
 	defer h.unlisten()
-	for c := range h.conns {
+	conns := slices.Collect(maps.Keys(h.conns)) // and there will be no others
+	h.mu.Unlock()
+	for i, c := range conns {
+		if i > 0 && i%(byesPerSecond/20) == 0 {
+			select {
+			case <-time.After(time.Second / 20):
+			case <-ctx.Done(): // the rest at once
+			}
+		}
 		c.bye("shutdown")
 	}
-	h.mu.Unlock()
 
 	done := make(chan struct{})
 	go func() { h.wg.Wait(); close(done) }()
