@@ -9,7 +9,7 @@ For who puts the message server where people reach it. What to set in it is in
 
 | | | |
 | --- | --- | --- |
-| **PostgreSQL** | 17 is what flux is tested with | all that flux keeps, but for the bytes of files. Without it nothing works |
+| **PostgreSQL** | 17 or 18: the tests run on both | all that flux keeps, but for the bytes of files. Without it nothing works |
 | **the message server** | one, or several | keeps nothing. Any client may be on any server |
 | **NATS** | with more than one server | keeps nothing. Without it messages are stored and come late to who is on another server |
 | **a directory** | a file, or the [control plane](control.md) | which boards there are. flux goes on for 24 h without the control plane |
