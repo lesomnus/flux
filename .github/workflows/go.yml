@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Only the newest commit of a branch runs: older runs still waiting or running are cancelled.
+concurrency:
+  group: go-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest

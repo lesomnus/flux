@@ -52,6 +52,15 @@ func (s *Server) webhookBody(c *staffCall) (*webhookBody, error) {
 	return &b, nil
 }
 
+// mayHaveWebhooks refuses to add or turn one on for a tenant whose plan has none.
+func (s *Server) mayHaveWebhooks(ctx context.Context, c *staffCall) error {
+	t, err := s.Directory.Tenant(ctx, c.tenant)
+	if err == nil && t.NoWebhooks {
+		return refuse("forbidden", "the plan of the tenant does not include webhooks")
+	}
+	return err
+}
+
 func (s *Server) adminWebhooks(ctx context.Context, c *staffCall) (any, error) {
 	rows, err := s.Store.Webhooks(ctx, c.tenant)
 	if rows == nil {
@@ -63,6 +72,9 @@ func (s *Server) adminWebhooks(ctx context.Context, c *staffCall) (any, error) {
 func (s *Server) adminAddWebhook(ctx context.Context, c *staffCall) (any, error) {
 	b, err := s.webhookBody(c)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.mayHaveWebhooks(ctx, c); err != nil {
 		return nil, err
 	}
 	if b.URL == nil || b.Kinds == nil {
@@ -100,6 +112,11 @@ func (s *Server) adminSetWebhook(ctx context.Context, c *staffCall) (any, error)
 	}
 	if b.URL == nil && b.Secret == nil && b.Kinds == nil && b.Disabled == nil {
 		return nil, refuse("invalid", "nothing to change: give url, secret, kinds or disabled")
+	}
+	if b.Disabled != nil && !*b.Disabled {
+		if err := s.mayHaveWebhooks(ctx, c); err != nil {
+			return nil, err
+		}
 	}
 	v, err := s.Store.SetWebhook(ctx, c.tenant, id, store.WebhookPatch{
 		URL: b.URL, Secret: b.Secret, Kinds: b.Kinds, Disabled: b.Disabled,

@@ -2,7 +2,7 @@
   "name": "@lesomnus/flux",
   "version": "0.0.0",
   "description": "Headless client of the flux comment and chat service",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/core" },
   "type": "module",
   "sideEffects": false,

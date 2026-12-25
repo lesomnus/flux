@@ -10,8 +10,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 export FLUX_PORT=${FLUX_PORT:-18490}
+# What tenants use is told levyan this often.
+export FLUX_BILLING_INTERVAL=${FLUX_BILLING_INTERVAL:-3s}
 export FLUX_CONSOLE_MESSAGE_SERVER=http://localhost:$FLUX_PORT
-dc() { docker compose -p flux-console-e2e -f deploy/compose.full.yaml -f console/compose.yaml "$@"; }
+dc() { docker compose -p flux-console-e2e -f deploy/compose.full.yaml -f deploy/compose.levyan.yaml -f console/compose.yaml "$@"; }
 
 for port in 18443 18081 "$FLUX_PORT"; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "port $port is in use" >&2; exit 1; fi
@@ -37,4 +39,11 @@ for _ in $(seq 60); do
 	sleep 1
 done
 rm -f "$jar"
+# acme has all there is, and is given less at the end.
+acme=$(dc exec -T postgres psql -U roster -d flux -tAc "select id from tenant where alias = 'acme'")
+for _ in $(seq 60); do
+	dc exec -T levyan-admin levyan-admin plan assign --workspace "$acme" --yes flux pro && break
+	sleep 1
+done
+export LEVYAN_ADMIN="docker compose -p flux-console-e2e -f $PWD/deploy/compose.full.yaml -f $PWD/deploy/compose.levyan.yaml exec -T levyan-admin levyan-admin"
 (cd console && node e2e/e2e.ts)

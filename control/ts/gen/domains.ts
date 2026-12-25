@@ -24,6 +24,9 @@ export const AuditDomain = 3
 /** The domain identifiers of flux.Board carry. */
 export const BoardDomain = 7
 
+/** The domain identifiers of flux.Entitlement carry. */
+export const EntitlementDomain = 11
+
 /** The domain identifiers of flux.Holder carry. */
 export const HolderDomain = 2
 
@@ -48,12 +51,16 @@ export const TenantDomain = 1
 /** The domain identifiers of flux.TenantSecret carry. */
 export const TenantSecretDomain = 9
 
+/** The domain identifiers of flux.TenantUsage carry. */
+export const TenantUsageDomain = 10
+
 // Registered as this module is loaded, which is why importing it is the
 // whole of what an app does with it.
 pdid.register("flux.Access", AccessDomain, "access")
 pdid.register("flux.Archived", ArchivedDomain, "archived")
 pdid.register("flux.Audit", AuditDomain, "audit")
 pdid.register("flux.Board", BoardDomain, "board")
+pdid.register("flux.Entitlement", EntitlementDomain, "entitlement")
 pdid.register("flux.Holder", HolderDomain, "holder")
 pdid.register("flux.OperatorKey", OperatorKeyDomain, "operator-key")
 pdid.register("flux.Outbox", OutboxDomain, "outbox")
@@ -62,4 +69,5 @@ pdid.register("flux.RowSeal", RowSealDomain, "row-seal")
 pdid.register("flux.StoreMark", StoreMarkDomain, "store-mark")
 pdid.register("flux.Tenant", TenantDomain, "tenant")
 pdid.register("flux.TenantSecret", TenantSecretDomain, "tenant-secret")
+pdid.register("flux.TenantUsage", TenantUsageDomain, "tenant-usage")
 

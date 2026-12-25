@@ -2,7 +2,7 @@
   "name": "@lesomnus/flux-elements",
   "version": "0.0.0",
   "description": "Comments and chat of flux as tags to paste into any page",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/elements" },
   "type": "module",
   "exports": {

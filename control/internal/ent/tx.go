@@ -20,6 +20,8 @@ type Tx struct {
 	Audit *AuditClient
 	// Board is the client for interacting with the Board builders.
 	Board *BoardClient
+	// Entitlement is the client for interacting with the Entitlement builders.
+	Entitlement *EntitlementClient
 	// Holder is the client for interacting with the Holder builders.
 	Holder *HolderClient
 	// OperatorKey is the client for interacting with the OperatorKey builders.
@@ -36,6 +38,8 @@ type Tx struct {
 	Tenant *TenantClient
 	// TenantSecret is the client for interacting with the TenantSecret builders.
 	TenantSecret *TenantSecretClient
+	// TenantUsage is the client for interacting with the TenantUsage builders.
+	TenantUsage *TenantUsageClient
 
 	// lazily loaded.
 	client     *Client
@@ -171,6 +175,7 @@ func (tx *Tx) init() {
 	tx.Archived = NewArchivedClient(tx.config)
 	tx.Audit = NewAuditClient(tx.config)
 	tx.Board = NewBoardClient(tx.config)
+	tx.Entitlement = NewEntitlementClient(tx.config)
 	tx.Holder = NewHolderClient(tx.config)
 	tx.OperatorKey = NewOperatorKeyClient(tx.config)
 	tx.Outbox = NewOutboxClient(tx.config)
@@ -179,6 +184,7 @@ func (tx *Tx) init() {
 	tx.StoreMark = NewStoreMarkClient(tx.config)
 	tx.Tenant = NewTenantClient(tx.config)
 	tx.TenantSecret = NewTenantSecretClient(tx.config)
+	tx.TenantUsage = NewTenantUsageClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.

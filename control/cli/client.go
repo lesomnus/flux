@@ -8,6 +8,7 @@ import (
 	"github.com/lesomnus/payday/pdcmd"
 
 	"github.com/lesomnus/flux/control/cmd"
+	"github.com/lesomnus/flux/control/server/pd"
 )
 
 // remote is this app's server, reached as the `client:` block says. It is asked
@@ -26,7 +27,8 @@ func (r remote) Connect(context.Context) (pdcmd.Conn, func(), error) {
 // mountEntities puts a command for each RPC of each entity on root: `thing
 // list`, `holder add`. See payday's `docs/guide/commands.md`.
 func mountEntities(root *xli.Command, c *cmd.Config) error {
-	t, err := pdcmd.New(remote{c})
+	// roster is in this binary as well, and has entities of its own.
+	t, err := pdcmd.NewIn(remote{c}, pd.App)
 	if err != nil {
 		return err
 	}

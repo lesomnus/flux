@@ -193,6 +193,33 @@ func TestRemoteReadsFiles(t *testing.T) {
 	}
 }
 
+func TestRemoteReadsThePlan(t *testing.T) {
+	for name, tc := range map[string]struct {
+		says       obj
+		restricted string
+		none       bool
+	}{
+		"a control plane of before": {nil, "", false},
+		"within its plan":           {obj{"restricted": "", "webhooks": true}, "", false},
+		"nobody pays for it":        {obj{"restricted": "billing", "webhooks": true}, RestrictedBilling, false},
+		"a plan without webhooks":   {obj{"restricted": "", "webhooks": false}, "", true},
+	} {
+		c := serveControl(t)
+		for k, v := range tc.says {
+			c.board[k] = v
+		}
+		r := c.remote(RemoteOptions{})
+		b, err := r.Board(t.Context(), boardID)
+		if err != nil || b.Restricted != tc.restricted {
+			t.Errorf("%s: %+v %v", name, b, err)
+		}
+		// The answer of a board is that of its tenant as well.
+		if v, err := r.Tenant(t.Context(), acme); err != nil || v.NoWebhooks != tc.none || c.count("GetTenant") != 0 {
+			t.Errorf("%s: %+v %v", name, v, err)
+		}
+	}
+}
+
 func (c *control) set(f func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

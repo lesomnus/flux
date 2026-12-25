@@ -47,6 +47,8 @@ type consoleInfo struct {
 	// Directory is whether the message server can ask this process, without which
 	// a staff pass is good for nothing.
 	Directory bool `json:"directory"`
+	// Billing is whether tenants are billed, by levyan.
+	Billing bool `json:"billing"`
 }
 
 func webUrl(name, v string) (*url.URL, error) {
@@ -96,6 +98,7 @@ func console(c Config) (pages, info http.Handler, err error) {
 		SignIn:        c.Roster.Addr != "",
 		Issuer:        c.Roster.Issuer,
 		Directory:     c.Directory.Addr != "",
+		Billing:       c.Billing.Levyan.Addr != "",
 	})
 	if err != nil {
 		return nil, nil, err

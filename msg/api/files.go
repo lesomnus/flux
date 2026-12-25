@@ -108,6 +108,9 @@ func (s *Server) postFile(w http.ResponseWriter, r *http.Request, q *request) (a
 	if err := s.mayAttach(q); err != nil {
 		return nil, err
 	}
+	if err := refuseRestricted(q.board, store.TypeMessage); err != nil {
+		return nil, err
+	}
 
 	f := store.File{Size: body.Size}
 	if f.Name, err = files.CleanName(body.Name); err != nil {

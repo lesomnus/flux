@@ -1,0 +1,86 @@
+# NOT FOR PRODUCTION: every secret here is in a public repository.
+#
+# Billing on top of the development stack: a levyan, set up with flux as its product, a
+# price book and two plans, and the control plane connected to it (docs/billing.md).
+#
+#   docker compose -f deploy/compose.full.yaml -f deploy/compose.levyan.yaml up --build -d
+#   docker compose -f deploy/compose.full.yaml -f deploy/compose.levyan.yaml exec levyan-admin levyan-admin plan ls flux
+#
+# levyan charges nobody here: no merchant and no bank is configured. The first build
+# compiles it and takes some minutes.
+x-levyan: &levyan
+  image: flux-levyan:5c8d77cbd69e
+  build:
+    context: https://github.com/lesomnus/levyan.git#5c8d77cbd69e810ba33edd4cbd22e3cf9bd0ceb0
+  environment: &levyan-env
+    LEVYAN_DB_DRIVER: pgx
+    LEVYAN_DB_DSN: postgres://roster:roster@postgres:5432/levyan?sslmode=disable
+    LEVYAN_WATCH_BROKER: postgres
+    LEVYAN_SPIN_LEASE: postgres
+    LEVYAN_SERVER_ADDR: ":50051"
+    # Inside the network of this stack: no port of it is published.
+    LEVYAN_ADMIN_ADDR: "0.0.0.0:8081"
+    LEVYAN_ADMIN_KEYS: "dev=$${env:LEVYAN_DEV_KEY}"
+    LEVYAN_ADMIN_KEY: "$${env:LEVYAN_DEV_KEY}"
+    LEVYAN_DEV_KEY: development-operator-key-of-levyan-000
+
+services:
+  levyan-db:
+    image: postgres:18
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      PGPASSWORD: roster
+    entrypoint: ["sh", "-c", "psql -h postgres -U roster -lqt | cut -d'|' -f1 | grep -qw levyan || createdb -h postgres -U roster levyan"]
+
+  levyan-migrate:
+    <<: *levyan
+    depends_on:
+      levyan-db: {condition: service_completed_successfully}
+    command: ["migrate"]
+
+  levyan:
+    <<: *levyan
+    restart: unless-stopped
+    depends_on:
+      levyan-migrate: {condition: service_completed_successfully}
+    command: ["serve"]
+
+  levyan-admin:
+    <<: *levyan
+    restart: unless-stopped
+    depends_on:
+      levyan-migrate: {condition: service_completed_successfully}
+    entrypoint: ["/usr/local/bin/levyan-admin"]
+    command: ["serve"]
+
+  # What an operator of levyan does once: control/levyan.sh.
+  levyan-seed:
+    build:
+      context: ./control
+      additional_contexts:
+        levyan: service:levyan
+      dockerfile_inline: |
+        FROM alpine:3
+        COPY --from=levyan /usr/local/bin/levyan-admin /usr/local/bin/
+    depends_on:
+      levyan-admin: {condition: service_started}
+      seed: {condition: service_completed_successfully}
+    environment:
+      LEVYAN_ADMIN_URL: http://levyan-admin:8081
+      LEVYAN_ADMIN_KEY: development-operator-key-of-levyan-000
+    entrypoint: ["/bin/sh", "/levyan.sh"]
+    volumes:
+      - ./control/levyan.sh:/levyan.sh:ro
+      - keys:/run/flux
+
+  control:
+    depends_on:
+      levyan-seed: {condition: service_completed_successfully}
+      levyan: {condition: service_started}
+    environment:
+      FLUX_BILLING_LEVYAN_ADDR: levyan:50051
+      FLUX_BILLING_LEVYAN_INSECURE: "true"
+      FLUX_BILLING_LEVYAN_KEY: $${file:/run/flux/levyan.key}
+      FLUX_BILLING_MESSAGE_SERVER: http://flux:8080
+      FLUX_BILLING_INTERVAL: ${FLUX_BILLING_INTERVAL:-1m}

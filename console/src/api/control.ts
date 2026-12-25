@@ -1,6 +1,7 @@
 import { type Client, createClient, type Interceptor, type Transport } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { BillingService } from '../../gen/app/billing_pb.js';
 import { type Board } from '../../gen/app/board_pb.js';
 import { BoardService } from '../../gen/app/board_svc_pb.js';
 import { type OperatorKey } from '../../gen/app/operator_key_pb.js';
@@ -27,6 +28,7 @@ export interface Control {
 	holder: Client<typeof HolderService>;
 	staff: Client<typeof StaffService>;
 	audit: Client<typeof AuditService>;
+	billing: Client<typeof BillingService>;
 }
 
 export function createControl(transport: Transport): Control {
@@ -38,6 +40,7 @@ export function createControl(transport: Transport): Control {
 		holder: createClient(HolderService, transport),
 		staff: createClient(StaffService, transport),
 		audit: createClient(AuditService, transport),
+		billing: createClient(BillingService, transport),
 	};
 }
 

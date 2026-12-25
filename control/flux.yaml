@@ -53,6 +53,16 @@ directory:
 #   roster: https://{tenant}.id.example.com   # where people and roles are managed
 #   files: [https://files.example.com]        # where pictures in messages come from
 
+# Who bills the tenants, and says by that what each may do (docs/billing.md). Without
+# it nobody is billed and everything is allowed.
+#
+# billing:
+#   levyan:
+#     addr: levyan.internal:50051
+#     key: ${file:/run/secrets/levyan.key}    # lvk_…, of its product `flux`
+#   message_server: http://flux:8080          # as this process reaches it
+#   interval: 5m
+
 client:
   addr: "localhost:50061"
   auth:
