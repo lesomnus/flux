@@ -5,7 +5,7 @@ import { backoff, sleep } from './util.ts';
 export interface Request {
 	method: 'GET' | 'POST' | 'PUT';
 	path: string;
-	query?: Record<string, string | number | undefined>;
+	query?: Record<string, string | number | readonly string[] | undefined>;
 	body?: unknown;
 	token?: string | null;
 	/** Ask the browser's cache not to answer. */
@@ -31,7 +31,10 @@ export class Http {
 	async once<T>(r: Request): Promise<T> {
 		let url = this.#base + r.path;
 		const q = new URLSearchParams();
-		for (const [k, v] of Object.entries(r.query ?? {})) if (v !== undefined) q.set(k, String(v));
+		for (const [k, v] of Object.entries(r.query ?? {})) {
+			if (typeof v === 'object') for (const x of v) q.append(k, x);
+			else if (v !== undefined) q.set(k, String(v));
+		}
 		if (q.size > 0) url += `?${q}`;
 
 		const headers: Record<string, string> = {};

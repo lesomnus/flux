@@ -116,4 +116,9 @@ func TestWhereNobodyIsAskedEverybodyMay(t *testing.T) {
 	p, err := app.NewStaffServiceClient(pdtest.Serve(t, g)).Pass(as(t, "@acme/admin"), &app.StaffPassRequest{})
 	u.NoError(err)
 	u.NotEmpty(p.GetPass())
+
+	code, staff := v.directory().get("GetStaff", `{"pass":"`+p.GetPass()+`"}`)
+	u.Equal(200, code, "%v", staff)
+	u.Equal("admin", staff["holderAlias"])
+	u.Equal("", staff["holderName"])
 }

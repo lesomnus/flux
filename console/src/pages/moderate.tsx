@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { Ban, Event, Grant, Subject } from '../api/admin.ts';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useArea } from '../context.tsx';
-import { text } from '../limits.ts';
+import { t } from '../i18n/index.ts';
 import { useAction } from '../load.ts';
 import { Button, Choices, Confirm, Dialog, Note, Problem, say, SelectField, TextField } from '../ui/index.tsx';
 
@@ -14,27 +14,28 @@ export interface Place {
 	room?: string;
 }
 
-const lasting = { '': 'Until it is lifted', '3600': '1 hour', '86400': '1 day', '604800': '7 days', '2592000': '30 days', custom: 'Until a time…' };
+const lasting = () => ({ '': t.moderate.untilLifted, '3600': t.moderate.hour, '86400': t.moderate.day, '604800': t.moderate.week, '2592000': t.moderate.month, custom: t.moderate.custom });
+type Lasting = keyof ReturnType<typeof lasting>;
 
 function Who({ value, onChange, error }: { value: { by: 'participant' | 'user'; id: string }; onChange: (v: { by: 'participant' | 'user'; id: string }) => void; error?: string }) {
 	return (
 		<>
 			<Choices
-				legend="Who"
+				legend={t.common.who}
 				options={[
-					{ value: 'user' as const, label: 'A user of your site', hint: 'By your own id of them, the sub of their user tokens. They need not have been here yet.' },
-					{ value: 'participant' as const, label: 'A participant', hint: 'By the id shown beside what they wrote.' },
+					{ value: 'user' as const, label: t.moderate.aUser, hint: t.moderate.aUserHint },
+					{ value: 'participant' as const, label: t.moderate.aParticipant, hint: t.moderate.aParticipantHint },
 				]}
 				value={value.by}
 				onChange={(by) => onChange({ by, id: '' })}
 			/>
-			<TextField label={value.by === 'user' ? 'User id' : 'Participant id'} placeholder={value.by === 'user' ? undefined : 'p_…'} value={value.id} error={error} onChange={(e) => onChange({ ...value, id: e.target.value })} />
+			<TextField label={value.by === 'user' ? t.moderate.userId : t.moderate.participantId} placeholder={value.by === 'user' ? undefined : 'p_…'} value={value.id} error={error} onChange={(e) => onChange({ ...value, id: e.target.value })} />
 		</>
 	);
 }
 
 const subject = (v: { by: 'participant' | 'user'; id: string }): Subject => (v.by === 'user' ? { user: v.id } : { participant: v.id.trim() });
-const unnamed = (v: { by: 'participant' | 'user'; id: string }) => (!v.id.trim() ? 'Say who.' : v.by === 'participant' && !/^p_[a-z0-9]{26}$/i.test(v.id.trim()) ? 'A participant id is p_ and 26 characters.' : undefined);
+const unnamed = (v: { by: 'participant' | 'user'; id: string }) => (!v.id.trim() ? t.moderate.sayWho : v.by === 'participant' && !/^p_[a-z0-9]{26}$/i.test(v.id.trim()) ? t.moderate.badParticipant : undefined);
 
 export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onDone }: { of?: string; name?: string; kind?: Ban['kind']; at?: Place; onClose: () => void; onDone?: (b: Ban) => void }) {
 	const admin = useAdmin();
@@ -43,7 +44,7 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 	const [kind, setKind] = useState<Ban['kind']>(first);
 	const [scope, setScope] = useState<'room' | 'board' | 'tenant'>(at.room ? 'room' : at.board ? 'board' : 'tenant');
 	const [board, setBoard] = useState(at.board ?? '');
-	const [lasts, setLasts] = useState<keyof typeof lasting>('');
+	const [lasts, setLasts] = useState<Lasting>('');
 	const [until, setUntil] = useState('');
 	const [reason, setReason] = useState('');
 	const [wrong, setWrong] = useState<{ who?: string; board?: string; until?: string }>({});
@@ -57,20 +58,20 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 			...(reason ? { reason } : {}),
 			...(expires ? { expires_at: expires.toISOString() } : {}),
 		});
-		say(kind === 'ban' ? 'Banned.' : 'Muted.');
+		say(kind === 'ban' ? t.moderate.banned : t.moderate.muted);
 		onDone?.(b);
 		onClose();
 	});
 	return (
-		<Dialog title={of ? `Ban or mute ${name ?? of}` : 'Ban or mute somebody'} onClose={onClose}>
+		<Dialog title={of ? t.moderate.titleOf(name ?? of) : t.moderate.title} onClose={onClose}>
 			<form
 				noValidate
 				onSubmit={(e) => {
 					e.preventDefault();
 					const w = {
 						who: unnamed(who),
-						board: scope !== 'tenant' && !board ? 'Choose a board.' : undefined,
-						until: lasts === 'custom' && !(new Date(until).getTime() > Date.now()) ? 'A time that is yet to come.' : undefined,
+						board: scope !== 'tenant' && !board ? t.moderate.chooseBoard : undefined,
+						until: lasts === 'custom' && !(new Date(until).getTime() > Date.now()) ? t.moderate.future : undefined,
 					};
 					setWrong(w);
 					if (!w.who && !w.board && !w.until) act.run();
@@ -78,27 +79,27 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 			>
 				{!of && <Who value={who} onChange={setWho} error={wrong.who} />}
 				<Choices
-					legend="What"
+					legend={t.common.kind}
 					options={[
-						{ value: 'mute' as const, label: 'Mute', hint: text.mute },
-						{ value: 'ban' as const, label: 'Ban', hint: text.ban },
+						{ value: 'mute' as const, label: t.moderate.mute, hint: t.moderate.muteHint },
+						{ value: 'ban' as const, label: t.moderate.ban, hint: t.moderate.banHint },
 					]}
 					value={kind}
 					onChange={setKind}
 				/>
 				<Choices
-					legend="Where"
+					legend={t.common.where}
 					options={[
-						...(at.room ? [{ value: 'room' as const, label: `This room, ${at.room}` }] : []),
-						{ value: 'board' as const, label: at.board ? `This whole board, ${boardName(at.board)}` : 'One board' },
-						{ value: 'tenant' as const, label: 'All your boards' },
+						...(at.room ? [{ value: 'room' as const, label: t.moderate.thisRoom(at.room) }] : []),
+						{ value: 'board' as const, label: at.board ? t.moderate.thisBoard(boardName(at.board)) : t.moderate.oneBoard },
+						{ value: 'tenant' as const, label: t.moderate.allBoards },
 					]}
 					value={scope}
 					onChange={setScope}
 				/>
 				{scope === 'board' && !at.board && (
-					<SelectField label="Board" value={board} error={wrong.board} onChange={(e) => setBoard(e.target.value)}>
-						<option value="">Choose…</option>
+					<SelectField label={t.common.board} value={board} error={wrong.board} onChange={(e) => setBoard(e.target.value)}>
+						<option value="">{t.common.choose}</option>
 						{boards.data?.items.map((b) => (
 							<option key={uuid(b.id)} value={uuid(b.id)}>
 								{b.name || b.alias}
@@ -106,26 +107,26 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 						))}
 					</SelectField>
 				)}
-				<SelectField label="For how long" value={lasts} onChange={(e) => setLasts(e.target.value as keyof typeof lasting)}>
-					{(Object.keys(lasting) as (keyof typeof lasting)[])
-						.sort((a, b) => Number(a || Number.MAX_VALUE) - Number(b || Number.MAX_VALUE))
-						.map((v) => (
+				<SelectField label={t.moderate.howLong} value={lasts} onChange={(e) => setLasts(e.target.value as Lasting)}>
+					{(Object.entries(lasting()) as [Lasting, string][])
+						.sort(([a], [b]) => (Number(a) || Number.MAX_VALUE) - (Number(b) || Number.MAX_VALUE))
+						.map(([v, label]) => (
 							<option key={v} value={v}>
-								{lasting[v]}
+								{label}
 							</option>
 						))}
 				</SelectField>
-				{lasts === 'custom' && <TextField type="datetime-local" label="Until" value={until} error={wrong.until} onChange={(e) => setUntil(e.target.value)} />}
-				<TextField label="Reason" hint="For your staff. The participant is not shown it." maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+				{lasts === 'custom' && <TextField type="datetime-local" label={t.moderate.until} value={until} error={wrong.until} onChange={(e) => setUntil(e.target.value)} />}
+				<TextField label={t.common.reason} hint={t.moderate.reasonHint} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
 				<Note>
-					<p>{text.banLimit}</p>
-					<p>{text.banAnon}</p>
+					<p>{t.moderate.reading}</p>
+					<p>{t.moderate.anonymous}</p>
 				</Note>
 				<Problem error={act.error} />
 				<div className="buttons">
-					<Button onClick={onClose}>Cancel</Button>
+					<Button onClick={onClose}>{t.common.cancel}</Button>
 					<Button type="submit" look="danger" busy={act.busy}>
-						{kind === 'ban' ? 'Ban' : 'Mute'}
+						{kind === 'ban' ? t.moderate.ban : t.moderate.mute}
 					</Button>
 				</div>
 			</form>
@@ -143,46 +144,46 @@ export function GrantDialog({ of, name, at = {}, onClose, onDone }: { of?: strin
 	const [wrong, setWrong] = useState<{ who?: string; board?: string }>({});
 	const act = useAction(async () => {
 		const g = await admin.grant(id, { ...subject(who), role, board, ...(room ? { room } : {}) });
-		say('The role is granted.');
+		say(t.moderate.granted);
 		onDone?.(g);
 		onClose();
 	});
 	return (
-		<Dialog title={of ? `Give ${name ?? of} a role` : 'Give somebody a role'} onClose={onClose}>
+		<Dialog title={of ? t.moderate.grantTitleOf(name ?? of) : t.moderate.grantTitle} onClose={onClose}>
 			<form
 				noValidate
 				onSubmit={(e) => {
 					e.preventDefault();
-					const w = { who: unnamed(who), board: board ? undefined : 'Choose a board.' };
+					const w = { who: unnamed(who), board: board ? undefined : t.moderate.chooseBoard };
 					setWrong(w);
 					if (!w.who && !w.board) act.run();
 				}}
 			>
 				{!of && <Who value={who} onChange={setWho} error={wrong.who} />}
 				<Choices
-					legend="Role"
+					legend={t.moderate.role}
 					options={[
-						{ value: 'writer' as const, label: 'Writer', hint: 'May write where only writers may, such as an announcement room.' },
-						{ value: 'moderator' as const, label: 'Moderator', hint: 'That, and may remove anybody’s message, on your site. It is not a role of this console.' },
+						{ value: 'writer' as const, label: t.moderate.writer, hint: t.moderate.writerHint },
+						{ value: 'moderator' as const, label: t.moderate.moderator, hint: t.moderate.moderatorHint },
 					]}
 					value={role}
 					onChange={setRole}
 				/>
-				<SelectField label="Board" value={board} error={wrong.board} onChange={(e) => setBoard(e.target.value)}>
-					<option value="">Choose…</option>
+				<SelectField label={t.common.board} value={board} error={wrong.board} onChange={(e) => setBoard(e.target.value)}>
+					<option value="">{t.common.choose}</option>
 					{boards.data?.items.map((b) => (
 						<option key={uuid(b.id)} value={uuid(b.id)}>
 							{b.name || b.alias}
 						</option>
 					))}
 				</SelectField>
-				<TextField label="Room" hint="Its exact name. Empty is every room of the board." value={room} onChange={(e) => setRoom(e.target.value)} />
-				<p className="hint">{text.grant}</p>
+				<TextField label={t.common.room} hint={t.moderate.roomHint} value={room} onChange={(e) => setRoom(e.target.value)} />
+				<p className="hint">{t.moderate.grantHint}</p>
 				<Problem error={act.error} />
 				<div className="buttons">
-					<Button onClick={onClose}>Cancel</Button>
+					<Button onClick={onClose}>{t.common.cancel}</Button>
 					<Button type="submit" look="primary" busy={act.busy}>
-						Give the role
+						{t.moderate.grantAct}
 					</Button>
 				</div>
 			</form>
@@ -195,18 +196,18 @@ export function RedactDialog({ board, room, event, onClose, onDone }: { board: s
 	const [reason, setReason] = useState('');
 	return (
 		<Confirm
-			title="Remove this message?"
-			act="Remove"
+			title={t.moderate.removeTitle}
+			act={t.rooms.remove}
 			onClose={onClose}
 			does={async () => {
 				await admin.redact(board, room, event.id, reason || undefined);
-				say('Removed.');
+				say(t.moderate.removed);
 				onDone();
 			}}
 		>
 			{event.body && <blockquote className="hint">{event.body.length > 200 ? `${event.body.slice(0, 200)}…` : event.body}</blockquote>}
-			<p>{text.redact}</p>
-			<TextField label="Reason" hint="For the staff log alone." maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+			<p>{t.moderate.removeWarn}</p>
+			<TextField label={t.common.reason} hint={t.moderate.removeReasonHint} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
 		</Confirm>
 	);
 }
@@ -216,17 +217,17 @@ export function LiftDialog({ ban, onClose, onDone }: { ban: Ban; onClose: () => 
 	const { id } = useArea();
 	return (
 		<Confirm
-			title={`Lift the ${ban.kind}?`}
-			act={`Lift the ${ban.kind}`}
+			title={t.moderate.liftTitle[ban.kind]}
+			act={t.moderate.liftAct[ban.kind]}
 			danger={false}
 			onClose={onClose}
 			does={async () => {
 				await admin.lift(id, ban.id);
-				say('Lifted.');
+				say(t.moderate.lifted);
 				onDone();
 			}}
 		>
-			<p>{ban.name ?? ban.participant} can write again wherever nothing else keeps them from it.</p>
+			<p>{t.moderate.liftHint(ban.name ?? ban.participant)}</p>
 		</Confirm>
 	);
 }
@@ -236,16 +237,16 @@ export function RevokeDialog({ grant, onClose, onDone }: { grant: Grant; onClose
 	const { id } = useArea();
 	return (
 		<Confirm
-			title={`Take the role ${grant.role} away?`}
-			act="Take it away"
+			title={t.moderate.revokeTitle(grant.role)}
+			act={t.moderate.revokeAct}
 			onClose={onClose}
 			does={async () => {
 				await admin.revoke(id, grant.id);
-				say('The role is taken away.');
+				say(t.moderate.revoked);
 				onDone();
 			}}
 		>
-			<p>{grant.name ?? grant.participant} loses what was granted here. A role in their user token is your site’s to take away.</p>
+			<p>{t.moderate.revokeHint(grant.name ?? grant.participant)}</p>
 		</Confirm>
 	);
 }

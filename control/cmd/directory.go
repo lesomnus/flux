@@ -170,10 +170,36 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		Features: app.DirectoryFeatures_builder{
 			Typing:   b.Features.GetTyping(),
 			Presence: b.Features.GetPresence(),
+			RoomList: b.Features.GetRoomList(),
 		}.Build(),
+		Limits: app.DirectoryLimits_builder{
+			Participant: b.Limits.GetParticipant(),
+			Room:        b.Limits.GetRoom(),
+		}.Build(),
+		Moderation:      moderation(b.Moderation),
 		AnonymousSecret: secret,
 		DateUpdated:     timestamppb.New(b.DateUpdated),
 	}.Build(), nil
+}
+
+// moderation is a board's as the message server reads it, which takes a missing
+// value for its default and an empty rate for a mistake. A board of before there was
+// any has nil.
+func moderation(v *app.Moderation) *app.DirectoryModeration {
+	o := app.DirectoryModeration_builder{
+		Mode: "none", Reports: "anyone", HideAfter: v.GetHideAfter(), MaxLinks: v.GetMaxLinks(), Repeat: "off",
+	}.Build()
+	if m := v.GetMode(); m != app.ModerationMode_MODERATION_MODE_UNSPECIFIED {
+		o.SetMode(strings.ToLower(strings.TrimPrefix(m.String(), "MODERATION_MODE_")))
+	}
+	if r := v.GetReports(); r != app.Reporters_REPORTERS_UNSPECIFIED {
+		o.SetReports(word(r.String()))
+	}
+	if r := v.GetRepeat(); r != "" {
+		o.SetRepeat(r)
+	}
+
+	return o
 }
 
 // word is an enum value as the message server spells it: WHO_ANYONE is anyone.
@@ -285,6 +311,8 @@ func (d *directory) GetStaff(_ context.Context, req *app.DirectoryGetStaffReques
 
 	return app.DirectoryStaff_builder{
 		Holder:      v.Holder,
+		HolderAlias: v.Alias,
+		HolderName:  v.Name,
 		Tenant:      v.Tenant,
 		Operator:    v.Operator,
 		Moderate:    v.Moderate,

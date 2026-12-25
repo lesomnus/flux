@@ -11,11 +11,13 @@ import { OperatorKeyService } from '../gen/app/operator_key_svc_pb.js';
 import { StaffMeResponseSchema, StaffPassResponseSchema, StaffService } from '../gen/app/staff_pb.js';
 import { TenantSecretSchema } from '../gen/app/tenant_secret_pb.js';
 import { TenantSecretService } from '../gen/app/tenant_secret_svc_pb.js';
+import { AuditSchema } from '../gen/flux/payday/audit_pb.js';
+import { AuditService } from '../gen/flux/payday/audit_svc_pb.js';
 import { HolderSchema } from '../gen/flux/payday/holder_pb.js';
 import { HolderService } from '../gen/flux/payday/holder_svc_pb.js';
 import { type Tenant, TenantSchema } from '../gen/flux/payday/tenant_pb.js';
 import { TenantService } from '../gen/flux/payday/tenant_svc_pb.js';
-import type { Ban, Event, Grant, LogEntry, Room } from '../src/api/admin.ts';
+import type { Ban, Delivery, Event, Filter, Grant, Held, LogEntry, Reported, Room, Webhook } from '../src/api/admin.ts';
 import { bytes, uuid } from '../src/api/ids.ts';
 
 export const acme = '01a2ab09-95f6-8347-b601-6d4d73677de3';
@@ -41,6 +43,14 @@ export interface Fakes {
 	bans: Ban[];
 	grants: Grant[];
 	log: LogEntry[];
+	held: Held[];
+	reports: Reported[];
+	filters: Filter[];
+	webhooks: Webhook[];
+	deliveries: Delivery[];
+	pins: Event[];
+	/** What was done to boards and keys: action, domain and field numbers. */
+	audits: { action: string; domain: number; objectId: Uint8Array; actorId: Uint8Array; actorTenantId: Uint8Array; fields: number[] }[];
 	/** What the message server was asked: `POST /tenants/... {json}`. */
 	asked: string[];
 	/** Every call of the control plane that changes something. */
@@ -52,6 +62,7 @@ export interface Fakes {
 export function room(name: string, v: Partial<Room> = {}): Room {
 	const write = v.write ?? null;
 	const react = v.react ?? null;
+	const moderation = v.moderation ?? null;
 	return {
 		board: blog,
 		room: name,
@@ -65,7 +76,8 @@ export function room(name: string, v: Partial<Room> = {}): Room {
 		...v,
 		write,
 		react,
-		effective: { write: write ?? 'anyone', react: react ?? 'anyone' },
+		moderation,
+		effective: { write: write ?? 'anyone', react: react ?? 'anyone', moderation: moderation ?? 'none' },
 	};
 }
 
@@ -99,6 +111,13 @@ export function fakes(as: As = 'admin'): Fakes {
 		bans: [],
 		grants: [],
 		log: [],
+		held: [],
+		reports: [],
+		filters: [],
+		webhooks: [],
+		deliveries: [],
+		pins: [],
+		audits: [],
 		asked: [],
 		did: [],
 		passes: ['fxp_1'],
@@ -164,6 +183,7 @@ export function fakes(as: As = 'admin'): Fakes {
 				return { erased: true };
 			},
 		});
+		service(AuditService, { list: (r) => ({ items: f.audits.filter((a) => !r.filters.length || r.filters.some((v) => v.domain === a.domain)).map((a) => create(AuditSchema, { ...a, id: fresh(), dateCreated: now() })) }) });
 		service(HolderService, { list: () => ({ items: [create(HolderSchema, { id: id(alice), alias: 'alice', name: 'Alice', dateCreated: now() })] }) });
 		service(TenantService, {
 			list: () => ({ items: f.tenants }),
@@ -193,6 +213,8 @@ export function fakes(as: As = 'admin'): Fakes {
 	f.fetch = async (input, init = {}) => {
 		const url = new URL(String(input), 'http://console.test');
 		if (url.pathname === '/console.json') return json(200, { messageServer: 'https://msg.test', roster: 'https://{tenant}.id.test', version: 'v0', signIn: true, issuer: 'https://id.test', directory: true });
+		// What anybody may read, without a credential.
+		if (url.pathname.startsWith('/v1/boards/')) return json(200, { pins: f.pins });
 		const path = decodeURIComponent(url.pathname.replace('/v1/admin', ''));
 		const body = init.body ? JSON.parse(String(init.body)) : undefined;
 		f.asked.push(`${init.method} ${path}${url.search}${body ? ` ${JSON.stringify(body)}` : ''}`);
@@ -202,6 +224,43 @@ export function fakes(as: As = 'admin'): Fakes {
 		const call = `${init.method} ${path}`;
 		const named = (name: string) => f.rooms.find((r) => r.room === name);
 		let m: RegExpExecArray | null;
+		if (call === `GET /tenants/${acme}/held`) return json(200, { held: f.held });
+		if ((m = /^POST \/tenants\/[^/]+\/held\/(approve|reject)$/.exec(call))) {
+			const results = (body.ids as number[]).map((id) => (f.held.some((h) => h.id === id) ? { id } : { id, error: { code: 'not_found', message: 'it does not wait' } }));
+			f.held = f.held.filter((h) => !body.ids.includes(h.id));
+			return json(200, { results });
+		}
+		if (call === `GET /tenants/${acme}/reports`) return json(200, { reports: f.reports });
+		if ((m = /\/events\/([^/]+)\/dismiss$/.exec(call))) {
+			f.reports = f.reports.filter((r) => r.event.id !== m?.[1]);
+			return json(200, { event: null });
+		}
+		if (call === `GET /boards/${blog}/filters`) return json(200, { filters: f.filters });
+		if (call === `POST /boards/${blog}/filters`) {
+			for (const pattern of body.patterns) f.filters = [...f.filters.filter((v) => v.pattern !== pattern), { id: ++made, pattern, action: body.action, created_by: `staff/${alice}`, created_at: new Date().toISOString() }];
+			return json(200, { filters: f.filters });
+		}
+		if ((m = /\/filters\/(\d+)$/.exec(call))) {
+			f.filters = f.filters.filter((v) => v.id !== Number(m?.[1]));
+			return json(204, null);
+		}
+		if (call === `GET /tenants/${acme}/webhooks`) return json(200, { webhooks: f.webhooks });
+		if (call === `POST /tenants/${acme}/webhooks`) {
+			const w: Webhook = { id: 4, board: null, created_by: `staff/${alice}`, created_at: new Date().toISOString(), failing_since: null, disabled: false, disabled_by: null, dropped: 0, ...body };
+			f.webhooks.push(w);
+			return json(200, { ...w, secret: 'whs_once' });
+		}
+		if ((m = /^(\w+) \/tenants\/[^/]+\/webhooks\/(\d+)(\/\w+)?$/.exec(call))) {
+			if (m[3] === '/deliveries') return json(200, { deliveries: f.deliveries });
+			if (m[3] === '/test') {
+				const d: Delivery = { id: '7b0c', kind: 'webhook.test', board: null, room: null, created_at: new Date().toISOString(), state: 'failed', attempts: 1, next_at: null, finished_at: null, status: 500, error: 'answered 500' };
+				f.deliveries.unshift(d);
+				return json(200, d);
+			}
+			if (m[1] === 'PATCH') f.webhooks = f.webhooks.map((w) => ({ ...w, ...body }));
+			if (m[1] === 'DELETE') f.webhooks = [];
+			return m[1] === 'DELETE' ? json(204, null) : json(200, f.webhooks[0]);
+		}
 		if (call === `GET /boards/${blog}/rooms`) return json(200, { rooms: f.rooms.filter((r) => r.room.startsWith(url.searchParams.get('prefix') ?? '')) });
 		if ((m = /^POST \/boards\/[^/]+\/rooms\/(.+)\/events\/([^/]+)\/redact$/.exec(call))) {
 			const e = f.events.find((v) => v.id === m?.[2]);

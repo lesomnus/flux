@@ -10,10 +10,15 @@ import type {
 	BansQuery,
 	BoardUsage,
 	CallOptions,
+	Delivery,
 	EventsQuery,
+	Filter,
+	FilterAction,
 	Grant,
 	GrantInput,
 	GrantsQuery,
+	HeldItem,
+	HeldResult,
 	ListQuery,
 	LogEntry,
 	Me,
@@ -21,13 +26,19 @@ import type {
 	ParticipantDetails,
 	ParticipantsQuery,
 	PlacedEvent,
+	ReportedEvent,
+	ReportsQuery,
 	RoomPatch,
 	RoomsQuery,
 	Stats,
+	SubjectQuery,
 	TenantTotals,
 	TenantUsage,
 	Usage,
 	UsageQuery,
+	Webhook,
+	WebhookInput,
+	WebhookPatch,
 } from './types.ts';
 
 /** What {@link createFluxAdmin} takes. */
@@ -64,8 +75,8 @@ function list<T>(
 }
 
 /** What has been redacted comes as null. */
-const eventOf = (e: AdminEvent): AdminEvent => ({ ...e, body: e.body ?? '', content: e.content ?? null, reactions: e.reactions ?? {} });
-const placed = (p: PlacedEvent): PlacedEvent => ({ ...p, event: eventOf(p.event) });
+const eventOf = (e: AdminEvent): AdminEvent => ({ ...e, body: e.body ?? '', content: e.content ?? null, held: e.held ?? false, reactions: e.reactions ?? {} });
+const placed = <T extends PlacedEvent>(p: T): T => ({ ...p, event: eventOf(p.event) });
 
 function days({ from, to }: UsageQuery): Query {
 	const day = (d: string | Date | undefined) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
@@ -120,6 +131,11 @@ export class FluxAdmin {
 	}
 }
 
+/** Something that waits: its id, or the item itself. */
+export type HeldRef = number | { readonly id: number };
+
+const idOf = (x: HeldRef): number => (typeof x === 'number' ? x : x.id);
+
 /** The people of one tenant: roles, bans, and what staff did. */
 export class TenantAdmin {
 	readonly id: string;
@@ -138,7 +154,7 @@ export class TenantAdmin {
 		return list(this.#http, 'grants', `${this.#path}/grants`, query);
 	}
 
-	/** Role `admin`. Gives a role; granting the same again keeps its `id`. It works in open sessions at once. */
+	/** Role `admin`. Gives a role; granting the same again keeps its `id` and sets who granted it and when anew. It works in open sessions at once. */
 	grant(input: GrantInput, { signal }: CallOptions = {}): Promise<Grant> {
 		return this.#http.call({ method: 'POST', path: `${this.#path}/grants`, body: input, signal });
 	}
@@ -189,6 +205,81 @@ export class TenantAdmin {
 		return list(this.#http, 'events', `${this.#path}/participants/${segment(id)}/events`, query, placed);
 	}
 
+	/** What waits for staff, the oldest first. */
+	held(query: SubjectQuery = {}): Pages<HeldItem> {
+		return list(this.#http, 'held', `${this.#path}/held`, query, placed);
+	}
+
+	/**
+	 * Publishes what waits, 100 at most, each at the end of its room. Each is decided
+	 * on its own, so look at the results: one that failed has an `error`.
+	 */
+	approve(items: HeldRef | readonly HeldRef[], options: CallOptions = {}): Promise<HeldResult[]> {
+		return this.#decide('approve', items, options);
+	}
+
+	/** Erases what waits, 100 at most. `reason` is only in the staff log. */
+	reject(items: HeldRef | readonly HeldRef[], options: CallOptions & { reason?: string } = {}): Promise<HeldResult[]> {
+		return this.#decide('reject', items, options);
+	}
+
+	async #decide(
+		what: 'approve' | 'reject',
+		items: HeldRef | readonly HeldRef[],
+		{ reason, signal }: CallOptions & { reason?: string },
+	): Promise<HeldResult[]> {
+		const ids = (Array.isArray(items) ? (items as readonly HeldRef[]) : [items as HeldRef]).map(idOf);
+		const { results } = await this.#http.call<{ results: HeldResult[] }>({
+			method: 'POST',
+			path: `${this.#path}/held/${what}`,
+			body: { ids, reason },
+			signal,
+		});
+		return results.map((r) => (r.event ? { ...r, event: eventOf(r.event) } : r));
+	}
+
+	/**
+	 * The events with open reports, the last to be reported for the first time first.
+	 * `room.dismiss()` and `room.redact()` resolve them.
+	 */
+	reports(query: ReportsQuery = {}): Pages<ReportedEvent> {
+		return list(this.#http, 'reports', `${this.#path}/reports`, query, placed);
+	}
+
+	/** Role `admin`. All of the tenant's webhooks. */
+	async webhooks({ signal }: CallOptions = {}): Promise<Webhook[]> {
+		return (await this.#http.call<{ webhooks: Webhook[] }>({ path: `${this.#path}/webhooks`, signal })).webhooks;
+	}
+
+	/** Role `admin`. Adds a webhook. Its `secret` is never told again. */
+	addWebhook(input: WebhookInput, { signal }: CallOptions = {}): Promise<Webhook & { readonly secret: string }> {
+		return this.#http.call({ method: 'POST', path: `${this.#path}/webhooks`, body: input, signal });
+	}
+
+	/** Role `admin`. Changes a webhook; `{ disabled: false }` turns one on again. */
+	setWebhook(webhook: number | Webhook, patch: WebhookPatch, { signal }: CallOptions = {}): Promise<Webhook> {
+		return this.#http.call({ method: 'PATCH', path: this.#webhook(webhook), body: patch, signal });
+	}
+
+	/** Role `admin`. */
+	async deleteWebhook(webhook: number | Webhook, { signal }: CallOptions = {}): Promise<void> {
+		await this.#http.call({ method: 'DELETE', path: this.#webhook(webhook), signal });
+	}
+
+	/** Role `admin`. Sends a `webhook.test` now, and says how it went. */
+	testWebhook(webhook: number | Webhook, { signal }: CallOptions = {}): Promise<Delivery> {
+		return this.#http.call({ method: 'POST', path: `${this.#webhook(webhook)}/test`, signal });
+	}
+
+	/** Role `admin`. The deliveries of the last day, the latest first. */
+	deliveries(webhook: number | Webhook, query: ListQuery = {}): Pages<Delivery> {
+		return list(this.#http, 'deliveries', `${this.#webhook(webhook)}/deliveries`, query);
+	}
+
+	#webhook(webhook: number | Webhook): string {
+		return `${this.#path}/webhooks/${segment(typeof webhook === 'number' ? webhook : webhook.id)}`;
+	}
+
 	/** What is stored, and what was written by day. */
 	async usage(query: UsageQuery = {}): Promise<TenantUsage> {
 		const u = await this.#http.call<TenantUsage>({ path: `${this.#path}/usage`, query: days(query), signal: query.signal });
@@ -224,6 +315,22 @@ export class BoardAdmin {
 		return list(this.#http, 'rooms', `${this.#path}/rooms`, query);
 	}
 
+	/** The blocklist. */
+	async filters({ signal }: CallOptions = {}): Promise<Filter[]> {
+		return (await this.#http.call<{ filters: Filter[] }>({ path: `${this.#path}/filters`, signal })).filters;
+	}
+
+	/** Adds to the blocklist. A pattern that is there already gets the new action. */
+	async addFilters(patterns: string | readonly string[], action: FilterAction, { signal }: CallOptions = {}): Promise<Filter[]> {
+		const body = { patterns: typeof patterns === 'string' ? [patterns] : patterns, action };
+		return (await this.#http.call<{ filters: Filter[] }>({ method: 'POST', path: `${this.#path}/filters`, body, signal })).filters;
+	}
+
+	async deleteFilter(filter: number | Filter, { signal }: CallOptions = {}): Promise<void> {
+		const id = typeof filter === 'number' ? filter : filter.id;
+		await this.#http.call({ method: 'DELETE', path: `${this.#path}/filters/${segment(id)}`, signal });
+	}
+
 	/** One room, by its name. Calls nobody by itself, and the room need not exist. */
 	room(name: string): RoomAdmin {
 		return new RoomAdmin(this.id, name, this.#http);
@@ -257,7 +364,7 @@ export class RoomAdmin {
 
 	/**
 	 * Changes the room, and makes it when there is none, so that it can be set up
-	 * before anybody writes. `write` and `react` take the role `admin`.
+	 * before anybody writes. `write`, `react` and `moderation` take the role `admin`.
 	 */
 	set(patch: RoomPatch, { signal }: CallOptions = {}): Promise<AdminRoom> {
 		return this.#http.call({ method: 'PATCH', path: this.#path, body: patch, signal });
@@ -319,6 +426,21 @@ export class RoomAdmin {
 			signal,
 		});
 		return eventOf(redaction);
+	}
+
+	/**
+	 * Says that nothing is wrong with a reported event, which shows it again when the
+	 * reports hid it: the `m.release` then, and null otherwise.
+	 */
+	async dismiss(event: string | { readonly id: string }, { reason, signal }: CallOptions & { reason?: string } = {}): Promise<AdminEvent | null> {
+		const id = typeof event === 'string' ? event : event.id;
+		const { event: release } = await this.#http.call<{ event: AdminEvent | null }>({
+			method: 'POST',
+			path: `${this.#path}/events/${segment(id)}/dismiss`,
+			body: { reason },
+			signal,
+		});
+		return release && eventOf(release);
 	}
 }
 

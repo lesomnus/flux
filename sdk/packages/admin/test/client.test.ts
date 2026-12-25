@@ -34,7 +34,7 @@ const refusal = (status: number, code: string) => Response.json({ error: { code,
 
 describe('calls', () => {
 	it('go where the protocol says', async () => {
-		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {} }]);
+		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [] }]);
 		const t = admin.tenant('acme');
 		const b = admin.board('blog');
 		const r = b.room('한글/방 ?');
@@ -72,6 +72,20 @@ describe('calls', () => {
 			[() => t.participantEvents('p_a').page(), `GET ${T}/participants/p_a/events`],
 			[() => t.usage(), `GET ${T}/usage`],
 			[() => t.log().page(), `GET ${T}/log`],
+			[() => r.dismiss('e1'), `POST ${at}/events/e1/dismiss`, {}],
+			[() => b.filters(), 'GET /boards/blog/filters'],
+			[() => b.addFilters('rude', 'mask'), 'POST /boards/blog/filters', { patterns: ['rude'], action: 'mask' }],
+			[() => b.deleteFilter(5), 'DELETE /boards/blog/filters/5'],
+			[() => t.held({ board: 'blog', user: 'ada' }).page(), `GET ${T}/held?board=blog&user=ada`],
+			[() => t.approve([12, { id: 13 }]), `POST ${T}/held/approve`, { ids: [12, 13] }],
+			[() => t.reject(12, { reason: 'spam' }), `POST ${T}/held/reject`, { ids: [12], reason: 'spam' }],
+			[() => t.reports({ board: 'blog' }).page(), `GET ${T}/reports?board=blog`],
+			[() => t.webhooks(), `GET ${T}/webhooks`],
+			[() => t.addWebhook({ url: 'https://x', kinds: ['room.closed'] }), `POST ${T}/webhooks`, { url: 'https://x', kinds: ['room.closed'] }],
+			[() => t.setWebhook(4, { disabled: false }), `PATCH ${T}/webhooks/4`, { disabled: false }],
+			[() => t.deleteWebhook(4), `DELETE ${T}/webhooks/4`],
+			[() => t.testWebhook(4), `POST ${T}/webhooks/4/test`],
+			[() => t.deliveries(4, { limit: 2 }).page(), `GET ${T}/webhooks/4/deliveries?limit=2`],
 		];
 		for (const [call, want, body] of calls) {
 			// What some answers lack here is not what is looked at.
@@ -90,7 +104,7 @@ describe('calls', () => {
 		const event = { id: 'e', edited_seq: 3, body: null, content: { my_key: 1 }, reactions: { a_b: 1 } };
 		const { admin } = client([{ events: [{ board: 'b', room: 'r', event }] }]);
 		const [placed] = await admin.tenant('t').participantEvents('p_a').take(1);
-		expect(placed!.event).toEqual({ id: 'e', editedSeq: 3, body: '', content: { my_key: 1 }, reactions: { a_b: 1 } });
+		expect(placed!.event).toEqual({ id: 'e', editedSeq: 3, held: false, body: '', content: { my_key: 1 }, reactions: { a_b: 1 } });
 	});
 
 	it('ask for the credential each time', async () => {

@@ -18,7 +18,7 @@
 	--good-wash: light-dark(#eaf6ec, #16291a);
 	--info-wash: light-dark(#edf4fd, #17233a);
 	--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace;
-	font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+	font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', 'Noto Sans CJK KR', sans-serif;
 	color: var(--ink);
 	background: var(--page);
 }
@@ -27,6 +27,8 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
+/* Korean is broken between words and not within them. */
+:lang(ko) { word-break: keep-all; overflow-wrap: break-word; }
 h1, h2, h3, p, dl, dd, figure, fieldset { margin: 0; padding: 0; border: 0; }
 h1 { font-size: 22px; line-height: 1.3; font-weight: 650; overflow-wrap: anywhere; }
 h2 { font-size: 15px; font-weight: 650; }
@@ -52,7 +54,9 @@ code, pre { font-family: var(--mono); font-size: 0.92em; }
 .side nav a:hover { background: var(--raised); }
 .side nav a[aria-current] { background: var(--raised); font-weight: 600; }
 .side .foot { margin-top: auto; padding: 0 8px; display: flex; flex-direction: column; gap: 10px; }
-.side .foot select { width: 100%; }
+.prefs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.prefs .field > label { font-size: 12px; color: var(--soft); white-space: nowrap; }
+.prefs select { padding: 4px 4px; }
 main { padding: 28px 32px 64px; max-width: 1120px; width: 100%; display: flex; flex-direction: column; gap: 20px; }
 main:focus { outline: none; }
 @media (max-width: 800px) {
@@ -60,8 +64,7 @@ main:focus { outline: none; }
 	.side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); gap: 12px; }
 	.side nav { flex-direction: row; flex-wrap: wrap; }
 	.side nav h2 { width: 100%; }
-	.side .foot { flex-direction: row; align-items: center; justify-content: space-between; }
-	.side .foot select { width: auto; }
+	.side .foot { flex-direction: row; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
 	main { padding: 20px 16px 48px; }
 }
 
@@ -134,6 +137,8 @@ th:first-child, td:first-child { padding-left: 20px; }
 th:last-child, td:last-child { padding-right: 20px; }
 td.num { white-space: nowrap; }
 td.end { text-align: right; white-space: nowrap; }
+td .id code { white-space: nowrap; }
+td select { min-width: 110px; }
 td.name { overflow-wrap: anywhere; min-width: 140px; }
 .more { padding: 12px 20px; border-top: 1px solid var(--line); text-align: center; }
 .empty { padding: 36px 20px; text-align: center; display: flex; flex-direction: column; gap: 6px; align-items: center; color: var(--soft); }
@@ -175,13 +180,23 @@ dialog > h2 { font-size: 17px; margin-bottom: 14px; }
 
 /* Events of a room */
 .events { list-style: none; margin: 0; padding: 0; }
-.events > li { padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.events > li { border-bottom: 1px solid var(--line); }
+.events .event { padding: 12px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .events > li:last-child { border-bottom: 0; }
 .events .by { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .events .by > .actions { margin-left: auto; }
 .events .body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .events .meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--soft); }
 .events pre { margin: 0; font-size: 12px; overflow-x: auto; }
+
+.bulk { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--raised); }
+.bulk label { display: flex; gap: 10px; align-items: center; }
+.bulk input, .pick > input { margin: 0; }
+.pick { display: flex; }
+.pick > input { margin: 16px 0 0 20px; }
+.events .pick > .event { flex: 1; padding-left: 10px; }
+.reasons { margin: 6px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--line); list-style: none; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.side nav a .badge { float: right; }
 
 /* Numbers */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }

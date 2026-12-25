@@ -7,14 +7,17 @@ import { type OperatorKey } from '../../gen/app/operator_key_pb.js';
 import { OperatorKeyService } from '../../gen/app/operator_key_svc_pb.js';
 import { type StaffMeResponse, StaffService } from '../../gen/app/staff_pb.js';
 import { TenantSecretService } from '../../gen/app/tenant_secret_svc_pb.js';
+import { type Audit } from '../../gen/flux/payday/audit_pb.js';
+import { AuditService } from '../../gen/flux/payday/audit_svc_pb.js';
 import { type Holder } from '../../gen/flux/payday/holder_pb.js';
 import { HolderService } from '../../gen/flux/payday/holder_svc_pb.js';
 import { type Tenant } from '../../gen/flux/payday/tenant_pb.js';
 import { TenantService } from '../../gen/flux/payday/tenant_svc_pb.js';
+import { t } from '../i18n/index.ts';
 import { bytes } from './ids.ts';
 import { Failure } from './failure.ts';
 
-export type { Board, Holder, OperatorKey, StaffMeResponse as Me, Tenant };
+export type { Audit, Board, Holder, OperatorKey, StaffMeResponse as Me, Tenant };
 
 export interface Control {
 	board: Client<typeof BoardService>;
@@ -23,6 +26,7 @@ export interface Control {
 	secret: Client<typeof TenantSecretService>;
 	holder: Client<typeof HolderService>;
 	staff: Client<typeof StaffService>;
+	audit: Client<typeof AuditService>;
 }
 
 export function createControl(transport: Transport): Control {
@@ -33,6 +37,7 @@ export function createControl(transport: Transport): Control {
 		secret: createClient(TenantSecretService, transport),
 		holder: createClient(HolderService, transport),
 		staff: createClient(StaffService, transport),
+		audit: createClient(AuditService, transport),
 	};
 }
 
@@ -44,7 +49,7 @@ export function controlTransport(interceptors: Interceptor[] = []): Transport {
 /** A reference to a row by its id as a UUID string. */
 export function byId(id: string) {
 	const value = bytes(id);
-	if (!value) throw new Failure('not_found', `${id} is no id.`);
+	if (!value) throw new Failure('not_found', t.errors.noId(id));
 	return { key: { case: 'id' as const, value } };
 }
 

@@ -47,6 +47,7 @@ boards:
   - id: chat
     tenant: sdk
     preset: chat
+    features: { typing: true, presence: true, room_list: true }
     limits: { participant: "off", room: "off" }
     anonymity: tenant
   - id: comments
@@ -62,3 +63,15 @@ boards:
     anonymity: tenant
     write: writers
     react: anyone
+  - id: held
+    tenant: sdk
+    preset: comments
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    moderation: { mode: hold_all }
+  - id: strict
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    moderation: { mode: hold_links, hide_after: 2, max_links: 2, repeat: "2/h:2" }

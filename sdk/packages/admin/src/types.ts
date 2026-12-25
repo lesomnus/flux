@@ -20,6 +20,9 @@ export interface Me {
 	readonly role: StaffRole;
 }
 
+/** Which messages of a room wait for staff, beside those with words that a filter holds. */
+export type Moderation = 'none' | 'hold_anonymous' | 'hold_all' | 'hold_links';
+
 /** A room as staff see it. */
 export interface AdminRoom {
 	readonly board: string;
@@ -28,13 +31,16 @@ export interface AdminRoom {
 	readonly floorSeq: number;
 	/** Of every type, reactions and redactions included. */
 	readonly events: number;
+	/** Kept and not redacted, replies included. */
+	readonly messages: number;
 	readonly bytes: number;
 	/** What is set for this room; null when it follows its board. */
 	readonly write: Policy | null;
 	readonly react: Policy | null;
 	readonly closed: boolean;
+	readonly moderation: Moderation | null;
 	/** What comes of the room's policy and the board's. */
-	readonly effective: { readonly write: Policy; readonly react: Policy };
+	readonly effective: { readonly write: Policy; readonly react: Policy; readonly moderation: Moderation };
 	readonly createdAt: string;
 	/** Null when nothing was ever written. */
 	readonly lastActivity: string | null;
@@ -44,6 +50,8 @@ export interface AdminRoom {
 export interface RoomPatch {
 	write?: Policy | null;
 	react?: Policy | null;
+	/** Which messages wait for staff. */
+	moderation?: Moderation | null;
 	closed?: boolean;
 }
 
@@ -63,6 +71,10 @@ export interface AdminEvent {
 	readonly replyTo: string | null;
 	readonly key: string | null;
 	readonly relatesTo: string | null;
+	/** It waits for staff, or reports hid it. Staff get the text all the same. */
+	readonly held: boolean;
+	/** The participants that a message mentions. */
+	readonly mentions: readonly string[];
 	readonly editedSeq: number | null;
 	readonly redacted: boolean;
 	readonly reactions: Readonly<Record<string, number>>;
@@ -159,7 +171,7 @@ export interface Totals {
 	readonly lastActivity: string | null;
 }
 
-/** What was written on a UTC day, some seconds behind. A day without events is left out of a list. */
+/** What was written on a UTC day, up to 10 seconds behind. A day without events is left out of a list. */
 export interface UsageDay {
 	/** `YYYY-MM-DD` */
 	readonly day: string;
@@ -246,6 +258,123 @@ export interface Stats {
 
 export interface CallOptions {
 	signal?: AbortSignal;
+}
+
+/** A message, an edit or an event of the site's own that waits for staff. */
+export interface HeldItem {
+	/** What `approve` and `reject` take. */
+	readonly id: number;
+	readonly board: string;
+	readonly room: string;
+	/** The room's `moderation`, or a word of a filter. */
+	readonly cause: 'policy' | 'links' | 'filter';
+	/** Its `seq` is 0, and `ts` is when it was sent. */
+	readonly event: AdminEvent;
+}
+
+/** What became of one item. */
+export interface HeldResult {
+	readonly id: number;
+	/** What was written, on approval. */
+	readonly event?: AdminEvent;
+	/** `not_found` when it does not wait any more, `already` when a colleague was faster. */
+	readonly error?: { readonly code: string; readonly message: string };
+}
+
+/** An event with open reports. */
+export interface ReportedEvent {
+	readonly board: string;
+	readonly room: string;
+	readonly count: number;
+	readonly firstAt: string;
+	readonly lastAt: string;
+	/** The latest 20. */
+	readonly reports: readonly {
+		readonly participant: string;
+		readonly name: string | null;
+		readonly reason: string;
+		readonly at: string;
+	}[];
+	/** As it is now; `held` when the reports hid it. */
+	readonly event: AdminEvent;
+}
+
+/** One entry of a board's blocklist. */
+export interface Filter {
+	readonly id: number;
+	/** Found anywhere in a text; `*` stands for anything on one line. */
+	readonly pattern: string;
+	readonly action: FilterAction;
+	readonly createdBy: string;
+	readonly createdAt: string;
+}
+
+export type FilterAction = 'reject' | 'hold' | 'mask';
+
+export type WebhookKind =
+	| 'message.created'
+	| 'message.held'
+	| 'report.opened'
+	| 'mention.created'
+	| 'ban.created'
+	| 'room.closed'
+	| 'room.deleted';
+
+export interface Webhook {
+	readonly id: number;
+	readonly url: string;
+	/** Null for every board of the tenant. */
+	readonly board: string | null;
+	readonly kinds: readonly WebhookKind[];
+	readonly createdBy: string;
+	readonly createdAt: string;
+	/** Since when every delivery failed; null when the last one did not. */
+	readonly failingSince: string | null;
+	readonly disabled: boolean;
+	/** `failing` when flux turned it off after 6 hours of failures. */
+	readonly disabledBy: string | null;
+	/** Deliveries dropped since too many waited. */
+	readonly dropped: number;
+}
+
+export interface WebhookInput {
+	/** `https`. */
+	url: string;
+	/** Without it, every board of the tenant. */
+	board?: string;
+	kinds: readonly WebhookKind[];
+	/** 16 to 200 bytes; without it one is made. */
+	secret?: string;
+}
+
+/** What to change of a webhook. What is left out stays. */
+export interface WebhookPatch {
+	url?: string;
+	kinds?: readonly WebhookKind[];
+	secret?: string;
+	disabled?: boolean;
+}
+
+/** One message to a webhook. */
+export interface Delivery {
+	readonly id: string;
+	readonly kind: WebhookKind | 'webhook.test';
+	readonly board: string | null;
+	readonly room: string | null;
+	readonly createdAt: string;
+	readonly state: 'pending' | 'delivered' | 'failed' | 'dropped';
+	readonly attempts: number;
+	/** When it is tried next. */
+	readonly nextAt: string | null;
+	readonly finishedAt: string | null;
+	/** The HTTP status of the last attempt; null when there was no answer. */
+	readonly status: number | null;
+	readonly error: string | null;
+}
+
+export interface ReportsQuery extends ListQuery {
+	board?: string;
+	room?: string;
 }
 
 /** What every list takes. */

@@ -178,7 +178,14 @@ export class Sessions {
 				status: 'open',
 				participant: w.participant ?? null,
 				canWrite: w.can_write,
-				board: w.board,
+				board: {
+					...w.board,
+					features: {
+						typing: w.board.features?.typing ?? false,
+						presence: w.board.features?.presence ?? false,
+						roomList: w.board.features?.room_list ?? false,
+					},
+				},
 				restriction,
 				error: null,
 			});

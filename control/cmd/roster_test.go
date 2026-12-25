@@ -219,6 +219,7 @@ func TestAModeratorReadsBoardsAndChangesNothing(t *testing.T) {
 	h.Equal(200, code, "%v", v)
 	h.Equal(h.acme.String(), v["tenant"])
 	h.Equal(h.e.mia.String(), v["holder"])
+	h.Equal("mia", v["holderAlias"])
 	h.Equal(true, v["moderate"])
 	h.NotEqual(true, v["administer"])
 	h.NotEqual(true, v["operator"])

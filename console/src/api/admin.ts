@@ -3,10 +3,12 @@
 // Every call to it is made here and nowhere else, so that `@lesomnus/flux-admin`
 // can take this module's place.
 
+import { t as text } from '../i18n/index.ts';
 import { Failure } from './failure.ts';
 import type { TokenSource } from './pass.ts';
 
 export type Who = 'anyone' | 'users' | 'writers';
+export type Mode = 'none' | 'hold_anonymous' | 'hold_all' | 'hold_links';
 export type Kind = 'anon' | 'user' | 'staff';
 
 export interface Room {
@@ -18,8 +20,9 @@ export interface Room {
 	bytes: number;
 	write: Who | null;
 	react: Who | null;
+	moderation: Mode | null;
 	closed: boolean;
-	effective: { write: Who; react: Who };
+	effective: { write: Who; react: Who; moderation: Mode };
 	created_at: string;
 	last_activity: string | null;
 }
@@ -38,6 +41,8 @@ export interface Event {
 	key?: string | null;
 	edited_seq?: number | null;
 	redacted?: boolean;
+	/** Waits for staff, or was hidden by reports. */
+	held?: boolean;
 	reactions?: Record<string, number> | null;
 	reply_count?: number;
 }
@@ -129,6 +134,71 @@ export interface Stats {
 	database: { max: number; total: number; in_use: number; idle: number; acquires: number; waited: number; acquire_ms: number };
 }
 
+/** A message that waits for staff. */
+export interface Held {
+	id: number;
+	board: string;
+	room: string;
+	cause: 'policy' | 'links' | 'filter';
+	event: Event;
+}
+
+export interface Reported {
+	board: string;
+	room: string;
+	count: number;
+	first_at: string;
+	last_at: string;
+	/** The latest 20. */
+	reports: { participant: string; name: string | null; reason: string; at: string }[];
+	event: Event;
+}
+
+export type FilterAction = 'reject' | 'hold' | 'mask';
+
+export interface Filter {
+	id: number;
+	pattern: string;
+	action: FilterAction;
+	created_by: string;
+	created_at: string;
+}
+
+export const webhookKinds = ['message.created', 'message.held', 'report.opened', 'mention.created', 'ban.created', 'room.closed', 'room.deleted'] as const;
+
+export interface Webhook {
+	id: number;
+	board: string | null;
+	url: string;
+	kinds: string[];
+	created_by: string;
+	created_at: string;
+	failing_since: string | null;
+	disabled: boolean;
+	disabled_by: string | null;
+	dropped: number;
+}
+
+export interface Delivery {
+	id: string;
+	kind: string;
+	board: string | null;
+	room: string | null;
+	created_at: string;
+	state: 'pending' | 'delivered' | 'failed' | 'dropped';
+	attempts: number;
+	next_at: string | null;
+	finished_at: string | null;
+	status: number | null;
+	error: string | null;
+}
+
+/** What became of one of the messages that were decided on together. */
+export interface Decided {
+	id: number;
+	error?: { code: string; message: string };
+}
+
 /** Who a ban or a grant is about: a participant, or the site's own user id. */
 export type Subject = { participant: string } | { user: string };
 
@@ -164,7 +234,7 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 			try {
 				res = await send(target, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 			} catch {
-				throw new Failure('network', `The message server at ${url} did not answer.`);
+				throw new Failure('network', text.errors.message(url));
 			}
 			// A pass that ended on the way; one more with another.
 			if (res.status === 401 && again) {
@@ -184,11 +254,13 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 	const T = (tenant: string) => `/tenants/${e(tenant)}`;
 	const B = (board: string) => `/boards/${e(board)}`;
 	const R = (board: string, room: string) => `${B(board)}/rooms/${e(room)}`;
+	const decide = (tenant: string, how: 'approve' | 'reject', ids: number[], reason?: string) =>
+		call<{ results: Decided[] }>('POST', `${T(tenant)}/held/${how}`, {}, { ids, ...(reason ? { reason } : {}) }).then((v) => v.results);
 
 	return {
 		rooms: (board: string, q: { order?: 'name' | 'recent'; prefix?: string; cursor?: string; limit?: number } = {}) => list<Room>('rooms', `${B(board)}/rooms`, q),
 		room: (board: string, room: string) => call<Room>('GET', R(board, room)),
-		setRoom: (board: string, room: string, v: { write?: Who | null; react?: Who | null; closed?: boolean }) => call<Room>('PATCH', R(board, room), {}, v),
+		setRoom: (board: string, room: string, v: { write?: Who | null; react?: Who | null; moderation?: Mode | null; closed?: boolean }) => call<Room>('PATCH', R(board, room), {}, v),
 		deleteRoom: (board: string, room: string) => call<void>('DELETE', R(board, room)),
 		messages: (board: string, room: string, q: { cursor?: string; thread?: string; order?: 'new' | 'old' | 'top'; limit?: number } = {}) =>
 			list<Event>('events', `${R(board, room)}/events`, { view: 'messages', ...q }),
@@ -196,9 +268,34 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 			call<{ events: Event[]; head_seq: number; floor_seq: number }>('GET', `${R(board, room)}/events`, { view: 'log', ...q }),
 		redact: (board: string, room: string, event: string, reason?: string) =>
 			call<{ event: Event }>('POST', `${R(board, room)}/events/${e(event)}/redact`, {}, reason ? { reason } : {}),
+		dismiss: (board: string, room: string, event: string, reason?: string) => call<unknown>('POST', `${R(board, room)}/events/${e(event)}/dismiss`, {}, reason ? { reason } : {}),
+		/** The room's pinned messages, as any visitor reads them: a board without public reading, or one that does not allow this page's address, refuses. */
+		async pins(board: string, room: string): Promise<Event[]> {
+			let res: Response;
+			try {
+				res = await send(`${url.replace(/\/+$/, '')}/v1${R(board, room)}`, { credentials: 'omit' });
+			} catch {
+				throw new Failure('network', text.errors.message(url));
+			}
+			if (!res.ok) throw await refusal(res);
+			return ((await res.json()) as { pins?: Event[] }).pins ?? [];
+		},
+		filters: (board: string) => list<Filter>('filters', `${B(board)}/filters`, {}).then((v) => v.items),
+		addFilters: (board: string, patterns: string[], action: FilterAction) => call<unknown>('POST', `${B(board)}/filters`, {}, { patterns, action }),
+		deleteFilter: (board: string, id: number) => call<void>('DELETE', `${B(board)}/filters/${id}`),
 		boardUsage: (board: string, q: { from?: string; to?: string } = {}) => call<Usage>('GET', `${B(board)}/usage`, q),
 
 		tenantUsage: (tenant: string, q: { from?: string; to?: string } = {}) => call<Usage>('GET', `${T(tenant)}/usage`, q),
+		held: (tenant: string, q: Query = {}) => list<Held>('held', `${T(tenant)}/held`, q),
+		approve: (tenant: string, ids: number[]) => decide(tenant, 'approve', ids),
+		reject: (tenant: string, ids: number[], reason?: string) => decide(tenant, 'reject', ids, reason),
+		reports: (tenant: string, q: Query = {}) => list<Reported>('reports', `${T(tenant)}/reports`, q),
+		webhooks: (tenant: string) => list<Webhook>('webhooks', `${T(tenant)}/webhooks`, {}).then((v) => v.items),
+		addWebhook: (tenant: string, v: { url: string; kinds: string[]; board?: string }) => call<Webhook & { secret: string }>('POST', `${T(tenant)}/webhooks`, {}, v),
+		setWebhook: (tenant: string, id: number, v: { disabled?: boolean }) => call<Webhook>('PATCH', `${T(tenant)}/webhooks/${id}`, {}, v),
+		deleteWebhook: (tenant: string, id: number) => call<void>('DELETE', `${T(tenant)}/webhooks/${id}`),
+		testWebhook: (tenant: string, id: number) => call<Delivery>('POST', `${T(tenant)}/webhooks/${id}/test`),
+		deliveries: (tenant: string, id: number, q: Query = {}) => list<Delivery>('deliveries', `${T(tenant)}/webhooks/${id}/deliveries`, q),
 		grants: (tenant: string, q: Query = {}) => list<Grant>('grants', `${T(tenant)}/grants`, q),
 		grant: (tenant: string, v: Subject & { role: Grant['role']; board: string; room?: string }) => call<Grant>('POST', `${T(tenant)}/grants`, {}, v),
 		revoke: (tenant: string, id: number) => call<void>('DELETE', `${T(tenant)}/grants/${id}`),
@@ -221,9 +318,9 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 async function refusal(res: Response): Promise<Failure> {
 	try {
 		const { error } = (await res.json()) as { error: { code: string; message: string } };
-		if (error?.code) return new Failure(error.code, error.message);
+		if (error?.code) return new Failure(error.code, error.message, true);
 	} catch {
 		// Not from the server itself; what follows says as much.
 	}
-	return new Failure(`http_${res.status}`, 'Something answered that is not the message server, or one that lacks this call.');
+	return new Failure(`http_${res.status}`, text.errors.notMessage);
 }

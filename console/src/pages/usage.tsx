@@ -1,18 +1,13 @@
 import type { Day, Usage } from '../api/admin.ts';
 import { useAdmin, useArea } from '../context.tsx';
 import { compact, count, size } from '../format.ts';
-import { text } from '../limits.ts';
+import { t } from '../i18n/index.ts';
 import { useLoad } from '../load.ts';
 import { useSearch } from '../router.tsx';
 import { Days, Stat } from '../ui/chart.tsx';
 import { Card, Empty, Link, Read, Segments, Table, Time, Title } from '../ui/index.tsx';
 
-const ranges = [
-	{ value: '7', label: '7 days' },
-	{ value: '30', label: '30 days' },
-	{ value: '90', label: '90 days' },
-	{ value: '365', label: 'A year' },
-];
+const ranges = ['7', '30', '90', '365'];
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -34,8 +29,8 @@ export function filled(u: Pick<Usage, 'from' | 'to' | 'days'>): Day[] {
 
 export function useRange() {
 	const [q, setQ] = useSearch();
-	const days = ranges.some((r) => r.value === q.get('days')) ? (q.get('days') as string) : '30';
-	return { days: Number(days), pick: <Segments label="Range" options={ranges} value={days} onChange={(v) => setQ({ days: v === '30' ? '' : v })} /> };
+	const days = ranges.includes(q.get('days') ?? '') ? (q.get('days') as string) : '30';
+	return { days: Number(days), pick: <Segments label={t.usage.range} options={ranges.map((v) => ({ value: v, label: t.usage.days(Number(v)) }))} value={days} onChange={(v) => setQ({ days: v === '30' ? '' : v })} /> };
 }
 
 export function UsageCharts({ usage }: { usage: Usage }) {
@@ -45,20 +40,20 @@ export function UsageCharts({ usage }: { usage: Usage }) {
 		<>
 			{usage.totals && (
 				<div className="stats">
-					<Stat label="Rooms" value={compact(usage.totals.rooms)} />
-					<Stat label="Events stored" value={compact(usage.totals.events)} />
-					<Stat label="Content stored" value={size(usage.totals.bytes)} />
-					<Stat label={`Written in ${days.length} days`} value={compact(written)} />
+					<Stat label={t.common.rooms} value={compact(usage.totals.rooms)} />
+					<Stat label={t.usage.eventsStored} value={compact(usage.totals.events)} />
+					<Stat label={t.usage.contentStored} value={size(usage.totals.bytes)} />
+					<Stat label={t.usage.written(days.length)} value={compact(written)} />
 				</div>
 			)}
 			<Card>
 				<div className="pair">
-					<Days title="Events a day" bars={days.map((d) => ({ day: d.day, value: d.events }))} />
-					<Days title="Active participants a day" bars={days.map((d) => ({ day: d.day, value: d.active }))} />
-					<Days title="Content a day" bars={days.map((d) => ({ day: d.day, value: d.bytes }))} format={size} />
+					<Days title={t.usage.eventsDaily} bars={days.map((d) => ({ day: d.day, value: d.events }))} />
+					<Days title={t.usage.activeDaily} bars={days.map((d) => ({ day: d.day, value: d.active }))} />
+					<Days title={t.usage.contentDaily} bars={days.map((d) => ({ day: d.day, value: d.bytes }))} format={size} />
 				</div>
 				<p className="hint">
-					Days are of UTC. {text.usage} {text.usageActive}
+					{t.usage.hint} {t.usage.activeHint}
 				</p>
 			</Card>
 		</>
@@ -84,14 +79,14 @@ export function TenantUsage() {
 	const usage = useLoad(`usage of ${id} ${range.days}`, () => admin.tenantUsage(id, lastDays(range.days)));
 	return (
 		<>
-			<Title actions={range.pick}>Usage</Title>
+			<Title actions={range.pick}>{t.usage.title}</Title>
 			<Read of={usage}>
 				{(u) => (
 					<>
 						<UsageCharts usage={u} />
-						<Card title="By board" flush>
+						<Card title={t.usage.byBoard} flush>
 							{u.boards?.length ? (
-								<Table label="Usage by board" head={['Board', 'Rooms', 'Events', 'Content', 'Last active']}>
+								<Table label={t.usage.byBoard} head={[t.common.board, t.common.rooms, t.common.events, t.common.content, t.common.lastActive]}>
 									{u.boards.map((b) => (
 										<tr key={b.board}>
 											<td className="name">
@@ -107,7 +102,7 @@ export function TenantUsage() {
 									))}
 								</Table>
 							) : (
-								<Empty title="No board has a room yet" />
+								<Empty title={t.usage.noRooms} />
 							)}
 						</Card>
 					</>

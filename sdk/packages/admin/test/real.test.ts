@@ -1,8 +1,10 @@
 // The administration API as the server has it, and what its changes do to the
 // clients of visitors. `npm run test:real` runs it; the fake has no such API.
+import { createServer, type IncomingHttpHeaders } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { createFlux, type Flux, type FluxOptions, type Room } from '@lesomnus/flux';
 import { createFluxAdmin, type FluxAdmin, type TenantAdmin } from '@lesomnus/flux-admin';
-import { signUserToken } from '@lesomnus/flux-server';
+import { signUserToken, verifyWebhook, type WebhookPayload } from '@lesomnus/flux-server';
 import { freshRoom, startTarget, testKeys, type TestTarget, until } from '@lesomnus/flux-testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
@@ -230,5 +232,119 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		const stats = await operator.stats();
 		expect(stats.database.max).toBeGreaterThan(0);
 		expect(typeof stats.uptimeSeconds).toBe('number');
+	});
+
+	it('has messages wait for staff', async () => {
+		const name = freshRoom();
+		const author = visitor({ board: target.held });
+		const room = author.room(name);
+		const reader = visitor({ board: target.held }).room(name);
+		await room.subscribe().ready;
+		await reader.subscribe().ready;
+		const sent = [await room.send('one'), await room.send('two'), await room.send('three')];
+		expect(sent.map((e) => [e.held, e.seq])).toEqual([[true, 0], [true, 0], [true, 0]]);
+		const status = (r: Room) => r.timeline.getSnapshot().messages.map((m) => `${m.status} ${m.body}`);
+		expect(status(room)).toEqual(['held one', 'held two', 'held three']);
+
+		await room.redact(sent[2]!);
+		const queue = await moe.tenant(target.staff!.tenant).held({ board: target.held, room: name }).take(9);
+		expect(queue).toMatchObject([
+			{ cause: 'policy', room: name, event: { id: sent[0]!.id, body: 'one', held: true } },
+			{ event: { body: 'two' } },
+		]);
+		expect(await moe.tenant(target.staff!.tenant).approve(queue[0]!)).toMatchObject([{ id: queue[0]!.id, event: { seq: 1 } }]);
+		const again = await moe.tenant(target.staff!.tenant).approve(queue[0]!.id);
+		expect(again).toMatchObject([{ error: { code: 'not_found' } }]);
+		await moe.tenant(target.staff!.tenant).reject([queue[1]!], { reason: 'no' });
+		await until(() => status(reader).join() === 'sent one');
+		await until(() => status(room).includes('sent one'));
+		expect((await room.held()).map((m) => m.status)).toEqual(['rejected']);
+		await until(() => status(room).length === 2);
+		expect(status(room).sort()).toEqual(['rejected ', 'sent one']);
+	});
+
+	it('refuses, masks and holds by a blocklist and the rules of a board', async () => {
+		const board = moe.board(target.strict);
+		const word = crypto.randomUUID().slice(0, 8);
+		const added = [
+			...(await board.addFilters(`no${word}`, 'reject')),
+			...(await board.addFilters([`mask${word}`], 'mask')),
+			...(await board.addFilters([`wait${word}`], 'hold')),
+		];
+		expect(added).toMatchObject([{ action: 'reject', createdBy: 'staff/moe' }, { action: 'mask' }, { action: 'hold' }]);
+		expect((await board.filters()).map((f) => f.id)).toEqual(expect.arrayContaining(added.map((f) => f.id)));
+		const room = visitor({ board: target.strict }).room(freshRoom());
+		const why = (body: string) => room.send(body).then((e) => (e.held ? 'held' : e.body), (e) => e.reason);
+		expect(await why(`it NO${word}`)).toBe('blocked_word');
+		expect(await why(`it mask${word}!`)).toBe(`it ${'*'.repeat(12)}!`);
+		expect(await why(`it wait${word}`)).toBe('held');
+		expect(await why('see https://a.example')).toBe('held');
+		expect(await why('https://a.example https://b.example https://c.example')).toBe('too_many_links');
+		expect([await why('same'), await why('same'), await why('same')]).toEqual(['same', 'same', 'repeated']);
+		expect(await room.info()).toMatchObject({ moderation: 'hold_links' });
+		for (const f of added) await board.deleteFilter(f);
+		expect(await why(`it no${word}`)).toBe(`it no${word}`);
+
+		const name = freshRoom();
+		const set = await ann.board(target.strict).room(name).set({ moderation: 'hold_all' });
+		expect(set).toMatchObject({ moderation: 'hold_all', effective: { moderation: 'hold_all' } });
+		expect(await visitor({ board: target.strict }).room(name).send('hi')).toMatchObject({ held: true });
+	});
+
+	it('hides what was reported, until staff look', async () => {
+		const name = freshRoom();
+		const author = visitor({ board: target.strict }).room(name);
+		const [a, b, late] = [0, 1, 2].map(() => visitor({ board: target.strict }).room(name)) as [Room, Room, Room];
+		const m = await author.send('edgy');
+		await a.subscribe().ready;
+		expect(await a.report(m, 'rude')).toBe(true);
+		expect(await a.report(m)).toBe(false);
+		await b.report(m);
+		const seen = (r: Room) => r.timeline.getSnapshot().messages[0]!;
+		await until(() => seen(a).hidden);
+		expect(seen(a).body).toBe('');
+		await late.subscribe().ready;
+		expect(seen(late)).toMatchObject({ hidden: true, body: '' });
+		expect((await author.messages()).messages).toMatchObject([{ hidden: true, body: 'edgy' }]);
+
+		const [reported] = await moe.tenant(target.staff!.tenant).reports({ board: target.strict, room: name }).take(9);
+		expect(reported).toMatchObject({ count: 2, event: { id: m.id, body: 'edgy', held: true } });
+		expect(reported!.reports.map((r) => r.reason).sort()).toEqual(['', 'rude']);
+		const staff = moe.board(target.strict).room(name);
+		expect(await staff.dismiss(m)).toMatchObject({ type: 'm.release', target: m.id });
+		await until(() => [a, late].every((r) => !seen(r).hidden && seen(r).body === 'edgy'));
+		await expect(staff.dismiss(m)).rejects.toMatchObject({ code: 'already' });
+	});
+
+	it('sends webhooks that can be verified', async () => {
+		const got: { headers: IncomingHttpHeaders; body: Buffer }[] = [];
+		const receiver = createServer(async (req, res) => {
+			const parts: Buffer[] = [];
+			for await (const p of req) parts.push(p as Buffer);
+			got.push({ headers: req.headers, body: Buffer.concat(parts) });
+			res.end();
+		});
+		await new Promise<void>((ok) => receiver.listen(0, '0.0.0.0', ok));
+		const url = `http://host.docker.internal:${(receiver.address() as AddressInfo).port}/`;
+		const hook = await people.addWebhook({ url, board: target.chat, kinds: ['message.created'] });
+		try {
+			expect(hook.secret.length).toBeGreaterThanOrEqual(16);
+			expect(await people.webhooks()).toMatchObject([{ id: hook.id, url, disabled: false }]);
+			expect(await people.testWebhook(hook)).toMatchObject({ kind: 'webhook.test', state: 'delivered', status: 200 });
+			const name = freshRoom();
+			const sent = await visitor().room(name).send('한글');
+			const mine = await until(() => got.find((g) => g.body.includes(sent.id)));
+			expect(verifyWebhook({ secret: hook.secret, ...mine })).toBe(true);
+			expect(verifyWebhook({ secret: `${hook.secret}x`, ...mine })).toBe(false);
+			const payload = JSON.parse(mine.body.toString()) as WebhookPayload;
+			expect(payload).toMatchObject({ kind: 'message.created', room: name, data: { event: { body: '한글' } } });
+			expect(mine.headers['flux-delivery']).toBe(payload.id);
+			expect((await people.deliveries(hook).take(200)).map((d) => d.id)).toContain(payload.id);
+			expect(await people.setWebhook(hook, { disabled: true })).toMatchObject({ disabled: true });
+		} finally {
+			await people.deleteWebhook(hook);
+			receiver.close();
+		}
+		expect(await people.webhooks()).toEqual([]);
 	});
 });

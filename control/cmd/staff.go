@@ -81,6 +81,9 @@ func (s staff) Pass(ctx context.Context, _ *app.StaffPassRequest) (*app.StaffPas
 
 	at := time.Now().Add(passLife)
 	v := pass{Holder: f.Actor.String(), Tenant: f.Tenant.String(), Expires: at.Unix()}
+	if h, ok := f.Row.(*app.Holder); ok {
+		v.Alias, v.Name = h.GetAlias(), h.GetName()
+	}
 	if v.Operator, err = s.policy.operator(ctx, c); err != nil {
 		return nil, err
 	}

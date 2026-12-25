@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { applyTheme } from './app.tsx';
+import { t } from './i18n/index.ts';
 import { Start } from './start.tsx';
 import './style.css';
 
@@ -14,10 +15,10 @@ class Broken extends Component<{ children: ReactNode }, { error?: Error }> {
 		if (!this.state.error) return this.props.children;
 		return (
 			<div className="gate">
-				<h1>This page broke</h1>
+				<h1>{t.start.broke}</h1>
 				<p>{this.state.error.message}</p>
 				<p>
-					<a href="/">Go to the start</a>
+					<a href="/">{t.start.home}</a>
 				</p>
 			</div>
 		);

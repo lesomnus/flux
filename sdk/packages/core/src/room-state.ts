@@ -1,7 +1,15 @@
 import type { FluxError } from './errors.ts';
 import type { SessionSnapshot } from './session.ts';
 import { Derived, type Store } from './store.ts';
-import { allows, type Policy, type Restriction, type RoomChange, type RoomInfo } from './types.ts';
+import {
+	allows,
+	type FluxEvent,
+	type Message,
+	type Policy,
+	type Restriction,
+	type RoomChange,
+	type RoomInfo,
+} from './types.ts';
 
 /** What `room.state` holds. */
 export interface RoomSnapshot {
@@ -17,6 +25,13 @@ export interface RoomSnapshot {
 	 */
 	readonly canWrite: boolean;
 	readonly canReact: boolean;
+	readonly canPin: boolean;
+	/**
+	 * The pinned messages, the last pinned first; none until the room was read.
+	 * They follow pins, edits and redactions that this page hears of. Their
+	 * reactions are those there were when they were read.
+	 */
+	readonly pins: readonly Message[];
 	/**
 	 * That the visitor is muted or banned here, and until when. The server says so
 	 * only when it refuses something, so a mute shows with the first write after it.
@@ -26,13 +41,18 @@ export interface RoomSnapshot {
 
 /** Readers of a room that staff changed ask again within this time, in ms, not all at once. */
 const SPREAD_MS = 1_000;
+/** How many events are kept that an answer read before them may lack. */
+const HEARD = 200;
+const PINNING = new Set(['m.pin', 'm.unpin', 'm.edit', 'm.redaction', 'm.hold', 'm.release']);
 const MAX_TIMEOUT = 2 ** 31 - 1;
+const none: readonly Message[] = [];
 
 /** @internal */
 export class RoomState implements Store<RoomSnapshot> {
 	readonly #session: Store<SessionSnapshot>;
 	readonly #serverNow: () => number;
 	readonly #read: () => Promise<unknown>;
+	readonly #find: (id: string) => Message | undefined;
 	readonly #store = new Derived(() => this.#compute());
 
 	#info: RoomInfo | null = null;
@@ -40,16 +60,26 @@ export class RoomState implements Store<RoomSnapshot> {
 	#as: string | null = null;
 	#error: FluxError | null = null;
 	#restriction: Restriction | null = null;
+	/** Events that may change the pins, with the message on a pin when it is known here. */
+	#heard: { event: FluxEvent; message: Message | undefined }[] = [];
+	/** The furthest read position told. */
+	#readSeq = 0;
 	#reads = 0;
 	#applied = 0;
 	#reread: ReturnType<typeof setTimeout> | undefined;
 	#end: ReturnType<typeof setTimeout> | undefined;
 	#disposed = false;
 
-	constructor(session: Store<SessionSnapshot>, serverNow: () => number, read: () => Promise<unknown>) {
+	constructor(
+		session: Store<SessionSnapshot>,
+		serverNow: () => number,
+		read: () => Promise<unknown>,
+		find: (id: string) => Message | undefined,
+	) {
 		this.#session = session;
 		this.#serverNow = serverNow;
 		this.#read = read;
+		this.#find = find;
 	}
 
 	readonly getSnapshot = (): RoomSnapshot => this.#store.getSnapshot();
@@ -68,7 +98,7 @@ export class RoomState implements Store<RoomSnapshot> {
 				if (outcome.code === 'aborted') return;
 				this.#error = outcome;
 			} else {
-				this.#info = outcome;
+				this.#info = { ...outcome, readSeq: Math.max(outcome.readSeq, as === null ? 0 : this.#readSeq) };
 				this.#as = as;
 				this.#error = null;
 				if (outcome.canWrite || outcome.canReact) this.#restrict(null);
@@ -87,10 +117,55 @@ export class RoomState implements Store<RoomSnapshot> {
 
 	changed({ deleted, ...policy }: RoomChange): void {
 		if (!this.#info) return;
-		this.#info = { ...this.#info, ...policy, ...(deleted ? { headSeq: 0, floorSeq: 1, readSeq: 0 } : {}) };
+		if (deleted) this.forget();
+		const empty = { headSeq: 0, floorSeq: 1, readSeq: 0, messages: 0, pins: [] };
+		this.#info = { ...this.#info, ...policy, ...(deleted ? empty : {}) };
 		this.#as = null;
 		this.invalidate();
 		this.reread();
+	}
+
+	/** The room is in another life than what was heard. */
+	forget(): void {
+		this.#heard = [];
+		this.#readSeq = 0;
+	}
+
+	/** The read position moved, maybe in another tab, and maybe told late. */
+	readTo(seq: number): void {
+		if (seq <= this.#readSeq) return;
+		this.#readSeq = seq;
+		if (!this.#info || seq <= this.#info.readSeq) return;
+		this.#info = { ...this.#info, readSeq: seq };
+		this.invalidate();
+	}
+
+	/** An event of the room, possibly more than once. */
+	heard(event: FluxEvent): void {
+		if (!PINNING.has(event.type) || !event.target || this.#heard.some((h) => h.event.id === event.id)) return;
+		const message =
+			event.type === 'm.pin'
+				? (this.#find(event.target) ?? this.#info?.pins.find((p) => p.id === event.target))
+				: undefined;
+		this.#heard.push({ event, message });
+		if (this.#heard.length > HEARD) this.#heard.shift();
+		// Hidden messages are no pins for as long.
+		if ((event.type === 'm.pin' && !message) || event.type === 'm.release') this.reread();
+		this.invalidate();
+	}
+
+	#pins(info: RoomInfo): readonly Message[] {
+		let pins = info.pins;
+		const later = this.#heard.filter((h) => h.event.seq > info.headSeq);
+		for (const { event: e, message } of later.sort((a, b) => a.event.seq - b.event.seq)) {
+			if (e.type === 'm.edit') {
+				pins = pins.map((p) => (p.id === e.target ? { ...p, body: e.body, content: e.content, edited: true } : p));
+			} else if (e.type !== 'm.release') {
+				pins = pins.filter((p) => p.id !== e.target);
+				if (e.type === 'm.pin' && message && !message.redacted && !message.hidden) pins = [message, ...pins];
+			}
+		}
+		return pins;
 	}
 
 	/** The server refused something. */
@@ -109,6 +184,7 @@ export class RoomState implements Store<RoomSnapshot> {
 	}
 
 	viewerChanged(): void {
+		this.#readSeq = 0;
 		this.#restrict(null);
 		this.reread(0);
 	}
@@ -150,12 +226,15 @@ export class RoomState implements Store<RoomSnapshot> {
 			if (!session.board) return policy === 'anyone'; // no session was opened yet
 			return me !== null && me.id === this.#as ? answer === true : allows(policy, me);
 		};
+		const canWrite = may(info?.write, info?.canWrite);
 		return {
 			info,
 			error: this.#error,
 			closed: info?.closed ?? false,
-			canWrite: may(info?.write, info?.canWrite),
+			canWrite,
 			canReact: may(info?.react, info?.canReact),
+			canPin: canWrite && may('writers', info?.canPin),
+			pins: info ? this.#pins(info) : none,
 			restriction,
 		};
 	}

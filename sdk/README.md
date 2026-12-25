@@ -76,6 +76,83 @@ SDK gives up it stays as `failed`, for `room.retry(id)` or `room.discard(id)`.
 `room.sendEvent({ type: 'com.example.poke', content })` and `room.onEvent(fn)`
 carry events of the site's own.
 
+## Many rooms: counts, channels, unread, mentions
+
+A listing of posts wants the number of comments next to each. Let every item ask for its
+own; what mounts at once is one request for up to 100 rooms, with the names sorted so
+that a cache can answer:
+
+```tsx
+function CommentCount({ post }: { post: string }) {
+	const { count } = useCount(post);
+	return <>{count?.messages ?? '…'} comments</>;
+}
+```
+
+| | without React | |
+| --- | --- | --- |
+| `useCount(name)`, `useCounts(names)` | `flux.counts(names)`, `flux.countList(names)` | messages of each room, replies included |
+| `useRooms({ mine, order, poll })` | `flux.rooms()`, `flux.roomList()` | rooms the visitor is in, or all of them where the board has `room_list` on |
+| `useUnread({ poll, live })` | `flux.unread()`, `flux.unreadList()` | the visitor's rooms with something new |
+| `useMentions({ live, onMention })` | `flux.mentions()`, `flux.mentionList()`, `flux.onMention(fn)` | messages that mention the visitor |
+
+The first of each pair reads one page, `{ rooms | mentions, next }`; the second is a store
+that pages itself with `loadMore()` and follows what the page hears.
+
+```ts
+await room.send({ body: '@anna look', mentions: [anna.id] }); // or mentionUsers: ['anna'], the site's ids
+const stop = flux.onMention(({ room, event }) => notify(room, event.body)); // keeps the socket open
+await room.markRead(); // in every tab
+await room.pin(message); // for writers and moderators; useRoom(name).pins
+```
+
+- **`unread` may be too high, never too low.** It counts reactions, edits, redactions and
+  the visitor's own events. Show a dot, or "9+".
+- **Nothing but mentions is told of a room that is not live.** So `useUnread` asks every 30
+  seconds while the page is visible, and when the visitor comes back to it; `poll`
+  changes that, and 0 turns it off. `useRooms` asks only when `poll` is given. What comes
+  in a live room that is not on the list yet shows within some 10 seconds.
+- **On a board with public reads a count may be 2 seconds old**, but for the writes this
+  page hears of. The redaction of an event of a type of the site's own counts as that of
+  a message until the count is read again.
+- `onMention` tells each mention once, and not those that came while the socket was away,
+  unless their room is live. `useMentions` has them after the next read, which follows
+  a reconnect.
+- Pins follow what the page hears; the reactions on them are as when they were read.
+  Retention may remove a pinned message, and nobody tells.
+
+## Moderation
+
+What staff can set up is in [moderation.md](../docs/moderation.md). A page has to do with
+it in four places; the examples show all of them.
+
+- **A message may wait for staff.** `send` resolves as ever, and the message stays in the
+  timeline and in lists with `status: 'held'`, for its writer alone. When staff let it
+  through it takes its place as `sent`. If they do not, it is `rejected` and has no text.
+  `redact(message)` withdraws one that waits. An edit may wait, too: the event that
+  `edit` resolves to is `held` then, and the old text shows.
+- **A message may be refused for what it says**: the error is `invalid` with a `reason`,
+  `blocked_word`, `too_many_links` or `repeated`. Words may also be masked, so what is shown
+  is what the server answered, not what was typed.
+- **A message may be hidden by reports**: `hidden` is true, and the text is empty but for its
+  sender. It comes back when staff dismiss the reports.
+- **Visitors report** with `room.report(message, reason)`, or:
+
+```tsx
+const { report, reported, error } = useReport(post);
+<button disabled={reported.has(m.id)} onClick={() => report(m)}>report</button>
+```
+
+Its limits:
+
+- Nobody tells of a rejection. It shows when the room is opened again, after a reconnect,
+  or after `room.held()`. That is one request each time a room opens, for a visitor who
+  has a session.
+- Rejected messages are there for up to 30 days, and `room.discard(id)` puts one away until
+  the page is reloaded.
+- A message that is shown again after reports takes up to a second longer, since everybody
+  there has to read it anew. If that read fails it stays hidden until the next one.
+
 ## Who the visitor is
 
 - **Anonymous.** The SDK makes a random seed and keeps it in `localStorage` under
@@ -174,6 +251,48 @@ let pass: string | undefined;
 createFluxAdmin({ url, token: async (refused) => (pass && pass !== refused ? pass : (pass = await getPass())) });
 ```
 
+### Moderating
+
+```ts
+const acme = admin.tenant('acme');
+for await (const item of acme.held({ board: 'blog' })) {
+	const [result] = isFine(item.event.body) ? await acme.approve(item) : await acme.reject(item, { reason: 'spam' });
+	if (result!.error) console.warn(result!.error.code); // a colleague was faster, say
+}
+for await (const { room, event, reports } of acme.reports()) await admin.board('blog').room(room).dismiss(event);
+
+await admin.board('blog').addFilters(['바보', 'free*money'], 'mask'); // or 'hold', 'reject'
+await admin.board('blog').room('post-42').set({ moderation: 'hold_all' });
+```
+
+Up to 100 items go into one `approve` or `reject`, and each has a result of its own.
+
+### A webhook receiver
+
+Register it once, and keep the secret, which is never told again:
+
+```ts
+const { secret } = await acme.addWebhook({ url: 'https://example.com/flux', kinds: ['message.held', 'report.opened'] });
+```
+
+```ts
+import { verifyWebhook, type WebhookPayload } from '@lesomnus/flux-server';
+
+// The bytes as they came: a body that was parsed and written again has another signature.
+app.post('/flux', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
+	if (!verifyWebhook({ secret, headers: req.headers, body: req.body })) return res.sendStatus(401);
+	const hook = JSON.parse(req.body) as WebhookPayload;
+	res.sendStatus(204); // within 5 seconds, so work after it
+	if (seen.has(hook.id)) return; // it may come twice, and out of order
+	seen.add(hook.id);
+	alertStaff(hook.kind, hook.room);
+});
+```
+
+A request more than 5 minutes old is refused, or `tolerance` seconds; so the clock has to
+be right. `acme.testWebhook(id)` sends one now, and `acme.deliveries(id)` says how the last
+ones went.
+
 ### An announcement room
 
 Staff write and everybody reacts. Set the room up once, on the backend:
@@ -249,6 +368,8 @@ do not reject: they resolve to undefined and leave the reason in `error`.
   somebody else's: it cannot be taken back, and the visitor can react again.
 - Typing and presence are hints. Somebody who goes silent stops typing after 6
   seconds; presence is an estimate.
+- On a board whose anonymity is `session` somebody who is banned could come back as a new
+  participant. The SDK does not, and gives an error in place of a session.
 - A client holds 50 live rooms. The one after that gets an error in its timeline.
 
 ## Working on it

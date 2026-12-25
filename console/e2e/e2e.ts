@@ -11,16 +11,20 @@ const messages = process.env.FLUX_CONSOLE_MESSAGE_SERVER ?? 'http://localhost:18
 const shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 
+// Messages are found by this, as what waits outlives the board of a run before.
+const run = new Date().toISOString().slice(11, 19);
+
 const complaints: string[] = [];
 
-async function person(browser: Browser, tenant: string, alias: string): Promise<Page> {
-	const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 860 } });
+async function person(browser: Browser, tenant: string, alias: string, locale = 'en-US'): Promise<Page> {
+	const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 860 }, locale });
 	const page = await context.newPage();
 	page.setDefaultTimeout(15_000);
 	page.on('pageerror', (e) => complaints.push(`${alias}: ${e.message}`));
 	page.on('console', (m) => {
 		// The first Me of somebody who is not signed in is a 401, and that is said here.
-		if (m.type() === 'error' && !m.text().includes('401')) complaints.push(`${alias}: ${m.text()}`);
+		// The other is Chromium's when any network of this machine comes or goes, as those of Docker do.
+		if (m.type() === 'error' && !m.text().includes('401') && !m.text().includes('ERR_NETWORK_CHANGED')) complaints.push(`${alias}: ${m.text()}`);
 	});
 	// Somewhere inside, to see that the way in comes back to it.
 	await page.goto(`https://${tenant}.flux.localhost:18443/boards?from=link`);
@@ -28,7 +32,7 @@ async function person(browser: Browser, tenant: string, alias: string): Promise<
 	await page.locator('input[name=password]').fill('correct horse battery staple');
 	await page.locator('button[type=submit]').click();
 	await page.waitForURL(`https://${tenant}.flux.localhost:18443/boards?from=link`);
-	await page.getByRole('heading', { name: 'Boards' }).waitFor();
+	await page.getByRole('heading', { name: locale.startsWith('ko') ? '보드' : 'Boards' }).waitFor();
 	console.log(`ok: ${alias} signs in and is back where the link led`);
 	return page;
 }
@@ -49,7 +53,9 @@ async function visitor(board: string, seed: string, name: string) {
 	const s = await post('/v1/session', { board, seed, name });
 	assert.equal(s.status, 200, JSON.stringify(s.body));
 	const send = (room: string, v: Record<string, unknown>) => post(`/v1/boards/${board}/rooms/${encodeURIComponent(room)}/events`, { id: randomUUID(), type: 'm.message', ...v }, s.body.token);
-	return { id: s.body.participant.id as string, send };
+	const read = async (room: string) => ((await (await fetch(`${messages}/v1/boards/${board}/rooms/${encodeURIComponent(room)}/events`)).json()) as { events: { id: string; body: string | null }[] }).events;
+	const report = (room: string, event: string, reason: string) => post(`/v1/boards/${board}/rooms/${encodeURIComponent(room)}/events/${event}/report`, { reason }, s.body.token);
+	return { id: s.body.participant.id as string, send, read, report };
 }
 
 const browser = await chromium.launch();
@@ -71,7 +77,7 @@ try {
 	await alice.getByLabel('Public reading').check();
 	await alice.getByLabel('Age', { exact: true }).fill('90');
 	await shot(alice, 'board-new', true);
-	await alice.getByRole('button', { name: 'Make the board' }).click();
+	await alice.getByRole('button', { name: 'Create the board' }).click();
 	await alice.getByRole('heading', { name: /The journal/ }).waitFor();
 	const board = alice.url().split('/').at(-1) ?? '';
 	assert.match(board, /^[0-9a-f-]{36}$/);
@@ -110,8 +116,8 @@ try {
 	await alice.getByRole('button', { name: 'Set up a room' }).click();
 	await alice.getByRole('dialog').getByLabel('Name').fill('announcements');
 	await shot(alice, 'room-set-up');
-	await alice.getByRole('button', { name: 'Set it up' }).click();
-	await alice.getByRole('button', { name: 'Back to what the board says' }).waitFor();
+	await alice.getByRole('button', { name: 'Set up the room' }).click();
+	await alice.getByRole('button', { name: 'Follow the board again' }).waitFor();
 	const refused = await jo.send('announcements', { body: 'hello?' });
 	assert.equal(refused.status, 403, JSON.stringify(refused.body));
 	await alice.goto(`${at}/rooms`);
@@ -177,10 +183,84 @@ try {
 	await shot(mia, 'participant', true);
 	console.log('ok: mia removes a message and bans who wrote it, and they are refused');
 
+	// A room of its own mind: what a visitor writes in it waits, and is read once approved.
+	await alice.goto(`${at}/room?name=post-3`);
+	await alice.getByLabel('Moderation').selectOption({ label: 'Hold every message' });
+	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByText('Saved.').waitFor();
+	const waits = await jo.send('post-3', { body: `May I say something here? ${run}` });
+	assert.equal(waits.body.event?.held, true, JSON.stringify(waits.body));
+	await jo.send('post-3', { body: `And this, which nobody should read ${run}` });
+	assert.ok(!(await jo.read('post-3')).some((e) => e.body?.startsWith('May I')), 'a message that waits is read');
+	await mia.getByRole('link', { name: /Waiting messages/ }).click();
+	const waiting = mia.getByRole('listitem').filter({ hasText: `May I say something here? ${run}` });
+	await waiting.getByText('Held by the settings').waitFor();
+	await shot(mia, 'held');
+	await waiting.getByRole('button', { name: 'Approve' }).click();
+	await waiting.waitFor({ state: 'detached' });
+	assert.ok((await jo.read('post-3')).some((e) => e.body?.startsWith('May I')), 'an approved message is not read');
+	const second = mia.getByRole('listitem').filter({ hasText: `which nobody should read ${run}` });
+	await second.getByRole('button', { name: 'Reject' }).click();
+	await mia.getByRole('dialog').getByLabel('Reason').fill('off topic');
+	await mia.getByRole('dialog').getByRole('button', { name: 'Reject' }).click();
+	await second.waitFor({ state: 'detached' });
+	console.log('ok: a message waits, mia approves it and a reader sees it, and another is rejected');
+
+	// The board holds words and hides what is reported, which the control plane tells the message server.
+	await alice.goto(`${at}/settings`);
+	await alice.getByLabel('Reports that hide a message').fill('1');
+	await alice.getByLabel('Hold every message').check();
+	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByText('Saved.').waitFor();
+	let whole = { body: {} as { event?: { held?: boolean } } };
+	for (let i = 0; i < 60 && !whole.body.event?.held; i++) {
+		if (i) await alice.waitForTimeout(1500);
+		whole = await jo.send('post-2', { body: `Is it moderated yet? ${i}` });
+	}
+	assert.equal(whole.body.event?.held, true, 'the board of the control plane never held a message');
+	await shot(alice, 'board-settings', true);
+	const reader = await visitor(board, `reader-${randomUUID()}`, 'Sam');
+	const reported = await reader.report('post-1', first.body.event.id, 'I do not agree with this at all');
+	assert.ok(reported.status < 300, JSON.stringify(reported));
+	await mia.getByRole('link', { name: /^Reports/ }).click();
+	const about = mia.getByRole('listitem').filter({ hasText: 'What a good read' }).filter({ hasText: 'The journal' });
+	await about.getByText('I do not agree with this at all').waitFor();
+	await about.getByText('Hidden by reports').waitFor();
+	await shot(mia, 'reports');
+	await about.getByRole('button', { name: 'Dismiss…' }).click();
+	await mia.getByRole('dialog').getByRole('button', { name: 'Dismiss the reports' }).click();
+	await about.waitFor({ state: 'detached' });
+	console.log('ok: a board holds messages by its settings, and a report hides one until mia dismisses it');
+
+	await mia.goto(`${at}/blocklist`);
+	await mia.getByLabel(/one a line/).fill('바보\nfree*money');
+	await mia.getByRole('button', { name: 'Add to the blocklist' }).click();
+	await mia.getByRole('row', { name: /free\*money/ }).waitFor();
+	await shot(mia, 'blocklist', true);
+
+	await alice.getByRole('link', { name: 'Webhooks' }).click();
+	await alice.getByRole('button', { name: 'New webhook' }).click();
+	await alice.getByLabel('URL').fill('https://flux.invalid/hook');
+	await alice.getByRole('button', { name: 'Add the webhook' }).click();
+	assert.ok((await alice.getByLabel('Secret', { exact: true }).inputValue()).length >= 16);
+	await alice.getByRole('button', { name: 'Done' }).click();
+	await alice.getByRole('link', { name: 'https://flux.invalid/hook' }).first().click();
+	await alice.getByRole('button', { name: 'Send a test' }).click();
+	await alice.getByRole('row', { name: /Test.*Failed/ }).waitFor();
+	await shot(alice, 'webhook', true);
+	await alice.getByRole('button', { name: 'Delete…' }).click();
+	await alice.getByRole('button', { name: 'Delete the webhook' }).click();
+	await alice.getByRole('heading', { name: 'Webhooks' }).waitFor();
+	console.log('ok: the blocklist and the webhooks');
+
 	// What staff did is in the log, by their names.
 	await alice.getByRole('link', { name: 'Staff log' }).click();
 	await alice.getByRole('row', { name: /mia.*Banned/i }).first().waitFor();
 	await shot(alice, 'log');
+	await alice.getByRole('row', { name: /mia.*Approved/i }).first().waitFor();
+	await alice.getByRole('link', { name: 'Change history' }).click();
+	await alice.getByRole('row', { name: /alice.*The journal.*Moderation/i }).first().waitFor();
+	await shot(alice, 'changes');
 	await alice.getByRole('link', { name: 'Participants' }).click();
 	await alice.getByRole('row', { name: /Jo/ }).first().waitFor();
 	await alice.getByRole('link', { name: 'Staff', exact: true }).click();
@@ -221,13 +301,41 @@ try {
 	await olga.getByRole('link', { name: 'Rooms', exact: true }).click();
 	await olga.getByRole('link', { name: 'post-2' }).waitFor();
 	await olga.getByRole('link', { name: 'Usage and servers' }).click();
-	await olga.getByText('NATS, with other servers').waitFor();
+	await olga.getByText('NATS, shared with other servers').waitFor();
 	await shot(olga, 'deployment', true);
 	console.log('ok: olga sees every tenant, closes one and reopens it, and sees the servers');
 
+	// Korean, from the browser's own choice, and no page of it wider than its window.
+	const korean = await person(browser, 'acme', 'alice', 'ko-KR');
+	assert.equal(await korean.evaluate(() => document.documentElement.lang), 'ko');
+	await jo.send('post-3', { body: '좋은 글 잘 읽었습니다. 다음 편은 언제 올라오나요?' });
+	const pages: [string, string][] = [['ko-boards', '/boards'], ['ko-board', `/boards/${board}`], ['ko-board-settings', `/boards/${board}/settings`], ['ko-rooms', `/boards/${board}/rooms`], ['ko-blocklist', `/boards/${board}/blocklist`], ['ko-room', `/boards/${board}/room?name=post-1`], ['ko-keys', '/keys'], ['ko-held', '/held'], ['ko-reports', '/reports'], ['ko-participants', '/participants'], ['ko-bans', '/bans'], ['ko-roles', '/roles'], ['ko-usage', '/usage'], ['ko-log', '/log'], ['ko-changes', '/changes'], ['ko-staff', '/staff'], ['ko-webhooks', '/webhooks']];
+	for (const width of [1280, 390]) {
+		await korean.setViewportSize({ width, height: 860 });
+		for (const [name, path] of pages) {
+			await korean.goto(new URL(path, korean.url()).href);
+			await korean.locator('main h1').waitFor();
+			await korean.waitForLoadState('networkidle');
+			if (await korean.getByRole('alert').count()) {
+				await korean.reload();
+				await korean.waitForLoadState('networkidle');
+			}
+			await shot(korean, width === 390 ? `${name}-narrow` : name, true);
+			const wide = await korean.evaluate(() => document.documentElement.scrollWidth);
+			assert.ok(wide <= width, `${path} is ${wide} wide in a window of ${width}`);
+			assert.equal(await korean.getByRole('alert').count(), 0, `${path} has something to complain of`);
+		}
+	}
+	await korean.setViewportSize({ width: 1280, height: 860 });
+	await korean.getByLabel('언어').selectOption('en');
+	await korean.getByRole('heading', { name: 'Webhooks' }).waitFor();
+	await korean.reload();
+	await korean.getByRole('heading', { name: 'Webhooks' }).waitFor();
+	console.log('ok: in Korean by itself, nothing overflows, and English is remembered');
+
 	// Dark, and narrow.
 	await alice.goto(`${at}/room?name=post-1`);
-	await alice.getByLabel('Colours').selectOption('dark');
+	await alice.getByLabel('Theme').selectOption('dark');
 	await alice.getByRole('listitem').first().waitFor();
 	await shot(alice, 'dark');
 	await alice.setViewportSize({ width: 390, height: 800 });

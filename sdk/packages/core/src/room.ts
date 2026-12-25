@@ -1,7 +1,8 @@
 import { asFluxError, FluxError, isFluxError } from './errors.ts';
-import { type Http, type Request, retrying } from './http.ts';
+import type { Answer, Api } from './api.ts';
+import { type Request, retrying } from './http.ts';
 import { type ListHost, type ListOptions, MessageList, type Page } from './list.ts';
-import type { Outgoing } from './outbox.ts';
+import { heldBack, type Outgoing, outgoingView } from './outbox.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
 import { type Store, Value } from './store.ts';
@@ -15,6 +16,7 @@ import {
 	type Json,
 	type Message,
 	type MessageDraft,
+	type Moderation,
 	type Order,
 	type Participant,
 	type Policy,
@@ -69,16 +71,20 @@ export interface Subscription {
 /** @internal What a room needs of its client. */
 export interface RoomHost {
 	board: string;
-	http: Http;
+	api: Api;
 	sessions: Sessions;
 	socket: Connection;
 	timeline: TimelineOptions;
 	sendAttempts: number;
 	retryDelay: number;
-	/** Whether reads go without a session. */
-	bare(): boolean;
-	/** The server refused such a read. */
-	refuseBare(): void;
+	/** An event of the room was heard, possibly more than once. */
+	heard(room: string, event: FluxEvent): void;
+	/** This client moved the read position. */
+	read(room: string, seq: number): void;
+	/** Staff changed the room. */
+	changed(room: string, change: RoomChange): void;
+	/** The room is in another life than before. */
+	replaced(room: string): void;
 }
 
 const TYPING_REPEAT_MS = 3_000;
@@ -88,6 +94,11 @@ const TYPING_EXPIRE_MS = 6_000;
 const SCAN_PAGES = 10;
 /** Over how long those who are in a new room spread their asking about it, in ms. */
 const ASK_SPREAD_MS = 1_000;
+
+/** Over how long the readers of a message that is shown again spread their reading it, in ms. */
+const REVEAL_SPREAD_MS = 1_000;
+/** Two reasons to look for held messages come at once: a timeline and a list. */
+const HELD_GAP_MS = 1_000;
 
 const none: readonly Participant[] = [];
 
@@ -135,6 +146,14 @@ export class Room {
 	#lives = 0;
 	/** `#lives` when the subscription was asked for. */
 	#subLife = 0;
+	/** Bumped when the room is gone, and what waited in it with it. */
+	#gone = 0;
+	#heldAt = 0;
+	/** Whether this room was shown, so that the visitor's held messages belong there. */
+	#opened = false;
+	/** Messages of this visitor that came into the log, and rejected ones it dropped. */
+	readonly #settled = new Set<string>();
+	readonly #revealing = new Set<string>();
 	#asking: ReturnType<typeof setTimeout> | true | undefined;
 
 	/** @internal */
@@ -144,7 +163,9 @@ export class Room {
 		this.#path = `/v1/boards/${encodeURIComponent(host.board)}/rooms/${encodeURIComponent(name)}`;
 		this.typing = this.#typing;
 		this.presence = this.#presence;
-		this.#state = new RoomState(host.sessions.state, host.sessions.serverNow, () => this.info());
+		this.#state = new RoomState(host.sessions.state, host.sessions.serverNow, () => this.info(), (id) =>
+			this.#find(id),
+		);
 		this.state = this.#state;
 		this.timeline = new Timeline(
 			{
@@ -160,11 +181,14 @@ export class Room {
 					this.#spread(e);
 					for (const fn of [...this.#listeners]) fn(e);
 				},
+				reveal: (id, seq) => this.#reveal(id, seq),
 				restarted: () => {
 					this.#generation = undefined;
 					this.#lives++;
 					this.#forget();
 					for (const list of this.#lists) list.restarted();
+					host.replaced(name);
+					this.#state.reread();
 				},
 			},
 			host.timeline,
@@ -183,9 +207,14 @@ export class Room {
 			generation: string | null;
 			write: Policy;
 			react: Policy;
+			moderation?: Moderation;
 			closed: boolean;
 			can_write: boolean;
 			can_react: boolean;
+			can_pin?: boolean;
+			messages?: number;
+			last_activity?: string | null;
+			pins?: WireEvent[];
 			read_seq?: number | null;
 		}>('', {}, options.signal, { mine: true }).catch((e: unknown) => {
 			done(asFluxError(e));
@@ -197,9 +226,14 @@ export class Room {
 			floorSeq: w.floor_seq,
 			write: w.write,
 			react: w.react,
+			moderation: w.moderation ?? 'none',
 			closed: w.closed,
 			canWrite: w.can_write,
 			canReact: w.can_react,
+			canPin: w.can_pin ?? false,
+			messages: w.messages ?? 0,
+			lastActivity: w.last_activity ?? null,
+			pins: (w.pins ?? []).map((e) => this.#message(decodeEvent(e))),
 			readSeq: w.read_seq ?? 0,
 		};
 		// There is no read position without a participant.
@@ -237,7 +271,12 @@ export class Room {
 	/** Makes a self-paging list for the comments path. Nothing is read before its `load()`. */
 	list(options: ListOptions = {}): MessageList {
 		const host: ListHost = {
-			read: (o) => this.messages(o) as Promise<Page>,
+			read: async (o) => {
+				const page = (await this.messages(o)) as Page;
+				if (o.cursor === undefined && o.thread === undefined) this.#open();
+				return page;
+			},
+			reveal: (id, seq) => this.#reveal(id, seq),
 			me: () => this.#host.sessions.participant,
 			isMe: (id) => this.#host.sessions.isMe(id),
 			outbox: this.#outbox,
@@ -250,13 +289,34 @@ export class Room {
 		return new MessageList(host, options);
 	}
 
+	/**
+	 * Reads what this participant sent here and staff have not let through: messages
+	 * that wait (`held`) and, for up to 30 days, those they `rejected`; the oldest
+	 * first, 50 at most. The timeline and lists show them as well. That is read when
+	 * the room is opened and after each reconnect; nobody tells of a rejection.
+	 */
+	async held(options: { signal?: AbortSignal } = {}): Promise<Message[]> {
+		const began = Date.now();
+		const gone = this.#gone;
+		const { answer, as } = await this.#get<{ events: WireEvent[] }>('/held', {}, options.signal, { session: true });
+		const me = this.#host.sessions.participant;
+		// Edits and events of the site's own wait there too.
+		const messages = answer.events
+			.map((e) => heldBack(decodeEvent(e), began))
+			.filter((o) => o.draft.type === 'm.message')
+			.reverse();
+		if (gone === this.#gone && as === me?.id) this.#tookHeld(messages, began);
+		return messages.map((o) => outgoingView(o, me));
+	}
+
 	// Writing.
 
 	/**
 	 * Sends a message. It shows at once in the timeline and in lists as
 	 * `pending`, and resolves to the stored event. When the SDK gives up it
 	 * rejects and the message stays there as `failed`, for {@link Room.retry} or
-	 * {@link Room.discard}.
+	 * {@link Room.discard}. Where staff look at messages first, the event may be
+	 * `held` and have the seq 0; it shows as `held` until they do, and to nobody else.
 	 */
 	send(message: MessageDraft | string): Promise<FluxEvent> {
 		const draft = typeof message === 'string' ? { body: message } : message;
@@ -284,11 +344,13 @@ export class Room {
 	}
 
 	/**
-	 * Drops a failed message from the timeline. When it failed for want of an
+	 * Drops a failed or a rejected message from the timeline. When it failed for want of an
 	 * answer the server may have it after all; it shows again then.
 	 */
 	discard(id: string): void {
-		if (this.#outbox.get(id)?.status !== 'failed') return;
+		const status = this.#outbox.get(id)?.status;
+		if (status !== 'failed' && status !== 'rejected') return;
+		if (status === 'rejected') this.#settled.add(id);
 		this.#outbox.delete(id);
 		this.#changed();
 	}
@@ -325,15 +387,43 @@ export class Room {
 
 	/**
 	 * Replaces what one of this participant's own messages shows: `body` and
-	 * `content` together, so the one left out is gone.
+	 * `content` together, so the one left out is gone. Where messages wait for staff
+	 * an edit does too: the event is `held` then, and the old text shows until they
+	 * let it through.
 	 */
 	edit(target: Target, change: { body?: string; content?: Json }): Promise<FluxEvent> {
 		return this.#write({ type: 'm.edit', target: idOf(target), ...change });
 	}
 
-	/** Takes away what an event shows: one's own, or anybody's for a moderator. */
+	/**
+	 * Takes away what an event shows: one's own, or anybody's for a moderator. A
+	 * message of one's own that is `held` is withdrawn, and nobody ever sees it.
+	 */
 	redact(target: Target): Promise<FluxEvent> {
 		return this.#write({ type: 'm.redaction', target: idOf(target) });
+	}
+
+	/**
+	 * Pins a message, which takes the role `writer` or `moderator`. `state` has the
+	 * pins. Resolves to null when it is pinned already.
+	 */
+	pin(target: Target): Promise<FluxEvent | null> {
+		return this.#pin('m.pin', target);
+	}
+
+	/** Takes a pin away. Resolves to null when there is none. */
+	unpin(target: Target): Promise<FluxEvent | null> {
+		return this.#pin('m.unpin', target);
+	}
+
+	async #pin(type: string, target: Target): Promise<FluxEvent | null> {
+		try {
+			return await this.#write({ type, target: idOf(target) });
+		} catch (e) {
+			if (!isFluxError(e, 'already')) throw e;
+			this.#state.reread(0); // somebody else did it, and it was not heard of
+			return null;
+		}
 	}
 
 	/**
@@ -344,20 +434,50 @@ export class Room {
 		return event.type === 'm.message' ? this.send(event) : this.#write(event);
 	}
 
+	/**
+	 * Asks staff to look at an event; `reason` is up to 1000 bytes. Resolves to false
+	 * when this participant reported it before. `forbidden` where the board does not
+	 * take reports from them.
+	 */
+	async report(target: Target, reason?: string): Promise<boolean> {
+		const { api, retryDelay } = this.#host;
+		const path = `${this.#path}/events/${encodeURIComponent(idOf(target))}/report`;
+		try {
+			await retrying(3, retryDelay, undefined, () =>
+				api.authed((token) => api.http.once({ method: 'POST', path, body: reason ? { reason } : {}, token })),
+			);
+			return true;
+		} catch (e) {
+			if (isFluxError(e, 'already')) return false;
+			throw e;
+		}
+	}
+
 	/** Moves this participant's read position forward. A seq behind it is ignored. */
 	async markRead(seq: number = this.timeline.getSnapshot().headSeq): Promise<void> {
 		if (seq <= this.#read) return;
 		const was = this.#read;
 		this.#read = seq;
-		if (this.#host.socket.fire({ op: 'read', board: this.#host.board, room: this.name, seq })) return;
+		const { api, socket, board } = this.#host;
+		if (socket.fire({ op: 'read', board, room: this.name, seq })) {
+			// The server tells every socket of the participant, unless it is lost.
+			this.#moved(Math.min(seq, this.timeline.getSnapshot().headSeq || seq));
+			return;
+		}
 		try {
-			await this.#authed((token) =>
-				this.#host.http.once({ method: 'PUT', path: `${this.#path}/read`, body: { seq }, token }),
+			const w = await api.authed((token) =>
+				api.http.once<{ read_seq: number }>({ method: 'PUT', path: `${this.#path}/read`, body: { seq }, token }),
 			);
+			this.#moved(w.read_seq);
 		} catch (e) {
 			if (this.#read === seq) this.#read = was;
 			throw e;
 		}
+	}
+
+	#moved(seq: number): void {
+		this.#state.readTo(seq);
+		this.#host.read(this.name, seq);
 	}
 
 	// Live.
@@ -443,9 +563,23 @@ export class Room {
 
 	/** @internal */
 	viewerChanged(): void {
+		this.#read = 0;
+		for (const [id, o] of this.#outbox) {
+			const waits = o.status === 'held' || o.status === 'rejected';
+			if (waits && !this.#host.sessions.isMe(o.event?.sender?.id)) this.#outbox.delete(id);
+		}
+		this.#heldAt = 0;
+		if (this.#opened) this.#open();
 		this.timeline.viewerChanged();
 		for (const list of this.#lists) list.viewerChanged();
 		this.#state.viewerChanged();
+	}
+
+	/** @internal The server says how far this participant has read, here or in another tab. */
+	readTo(seq: number): void {
+		// Of a room that is not live nobody would tell that it began again.
+		if (this.#held) this.#read = Math.max(this.#read, seq);
+		this.#state.readTo(seq);
 	}
 
 	/** @internal */
@@ -472,6 +606,7 @@ export class Room {
 			this.#wasDown = false;
 			this.#heard(generation, head, this.#subLife);
 			this.timeline.subscribed(head, floor);
+			this.#open();
 		},
 		onHead: (head, floor, generation) => {
 			this.#heard(generation, head);
@@ -521,6 +656,7 @@ export class Room {
 			this.timeline.deleted();
 		}
 		this.#state.changed(change);
+		this.#host.changed(this.name, change);
 	}
 
 	/**
@@ -540,6 +676,7 @@ export class Room {
 		this.#forget();
 		for (const list of this.#lists) list.restarted();
 		this.timeline.replaced(head);
+		this.#host.replaced(this.name);
 		this.#state.reread();
 	}
 
@@ -559,9 +696,54 @@ export class Room {
 
 	/** The seqs and ids known are of a room that is gone. */
 	#forget(): void {
+		this.#gone++;
 		this.#read = 0;
+		this.#state.forget();
 		this.#reactions.clear();
 		for (const [id, o] of this.#outbox) if (o.event) this.#outbox.delete(id);
+	}
+
+	/** The room is shown: its visitor's messages that wait belong there. */
+	#open(): void {
+		this.#opened = true;
+		if (!this.#host.sessions.participant || Date.now() - this.#heldAt < HELD_GAP_MS) return;
+		this.#heldAt = Date.now();
+		this.held().catch(() => {}); // the room is there without them
+	}
+
+	#tookHeld(held: Outgoing[], began: number): void {
+		const before = new Map(this.#outbox);
+		this.#outbox.clear();
+		for (const o of held) {
+			// It may have been let through while the answer was on its way.
+			if (this.#settled.has(o.id) || this.#find(o.id)) continue;
+			const was = before.get(o.id);
+			this.#outbox.set(o.id, was && (was.status === 'pending' || was.status === o.status) ? was : o);
+		}
+		const me = this.#host.sessions.participant?.id;
+		for (const [id, o] of before) {
+			if (this.#outbox.has(id)) continue;
+			// What waits no more is in the log, or was dropped.
+			const over = (o.status === 'held' || o.status === 'rejected') && o.event?.sender?.id === me;
+			if (!over || (o.since ?? 0) >= began) this.#outbox.set(id, o);
+		}
+		this.#changed();
+	}
+
+	/** Reads a message anew that was hidden and is shown again. */
+	#reveal(id: string, seq: number): void {
+		if (this.#revealing.has(id)) return;
+		this.#revealing.add(id);
+		const gone = this.#gone;
+		// Everybody who is there hears of it at once.
+		setTimeout(async () => {
+			const page = await this.#log({ after: seq - 1, limit: 1 }, true).catch(() => null);
+			this.#revealing.delete(id);
+			const e = page?.events.find((x) => x.id === id);
+			if (!e || gone !== this.#gone) return; // it stays hidden here until it is read again
+			this.timeline.replace(e);
+			for (const list of this.#lists) list.replace(this.#message(e));
+		}, Math.random() * REVEAL_SPREAD_MS);
 	}
 
 	#stopped(id: string): void {
@@ -602,7 +784,9 @@ export class Room {
 		try {
 			return await this.#write(o.draft, o.id, (event) => {
 				o.event = event;
-				if (this.timeline.awaits(event.seq)) this.#progress(o, 'sent', null);
+				o.since = Date.now();
+				if (event.seq === 0) this.#progress(o, 'held', null);
+				else if (this.timeline.awaits(event.seq)) this.#progress(o, 'sent', null);
 				else this.#outbox.delete(o.id);
 			});
 		} catch (e) {
@@ -623,6 +807,12 @@ export class Room {
 			});
 			this.#state.wrote();
 			stored?.(event);
+			if (event.seq === 0) {
+				// It is not in the log: it waits, or it took back something that did.
+				if (draft.type === 'm.redaction' && draft.target) this.#outbox.delete(draft.target);
+				this.#changed();
+				return event;
+			}
 			this.#spread(event);
 			this.timeline.receive(event);
 			this.#changed();
@@ -634,7 +824,7 @@ export class Room {
 	}
 
 	#deliver(event: ReturnType<typeof encodeDraft>): Promise<FluxEvent> {
-		const { http, sessions, socket, sendAttempts, retryDelay } = this.#host;
+		const { api, sessions, socket, sendAttempts, retryDelay } = this.#host;
 		const attempt = async (n: number): Promise<FluxEvent> => {
 			// A socket that just failed may look open for a while: retry over HTTP.
 			if (n === 0 && socket.ready) {
@@ -645,8 +835,8 @@ export class Room {
 					await sessions.renew(sessions.current?.token);
 				}
 			}
-			const w = await this.#authed((token) =>
-				http.once<{ event: WireEvent }>({
+			const w = await api.authed((token) =>
+				api.http.once<{ event: WireEvent }>({
 					method: 'POST',
 					path: `${this.#path}/events`,
 					body: event,
@@ -670,44 +860,13 @@ export class Room {
 		});
 	}
 
-	/** Makes a call with the session's token, and once more with a new one after a 401. */
-	async #authed<T>(call: (token: string) => Promise<T>): Promise<T> {
-		const { sessions } = this.#host;
-		const s = await sessions.get();
-		try {
-			return await call(s.token);
-		} catch (e) {
-			if (!isFluxError(e, 'unauthenticated')) throw e;
-			return call((await sessions.renew(s.token)).token);
-		}
-	}
-
 	#get<T>(
 		path: string,
 		query: Request['query'],
 		signal: AbortSignal | undefined,
-		opts: { mine?: boolean; fresh?: boolean } = {},
-	): Promise<{ answer: T; shared: boolean }> {
-		const { http } = this.#host;
-		return retrying(3, this.#host.retryDelay, signal, async () => {
-			const r: Request = {
-				method: 'GET',
-				path: this.#path + path,
-				query: query ?? {},
-				fresh: opts.fresh ?? false,
-				signal,
-			};
-			// A read that must be fresh carries the token so a shared cache lets it by.
-			if (this.#host.bare() && !opts.fresh && !(opts.mine && this.#host.sessions.current)) {
-				try {
-					return { answer: await http.once<T>(r), shared: true };
-				} catch (e) {
-					if (!isFluxError(e, 'unauthenticated')) throw e;
-					this.#host.refuseBare();
-				}
-			}
-			return { answer: await this.#authed((token) => http.once<T>({ ...r, token })), shared: false };
-		});
+		opts: { mine?: boolean; fresh?: boolean; session?: boolean } = {},
+	): Promise<Answer<T>> {
+		return this.#host.api.get<T>(this.#path + path, query, signal, opts);
 	}
 
 	async #log(query: LogQuery, fresh: boolean): Promise<LogPage> {
@@ -740,7 +899,25 @@ export class Room {
 		this.#note(e);
 		if (e.sender) this.#stopped(e.sender.id);
 		for (const list of this.#lists) list.receive(e, () => this.#message(e));
+		const waited = this.#outbox.get(e.id);
+		if (waited?.status === 'held' || waited?.status === 'rejected') {
+			this.#outbox.delete(e.id);
+			this.#settled.add(e.id);
+			this.#changed();
+		}
+		this.#state.heard(e);
+		this.#host.heard(this.name, e);
 		if (e.type === 'm.redaction' && e.target) this.#reactions.delete(e.target);
+	}
+
+	#find(id: string): Message | undefined {
+		const m = this.timeline.find(id);
+		if (m) return m;
+		for (const list of this.#lists) {
+			const found = list.find(id);
+			if (found) return found;
+		}
+		return undefined;
 	}
 
 	#message(e: FluxEvent): Message {
@@ -761,8 +938,10 @@ export class Room {
 			content: e.content,
 			thread: e.thread,
 			replyTo: e.replyTo,
+			mentions: e.mentions,
 			edited: e.editedSeq !== null,
 			redacted: e.redacted,
+			hidden: e.held && !e.redacted,
 			reactions: e.reactions,
 			myReactions: mine,
 			replyCount: e.replyCount,

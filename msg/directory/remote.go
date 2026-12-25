@@ -222,7 +222,12 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			RoomList bool `json:"roomList"`
 			Files    bool `json:"files"`
 		} `json:"features"`
-		// The control plane does not have these yet. What is absent is the default.
+		// Empty, and absent from a control plane that has none, is the default.
+		Limits struct {
+			Participant string `json:"participant"`
+			Room        string `json:"room"`
+		} `json:"limits"`
+		// What is absent is the default. An empty `repeat` is not one.
 		Moderation struct {
 			Mode      ModerationMode `json:"mode"`
 			Reports   Access         `json:"reports"`
@@ -248,12 +253,12 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			MaxAge:    time.Duration(a.Retention.MaxAgeSeconds) * time.Second,
 			MaxEvents: a.Retention.MaxEvents, MaxBytes: a.Retention.MaxBytes,
 		},
-		// The control plane has no Limits, so they are the defaults.
 		Features:   Features(a.Features),
 		Moderation: Moderation(a.Moderation),
 		Files:      Files(a.Files),
 	}
-	if err := errors.Join(sameID(id, a.ID), b.Normalize()); err != nil {
+	err := errors.Join(readRate(&b.Limits.Participant, a.Limits.Participant), readRate(&b.Limits.Room, a.Limits.Room))
+	if err := errors.Join(err, sameID(id, a.ID), b.Normalize()); err != nil {
 		return nil, r.odd("GetBoard", id, err)
 	}
 	if len(a.AnonymousSecret) > 0 {
@@ -261,6 +266,13 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		r.tenants.put(b.Tenant, &Tenant{ID: b.Tenant, Secret: a.AnonymousSecret})
 	}
 	return b, nil
+}
+
+func readRate(to *ratelimit.Rate, s string) error {
+	if s == "" {
+		return nil
+	}
+	return to.UnmarshalText([]byte(s))
 }
 
 func (r *Remote) getTenant(ctx context.Context, id string) (*Tenant, error) {

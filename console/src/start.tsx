@@ -6,6 +6,7 @@ import { Failure, failure } from './api/failure.ts';
 import { fixed, passes } from './api/pass.ts';
 import { Console } from './app.tsx';
 import { abilities, type App, AppProvider, type Info } from './context.tsx';
+import { t, useLanguage } from './i18n/index.ts';
 import { useLoad } from './load.ts';
 import { Button, Loading, Problem } from './ui/index.tsx';
 
@@ -46,13 +47,14 @@ export async function readInfo(): Promise<Info> {
 	try {
 		res = await fetch('/console.json');
 	} catch {
-		throw new Failure('network', 'The control plane did not answer.');
+		throw new Failure('network', t.errors.control);
 	}
-	if (!res.ok || !res.headers.get('content-type')?.includes('json')) throw new Failure(`http_${res.status}`, 'What serves this page is not the control plane of flux.');
+	if (!res.ok || !res.headers.get('content-type')?.includes('json')) throw new Failure(`http_${res.status}`, t.errors.notControl);
 	return res.json();
 }
 
 export function Start({ transport }: { transport?: Transport }) {
+	useLanguage(); // Everything below is rendered again when it changes.
 	const control = useMemo(() => createControl(transport ?? controlTransport([watchSession])), [transport]);
 	const start = useLoad('start', async (): Promise<App | 'nobody'> => {
 		const info = await readInfo();
@@ -76,11 +78,11 @@ export function Start({ transport }: { transport?: Transport }) {
 	if (start.data === 'nobody') {
 		return (
 			<div className="gate">
-				<h1>Not signed in</h1>
-				<p>You came back from signing in, and the control plane does not know you. The browser may be refusing its cookie, or your account may have no part in this tenant.</p>
+				<h1>{t.start.notSignedIn}</h1>
+				<p>{t.start.notKnown}</p>
 				<div>
 					<Button look="primary" onClick={signIn}>
-						Sign in
+						{t.start.signIn}
 					</Button>
 				</div>
 			</div>
