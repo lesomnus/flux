@@ -35,8 +35,8 @@ export function duration(seconds: number): string {
 export function ago(at: Date, now = new Date()): string {
 	const s = Math.round((at.getTime() - now.getTime()) / 1000);
 	if (Math.abs(s) < 45) return s <= 0 ? t.time.now : t.time.soon;
-	const [n, unit] = spans.find(([n]) => Math.abs(s) >= n) ?? [60, 'minute'];
-	return new Intl.RelativeTimeFormat(locale).format(Math.sign(s) * Math.max(1, Math.round(Math.abs(s) / n)), unit === 'second' ? 'minute' : unit);
+	const [n, unit] = spans.find(([n, unit]) => Math.abs(s) >= n && unit !== 'second') ?? [60, 'minute'];
+	return new Intl.RelativeTimeFormat(locale).format(Math.sign(s) * Math.max(1, Math.round(Math.abs(s) / n)), unit);
 }
 
 export function when(at: Date): string {

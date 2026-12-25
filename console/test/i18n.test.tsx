@@ -71,6 +71,8 @@ describe('the language', () => {
 		expect([count(12_900), compact(12_900), size(1536), duration(5400), duration(2_592_000)]).toEqual(['12,900', '1.3만', '1.5 KiB', '1.5시간', '30일']);
 		const now = new Date('2026-12-25T00:00:00Z');
 		expect(ago(new Date('2026-12-24T22:00:00Z'), now)).toBe('2시간 전');
+		// Between the moment that is now and a whole minute.
+		expect(ago(new Date('2026-12-24T23:59:10Z'), now)).toBe('1분 전');
 		expect(rateText('120/m:20')).toBe('분당 120개, 한꺼번에 20개');
 	});
 	it('changes under a form without emptying it', async () => {

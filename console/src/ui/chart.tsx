@@ -11,7 +11,7 @@ export interface Bar {
 // About as wide as it is shown, so that its text is about as large as said.
 const W = 340;
 const H = 130;
-const left = 44;
+const left = 52;
 const bottom = 20;
 const top = 8;
 

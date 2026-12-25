@@ -258,7 +258,7 @@ function Theme() {
 function LanguageSwitch() {
 	const v = useLanguage();
 	return (
-		<SelectField label={v === 'en' ? t.nav.language : `${t.nav.language} (Language)`} value={v} onChange={(e) => chooseLanguage(e.target.value as Language)}>
+		<SelectField label={t.nav.language} value={v} onChange={(e) => chooseLanguage(e.target.value as Language)}>
 			{languages.map((l) => (
 				<option key={l.value} value={l.value} lang={l.value}>
 					{l.label}

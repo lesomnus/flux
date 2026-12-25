@@ -1,7 +1,7 @@
 // What staff decide on: messages that wait, those that were reported, and the
 // words that a board does not want.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Decided, FilterAction, Held as HeldItem, Reported } from '../api/admin.ts';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useArea } from '../context.tsx';
@@ -18,6 +18,12 @@ const pageSize = 50;
 
 /** Reads a list again now and then, unless somebody is further down in it or busy with one of it. */
 function useFresh(list: Paged<unknown>, busy: boolean) {
+	const { matters } = useArea();
+	const n = list.items?.length;
+	useEffect(() => {
+		// So that the number beside the page's name is not behind the page.
+		if (n !== undefined) matters.reload();
+	}, [n, matters.reload]);
 	useEvery(20_000, () => {
 		if (!busy && !list.loading && (list.items?.length ?? 0) <= pageSize) list.reload();
 	});
@@ -48,7 +54,8 @@ function BoardFilter() {
 }
 
 function Place({ board, room }: { board: string; room: string }) {
-	const { base, boardName } = useArea();
+	const { base, boardName, gone } = useArea();
+	if (gone(board)) return <span>{`${boardName(board)} / ${room}`}</span>;
 	return <Link to={roomPath(base, board, room)}>{`${boardName(board)} / ${room}`}</Link>;
 }
 

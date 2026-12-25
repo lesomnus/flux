@@ -1,0 +1,42 @@
+# The console in a browser against the whole stack. It builds roster and takes
+# minutes, so not on every push: at night, and when somebody asks for it.
+name: console e2e
+
+on:
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: console-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci
+        working-directory: console
+      - run: npx playwright install --with-deps chromium-headless-shell
+        working-directory: console
+      # The pictures have Korean in them.
+      - run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - run: console/e2e/run.sh
+        env:
+          SHOTS: ${{ github.workspace }}/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 7

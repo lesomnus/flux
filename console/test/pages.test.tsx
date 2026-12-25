@@ -43,7 +43,7 @@ describe('what is shown to whom', () => {
 		open(`/boards/${blog}/room?name=post-1`, 'moderator');
 		await screen.findByRole('button', { name: 'Close…' });
 		expect(screen.queryByRole('button', { name: 'Delete…' })).toBeNull();
-		expect(screen.queryByText('Who may write and react in this room')).toBeNull();
+		expect(screen.queryByText('Settings of this room alone')).toBeNull();
 	});
 });
 

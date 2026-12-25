@@ -390,7 +390,7 @@ export const en = {
 		deleteWarn: 'The room goes with its messages, its settings and everybody’s read position. Bans and roles that name it stay. If somebody writes to it again, it starts over, empty.',
 		wasDeleted: 'The room is deleted.',
 
-		policy: 'Who may write and react in this room',
+		policy: 'Settings of this room alone',
 		policyHint: 'In an announcement room only writers write and anyone may react. Other servers notice a change within about 10 seconds when they do not hear of it at once.',
 		makeAnnouncement: 'Make it an announcement room',
 		followBoard: 'Follow the board again',

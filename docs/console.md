@@ -12,7 +12,11 @@ database of its own. It calls two things from the browser:
 
 A pass is held in the page's memory, for 5 minutes, and is asked for again before
 it ends or when it is refused. No token is in the browser's storage; the chosen
-colours and the time of the last sign-in are.
+theme, the language and the time of the last sign-in are.
+
+It is in English and Korean: the first of the browser's languages that it has, or the
+one chosen at the bottom left, which that browser remembers. What a server says when it
+refuses something is in English in either.
 
 What a person may not do is not shown, going by `StaffService/Me`. That is for
 their convenience: the two servers refuse it in any case.
@@ -25,21 +29,38 @@ their convenience: the two servers refuse it in any case.
 | --- | --- |
 | Boards | make one, change every setting of it, copy its id and the snippet that embeds it, delete it |
 | Rooms of a board | look one up by the beginning of its name; set one up, for announcements or not, before anybody writes |
-| A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; its own rule for who writes and reacts, with one button for announcements; close, reopen, delete |
+| A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; its own rule for who writes, who reacts and what waits, with one button for announcements; its pinned messages; close, reopen, delete |
+| Blocklist of a board | add words, many at once; say what each does; delete them |
+| Waiting messages | what waits for approval and why; approve or reject one or many |
+| Reports | the reported messages with their reasons; dismiss the reports or remove the message |
+| Webhooks | add one and get its secret, shown once; turn it off and on, send a test, see the deliveries of the last day; how to check a signature |
 | Keys | issue one from a public key, or an HS256 secret that is shown once; rename, revoke; how to sign a user token |
 | Participants | find one by name, by participant id or by the site's own user id; what they wrote, their bans and roles |
 | Bans and mutes | make one for all boards, a board or a room, with an end or without; lift it |
 | Roles | give or take away writer and moderator, by participant or by the site's own user id |
 | Usage | events, active participants and bytes a day, and totals by board |
 | Staff log | who did what at the message server |
+| Change history | who created, changed or deleted boards and keys, and which settings, from the control plane's trail |
 | Staff | the customer's people who have signed in here, and a link to roster, where people are managed |
 
-A moderator (`flux-moderator`) has no keys, no staff log and no way to change a
+Beside Waiting messages and Reports is how many there are, up to `100+`, asked for once
+a minute.
+
+A moderator (`flux-moderator`) has no keys, no webhooks, no staff log, no change history
+and no way to change a
 board or a room's rule, to delete a room or to give a role, though they see who has
-one. They read, remove, ban and mute, and close and reopen rooms.
+one. They read, approve, reject, remove, ban and mute, keep the blocklists, and close
+and reopen rooms.
 
 ![A room](console/room.png)
+![Waiting messages](console/held.png)
+![Reports](console/reports.png)
 ![Usage](console/usage.png)
+
+In Korean:
+
+![보드 설정](console/ko-board-settings.png)
+![승인 대기](console/ko-held.png)
 
 ## The operator
 
@@ -115,8 +136,17 @@ type; these tell it what to call:
 
 `npm test` runs the data layer and the pages against stand-ins. `npm run e2e` puts
 the stack up under a project of its own, signs in as `alice`, `mia` and `olga` in a
-headless browser, goes through the console and takes the stack down; CI does not
-run it. The client of the control plane is generated from `control/proto`:
+headless browser, goes through the console in both languages and takes the stack down.
+CI runs it at night and when asked to (`console-e2e.yml`), not on every push, as it builds
+roster. `SHOTS=dir` keeps pictures; those with Korean need a font that has it, such as
+`fonts-noto-cjk`.
+
+What a person reads is in `src/i18n/en.tsx` and `ko.tsx`, and nowhere else. `t` is the
+language in use: read it while rendering and not at the top of a module, where it stays
+what it was. A message that is missing in Korean does not typecheck, and a test looks for
+empty and untranslated ones. Numbers, dates and durations go through `src/format.ts`.
+
+The client of the control plane is generated from `control/proto`:
 
 ```sh
 cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool pd gen --ts .
@@ -132,14 +162,18 @@ cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool 
 | the figures of a server | of the one that answered. Several servers are not added up |
 | names of deleted boards | not kept: usage and the log show the beginning of the id |
 | two people changing one board | the second is told that it has changed, and starts from what is there now |
-| lists | a page at a time, with a button for more. Nothing refreshes by itself |
+| lists | a page at a time, with a button for more. Waiting messages, reports and deliveries load again every 20 s while only the first page is shown and the tab is visible; nothing else refreshes by itself |
+| the numbers of waiting messages and reports | up to a minute behind, and `100+` for more than 100 |
+| deciding on many messages | 100 a call, one after the other. When one fails the rest are still decided on, and the page says how many were not |
+| pinned messages | read as a visitor would, so only of boards with public reading that allow the console's address |
+| change history | which settings, not from what to what |
+| what waits on a deleted board | stays in the list until it is decided on or 30 days old |
 
 ## Not here
 
 - Making a tenant, inviting people, giving them their staff roles: at roster.
-- The trail of changes to boards and keys. The control plane keeps it
-  (`AuditService`) and no page shows it.
 - Writing a message. Staff take part through the site like anybody else.
 - Changing the configuration of a server: it is shown and is changed in its file.
 - Graphs of a server over time.
-- Languages other than English.
+- Changing the address, the kinds or the secret of a webhook: add another and delete it.
+- Languages other than English and Korean.
