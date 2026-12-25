@@ -25,6 +25,7 @@ import (
 	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/reindex"
 	"github.com/lesomnus/flux/msg/session"
+	"github.com/lesomnus/flux/msg/stats"
 	"github.com/lesomnus/flux/msg/store"
 	"github.com/lesomnus/flux/msg/webhook"
 )
@@ -35,11 +36,11 @@ func main() {
 		command = os.Args[1]
 	}
 	jobs := map[string]func(context.Context, []string, func(string) string, io.Writer) error{
-		"sweep": sweep, "reindex": refill, "export": export, "purge": purge,
+		"sweep": sweep, "reindex": refill, "export": export, "purge": purge, "rollup": rollup,
 	}
 	job := jobs[command]
 	if command != "serve" && job == nil {
-		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep|reindex|export|purge [flags]")
+		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep|reindex|rollup|export|purge [flags]")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -74,6 +75,7 @@ type config struct {
 	natsURL        string
 	natsCreds      string
 	webhooksInside bool
+	rollupEvery    time.Duration
 	files          filesConfig
 }
 
@@ -114,6 +116,7 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	duration(&c.presenceEvery, "presence-interval", "FLUX_PRESENCE_INTERVAL", 10*time.Second, "how often presence counts are sent")
 	duration(&c.shutdownDelay, "shutdown-delay", "FLUX_SHUTDOWN_DELAY", 0, "how long to go on serving after SIGTERM with /healthz saying no, so that a balancer notices")
 	duration(&c.shutdownGrace, "shutdown-grace", "FLUX_SHUTDOWN_GRACE", 10*time.Second, "how long open requests and sockets get at the end")
+	duration(&c.rollupEvery, "rollup-interval", "FLUX_ROLLUP_INTERVAL", stats.DefaultInterval, "how often the analytics are filled in; 0 leaves it to flux rollup")
 	fs.TextVar(&c.logLevel, "log-level", c.logLevel, "debug, info, warn or error ($FLUX_LOG_LEVEL)")
 	fs.StringVar(&c.logFormat, "log-format", env("FLUX_LOG_FORMAT", "text"), "text or json ($FLUX_LOG_FORMAT)")
 	errs = append(errs, c.soft.flags(fs, getenv), c.files.flags(fs, getenv))
@@ -251,6 +254,9 @@ func serve(ctx context.Context, args []string) error {
 		go c.soft.sweeper(st, dir, log, reg).Run(ctx)
 	}
 	go reindex.New(reindex.Config{Store: st, Directory: dir, Log: log, Metrics: reg}).Run(ctx)
+	if c.rollupEvery > 0 {
+		go stats.New(stats.Config{Store: st, Log: log, Interval: c.rollupEvery, Sockets: app.Sockets, Metrics: reg}).Run(ctx)
+	}
 	front := &drain{next: app}
 	srv := newServer(front, slog.NewLogLogger(handler, slog.LevelWarn))
 	l, err := net.Listen("tcp", c.listen)

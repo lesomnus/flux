@@ -71,6 +71,7 @@ func (s *Store) Erase(ctx context.Context, tenant, participant string, until tim
 	jobs := []job{
 		{`read_markers`, `participant_id = $2 AND room_id IN (SELECT id FROM rooms WHERE tenant = $1)`, []any{tenant, participant}},
 		{`reports`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
+		{`stats_writers`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
 	}
 	boards, err := s.mentionedOn(ctx, tenant)
 	if err != nil {
@@ -225,6 +226,12 @@ func (s *Store) PurgeTenant(ctx context.Context, tenant string, until time.Time)
 		}
 		if more {
 			continue
+		}
+		// Once more, as msg/stats may have counted what the rooms still had.
+		for _, t := range []string{`stats_days`, `stats_rooms`, `stats_writers`} {
+			if done, err := s.deleteAll(ctx, until, purgeBatch, t, `tenant = $1`, tenant); err != nil || !done {
+				return out, err
+			}
 		}
 		// After the rooms, whose events hand most of them over already.
 		if out.Done, err = s.dropFiles(ctx, until, `tenant = $1`, tenant); err != nil {

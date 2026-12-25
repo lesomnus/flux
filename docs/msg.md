@@ -54,6 +54,7 @@ variable, since flags show in the process list.
 | `FLUX_SWEEP_INTERVAL` | `-sweep-interval` | `30s` | |
 | `FLUX_SWEEP_ROOMS` | `-sweep-rooms` | `5000` | how many rooms a sweep looks at |
 | `FLUX_SWEEP_BATCH` | `-sweep-batch` | `1000` | about how many events go in one transaction, while which the room takes no sends |
+| `FLUX_ROLLUP_INTERVAL` | `-rollup-interval` | `1m` | how often the [analytics](analytics.md) are filled in. `0` leaves it to `flux rollup`, and samples no sockets |
 | `FLUX_RATE_SESSIONS` | `-rate-sessions` | `300/m:100` | sessions opened per client address |
 | `FLUX_RATE_SOCKETS` | `-rate-sockets` | `300/m:100` | sockets opened per client address |
 | `FLUX_RATE_TYPING` | `-rate-typing` | `2/s:10` | typing signals per socket |
@@ -292,6 +293,8 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_webhooks_disabled_total` | webhooks turned off since they kept failing |
 | `flux_sweeps_total{result}`, `flux_sweep_{rooms,events,bytes,failed_rooms}_total` | retention, of the turns this server took |
 | `flux_sweep_age_seconds` | since when every room was looked at by this server. Each has its own circle, so take the least of them |
+| `flux_rollups_total{result}`, `flux_rollup_events_total`, `flux_rollup_missed_total` | the analytics: turns of this server at counting, what it counted, and what retention had removed before |
+| `flux_rollup_age_seconds` | since when everything is counted for the analytics. Every server says the same |
 | `flux_directory_age_seconds` | since the control plane last said what changed, or the directory file was last read and good |
 | `flux_directory_lookups_total{kind,result}` | with a control plane: `hit`, `stale`, `miss` |
 | `flux_directory_calls_total{method,result}` | calls to it |
@@ -399,6 +402,7 @@ or to erase, and one of them does it.
 | `msg/retention` | goes around the rooms; what a sweep removes is decided in `Store.SweepRoom`, under the room's lock |
 | `msg/ratelimit` | token buckets in memory |
 | `msg/search` | cuts texts into pairs of characters, reads queries, and has the last word on whether one is in a text. The index is `msg/store/search.go` |
+| `msg/stats` | goes around the rooms and counts for the [analytics](analytics.md); the counting is `msg/store/stats.go` |
 | `msg/reindex` | fills the search index in for a board that turned search on, and erases it for one that turned it off |
 | `msg/moderation` | finds words and links in a text, and knows of nothing else |
 | `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go |
@@ -438,6 +442,10 @@ is due. Readers get the files from the column `events.files`; a link is made for
 Usage per day is counted in memory and added to `usage_days` every 10 s, so a send
 writes no counter that others wait for. `usage_active` has who was counted today, and
 is emptied after two days.
+
+Analytics are made afterwards, from the logs: `stats_cursors` has for each room the seq up to which
+it is counted, and moves in the transaction that adds to `stats_days`. So nothing is counted twice,
+whoever counts and however often it is interrupted, and no send knows of it.
 
 An original text stays in its row when the message is edited, and nobody can read
 it over the protocol but in an export. A redaction erases it, and its edits.
