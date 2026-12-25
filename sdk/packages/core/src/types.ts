@@ -249,7 +249,7 @@ export interface MessageDraft {
 	 * Files to go with it: what `room.upload()` gave, or a `File` or `Blob` to upload
 	 * first. The message shows at once and goes out when all are there.
 	 */
-	files?: readonly (import('./files.ts').Upload | Blob | { readonly id: string })[];
+	files?: readonly (import('./files.ts').Upload | Blob | import('./files.ts').LocalFile | { readonly id: string })[];
 }
 
 /** What may be written with `room.sendEvent`. */

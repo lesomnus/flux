@@ -1,6 +1,6 @@
 import { asFluxError, FluxError, isFluxError } from './errors.ts';
 import type { Answer, Api } from './api.ts';
-import { checkCount, Upload, UploadList, type UploadOptions } from './files.ts';
+import { checkCount, isSource, type LocalFile, Upload, UploadList, type UploadOptions } from './files.ts';
 import { type Request, retrying } from './http.ts';
 import { type ListHost, type ListOptions, MessageList, type Page } from './list.ts';
 import { type Attached, heldBack, type Outgoing, outgoingView } from './outbox.ts';
@@ -359,7 +359,7 @@ export class Room {
 		const draft = typeof message === 'string' ? { body: message } : message;
 		const o: Outgoing = {
 			id: uuidv7(),
-			draft: { ...draft, type: 'm.message', files: draft.files?.map((f) => (f instanceof Blob ? this.upload(f) : f)) },
+			draft: { ...draft, type: 'm.message', files: draft.files?.map((f) => (isSource(f) ? this.upload(f) : f)) },
 			ts: new Date().toISOString(),
 			status: 'pending',
 			event: null,
@@ -401,7 +401,7 @@ export class Room {
 	 * board does not take fails before anything is sent, with `forbidden`,
 	 * `too_large` or `invalid` and a `reason`.
 	 */
-	upload(file: Blob, options?: UploadOptions): Upload {
+	upload(file: Blob | LocalFile, options?: UploadOptions): Upload {
 		const { api } = this.#host;
 		const upload = new Upload({ path: this.#path, api, limits: () => this.#limits() }, file, options);
 		this.#uploads.add(upload);

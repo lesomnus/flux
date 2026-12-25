@@ -1,5 +1,5 @@
 import { asFluxError, type FluxError } from './errors.ts';
-import { Derived, type Store } from './store.ts';
+import { type Activity, Derived, isActive, type Store } from './store.ts';
 import type { FluxEvent, RoomChange } from './types.ts';
 
 /** What every list of the board's has in its snapshot. */
@@ -50,6 +50,8 @@ export interface PagedHost<T> {
 	read(o: { limit: number; cursor?: string }): Promise<ItemPage<T>>;
 	/** The participant now. */
 	me(): string | null;
+	/** Says when nobody looks, where there is no `document` to ask. */
+	activity?: Store<Activity> | undefined;
 	/** What was heard from this time on. */
 	since(at: number): Happening[];
 	attach(list: Paged<T, any>): () => void;
@@ -247,6 +249,7 @@ export abstract class Paged<T, S extends PagedSnapshot> implements Store<S> {
 			this.#first !== null ||
 			this.#more !== null ||
 			(this.#error !== null && !this.#error.retryable) ||
+			!isActive(this.#host.activity) ||
 			globalThis.document?.visibilityState === 'hidden';
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const plan = () => {
@@ -261,8 +264,10 @@ export abstract class Paged<T, S extends PagedSnapshot> implements Store<S> {
 		const back = () => {
 			if (!idle() && Date.now() - this.#readAt > FOCUS_GAP_MS) void this.refresh();
 		};
+		let deaf: (() => void) | undefined;
 		if (this.#poll > 0) {
 			plan();
+			deaf = this.#host.activity?.subscribe(back);
 			globalThis.addEventListener?.('focus', back);
 			globalThis.document?.addEventListener('visibilitychange', back);
 		}
@@ -270,6 +275,7 @@ export abstract class Paged<T, S extends PagedSnapshot> implements Store<S> {
 			this.#stop = null;
 			detach();
 			clearTimeout(timer);
+			deaf?.();
 			clearTimeout(this.#soon);
 			this.#soon = undefined;
 			globalThis.removeEventListener?.('focus', back);

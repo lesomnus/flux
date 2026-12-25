@@ -4,6 +4,7 @@ export type { CountList, CountListSnapshot } from './counts.ts';
 export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason } from './errors.ts';
 export {
 	checkFile,
+	type LocalFile,
 	type Upload,
 	type UploadList,
 	type UploadListSnapshot,
@@ -26,10 +27,10 @@ export {
 	type SearchSnapshot,
 	type Segment,
 } from './search.ts';
-export type { SessionSnapshot } from './session.ts';
+export type { SessionKeeper, SessionSnapshot } from './session.ts';
 export type { ConnectionSnapshot, SocketOptions, WebSocketConstructor, WebSocketLike } from './socket.ts';
 export type { SeedStorage } from './storage.ts';
-export type { Store } from './store.ts';
+export type { Activity, Store } from './store.ts';
 export type { Timeline, TimelineOptions, TimelineSnapshot } from './timeline.ts';
 export {
 	allows,
@@ -53,4 +54,4 @@ export {
 	type RoomListing,
 	type Target,
 } from './types.ts';
-export { uuidv7 } from './uuid.ts';
+export { setRandomSource, uuidv7 } from './uuid.ts';
