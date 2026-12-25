@@ -206,3 +206,8 @@ checked, by whom, and how far the real number can be from the stated one.
 | a page with its comments in it | | | they are there three times: as HTML, as data for the script, and as JSON-LD. 20 comments of 200 characters make some 50 kB, 9 kB with gzip, 12 kB of it styles |
 | an import into a room with news | | | nobody is notified for it, but a notification that waits just then counts what was imported as well |
 | the tags: the bell | read once there is a session, and 2 s after writing where that follows the room | in the browser | what is changed in another tab shows on a reload. For who follows the room and has no push messages in this browser a line comes in below the title, and moves what is under it |
+| SDK: `close()` | at once | reads and waiting tries end with `closed` | a write that is on its way is not cut off, and holds a Node process for 15 s at most |
+| React Native: an app in the background | the socket goes 3 s after it left the screen (`backgroundGrace`) | by a timer, or on coming back when the system had stopped the app | `presence` counts them until then, and so do notifications: one that is due in those seconds is not sent |
+| React Native: messages not sent yet | in memory only | | lost when the system or the person ends the app. There is no outbox on the disk |
+| React Native: an upload | goes on as long as the system lets the app run | 3 tries | each begins from zero. There are no uploads in the background |
+| React Native: `useUnreadBadge` | the latest 200 rooms or mentions, every 30 s (`poll`) | while the app is in front | the number is never more for `rooms` and `mentions`. In the background it stands still |

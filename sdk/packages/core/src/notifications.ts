@@ -49,7 +49,7 @@ export class Notifications {
 
 	#write<T>(method: Request['method'], path: string, body: unknown): Promise<T> {
 		const api = this.#api;
-		return retrying(3, api.retryDelay, undefined, () =>
+		return retrying(3, api.retryDelay, undefined, api.http.closing, () =>
 			api.authed((token) => api.http.once<T>({ method, path: this.#path + path, body, token })),
 		);
 	}

@@ -217,7 +217,7 @@ export class Upload implements Store<UploadSnapshot> {
 		const { file } = this.getSnapshot();
 		if (shape && file.width === null) this.#set({ file: { ...file, ...shape } });
 
-		return retrying(TRIES, api.retryDelay, signal, async () => {
+		return retrying(TRIES, api.retryDelay, signal, api.http.closing, async () => {
 			// The same URL is good for another try.
 			if (!this.#ticket || Date.now() > this.#ticket.until) {
 				const body = { name: file.name, size: file.size, type: file.type, ...shape };

@@ -10,6 +10,7 @@ no components and no CSS.
 | `@lesomnus/flux-react` | hooks over it, for React 18 or later |
 | [`@lesomnus/flux-elements`](#tags-to-paste) | `<flux-comments>`, `<flux-chat>` and `<flux-count>`, for any page. No framework |
 | [`@lesomnus/flux-push`](#notifications) | push messages, with the service worker that shows them |
+| [`@lesomnus/flux-react-native`](../docs/mobile.md) | the client and the hooks for apps in React Native and Expo: storage, background, files, lists |
 | [`@lesomnus/flux-server`](#the-sites-backend) | signs who a user is; for the site's backend, on Node 22 or later |
 | [`@lesomnus/flux-admin`](#administration) | rooms, roles, bans, usage; for a backend or a console. No dependencies |
 

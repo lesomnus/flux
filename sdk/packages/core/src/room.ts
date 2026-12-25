@@ -220,6 +220,7 @@ export class Room {
 					page.events.sort((a, b) => a.seq - b.seq);
 					return page;
 				},
+				closing: host.api.http.closing,
 				me: () => host.sessions.participant,
 				isMe: (id) => host.sessions.isMe(id),
 				outbox: this.#outbox,
@@ -578,7 +579,7 @@ export class Room {
 		const { api, retryDelay } = this.#host;
 		const path = `${this.#path}/events/${encodeURIComponent(idOf(target))}/report`;
 		try {
-			await retrying(3, retryDelay, undefined, () =>
+			await retrying(3, retryDelay, undefined, api.http.closing, () =>
 				api.authed((token) => api.http.once({ method: 'POST', path, body: reason ? { reason } : {}, token })),
 			);
 			return true;
@@ -1048,7 +1049,7 @@ export class Room {
 			);
 			return decodeEvent(w.event);
 		};
-		return retrying(sendAttempts, retryDelay, undefined, async (n) => {
+		return retrying(sendAttempts, retryDelay, undefined, this.#host.api.http.closing, async (n) => {
 			try {
 				return await attempt(n);
 			} catch (e) {

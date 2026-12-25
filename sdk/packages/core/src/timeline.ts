@@ -56,6 +56,7 @@ export interface LogPage {
 /** @internal What a timeline needs of its room. */
 export interface TimelineHost {
 	read(q: { after?: number; before?: number; limit: number }): Promise<LogPage>;
+	closing: AbortSignal;
 	me(): Participant | null;
 	isMe(id: string | undefined): boolean;
 	outbox: Map<string, Outgoing>;
@@ -457,7 +458,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 				// Nothing after `from`, yet an event past it was announced: either a
 				// cache answered with an old page, or all of it has been removed.
 				if (stale++ < STALE_TRIES) {
-					await sleep(100 * 2 ** stale);
+					await this.#sleep(100 * 2 ** stale);
 					if (gen !== this.#gen) return;
 				} else if (at !== null) {
 					// The server keeps saying that the head is behind what was heard of:
@@ -475,6 +476,11 @@ export class Timeline implements Store<TimelineSnapshot> {
 		this.#fillSoon();
 	}
 
+	/** Shorter when the client is closed, which ends what waited. */
+	#sleep(ms: number): Promise<void> {
+		return sleep(ms, undefined, this.#host.closing).catch(() => {});
+	}
+
 	/** After a failed read: waits to try again, or gives up and says false. */
 	async #wait(e: unknown, attempt: number, gen: number): Promise<boolean> {
 		const error = asFluxError(e);
@@ -483,7 +489,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 			this.#set('error', error);
 			return false;
 		}
-		await sleep(backoff(attempt, 1_000, 30_000));
+		await this.#sleep(backoff(attempt, 1_000, 30_000));
 		return gen === this.#gen;
 	}
 

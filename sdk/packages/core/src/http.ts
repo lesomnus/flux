@@ -1,5 +1,5 @@
 import { asFluxError, FluxError, type WireError, wireError } from './errors.ts';
-import { backoff, sleep } from './util.ts';
+import { backoff, closedError, sleep } from './util.ts';
 
 /** @internal */
 export interface Request {
@@ -11,6 +11,8 @@ export interface Request {
 	/** Ask the browser's cache not to answer. */
 	fresh?: boolean;
 	signal?: AbortSignal | undefined;
+	/** Nothing is lost when it is cut off by `close()`; true for a `GET`. */
+	idle?: boolean;
 }
 
 const TIMEOUT_MS = 15_000;
@@ -22,14 +24,26 @@ export class Http {
 	readonly #base: string;
 	/** @internal */
 	readonly fetch: typeof fetch;
+	readonly #closing = new AbortController();
 
 	constructor(base: string, fetcher: typeof fetch) {
 		this.#base = base;
 		this.fetch = fetcher;
 	}
 
+	/** @internal Fires when the client is closed. */
+	get closing(): AbortSignal {
+		return this.#closing.signal;
+	}
+
+	/** Ends all reads, and all waiting for another try. What is being written gets the one try it is in. */
+	close(): void {
+		this.#closing.abort();
+	}
+
 	/** Makes one attempt. */
 	async once<T>(r: Request): Promise<T> {
+		if (this.closing.aborted) throw closedError();
 		let url = this.#base + r.path;
 		const q = new URLSearchParams();
 		for (const [k, v] of Object.entries(r.query ?? {})) {
@@ -48,6 +62,8 @@ export class Http {
 		const stop = () => abort.abort();
 		if (r.signal?.aborted) throw new FluxError('aborted', 'aborted');
 		r.signal?.addEventListener('abort', stop, { once: true });
+		const closing = (r.idle ?? r.method === 'GET') ? this.closing : undefined;
+		closing?.addEventListener('abort', stop);
 		const timer = setTimeout(stop, TIMEOUT_MS);
 		try {
 			const res = await this.fetch(url, {
@@ -79,11 +95,13 @@ export class Http {
 			return json as T;
 		} catch (e) {
 			if (r.signal?.aborted) throw new FluxError('aborted', 'aborted', { cause: e });
+			if (closing?.aborted) throw closedError();
 			if (abort.signal.aborted) throw new FluxError('network', 'timed out', { cause: e });
 			throw asFluxError(e);
 		} finally {
 			clearTimeout(timer);
 			r.signal?.removeEventListener('abort', stop);
+			closing?.removeEventListener('abort', stop);
 		}
 	}
 }
@@ -93,6 +111,7 @@ export async function retrying<T>(
 	attempts: number,
 	minDelay: number,
 	signal: AbortSignal | undefined,
+	closing: AbortSignal,
 	fn: (attempt: number) => Promise<T>,
 ): Promise<T> {
 	for (let attempt = 0; ; attempt++) {
@@ -101,7 +120,7 @@ export async function retrying<T>(
 		} catch (e) {
 			const err = asFluxError(e);
 			if (!err.retryable || attempt + 1 >= attempts || (err.retryAfter ?? 0) > MAX_WAIT_MS) throw err;
-			await sleep(Math.max(err.retryAfter ?? 0, backoff(attempt, minDelay, 10_000)), signal);
+			await sleep(Math.max(err.retryAfter ?? 0, backoff(attempt, minDelay, 10_000)), signal, closing);
 		}
 	}
 }

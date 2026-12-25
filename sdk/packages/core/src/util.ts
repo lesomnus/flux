@@ -1,19 +1,25 @@
 import { FluxError } from './errors.ts';
 
-/** @internal Waits, or rejects with `aborted` when the signal fires. */
-export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+/** @internal */
+export const closedError = (): FluxError => new FluxError('closed', 'the client is closed');
+
+/** @internal Waits, or rejects: with `aborted` when the signal fires, and with `closed` when the client is closed. */
+export function sleep(ms: number, signal?: AbortSignal, closing?: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
-		if (signal?.aborted) return reject(new FluxError('aborted', 'aborted'));
-		const done = () => {
-			signal?.removeEventListener('abort', stop);
-			resolve();
-		};
-		const stop = () => {
+		const aborted = () => over(new FluxError('aborted', 'aborted'));
+		const closed = () => over(closedError());
+		const over = (error?: FluxError) => {
 			clearTimeout(timer);
-			reject(new FluxError('aborted', 'aborted'));
+			signal?.removeEventListener('abort', aborted);
+			closing?.removeEventListener('abort', closed);
+			if (error) reject(error);
+			else resolve();
 		};
-		const timer = setTimeout(done, ms);
-		signal?.addEventListener('abort', stop, { once: true });
+		const timer = setTimeout(over, ms);
+		if (signal?.aborted) return aborted();
+		if (closing?.aborted) return closed();
+		signal?.addEventListener('abort', aborted);
+		closing?.addEventListener('abort', closed);
 	});
 }
 

@@ -81,6 +81,7 @@ export class Flux {
 	readonly #sessions: Sessions;
 	readonly #socket: Connection;
 	readonly #reads: BoardReads;
+	readonly #http: Http;
 	readonly #notifications: Notifications;
 	readonly #rooms = new Map<string, Room>();
 	readonly #make: (name: string) => Room;
@@ -125,6 +126,7 @@ export class Flux {
 		);
 
 		this.board = options.board;
+		this.#http = http;
 		this.session = sessions.state;
 		this.connection = socket.state;
 		this.#sessions = sessions;
@@ -330,8 +332,12 @@ export class Flux {
 		return this.session.getSnapshot();
 	}
 
-	/** Closes the socket and stops every timer. The client cannot be used after. */
+	/**
+	 * Closes the socket and stops every timer. The client cannot be used after: what was being read or
+	 * waited to be tried again fails with `closed`. A write that is on its way gets there, or not, as it was.
+	 */
 	close(): void {
+		this.#http.close();
 		this.#sessions.close();
 		this.#socket.dispose();
 		for (const room of this.#rooms.values()) room.dispose();

@@ -185,7 +185,7 @@ export class Sessions {
 			else if (seed) body['seed'] = seed;
 			if (this.#identity.name) body['name'] = this.#identity.name;
 
-			const open = (body: object) => this.#http.once<WireSession>({ method: 'POST', path: '/v1/session', body });
+			const open = (body: object) => this.#http.once<WireSession>({ method: 'POST', path: '/v1/session', body, idle: true });
 			let restriction: Restriction | null = null;
 			const kept = mayKeep && seed ? await this.#kept() : null;
 			const w = kept ?? await open(body).catch(async (e: unknown) => {

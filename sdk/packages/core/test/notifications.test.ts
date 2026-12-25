@@ -42,11 +42,7 @@ describe('notifications', () => {
 		const wrote = flux.room(freshRoom());
 		await wrote.send('hello');
 		await flux.room(names[2]!).send('hello');
-		let on = false;
-		await until(() => {
-			void wrote.following().then((v) => (on = v));
-			return on;
-		}, 'writing to follow the room');
+		await expect.poll(() => wrote.following(), { timeout: 8_000 }).toBe(true); // writing follows
 		expect(await flux.room(names[2]!).following()).toBe(false);
 	});
 

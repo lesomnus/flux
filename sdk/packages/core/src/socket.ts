@@ -116,6 +116,8 @@ export class Connection {
 	#answer: ReturnType<typeof setTimeout> | undefined;
 	#renewal: ReturnType<typeof setTimeout> | undefined;
 	#lingering: ReturnType<typeof setTimeout> | undefined;
+	/** Rooms that are subscribed again after a while. */
+	readonly #later = new Set<ReturnType<typeof setTimeout>>();
 	#disposed = false;
 	readonly #activity: Store<Activity> | undefined;
 	readonly #deaf: (() => void) | undefined;
@@ -451,7 +453,11 @@ export class Connection {
 		if (p.reject) {
 			p.reject(error);
 		} else if (error.retryable) {
-			setTimeout(() => this.#sub(p.room), Math.max(error.retryAfter ?? 0, backoff(1, 1_000, 5_000)));
+			const timer = setTimeout(() => {
+				this.#later.delete(timer);
+				this.#sub(p.room);
+			}, Math.max(error.retryAfter ?? 0, backoff(1, 1_000, 5_000)));
+			this.#later.add(timer);
 		} else {
 			this.#rooms.get(p.room)?.onError(error);
 		}
@@ -539,6 +545,8 @@ export class Connection {
 		clearTimeout(this.#answer);
 		clearTimeout(this.#renewal);
 		clearInterval(this.#pinger);
+		for (const t of this.#later) clearTimeout(t); // all rooms are, with the next socket
+		this.#later.clear();
 		const ws = this.#ws;
 		const was = this.#ready;
 		this.#ws = null;

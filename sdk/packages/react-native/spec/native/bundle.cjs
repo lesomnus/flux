@@ -1,4 +1,5 @@
 // Bundles entry.ts for Android as a release build has it: node spec/native/bundle.cjs <file>
+const { mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
 const Metro = require('metro');
@@ -19,6 +20,8 @@ const config = mergeConfig(getDefaultConfig(root), {
 	},
 });
 
+// Metro makes the file and not where it goes.
+mkdirSync(path.dirname(out), { recursive: true });
 Metro.runBuild(config, { entry: path.join(__dirname, 'entry.ts'), out, platform: 'android', dev: false, minify: false }).then(
 	() => process.exit(0),
 	(e) => {
