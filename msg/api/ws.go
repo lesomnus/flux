@@ -124,7 +124,7 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+	ws, err := websocket.Accept(wired{w}, r, &websocket.AcceptOptions{
 		// The board says which origins are good, and it is not known before the hello.
 		InsecureSkipVerify: true,
 	})
@@ -227,10 +227,8 @@ func (c *conn) writeAll(ctx context.Context) {
 	for {
 		select {
 		case frame := <-c.out:
-			wctx, cancel := context.WithTimeout(ctx, writeTimeout)
-			ok := send(wctx, frame)
-			cancel()
-			if !ok {
+			// The wire has a deadline. One that ends otherwise is closed under the write.
+			if !send(context.Background(), frame) {
 				return
 			}
 			continue

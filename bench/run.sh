@@ -210,6 +210,8 @@ suite() {
 	run fanout-300x50 fanout -subscribers 300 -senders 5 -rate 50
 	run fanout-1000x20 fanout -subscribers 1000 -senders 5 -rate 20
 	run fanout-1000x100 fanout -subscribers 1000 -senders 20 -rate 100
+	run fanout-200x500 fanout -subscribers 200 -senders 50 -rate 500
+	run fanout-1000x300 fanout -subscribers 1000 -senders 30 -rate 300
 	run many-rooms many-rooms -subscribers 2000 -subs 3 -rooms 2000 -senders 50 -rate 200
 	run read-messages read -view messages -concurrency 32
 	run read-messages-auth read -view messages -concurrency 32 -auth
