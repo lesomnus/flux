@@ -169,13 +169,14 @@ try {
 	await alice.goto(walk);
 	for (const said of ['The first is fine', 'The second is too soon']) {
 		await tag.getByLabel('Write a comment').fill(said);
-		await tag.getByRole('button', { name: 'Post', exact: true }).click();
+		// A tag that counts down says that the button is disabled, and takes the click all the same.
+		await tag.getByRole('button', { name: 'Post', exact: true }).click({ force: true });
 		if (said.startsWith('The first')) await tag.getByRole('listitem').getByText(said).waitFor();
 	}
-	await tag.getByText(/too fast|slow mode/i).first().waitFor();
+	await tag.getByText(/too fast|write again in/).first().waitFor();
 	await shot(alice, 'slow-refused', true);
 	assert.ok(!(await anybody(board, 'try-it')).some((b) => b.includes('too soon')));
-	excuse('alice', '429');
+	if (complaints.some((c) => c.includes('429'))) excuse('alice', '429');
 	await alice.goto(`${at}/guard`);
 	for (const what of ['Slow mode', 'Newcomers']) await alice.getByRole('button', { name: `Back to the default: ${what}` }).click();
 	await alice.waitForFunction(() => [...document.querySelectorAll('.badge')].every((b) => b.textContent !== 'Set here'));

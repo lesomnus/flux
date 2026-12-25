@@ -15,7 +15,7 @@ import { useLacks } from './billing.tsx';
 import { Blocklist } from './review.tsx';
 import { Rooms } from './rooms.tsx';
 import { BoardEmoji } from './emoji.tsx';
-import { BoardGuard } from './guard.tsx';
+import { GuardTab } from './guard.tsx';
 import { BoardAnalytics } from './analytics.tsx';
 import { BoardUsage } from './usage.tsx';
 
@@ -120,7 +120,7 @@ export function BoardPages({ id, tab }: { id: string; tab: string }) {
 			{tab === 'rooms' ? (
 				<Rooms board={id} />
 			) : tab === 'guard' ? (
-				<BoardGuard board={id} />
+				<GuardTab board={id} />
 			) : tab === 'blocklist' ? (
 				<Blocklist board={id} />
 			) : tab === 'emoji' ? (

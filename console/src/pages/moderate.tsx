@@ -87,7 +87,7 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 			...(reason ? { reason } : {}),
 			...(expires ? { expiresAt: expires } : {}),
 		};
-		const b = await (kind === 'shadow' ? admin.tenant(id).shadow(input) : admin.tenant(id)[kind]({ ...input, ...(scope === 'room' ? { room: at.room } : {}) }));
+		const b = await (kind === 'shadow' ? admin.tenant(id).shadowBan(input) : admin.tenant(id)[kind]({ ...input, ...(scope === 'room' ? { room: at.room } : {}) }));
 		say(t.moderate.did[kind]);
 		onDone?.(b);
 		onClose();

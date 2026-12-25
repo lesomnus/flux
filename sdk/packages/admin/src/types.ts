@@ -39,10 +39,10 @@ export interface AdminRoom {
 	readonly react: Policy | null;
 	readonly closed: boolean;
 	readonly moderation: Moderation | null;
+	/** Seconds between two messages of one participant; 0 has none here, null follows the board. */
+	readonly slowMode: number | null;
 	/** What comes of the room's policy and the board's. */
 	readonly effective: { readonly write: Policy; readonly react: Policy; readonly moderation: Moderation; readonly slowMode: number; readonly access: RoomAccess };
-	/** Seconds between two messages of a participant; null when it follows its board. */
-	readonly slowMode: number | null;
 	/** Who gets to know anything of the room; null when it follows its board. */
 	readonly access: RoomAccess | null;
 	/** `since_join` when members read from where they joined. */
@@ -100,7 +100,7 @@ export interface RoomPatch {
 	react?: Policy | null;
 	/** Which messages wait for staff. */
 	moderation?: Moderation | null;
-	/** Seconds between two messages of a participant, 0 to 21600. */
+	/** Seconds between two messages of one participant, up to 21600; 0 for none. Moderators may set it. */
 	slowMode?: number | null;
 	/** Not of a conversation, as `history`. */
 	access?: RoomAccess | null;
@@ -336,16 +336,13 @@ export interface Grant {
 	readonly createdAt: string;
 }
 
-/** A `shadow` ban shows what somebody sends to them alone, and does not tell them. */
-export type BanKind = 'ban' | 'mute' | 'shadow';
-
 /** A ban or a mute. */
 export interface Ban {
 	readonly id: number;
 	readonly participant: string;
 	/** Null for somebody who never wrote. */
 	readonly name: string | null;
-	readonly kind: BanKind;
+	readonly kind: 'ban' | 'mute' | 'shadow';
 	/** Null for every board of the tenant. */
 	readonly board: string | null;
 	/** Null for the whole board. */
@@ -377,6 +374,81 @@ export type BanInput = Subject & {
 	/** Without it, until it is lifted. */
 	expiresAt?: Date | string;
 };
+
+/** What a purge does at once with whom it is about. */
+export interface PurgeOptions extends ProgressOptions<{ events: number }> {
+	/** Without it, every board of the tenant. */
+	board?: string;
+	/** Without it, all that they ever sent. */
+	since?: Date | string;
+	/** For the staff log. */
+	reason?: string;
+	/** Bans them first, so that no more comes meanwhile. */
+	ban?: { kind?: Ban['kind']; board?: string; room?: string; reason?: string; expiresAt?: Date | string };
+}
+
+/** Who is new to a board, and what becomes of what they write. */
+export interface Newcomers {
+	/** Who wrote for the first time less than so long ago is new; 0 has nobody be. */
+	readonly minutes: number;
+	/** Everybody who did not sign in is, too. */
+	readonly anonymous: boolean;
+	/** A text with a link. */
+	readonly links: 'reject' | 'hold' | 'allow';
+	/** The rest. */
+	readonly messages: 'hold' | 'allow';
+}
+
+/** What a board does against abuse. `docs/moderation.md` of flux says what comes of each. */
+export interface Guard {
+	/** Seconds between two messages of a participant in a room; 0 for none. */
+	readonly slowMode: number;
+	/** Messages of a participant in a UTC day; 0 is any number. */
+	readonly dailyMessages: number;
+	readonly newcomers: Newcomers;
+	/** A text is held once so many `writers` sent it to a room within `seconds`; 0 writers look at nothing. */
+	readonly flood: { readonly writers: number; readonly seconds: number };
+	/** What anonymous participants prove once a session before they write. */
+	readonly challenge: {
+		readonly kind: 'none' | 'pow' | 'captcha';
+		readonly difficulty: number;
+		/** `turnstile`, `hcaptcha`, or any other with a `verifyUrl`. */
+		readonly provider: string;
+		readonly verifyUrl: string;
+		readonly siteKey: string;
+		readonly hasSecret: boolean;
+	};
+	/** The site's own check of each message; an empty `url` is none. */
+	readonly hook: {
+		readonly url: string;
+		readonly timeoutMs: number;
+		readonly onFailure: 'allow' | 'hold';
+		readonly hasSecret: boolean;
+		/** Of the server that answers: it does not ask the hook for now, since it failed. */
+		readonly down: boolean;
+		/** Only in the answer to the change that made it: it is never told again. */
+		readonly secret?: string;
+	};
+}
+
+export interface BoardGuard {
+	/** What is from here rather than from the directory. */
+	readonly set: readonly (keyof Guard)[];
+	/** What is in effect. */
+	readonly guard: Guard;
+}
+
+/** What to change. Each is replaced as a whole, with the default for what is left out, and null goes back to the directory's. */
+export interface GuardPatch {
+	slowMode?: number | null;
+	dailyMessages?: number | null;
+	newcomers?: Partial<Newcomers> | null;
+	flood?: { writers?: number; seconds?: number } | null;
+	/** Without a `secret` the one there is stays, as long as `verifyUrl` does. */
+	challenge?: { kind?: Guard['challenge']['kind']; difficulty?: number; provider?: string; verifyUrl?: string; siteKey?: string; secret?: string } | null;
+	/** Without a `secret` the one there is stays, or one is made. */
+	hook?: { url?: string; timeoutMs?: number; onFailure?: 'allow' | 'hold'; secret?: string } | null;
+}
 
 /** What is stored. */
 export interface Totals {
@@ -544,10 +616,12 @@ export type LogEntry =
 	| Logged<'set_webhook', { readonly id: number; readonly secret?: 'changed' } & Omit<WebhookPatch, 'secret'>>
 	| Logged<'delete_webhook', { readonly id: number; readonly url: string }>
 	| Logged<'grant' | 'revoke', { readonly role: ParticipantRole }>
-	| Logged<'set_guard', { readonly [K in keyof Guard]?: Guard[K] | null }>
+	| Logged<'set_guard', GuardPatch>
+	/** One for each call; `since` is there when it was given. */
 	| Logged<'purge', { readonly reason: string; readonly since?: string }>
-	| Logged<'hook_down', { readonly error: string; readonly onFailure: string; readonly node?: string }>
-	| Logged<'hook_up', { readonly node?: string } | null>
+	/** By `flux` itself: a server stopped asking the hook of a board, or asks it again. */
+	| Logged<'hook_down', { readonly node: string; readonly error: string; readonly onFailure: 'allow' | 'hold' }>
+	| Logged<'hook_up', { readonly node: string }>
 	| Logged<'ban' | 'mute' | 'shadow', { readonly reason: string; readonly expiresAt: string | null }>
 	| Logged<'unban' | 'unmute' | 'unshadow', null>;
 
@@ -581,20 +655,15 @@ export interface CallOptions {
 	signal?: AbortSignal;
 }
 
+/** A message, an edit or an event of the site's own that waits for staff. */
 export type HeldCause = 'policy' | 'links' | 'filter' | 'newcomer' | 'flood' | 'hook' | 'shadow';
 
-export interface HeldQuery extends SubjectQuery {
-	/** `shadow` has what shadow banned participants sent, which is in no other list. */
-	cause?: HeldCause;
-}
-
-/** A message, an edit or an event of the site's own that waits for staff. */
 export interface HeldItem {
 	/** What `approve` and `reject` take. */
 	readonly id: number;
 	readonly board: string;
 	readonly room: string;
-	/** The room's `moderation`, a word of a filter, what the {@link Guard} says, or `shadow` for one that waits for nobody. */
+	/** The room's `moderation`, a word of a filter, or the board's `guard`. `shadow` does not wait: only its sender sees it. */
 	readonly cause: HeldCause;
 	/** Its `seq` is 0, and `ts` is when it was sent. */
 	readonly event: AdminEvent;
@@ -758,74 +827,9 @@ export interface SubjectQuery extends ListQuery {
 	room?: string;
 }
 
-/** What a board does against abuse. All of it is off by default, and it does not touch writers and moderators. */
-export interface Guard {
-	/** Seconds between two messages of a participant in a room, 0 to 21600. */
-	readonly slowMode: number;
-	/** Messages of a participant on the board in a day of UTC; 0 is any number. */
-	readonly dailyMessages: number;
-	readonly newcomers: {
-		/** For how long after their first message somebody is new. */
-		readonly minutes: number;
-		/** Whether everybody who did not sign in is. */
-		readonly anonymous: boolean;
-		readonly links: 'reject' | 'hold' | 'allow';
-		readonly messages: 'hold' | 'allow';
-	};
-	/** Holds a text once so many `writers`, 2 to 20, sent it to a room within `seconds`. 0 is never. */
-	readonly flood: { readonly writers: number; readonly seconds: number };
-	/** What anonymous participants prove before they write. */
-	readonly challenge: {
-		readonly kind: 'none' | 'pow' | 'captcha';
-		/** Of `pow`, in bits, 1 to 24. */
-		readonly difficulty: number;
-		readonly provider: string;
-		readonly verifyUrl: string;
-		readonly siteKey: string;
-		readonly hasSecret: boolean;
-	};
-	/** A URL of yours that is asked about each message before it is stored; empty for none. */
-	readonly hook: {
-		readonly url: string;
-		readonly timeoutMs: number;
-		readonly onFailure: 'allow' | 'hold';
-		readonly hasSecret: boolean;
-		/** Whether the server that answered does not ask it for now, since it failed. */
-		readonly down: boolean;
-		/** Only in the answer to the change that made it. */
-		readonly secret?: string;
-	};
-}
-
-export interface GuardSettings {
-	/** What is in effect. */
-	readonly guard: Guard;
-	/** Which of it staff set. The rest is the directory's. */
-	readonly set: readonly (keyof Guard)[];
-}
-
-/** Each is replaced as a whole, with the default for what is left out, and null goes back to the directory's. */
-export interface GuardPatch {
-	slowMode?: number | null;
-	dailyMessages?: number | null;
-	newcomers?: Partial<Guard['newcomers']> | null;
-	flood?: Partial<Guard['flood']> | null;
-	/** Without `secret` the one there is stays, for the same service. */
-	challenge?: (Partial<Omit<Guard['challenge'], 'hasSecret'>> & { secret?: string }) | null;
-	/** Without `secret` the one there is stays, and the first is made up. */
-	hook?: (Partial<Pick<Guard['hook'], 'url' | 'timeoutMs' | 'onFailure'>> & { secret?: string }) | null;
-}
-
-/** What {@link TenantAdmin.purgeParticipant} removes. */
-export interface PurgeInput extends ProgressOptions<{ events: number }> {
-	/** Without it, on every board. */
-	board?: string;
-	/** Without it, everything. */
-	since?: string | Date;
-	/** Only in the staff log. */
-	reason?: string;
-	/** Bans them first, so that nothing comes meanwhile. */
-	ban?: Omit<BanInput, 'participant' | 'user'> & { kind: BanKind };
+export interface HeldQuery extends SubjectQuery {
+	/** One cause alone. `shadow` lists what shadow banned participants sent, which is left out otherwise. */
+	cause?: HeldCause;
 }
 
 export interface GrantsQuery extends SubjectQuery {
@@ -833,7 +837,7 @@ export interface GrantsQuery extends SubjectQuery {
 }
 
 export interface BansQuery extends SubjectQuery {
-	kind?: BanKind;
+	kind?: 'ban' | 'mute' | 'shadow';
 }
 
 export interface ParticipantsQuery extends ListQuery {

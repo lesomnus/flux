@@ -1,6 +1,6 @@
 // What a board does against abuse. Each part is saved on its own, as the server replaces it.
 
-import type { Guard, GuardPatch, GuardSettings } from '@lesomnus/flux-admin';
+import type { Guard, GuardPatch, BoardGuard } from '@lesomnus/flux-admin';
 import { type ReactNode, useState } from 'react';
 import { useAdmin, useApp } from '../context.tsx';
 import { count, duration } from '../format.ts';
@@ -30,7 +30,7 @@ export const slowText = (v: number) => (v ? t.guard.every(duration(v)) : t.commo
 type Name = keyof Guard;
 
 interface Part {
-	now: GuardSettings;
+	now: BoardGuard;
 	save: (patch: GuardPatch) => Promise<void>;
 }
 
@@ -299,7 +299,7 @@ function Hook(of: Part) {
 	);
 }
 
-export function BoardGuard({ board }: { board: string }) {
+export function GuardTab({ board }: { board: string }) {
 	const admin = useAdmin();
 	const { can } = useApp();
 	const guard = useLoad(`guard ${board}`, () => admin.board(board).guard());

@@ -57,7 +57,7 @@ it('looks at what is typed before it asks', async () => {
 	await user.type(screen.getByLabelText('Site key'), 'site');
 	await user.type(screen.getByLabelText('Secret of the captcha'), 'shh');
 	await user.click(screen.getByRole('button', { name: 'Save challenge' }));
-	await waitFor(() => expect(f.asked).toContain(`PATCH ${at} {"challenge":{"kind":"captcha","provider":"turnstile","site_key":"site","secret":"shh"}}`));
+	await waitFor(() => expect(f.asked).toContain(`PATCH ${at} {"challenge":{"kind":"captcha","site_key":"site","provider":"turnstile","secret":"shh"}}`));
 });
 
 it('shows the secret of a check once, and says when it does not answer', async () => {

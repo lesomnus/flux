@@ -10,6 +10,7 @@ import type {
 	Ban,
 	BanInput,
 	BansQuery,
+	BoardGuard,
 	BoardUsage,
 	BusyRooms,
 	BusyTenants,
@@ -24,11 +25,10 @@ import type {
 	FoundEvent,
 	FilterAction,
 	Grant,
-	Guard,
-	GuardPatch,
-	GuardSettings,
 	GrantInput,
 	GrantsQuery,
+	Guard,
+	GuardPatch,
 	HeldItem,
 	HeldQuery,
 	HeldResult,
@@ -46,7 +46,7 @@ import type {
 	PostInput,
 	ProgressOptions,
 	Purged,
-	PurgeInput,
+	PurgeOptions,
 	ReportedEvent,
 	ReportsQuery,
 	RoomMember,
@@ -109,6 +109,18 @@ const eventOf = (e: AdminEvent): AdminEvent => ({
 	reactions: e.reactions ?? {},
 });
 const placed = <T extends PlacedEvent>(p: T): T => ({ ...p, event: eventOf(p.event) });
+
+/** What is `set` are names of the protocol, as the fields of the guard are here. */
+const guardOf = (w: { set: readonly string[]; guard: Guard }): BoardGuard => ({
+	...w,
+	set: w.set.map((k) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()) as keyof Guard),
+});
+
+/** Settings with the names of the protocol. There is none of somebody's own data in them. */
+const wire = (v: unknown): unknown =>
+	typeof v === 'object' && v !== null
+		? Object.fromEntries(Object.entries(v).map(([k, x]) => [k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`), wire(x)]))
+		: v;
 
 function days({ from, to }: UsageQuery): Query {
 	const day = (d: string | Date | undefined) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
@@ -213,7 +225,7 @@ export class TenantAdmin {
 		await this.#http.call({ method: 'DELETE', path: `${this.#path}/grants/${segment(id)}`, signal });
 	}
 
-	/** The bans and mutes in force, the latest first. */
+	/** The bans, mutes and shadow bans in force, the latest first. */
 	bans(query: BansQuery = {}): Pages<Ban> {
 		return list(this.#http, 'bans', `${this.#path}/bans`, query);
 	}
@@ -232,10 +244,10 @@ export class TenantAdmin {
 	}
 
 	/**
-	 * Shows what a participant sends from now on to them alone, on a board or on all, without
-	 * telling them. Not of a `room`. Have every server upgraded before you use it.
+	 * Shows what a participant sends to nobody but them, and does not tell them. It is of a board or of
+	 * the tenant, not of a room. What they send meanwhile is in `held({ cause: 'shadow' })`.
 	 */
-	shadow(input: BanInput & { room?: undefined }, options: CallOptions = {}): Promise<Ban> {
+	shadowBan(input: BanInput & { room?: undefined }, options: CallOptions = {}): Promise<Ban> {
 		return this.#restrict('shadow', input, options);
 	}
 
@@ -285,25 +297,6 @@ export class TenantAdmin {
 		return this.#http.bytes({ path: `${this.#path}${of}/export`, signal });
 	}
 
-	/**
-	 * Removes what a participant sent, reactions and what waits included, and resolves to how
-	 * many events that were. Conversations are among them. It asks again until all is done, so ban
-	 * them in the same call if they still write. They stay, unlike with {@link eraseParticipant}.
-	 */
-	async purgeParticipant(who: ParticipantRef, { board, since, reason, ban, signal, onProgress }: PurgeInput = {}): Promise<{ events: number; ban: Ban | null }> {
-		const path = `${this.#path}/participants/${refOf(who)}/purge`;
-		const what = { board, since: since instanceof Date ? since.toISOString() : since, reason };
-		let first = ban && banBody(ban);
-		let made: Ban | null = null;
-		for (let events = 0; ; first = undefined) {
-			const w = await this.#http.call<{ done: boolean; events: number; ban: Ban | null }>({ method: 'POST', path, body: { ...what, ban: first }, signal, timeout: LONG_MS });
-			made ??= w.ban;
-			events += w.events;
-			onProgress?.({ events });
-			if (w.done) return { events, ban: made };
-		}
-	}
-
 	async *#export(path: string, { signal }: CallOptions): AsyncGenerator<ExportLine, void, undefined> {
 		let whole = false;
 		for await (const line of this.#http.lines<ExportLine>({ path, signal })) {
@@ -326,6 +319,32 @@ export class TenantAdmin {
 			events += w.events;
 			onProgress?.({ events });
 			if (w.done) return { events };
+		}
+	}
+
+	/**
+	 * Removes what a participant wrote, on one board or all, as a moderator would one by one, and resolves
+	 * to how many events that were. It asks again until all is done. Unlike an erasure it leaves
+	 * who they are. After a failure call it again, without the `ban` if that is there.
+	 */
+	async purgeParticipant(who: ParticipantRef, { board, since, reason, ban, signal, onProgress }: PurgeOptions = {}): Promise<{ events: number; ban: Ban | null }> {
+		const time = (t: Date | string | undefined) => (t instanceof Date ? t.toISOString() : t);
+		const path = `${this.#path}/participants/${refOf(who)}/purge`;
+		const body = { board, since: time(since), reason };
+		const first = ban && { ban: { kind: ban.kind ?? 'ban', board: ban.board, room: ban.room, reason: ban.reason, expires_at: time(ban.expiresAt) } };
+		let banned: Ban | null = null;
+		for (let events = 0, again = false; ; again = true) {
+			const w = await this.#http.call<{ done: boolean; events: number; ban: Ban | null }>({
+				method: 'POST',
+				path,
+				body: again ? body : { ...body, ...first },
+				signal,
+				timeout: LONG_MS,
+			});
+			banned ??= w.ban;
+			events += w.events;
+			onProgress?.({ events });
+			if (w.done) return { events, ban: banned };
 		}
 	}
 
@@ -487,20 +506,11 @@ export class TenantAdmin {
 		return list(this.#http, 'log', `${this.#path}/log`, query);
 	}
 
-	#restrict(kind: Ban['kind'], input: BanInput, { signal }: CallOptions): Promise<Ban> {
-		return this.#http.call({ method: 'POST', path: `${this.#path}/bans`, body: banBody({ ...input, kind }), signal });
+	#restrict(kind: Ban['kind'], { expiresAt, ...input }: BanInput, { signal }: CallOptions): Promise<Ban> {
+		const expires_at = expiresAt instanceof Date ? expiresAt.toISOString() : expiresAt;
+		return this.#http.call({ method: 'POST', path: `${this.#path}/bans`, body: { ...input, kind, expires_at }, signal });
 	}
 }
-
-const banBody = ({ expiresAt, ...input }: Omit<BanInput, 'participant' | 'user'> & { kind: Ban['kind'] }) => ({
-	...input,
-	expires_at: expiresAt instanceof Date ? expiresAt.toISOString() : expiresAt,
-});
-
-const guardOf = ({ guard, set }: { guard: Guard; set: string[] }): GuardSettings => ({
-	guard,
-	set: set.map((k) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()) as keyof Guard),
-});
 
 /** One board. */
 export class BoardAdmin {
@@ -520,6 +530,16 @@ export class BoardAdmin {
 		return list(this.#http, 'rooms', `${this.#path}/rooms`, query);
 	}
 
+	/** What the board does against abuse. */
+	async guard({ signal }: CallOptions = {}): Promise<BoardGuard> {
+		return guardOf(await this.#http.call({ path: `${this.#path}/guard`, signal }));
+	}
+
+	/** Role `admin`. Changes that, for good or until it is changed again. */
+	async setGuard(patch: GuardPatch, { signal }: CallOptions = {}): Promise<BoardGuard> {
+		return guardOf(await this.#http.call({ method: 'PATCH', path: `${this.#path}/guard`, body: wire(patch), signal }));
+	}
+
 	/** The blocklist. */
 	async filters({ signal }: CallOptions = {}): Promise<Filter[]> {
 		return (await this.#http.call<{ filters: Filter[] }>({ path: `${this.#path}/filters`, signal })).filters;
@@ -534,34 +554,6 @@ export class BoardAdmin {
 	async deleteFilter(filter: number | Filter, { signal }: CallOptions = {}): Promise<void> {
 		const id = typeof filter === 'number' ? filter : filter.id;
 		await this.#http.call({ method: 'DELETE', path: `${this.#path}/filters/${segment(id)}`, signal });
-	}
-
-	/** What the board does against abuse. */
-	async guard({ signal }: CallOptions = {}): Promise<GuardSettings> {
-		return guardOf(await this.#http.call({ path: `${this.#path}/guard`, signal }));
-	}
-
-	/**
-	 * Role `admin`. Changes what the board does against abuse. A hook that has no `secret` yet
-	 * gets one, which only this answer has.
-	 */
-	async setGuard({ slowMode, dailyMessages, newcomers, flood, challenge, hook }: GuardPatch, { signal }: CallOptions = {}): Promise<GuardSettings> {
-		const body = {
-			slow_mode: slowMode,
-			daily_messages: dailyMessages,
-			newcomers,
-			flood,
-			challenge: challenge && {
-				kind: challenge.kind,
-				difficulty: challenge.difficulty,
-				provider: challenge.provider,
-				verify_url: challenge.verifyUrl,
-				site_key: challenge.siteKey,
-				secret: challenge.secret,
-			},
-			hook: hook && { url: hook.url, timeout_ms: hook.timeoutMs, on_failure: hook.onFailure, secret: hook.secret },
-		};
-		return guardOf(await this.#http.call({ method: 'PATCH', path: `${this.#path}/guard`, body, signal }));
 	}
 
 	/** The emoji of the board, and those of the tenant after them, which are `shared`. */
@@ -642,8 +634,8 @@ export class RoomAdmin {
 	 * Changes the room, and makes it when there is none, so that it can be set up
 	 * before anybody writes. `write`, `react` and `moderation` take the role `admin`.
 	 */
-	set({ slowMode, ...patch }: RoomPatch, { signal }: CallOptions = {}): Promise<AdminRoom> {
-		return this.#http.call({ method: 'PATCH', path: this.#path, body: { ...patch, slow_mode: slowMode }, signal });
+	set(patch: RoomPatch, { signal }: CallOptions = {}): Promise<AdminRoom> {
+		return this.#http.call({ method: 'PATCH', path: this.#path, body: wire(patch), signal });
 	}
 
 	/** Has the room take nothing but redactions. It can still be read. */
