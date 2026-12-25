@@ -208,8 +208,7 @@ the ids to redact to take it back; absent when there are none. `read_seq` is nul
 `head_seq` of `view=messages` is of the same moment as the page: the summaries on it
 count every event up to that seq and none after it. So a client that hears of a
 reaction while the page is on its way adds it when its seq is higher, and not
-otherwise. `my_reactions` alone is read a moment later, and may have one that is not
-counted yet.
+otherwise. The same goes for `my_reactions`.
 
 `limit` is 50 when absent and at most 200. `floor_seq` is the oldest seq still
 kept (section 8); a reader asking below it gets what is left.

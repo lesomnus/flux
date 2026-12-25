@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -79,7 +78,13 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*Mess
 
 	// The head is read by the same statement, and so of the same moment.
 	const ofRoom = ` FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`
-	sql := `SELECT (SELECT head_seq` + ofRoom + `), (SELECT created_at` + ofRoom + `), ` + eventColumns + ` FROM events WHERE room_id = ` + roomID + ` AND type = 'm.message'`
+	mine := `NULL::json`
+	if q.Reader != "" {
+		mine = `CASE WHEN score > 0 THEN (SELECT json_object_agg(r.key, r.id) FROM events r
+			WHERE r.room_id = events.room_id AND r.target = events.id AND r.sender_id = ` + arg(q.Reader) + `
+				AND r.type = 'm.reaction' AND NOT r.redacted) END`
+	}
+	sql := `SELECT (SELECT head_seq` + ofRoom + `), (SELECT created_at` + ofRoom + `), ` + mine + `, ` + eventColumns + ` FROM events WHERE room_id = ` + roomID + ` AND type = 'm.message'`
 	if q.Thread != nil {
 		sql += ` AND thread = ` + arg(*q.Thread)
 	} else {
@@ -124,7 +129,10 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*Mess
 		})
 	b.Queue(sql, args...).Query(func(rows pgx.Rows) (err error) {
 		page.Events, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*Event, error) {
-			return scanEventAfter(row, &page.HeadSeq, &created)
+			var mine map[string]string
+			e, err := scanEventAfter(row, &page.HeadSeq, &created, &mine)
+			e.MyReactions = mine
+			return e, err
 		})
 		return err
 	})
@@ -136,47 +144,7 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*Mess
 		page.Events = page.Events[:q.Limit]
 		page.Next = makeCursor(q.Order, page.Events[q.Limit-1])
 	}
-	if q.Reader != "" {
-		if err := s.addMyReactions(ctx, k, q.Reader, page.Events); err != nil {
-			return nil, err
-		}
-	}
 	return page, nil
-}
-
-func (s *Store) addMyReactions(ctx context.Context, k RoomKey, reader string, events []*Event) error {
-	byID := map[string]*Event{}
-	for _, e := range events {
-		if e.Score > 0 {
-			byID[e.ID] = e
-		}
-	}
-	if len(byID) == 0 {
-		return nil
-	}
-	ids := make([]string, 0, len(byID))
-	for id := range byID {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	rows, err := s.pool.Query(ctx, `
-		SELECT target::text, key, id::text FROM events
-		WHERE room_id = `+roomID+` AND type = 'm.reaction' AND NOT redacted
-			AND target = ANY($4::uuid[]) AND sender_id = $5`,
-		k.Tenant, k.Board, k.Room, ids, reader)
-	if err != nil {
-		return err
-	}
-	var target, key, id string
-	_, err = pgx.ForEachRow(rows, []any{&target, &key, &id}, func() error {
-		e := byID[target]
-		if e.MyReactions == nil {
-			e.MyReactions = map[string]string{}
-		}
-		e.MyReactions[key] = id
-		return nil
-	})
-	return err
 }
 
 func makeCursor(o Order, e *Event) string {

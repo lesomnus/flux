@@ -65,7 +65,6 @@ checked, by whom, and how far the real number can be from the stated one.
 | `ref` of a frame | 256 B | each frame | exact |
 | `retry_after` of `unavailable` | 1 to 3 s | | a guess, by chance. Nothing is known of when it is over |
 | typing | repeat 3 s, idle 5 s, gone after 6 s | by the clients | somebody who vanished is shown as typing for 6 s, and so is a lost `on: false` |
-| `my_reactions` of a page | | | read a moment after the page: it may have a reaction that the counts and `head_seq` do not |
 | generation of a room | when it was created, in microseconds | | a room deleted and written again has the same only if the database's clock was set back to that very microsecond. A client that subscribed before the room existed does not know it until it asks |
 | events of a participant | 120 a minute, 20 at once, by board | each server, on sends, in memory | N servers allow N times as much. Counted per board, and somebody with a new seed, or any new session where anonymity is `session`, is a new participant: only the rates of the room and of the address hold them back. Resending the same id and sends refused later count too |
 | events of a room | 6000 a minute, 1000 at once, by board | the same | N times with N servers. Redactions are not counted. One flooder can use up a room's rate for everybody |
