@@ -27,7 +27,7 @@ out=${OUT:-$here/results/$(date -u +%Y-%m-%d)-$commit}
 words=("$@")
 
 tmp=$(mktemp -d)
-server_pids=() sampler='' created='' nats='' 
+server_pids=() sampler='' created='' nats=''
 stop_servers() {
 	local p
 	for p in "${server_pids[@]}"; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done
@@ -262,6 +262,6 @@ if [ "${PROFILE:-}" = 1 ]; then
 fi
 echo "load after: $(cut -d' ' -f1-3 /proc/loadavg)" >>"$out/environment.txt"
 "$tmp/fluxbench" summary "$out" >"$out/summary.md"
-[ -s "$out/server.log" ] && grep -vc 'level=INFO' "$out/server.log" | sed 's/^/lines of the server log that are not INFO: /'
+[ -s "$out/server.log" ] && grep -vc 'level=INFO' "$out/server.log" | sed 's/^/lines of the server log that are not INFO: /' || true
 cat "$out/summary.md"
 echo "in $out"

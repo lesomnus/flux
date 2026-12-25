@@ -2,6 +2,7 @@
 //
 //	fluxbench <scenario> [flags]     one result as JSON, and a line for people
 //	fluxbench summary <dir>...       medians of the results in directories
+//	fluxbench compare <dir>          two versions, as bench/compare.sh left them there
 package main
 
 import (
@@ -85,6 +86,12 @@ func main() {
 		}
 		return
 	}
+	if name == "compare" && len(os.Args) == 3 {
+		if err := compare(os.Stdout, os.Args[2]); err != nil {
+			fatal(err)
+		}
+		return
+	}
 	s, ok := scenarios[name]
 	if !ok {
 		usageAndExit()
@@ -102,7 +109,7 @@ func fatal(err error) {
 }
 
 func usageAndExit() {
-	fmt.Fprintln(os.Stderr, "usage: fluxbench <scenario> [flags]\n       fluxbench summary <dir>...\n\nscenarios:")
+	fmt.Fprintln(os.Stderr, "usage: fluxbench <scenario> [flags]\n       fluxbench summary <dir>...\n       fluxbench compare <dir>\n\nscenarios:")
 	for _, n := range slices.Sorted(maps.Keys(scenarios)) {
 		fmt.Fprintf(os.Stderr, "  %-11s %s\n", n, scenarios[n].about)
 	}
