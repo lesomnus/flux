@@ -7,6 +7,18 @@ tenants:
       - kid: demo-hs
         alg: HS256
         secret: only-for-development-user-tokens
+    staff:
+      # Credentials of the administration API, sent as bearer tokens.
+      - name: demo-admin
+        role: admin
+        token: only-for-development-demo-admin-token
+      - name: demo-moderator
+        role: moderator
+        token: only-for-development-demo-moderator-token
+
+operators:
+  - name: dev
+    token: only-for-development-operator-token
 
 boards:
   - id: demo

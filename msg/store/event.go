@@ -52,14 +52,17 @@ const eventColumns = `id::text, seq, type, ts, sender_id, sender_kind, sender_na
 	target::text, thread::text, reply_to::text, key, relates_to::text,
 	edited_seq, redacted, reactions, reply_count, score`
 
-func scanEvent(row pgx.CollectableRow) (*Event, error) {
+func scanEvent(row pgx.CollectableRow) (*Event, error) { return scanEventAfter(row) }
+
+// scanEventAfter scans the columns before those of the event into dest.
+func scanEventAfter(row pgx.CollectableRow, dest ...any) (*Event, error) {
 	var (
 		e                  Event
 		content, reactions []byte
 	)
-	err := row.Scan(&e.ID, &e.Seq, &e.Type, &e.TS, &e.Sender.ID, &e.Sender.Kind, &e.Sender.Name,
+	err := row.Scan(append(dest, &e.ID, &e.Seq, &e.Type, &e.TS, &e.Sender.ID, &e.Sender.Kind, &e.Sender.Name,
 		&e.Body, &content, &e.Target, &e.Thread, &e.ReplyTo, &e.Key, &e.RelatesTo,
-		&e.EditedSeq, &e.Redacted, &reactions, &e.ReplyCount, &e.Score)
+		&e.EditedSeq, &e.Redacted, &reactions, &e.ReplyCount, &e.Score)...)
 	e.TS = e.TS.UTC()
 	e.Content, e.Reactions = content, reactions
 	return &e, err

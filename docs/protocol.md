@@ -19,7 +19,7 @@ by both sides.
 
 A room does not exist until something is written to it. Reading a room nobody
 wrote to answers an empty room with `head_seq: 0` and `floor_seq: 1`, and stores
-nothing. `floor_seq > head_seq` always means that nothing is kept.
+nothing. Staff may set a room up before that (section 9). `floor_seq > head_seq` always means that nothing is kept.
 
 ## 2. Sessions
 
@@ -40,9 +40,12 @@ POST /v1/session
   anonymity is `session`.
 - The token is opaque to clients and is sent as `Authorization: Bearer <token>`.
   It lives one hour by default; a client asks again with the same inputs before
-  it ends. Nothing is revoked early: a ban is noticed when the token is renewed,
-  and by the process that holds the participant's connections as soon as it
-  hears of it.
+  it ends. No token is revoked early. A ban does not wait for it: it refuses sends and
+  renewals, and closes sockets, as soon as a process hears of it (section 9).
+- A participant who is banned from the board gets 403 `banned` instead of a session.
+  Asking again without `seed` and `user_token` answers one that reads.
+- `roles` and `can_write` count what staff granted on the whole board, next to what
+  the user token says.
 
 - `user_token` wins over `seed` when both are given. A `user_token` that does not
   verify is 401; one good for another board or another tenant is 403.
@@ -89,7 +92,7 @@ A board says who may write, and a room may override it.
 | --- | --- |
 | `anyone` | every participant, anonymous ones included |
 | `users` | participants the site vouched for |
-| `writers` | participants with the role `writer` or `moderator` |
+| `writers` | participants with the role `writer` or `moderator`, from the user token or granted by staff (section 9) |
 
 `react` governs `m.reaction`; `write` governs every other type, except that either
 one is enough for `m.redaction`, so that whoever may react can take it back. An announcement
@@ -123,7 +126,8 @@ message are the server's summary of those events, current as of the read.
 
 `target`, `thread` and `reply_to` are event ids. Details of the effects:
 
-- `sender.name` is the name at the time of writing.
+- `sender.name` is the name at the time of writing. `sender.kind` is `anon`, `user`, or
+  `staff` for a redaction by staff, which is not by a participant.
 - `thread` names a top-level message; threads do not nest. `reply_count` counts
   the replies written, redacted ones included, since those are still listed.
   `reply_to` is stored without looking at what it names.
@@ -147,7 +151,7 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "write", "react", "read_seq" }` |
+| `GET R` | `{ "head_seq", "floor_seq", "write", "react", "closed", "can_write", "can_react", "read_seq" }`. The last three are about the caller: `can_write` and `can_react` count its roles, bans and mutes, and are false without a participant |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
@@ -172,7 +176,8 @@ A board with `origins` refuses a request that carries any other `Origin` (403).
 
 Errors are the HTTP status and `{ "error": { "code", "message" } }`:
 `invalid` 400, `unauthenticated` 401, `forbidden` 403, `not_found` 404,
-`already` 409, `too_large` 413, `rate_limited` 429, `unavailable` 503. When `already`
+`already` 409, `too_large` 413, `rate_limited` 429, `unavailable` 503. `banned` and
+`muted` are 403, and have `until`, a time, unless it is for good. When `already`
 is about a reaction the caller has already made, the error has `event_id`, the id of
 that reaction. Sending an id that another participant used in the room is `already`.
 
@@ -200,7 +205,8 @@ Server to client:
 | `event` | `board`, `room`, `event` |
 | `typing` | `board`, `room`, `participant`, `on` |
 | `presence` | `board`, `room`, `count` |
-| `err` | `ref` when it answers one, `code`, `message`, `event_id` as in section 5 |
+| `room` | `board`, `room`, `write`, `react`, `closed`, `deleted`: staff changed the room |
+| `err` | `ref` when it answers one, `code`, `message`, `event_id` and `until` as in section 5 |
 | `bye` | `code`: `expired`, `slow`, `banned`, `shutdown`; the server closes after it |
 
 **The socket never replays.** `sub` answers where the room's head is; a client
@@ -210,6 +216,11 @@ Events may arrive before the `sub` that answers the subscription, and the sender
 own sockets hear its events like any other.
 An `event` for a message's summary changing is not sent: the reaction, edit or
 redaction that changed it is.
+
+`room` says what became of a room: `write` and `react` are in effect from now on, so a
+client asks `GET R` again for what it may do itself. With `deleted` the room is empty
+and its next event has seq 1: a client drops what it has. The subscription stays.
+Like any frame it may be lost. A client ignores ops it does not know.
 
 `typing` and `presence` are not stored and may be lost. `presence.count` is how
 many sockets are subscribed to the room, as counted by the process the client is
@@ -249,8 +260,209 @@ names a thread root nobody can read any more.
 
 ## 9. Administration
 
-`/v1/admin/...`, with a credential of the tenant's staff or of the deployment's
-operator instead of a session. It covers what the consoles need: listing rooms
-and participants, a room's policy override, redaction by staff, bans and mutes,
-roles granted to a participant, retention settings, deleting a room, usage. Its
-paths and bodies are written here by whoever implements it, before it is served.
+`/v1/admin/...` is for a tenant's staff, their backends, and the operator of the
+deployment. It is called with `Authorization: Bearer <credential>`, where the
+credential is one that the server knows ([msg.md](msg.md)), not a session token. Any
+web origin may call it; there are no cookies.
+
+| caller | may |
+| --- | --- |
+| staff, role `moderator` | read everything of its tenant but the log, close and reopen rooms, redact, ban and mute |
+| staff, role `admin` | that, and set policies, delete rooms, grant roles, read the log |
+| operator | everything of every tenant, and what is marked *operator* |
+
+These roles are not the `writer` and `moderator` of participants (section 3).
+
+Below, `T` is `/v1/admin/tenants/{tenant}` and `B` is `/v1/admin/boards/{board}`.
+A tenant or a board that is not the caller's is `not_found`, as if it did not exist;
+a role that does not suffice is `forbidden`. Errors look like those of section 5 and
+have the same codes: `invalid`, `unauthenticated`, `forbidden`, `not_found`,
+`already`, `too_large`, `unavailable`. Paths that are not listed here answer 404
+without a JSON body.
+
+Lists take `limit` (50 when absent, at most 200) and `cursor`, and answer
+`{ "<name>": [...], "next": "<cursor>" }` with `next` absent at the end. A field that
+does not apply is null rather than absent, unless it says otherwise. Ids of bans,
+grants and log entries are integers.
+
+| call | role | answers |
+| --- | --- | --- |
+| `GET /v1/admin/me` | moderator | who the credential is |
+| `GET B/rooms` | moderator | `rooms` |
+| `GET B/rooms/{room}` | moderator | a room |
+| `PATCH B/rooms/{room}` | moderator for `closed`, admin for the rest | the room |
+| `DELETE B/rooms/{room}` | admin | 204 |
+| `GET B/rooms/{room}/events` | moderator | as `GET R/events` in section 5, without `my_reactions` |
+| `POST B/rooms/{room}/events/{event}/redact` | moderator | `{ "event" }` |
+| `GET B/usage` | moderator | usage |
+| `GET T/usage` | moderator | usage |
+| `GET T/grants` | moderator | `grants` |
+| `POST T/grants` | admin | the grant |
+| `DELETE T/grants/{id}` | admin | 204 |
+| `GET T/bans` | moderator | `bans`, mutes included |
+| `POST T/bans` | moderator | the ban |
+| `DELETE T/bans/{id}` | moderator | 204 |
+| `GET T/participants` | moderator | `participants` |
+| `GET T/participants/{participant}` | moderator | one, with what is known of it |
+| `GET T/participants/{participant}/events` | moderator | `events` |
+| `GET T/log` | admin | `log` |
+| `GET /v1/admin/tenants` | *operator* | `tenants` |
+| `GET /v1/admin/usage` | *operator* | usage of the deployment |
+| `GET /v1/admin/stats` | *operator* | the process that answers |
+
+```
+GET /v1/admin/me
+{ "id": "ann", "operator": false, "tenant": "acme", "role": "admin" }
+```
+
+The operator has `"operator": true`, `"tenant": null` and `"role": "admin"`.
+
+### Rooms
+
+```json
+{ "board": "acme-blog", "room": "post-1",
+  "head_seq": 42, "floor_seq": 1, "events": 42, "bytes": 5120,
+  "write": "writers", "react": null, "closed": false,
+  "effective": { "write": "writers", "react": "anyone" },
+  "created_at": "...", "last_activity": "..." }
+```
+
+`write` and `react` are the room's overrides of its board's policy, null when it
+follows the board; `effective` is what comes of both. `events` counts everything in
+the log, reactions and redactions included. `last_activity` is null when nothing was
+written.
+
+- `GET B/rooms?order=name|recent&prefix=&limit=&cursor=`. `order=name` is the
+  default; `recent` has the last active first. `prefix` is of the name, in its case.
+- `PATCH` takes any of `{ "write": "anyone"|"users"|"writers"|null, "react": ..., "closed": true|false }`.
+  A field that is absent stays as it is, and null goes back to the board's. A room
+  that does not exist is created, so that it can be set up before anybody writes.
+  An announcement room is `{ "write": "writers" }`.
+- A closed room can be read, and takes nothing but redactions.
+- `DELETE` removes the room with its events, its overrides and its read positions.
+  Bans and grants that name it stay. Whoever writes to it again starts it over.
+
+### Redaction by staff
+
+`POST B/rooms/{room}/events/{event}/redact` with an optional `{ "reason": "..." }`
+appends an `m.redaction` whose sender is `{ "id": "staff", "kind": "staff", "name": "staff" }`.
+Who it was and the reason, 1000 bytes at most, are only in the log. `already` when it
+is redacted.
+
+### Roles
+
+```
+POST T/grants
+{ "participant": "p_...", "role": "writer" | "moderator", "board": "acme-blog", "room": "post-1" }
+
+{ "id": 7, "participant": "p_...", "name": "...", "role": "writer",
+  "board": "acme-blog", "room": "post-1", "created_by": "staff/ann", "created_at": "..." }
+```
+
+- `room` may be left out, for the whole board. A granted role adds to those in the
+  participant's user token, and works in sessions that are open already.
+- Instead of `participant`, `"user": "<sub>"` names a user the way the site does in
+  its user tokens. The user need not have been here yet. The same goes for bans, and
+  for `user=` in the queries below.
+- `name` is null for a participant who never wrote.
+- Granting the same again answers the same grant.
+- `GET T/grants?participant=|user=&board=&room=&role=`, the latest first.
+  `board` and `room` match grants that name exactly them.
+
+### Bans and mutes
+
+```
+POST T/bans
+{ "participant": "p_...", "kind": "ban" | "mute", "board": "acme-blog", "room": "post-1",
+  "reason": "spam", "expires_at": "2027-01-01T00:00:00Z" }
+
+{ "id": 3, "participant": "p_...", "name": "...", "kind": "ban", "board": "acme-blog", "room": "post-1",
+  "reason": "spam", "created_by": "staff/moe", "created_at": "...", "expires_at": "..." }
+```
+
+- Without `room` it is for the whole board, and without `board` for the whole tenant;
+  both are null in the answer then. Without `expires_at` it lasts until it is deleted.
+  `reason` is optional, 1000 bytes at most, and not shown to the participant.
+- A **mute** refuses every event the participant sends, with `muted`.
+- A **ban** refuses them with `banned`, refuses a new session on the board, and closes
+  the participant's sockets with `bye: banned`. A ban from one room closes those that
+  are subscribed to it, and refuses the subscription from then on; the other rooms of
+  the board stay open. A ban does not keep anybody from reading over HTTP with the
+  session they have, or without one where the board is public.
+- Another of the same kind for the same participant and scope replaces the first and
+  keeps its `id`.
+- `GET T/bans?participant=|user=&board=&room=&kind=ban|mute` lists those in force, the
+  latest first.
+
+### Participants
+
+```json
+{ "id": "p_...", "kind": "anon", "name": "...", "user": null,
+  "first_seen": "...", "last_seen": "..." }
+```
+
+`user` is the site's own id of a participant it vouched for. Those who only read are
+not known.
+
+- `GET T/participants?id=|user=&name=&kind=anon|user`. `name` is a prefix, in any case,
+  and lists in the order of names; without it the last seen come first.
+- `GET T/participants/{participant}` answers
+  `{ "participant": {...}, "bans": [...], "grants": [...], "events": [...] }` with the
+  20 latest events. `participant` is null for somebody who was banned or granted a role
+  and never wrote; `not_found` when nothing is known at all.
+- `GET T/participants/{participant}/events` lists
+  `{ "board": "...", "room": "...", "event": { ... } }`, the latest first, with events of
+  every type but reactions.
+
+### Usage
+
+`from` and `to` are UTC days, `YYYY-MM-DD`, both included: the last 30 days when absent,
+366 at most.
+
+```
+GET T/usage?from=&to=
+{ "tenant": "acme", "from": "2026-12-01", "to": "2026-12-30",
+  "totals": { "rooms": 12, "events": 340, "bytes": 51200, "last_activity": "..." },
+  "boards": [ { "board": "acme-blog", "rooms": 12, "events": 340, "bytes": 51200, "last_activity": "..." } ],
+  "days": [ { "day": "2026-12-25", "events": 20, "bytes": 3000, "active": 7 } ] }
+```
+
+`totals` and `boards` are what is stored now, `days` what was written on each day:
+`active` is how many different participants wrote, and a day without events is left
+out. `boards` has the boards with rooms, and is absent when there are none.
+`GET B/usage` is the same of one board, with `board` and without `boards`.
+`GET /v1/admin/usage` has `from`, `to` and `days` only, summed over all tenants.
+
+`GET /v1/admin/tenants` lists
+`{ "tenant": "acme", "rooms", "events", "bytes", "last_activity" }` by id. A tenant
+without rooms is not in it.
+
+### The log
+
+`GET T/log` lists every change staff made, the latest first:
+
+```json
+{ "id": 9, "at": "...", "by": "staff/moe", "action": "redact",
+  "board": "acme-blog", "room": "post-1", "participant": null, "event": "0199c3f4-...",
+  "detail": { "reason": "rude" } }
+```
+
+`by` is `staff/<id>` or `operator/<id>` of the credential. `action` and `detail` are
+`set_room` (what was set of `write`, `react`, `closed`), `delete_room` (`head_seq`),
+`redact` (`reason`), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,
+`expires_at`), `unban` and `unmute` (null).
+
+### The process
+
+```
+GET /v1/admin/stats
+{ "node": "...", "version": "...", "go": "go1.27", "bus": "local",
+  "started_at": "...", "uptime_seconds": 3600, "goroutines": 120,
+  "connections": 100, "subscriptions": 140, "rooms": 30,
+  "database": { "max": 20, "total": 8, "in_use": 1, "idle": 7,
+                "acquires": 5000, "waited": 12, "acquire_ms": 340 } }
+```
+
+It is about the one process that answered; `node` tells processes apart. `rooms` are
+those it has sockets for. `waited` counts the acquires that found no idle connection,
+and `acquire_ms` is the time spent in all of them.

@@ -94,6 +94,12 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, sess, err := s.Sessions.Open(r.Context(), b, req)
+	if err == nil {
+		err = s.refuseBanned(r.Context(), sess, "")
+	}
+	if err == nil {
+		sess, err = s.withGrants(r.Context(), b, sess)
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -130,10 +136,16 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		}
 		read = &seq
 	}
+	mayWrite, mayReact, err := s.rights(r.Context(), q, &room)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	canWrite, canReact := policy(q.board, &room)
 	reply(w, map[string]any{
 		"head_seq": room.HeadSeq, "floor_seq": room.FloorSeq,
 		"write": canWrite, "react": canReact, "read_seq": read,
+		"closed": room.Closed, "can_write": mayWrite, "can_react": mayReact,
 	})
 }
 

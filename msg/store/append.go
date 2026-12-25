@@ -26,6 +26,8 @@ type Draft struct {
 	Thread  *string
 	ReplyTo *string
 	Key     *string
+	// Staff is set on what staff do, and goes to the staff log with the event.
+	Staff *StaffAction
 }
 
 // insertEvent takes the next seq of the room and writes the event there, in one
@@ -74,8 +76,10 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		return nil, false, err
 	}
 
-	if err := s.ensureParticipant(ctx, k.Tenant, from); err != nil {
-		return nil, false, err
+	if from.Kind != session.KindStaff {
+		if err := s.ensureParticipant(ctx, k.Tenant, from); err != nil {
+			return nil, false, err
+		}
 	}
 	room, err := s.ensureRoom(ctx, k)
 	if err != nil {
@@ -102,12 +106,16 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 	if effect != nil {
 		effect(batch, room.ID)
 	}
+	if d.Staff != nil {
+		batch.Queue(insertStaffLog, d.Staff.args(k.Tenant)...)
+	}
 	err = s.pool.SendBatch(ctx, batch).Close()
 
 	var pg *pgconn.PgError
 	switch {
 	case err == nil:
 		e.TS = e.TS.UTC()
+		s.usage.add(k, e, size)
 		return e, false, nil
 	case errors.Is(err, pgx.ErrNoRows): // the room is gone
 		s.rooms.drop(k)

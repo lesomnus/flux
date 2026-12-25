@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lesomnus/flux/msg/admin"
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/session"
@@ -31,6 +32,8 @@ type Config struct {
 	Store     *store.Store
 	Bus       bus.Bus
 	Log       *slog.Logger
+	// Admin says who may use the administration API. Without it nobody may.
+	Admin admin.Authenticator
 	// PresenceInterval is how often presence counts are exchanged and sent.
 	PresenceInterval time.Duration
 }
@@ -38,8 +41,9 @@ type Config struct {
 // Server is the handler of the whole protocol. Close it with [Server.Shutdown].
 type Server struct {
 	Config
-	mux *http.ServeMux
-	hub *hub
+	mux     *http.ServeMux
+	hub     *hub
+	started time.Time
 }
 
 func New(c Config) *Server {
@@ -49,7 +53,10 @@ func New(c Config) *Server {
 	if c.PresenceInterval <= 0 {
 		c.PresenceInterval = 10 * time.Second
 	}
-	s := &Server{Config: c, mux: http.NewServeMux(), hub: newHub(c.Bus, c.Log, c.PresenceInterval)}
+	s := &Server{
+		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(),
+		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval),
+	}
 
 	const room = "/v1/boards/{board}/rooms/{room}"
 	s.mux.HandleFunc("GET /healthz", s.health)
@@ -60,6 +67,7 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("PUT "+room+"/read", s.putRead)
 	s.mux.HandleFunc("GET /v1/ws", s.serveWS)
 	s.mux.HandleFunc("OPTIONS /v1/", preflight)
+	s.adminRoutes()
 	return s
 }
 
@@ -101,7 +109,7 @@ func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 func preflight(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Access-Control-Allow-Origin", "*")
-	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT")
+	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
 	h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 	h.Set("Access-Control-Max-Age", "600")
 	w.WriteHeader(http.StatusNoContent)
@@ -122,6 +130,8 @@ type apiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	EventID string `json:"event_id,omitempty"`
+	// Until is when a ban or a mute ends, if it does.
+	Until *time.Time `json:"until,omitempty"`
 }
 
 func (e *apiError) Error() string { return e.Code + ": " + e.Message }
@@ -132,6 +142,8 @@ var statuses = map[string]int{
 	"invalid":         http.StatusBadRequest,
 	"unauthenticated": http.StatusUnauthorized,
 	"forbidden":       http.StatusForbidden,
+	"banned":          http.StatusForbidden,
+	"muted":           http.StatusForbidden,
 	"not_found":       http.StatusNotFound,
 	"already":         http.StatusConflict,
 	"too_large":       http.StatusRequestEntityTooLarge,

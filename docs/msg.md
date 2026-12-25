@@ -68,6 +68,14 @@ tenants:
           ...
         # or jwk: { kty: OKP, crv: Ed25519, x: "..." }
         # or, for HS256, secret: "32 bytes or more"
+    staff:                   # who may use /v1/admin for this tenant
+      - name: console        # unique in the tenant; what the staff log shows
+        role: admin          # or moderator
+        token: "..."         # 32 bytes or more: openssl rand -hex 32
+        # or token_sha256: "...", so that the file does not have the token itself
+operators:                   # who may use it for every tenant
+  - name: ops
+    token: "..."             # or token_sha256
 boards:
   - id: acme-blog
     tenant: acme
@@ -85,15 +93,50 @@ What is shown for `boards` are the defaults, except for retention, which is
 unbounded by default and **not applied yet**. An unknown field or a bad value is an
 error: at start flux refuses to run, and later it keeps what it had and logs it.
 
+## Administration
+
+`/v1/admin` is section 9 of the protocol. It has no settings of its own: the
+credentials are the `staff` and `operators` of the directory file, and without any
+nobody gets in. They are read again with the file, so one that is taken out stops
+working within `FLUX_DIRECTORY_INTERVAL`. To make the digest of a token:
+
+```sh
+printf %s "$TOKEN" | sha256sum
+```
+
+With the example directory:
+
+```sh
+A="Authorization: Bearer only-for-development-demo-admin-token"
+curl -s $U/v1/admin/boards/demo/rooms -H "$A"
+curl -s -X PATCH $U/v1/admin/boards/demo/rooms/notice -H "$A" -d '{"write":"writers"}'
+curl -s $U/v1/admin/stats -H "Authorization: Bearer only-for-development-operator-token"
+```
+
+`/v1/admin` is served on the same port as the rest. Where it is not for the internet,
+block the path in the proxy in front.
+
+The version in the stats is the commit, or what the build was given:
+`docker build --build-arg VERSION=v1.2.3 .`
+
 ## How it is put together
 
 | package | |
 | --- | --- |
 | `msg/directory` | what the control plane decides, behind an interface. "Not found" and "unavailable" are different errors: the first is a 404, the second a 503 |
+| `msg/admin` | whose a credential of the administration API is, behind an interface; the directory file implements it |
 | `msg/session` | seeds and user tokens in, session tokens (HS256 JWT) out |
 | `msg/store` | rooms and logs. A send is one statement that moves the room's head and inserts under the row's lock; what it does to a target's summary goes in the same pipelined batch, which is one transaction |
 | `msg/bus` | one subject per room, at most once |
-| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room |
+| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `admin*.go` section 9, and `standing.go` what bans and grants do to everybody else |
+
+What staff change is remembered by the servers that send for a participant or to a room.
+Every server listens to one more subject of the bus, `flux.control`, on which the one
+that made a change says what to forget and whose sockets to close.
+
+Usage per day is counted in memory and added to `usage_days` every 10 s, so a send
+writes no counter that others wait for. `usage_active` has who was counted today, and
+is emptied after two days.
 
 An original text stays in its row when the message is edited, and nobody can read
 it over the protocol. A redaction erases it, and its edits.

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -317,7 +318,17 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 	if b.Tenant != s.Tenant {
 		return refuse("forbidden", "the session is for another board")
 	}
-	c.sess.Store(s)
+	// The session is in place before the bans are read, so that a ban made meanwhile
+	// finds either the socket or this.
+	old := c.sess.Swap(s)
+	if err := c.srv.refuseBanned(ctx, s, ""); err != nil {
+		if e := (*apiError)(nil); errors.As(err, &e) {
+			c.bye("banned")
+			return nil
+		}
+		c.sess.Store(old)
+		return err
+	}
 	c.timer.Reset(time.Until(s.ExpiresAt))
 	c.enqueue(encode(readyFrame{Op: "ready", Participant: s.Participant, ExpiresAt: s.ExpiresAt}))
 	return nil
@@ -384,6 +395,9 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	rctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
 	room, err := c.srv.Store.Room(rctx, q.key)
+	if err == nil {
+		err = c.srv.refuseBanned(rctx, q.sess, q.key.Room)
+	}
 	if err != nil {
 		if fresh {
 			delete(c.rooms, r.subject)
@@ -409,8 +423,8 @@ func (c *conn) typing(ctx context.Context, f *clientFrame, q *request) error {
 	if err != nil {
 		return err
 	}
-	if write, _ := policy(q.board, &room); !q.sess.Allowed(write) {
-		return nil
+	if may, _, err := c.srv.rights(ctx, q, &room); err != nil || !may {
+		return err
 	}
 	return c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On)
 }

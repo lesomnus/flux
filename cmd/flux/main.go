@@ -145,7 +145,7 @@ func serve(ctx context.Context, args []string) error {
 	defer b.Close()
 
 	app := api.New(api.Config{
-		Directory: dir, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
+		Directory: dir, Admin: dir, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
 	})
 	srv := &http.Server{
 		Handler:           app,
