@@ -7,9 +7,21 @@ app.kubernetes.io/name: flux
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
+{{- define "flux.image" -}}
+{{- with .Values.image }}{{ .repository }}{{ if .digest }}@{{ .digest }}{{ else }}:{{ .tag }}{{ end }}{{ end }}
+{{- end }}
+
+{{/* A label of the tag, whatever is in it, or of the digest when there is no tag. */}}
+{{- define "flux.version" -}}
+{{- $tag := .Values.image.tag | toString | splitList "@" | first | default (.Values.image.digest | replace ":" "-" | trunc 19) }}
+{{- regexReplaceAll "[^A-Za-z0-9_.-]" $tag "-" | trunc 63 | trimAll "-_." }}
+{{- end }}
+
 {{- define "flux.labels" -}}
 {{ include "flux.selector" . }}
-app.kubernetes.io/version: {{ .Values.image.tag | default .Chart.AppVersion | trunc 63 | quote }}
+{{- with include "flux.version" . }}
+app.kubernetes.io/version: {{ . | quote }}
+{{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end }}
@@ -18,6 +30,8 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- define "flux.check" -}}
 {{- $v := .Values }}
 {{- if not $v.image.repository }}{{ fail "image.repository is needed" }}{{ end }}
+{{- if not (or $v.image.tag $v.image.digest) }}{{ fail "image.tag or image.digest is needed: there is no release yet to go by" }}{{ end }}
+{{- if and $v.image.digest (not (regexMatch "^sha256:[0-9a-f]{64}$" $v.image.digest)) }}{{ fail "image.digest is sha256: and 64 hex digits" }}{{ end }}
 {{- if not $v.existingSecret }}{{ fail "existingSecret is needed: values.yaml lists its keys" }}{{ end }}
 {{- if and $v.nats.enabled $v.nats.external }}{{ fail "nats.enabled and nats.external exclude each other" }}{{ end }}
 {{- $most := int $v.replicaCount }}

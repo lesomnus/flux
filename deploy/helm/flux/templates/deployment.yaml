@@ -42,7 +42,7 @@ spec:
       {{- end }}
       containers:
         - name: flux
-          image: "{{ $v.image.repository }}:{{ $v.image.tag | default .Chart.AppVersion }}"
+          image: {{ include "flux.image" . | quote }}
           imagePullPolicy: {{ $v.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
