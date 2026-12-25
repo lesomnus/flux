@@ -34,7 +34,7 @@ POST /v1/session
 { "token": "...", "expires_at": "...", "expires_in": 3600,
   "participant": { "id": "p_...", "kind": "anon" | "user", "name": "...", "roles": [] },
   "can_write": true,
-  "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...",
+  "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...", "pin": "writers" | "moderators",
              "features": { "typing": true, "presence": true, "room_list": false, "search": false, "files": true, "notifications": false },
              "files": { "max_bytes": 10485760, "max_count": 10, "types": ["image/*", "application/pdf"] },
              "access": "open" | "members", "member_rooms": { "max": 20 },
@@ -165,7 +165,9 @@ room is `write: writers` with `react: anyone`. A moderator may redact anybody's
 event; everybody else only their own.
 
 `m.pin` and `m.unpin` take the role `writer` or `moderator` whatever the policy is, and
-that the participant may write in the room.
+that the participant may write in the room. A board with `pin: moderators` takes `moderator` alone for
+them; the default is `writers`, and no room overrides it. `can_pin` in `GET R` is what comes of it for
+the caller, and `pin` in the session's answer is the setting; a server that does not send it has `writers`.
 
 ## 4. Events
 

@@ -85,6 +85,8 @@ func TestFileRefuses(t *testing.T) {
 		"unknown tenant": "boards: [{id: a, tenant: x}]",
 		"bad access":     base + "  - {id: x, tenant: acme, write: nobody}",
 		"twice":          base + "  - {id: talk, tenant: acme}",
+		"bad pin":        base + "  - {id: x, tenant: acme, pin: anyone}",
+		"not to write":   base + "  - {id: x, tenant: acme, write: moderators}",
 		"bad rate":       base + "  - {id: x, tenant: acme, limits: {room: fast}}",
 		"bad origin":     base + "  - {id: x, tenant: acme, origins: [example.com]}",
 	} {
@@ -141,6 +143,18 @@ func TestKeys(t *testing.T) {
 	for name, s := range bad {
 		if _, err := parse([]byte(s)); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestPin(t *testing.T) {
+	s, err := parse([]byte(base + "  - {id: staffed, tenant: acme, pin: moderators}\n  - {id: said, tenant: acme, pin: writers}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]Access{"notes": AccessWriters, "said": AccessWriters, "staffed": AccessModerators} {
+		if got := s.boards[id].Pin; got != want {
+			t.Errorf("%s: %q", id, got)
 		}
 	}
 }

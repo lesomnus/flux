@@ -200,7 +200,7 @@ func (s *Server) mayPin(ctx context.Context, q *request, mayWrite bool) (bool, e
 		}
 		return false, err
 	}
-	return in.sess.Allowed(directory.AccessWriters), nil
+	return in.sess.Allowed(q.board.Pin), nil
 }
 
 // listen subscribes to what staff change. When the bus cannot, it is tried again

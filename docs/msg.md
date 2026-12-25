@@ -159,6 +159,7 @@ boards:
     public_read: false       # reading without a session
     write: anyone            # anyone, users or writers
     react: anyone
+    pin: writers             # or moderators: who pins, of those who may write
     origins: []              # https://example.com, exactly; empty is any
     retention: { max_age: 720h, max_events: 100000, max_bytes: 0 } # 0 is no bound
     limits: { participant: "120/m:20", room: "6000/m:1000" } # events sent
@@ -282,6 +283,9 @@ What the apps of one tenant share, `boards` or not:
 - **Staff.** `staff` have no `boards`: a token of theirs moderates, and as `admin` changes and exports, everything
   of the tenant. An app that needs none is better off without; to let people in to rooms, `rooms` in the user token does.
 
+To let every signed-in user write, `write: users` does, as here: they need no role for it. Who has the role `writer` skips
+moderation, slow mode and most of the guard, and may pin unless the board has `pin: moderators`.
+
 Apps that must not share these are a tenant each. An entry of `boards` that no board has is no mistake to flux, and a key
 that does not cover a board has its tokens refused there with `unauthenticated`.
 
@@ -330,8 +334,8 @@ With `FLUX_DIRECTORY=remote` tenants, boards and keys are those of the control p
 FLUX_DIRECTORY=remote FLUX_DIRECTORY_URL=http://control:18081 FLUX_DIRECTORY_TOKEN=... flux serve
 ```
 
-The `boards` of a key are of the directory file for now: flux takes them from a control plane, but
-ours does not send any, so each of its keys is for all boards of the tenant. A board's id is the UUID that the control plane shows. Each server remembers what it
+The `boards` of a key and `pin` of a board are of the directory file for now: flux takes them from a control
+plane, but ours does not send them, so each of its keys is for all boards of the tenant, and writers pin. A board's id is the UUID that the control plane shows. Each server remembers what it
 used and asks every `FLUX_DIRECTORY_INTERVAL` what changed, so requests do not wait for
 the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` without it.
 A server that starts meanwhile knows nothing, unless `FLUX_DIRECTORY_KEEP` is on: then every

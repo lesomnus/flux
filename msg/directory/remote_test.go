@@ -193,6 +193,23 @@ func TestRemoteReadsFiles(t *testing.T) {
 	}
 }
 
+func TestRemoteReadsWhoPins(t *testing.T) {
+	for says, want := range map[any]Access{nil: AccessWriters, "": AccessWriters, "writers": AccessWriters, "moderators": AccessModerators, "users": ""} {
+		c := serveControl(t)
+		if says != nil {
+			c.board["pin"] = says
+		}
+		b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID)
+		if want == "" {
+			if !errors.Is(err, ErrUnavailable) {
+				t.Errorf("%v: %v", says, err)
+			}
+		} else if err != nil || b.Pin != want {
+			t.Errorf("%v: %+v %v", says, b, err)
+		}
+	}
+}
+
 func TestRemoteReadsTheBoardsOfAKey(t *testing.T) {
 	for name, tc := range map[string]struct {
 		boards     any

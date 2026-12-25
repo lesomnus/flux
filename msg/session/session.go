@@ -73,6 +73,8 @@ func allowed(p *Participant, a directory.Access) bool {
 		return p.Kind == KindUser
 	case directory.AccessWriters:
 		return p.HasRole(RoleWriter) || p.HasRole(RoleModerator)
+	case directory.AccessModerators:
+		return p.HasRole(RoleModerator)
 	}
 	return false
 }

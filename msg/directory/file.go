@@ -130,6 +130,7 @@ type fileDoc struct {
 		PublicRead bool      `yaml:"public_read"`
 		Write      Access    `yaml:"write"`
 		React      Access    `yaml:"react"`
+		Pin        Access    `yaml:"pin"`
 		Origins    []string  `yaml:"origins"`
 		Retention  struct {
 			MaxAge    time.Duration `yaml:"max_age"`
@@ -219,7 +220,7 @@ func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
 	for _, d := range doc.Boards {
 		b := &Board{
 			ID: d.ID, Tenant: d.Tenant, Preset: d.Preset, Anonymity: d.Anonymity,
-			PublicRead: d.PublicRead, Write: d.Write, React: d.React, Origins: d.Origins,
+			PublicRead: d.PublicRead, Write: d.Write, React: d.React, Pin: d.Pin, Origins: d.Origins,
 			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation, Files: d.Files,
 			Access: d.Access, MemberRooms: d.MemberRooms, Direct: d.Direct,
 			Notifications: d.Notifications, Content: d.Content, Guard: d.Guard,
