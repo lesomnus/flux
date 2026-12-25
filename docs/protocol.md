@@ -57,7 +57,8 @@ POST /v1/session
   the user token says.
 
 - `user_token` wins over `seed` when both are given. A `user_token` that does not
-  verify is 401; one good for another board or another tenant is 403.
+  verify is 401, as is one whose key is not for the board; one that says itself that it is for
+  another board, or is of another tenant, is 403.
 - `can_write` answers for the board's own policy. A room may override it, so what
   a room allows is in `GET R`.
 - `content` says what messages of the board may have in them:
@@ -133,6 +134,11 @@ for any. Both calls count against the address like opening a session.
 `user_token` is a JWT signed with a key the tenant registered. The header's `kid`
 finds the key, and the key finds the tenant: a tenant named inside the token is
 never read. Algorithms: `EdDSA`, `ES256`, `RS256`, `HS256`.
+
+A key signs users in to every board of its tenant, or to some alone if it was registered so
+([msg.md](msg.md#managing-boards-in-git)). On any other board its tokens are `unauthenticated`,
+whatever they claim, when a session is opened and when it is renewed. A key signs nothing but user
+tokens: `/v1/admin` takes credentials of its own (section 9).
 
 | claim | |
 | --- | --- |

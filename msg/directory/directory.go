@@ -209,6 +209,9 @@ type Key struct {
 	// Public is what a signature is verified with: an [ed25519.PublicKey], an
 	// [*ecdsa.PublicKey], an [*rsa.PublicKey], or the []byte shared secret of HS256.
 	Public crypto.PublicKey
+	// Boards are the ids of the boards that the key signs users in to. One that ends with
+	// a `*` is of all that begin with what is before it. None is every board of the tenant.
+	Boards []string
 }
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)

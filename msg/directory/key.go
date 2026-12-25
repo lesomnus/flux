@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -79,6 +81,16 @@ func (k *JWK) Public() (crypto.PublicKey, error) {
 	return nil, fmt.Errorf("jwk: unsupported key %s %s", k.Kty, k.Crv)
 }
 
+var keyBoard = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}\*?$`)
+
+// Covers reports whether the key may sign users in to the board, which is of its tenant.
+func (k *Key) Covers(board string) bool {
+	return len(k.Boards) == 0 || slices.ContainsFunc(k.Boards, func(v string) bool {
+		prefix, all := strings.CutSuffix(v, "*")
+		return v == board || all && strings.HasPrefix(board, prefix)
+	})
+}
+
 // Validate checks that the key's material is what its algorithm needs, so that a
 // public key can never be used as a shared secret or the other way around.
 func (k *Key) Validate() error {
@@ -95,6 +107,11 @@ func (k *Key) Validate() error {
 	}
 	if k.ID == "" || k.Tenant == "" {
 		return errors.New("key without a kid or a tenant")
+	}
+	for _, b := range k.Boards {
+		if !keyBoard.MatchString(b) {
+			return fmt.Errorf("key %q: boards: %q is neither the id of a board nor the beginning of one and a `*`", k.ID, b)
+		}
 	}
 	if !ok {
 		return fmt.Errorf("key %q: the key does not fit %q (Ed25519, P-256, RSA of 2048 bits or more, or a secret of 32 bytes or more)", k.ID, k.Alg)

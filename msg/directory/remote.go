@@ -380,11 +380,13 @@ func (r *Remote) readKey(kid string, raw []byte) (*Key, error) {
 		Alg       string `json:"alg"`
 		PublicKey string `json:"publicKey"`
 		Secret    []byte `json:"secret"`
+		// Empty, and absent from a control plane that has none, is every board of the tenant.
+		Boards []string `json:"boards"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return nil, r.odd("GetKey", kid, err)
 	}
-	k := &Key{ID: a.Kid, Tenant: a.Tenant, Alg: a.Alg}
+	k := &Key{ID: a.Kid, Tenant: a.Tenant, Alg: a.Alg, Boards: a.Boards}
 	var err error
 	if a.Alg == "HS256" {
 		k.Public = a.Secret

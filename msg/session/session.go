@@ -228,6 +228,10 @@ func (i *Issuer) user(ctx context.Context, b *directory.Board, token string) (*P
 	if key.Tenant != b.Tenant {
 		return nil, nil, fmt.Errorf("%w: user_token is signed for another tenant", ErrForbidden)
 	}
+	// Only who has the key gets as far as to be told.
+	if !key.Covers(b.ID) {
+		return nil, nil, fmt.Errorf("%w: user_token: its key is not for this board", ErrUnauthenticated)
+	}
 	if claims.Board != "" && claims.Board != b.ID {
 		return nil, nil, fmt.Errorf("%w: user_token is for another board", ErrForbidden)
 	}

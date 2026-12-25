@@ -116,6 +116,8 @@ type fileDoc struct {
 			JWK        *JWK   `yaml:"jwk"`
 			Secret     string `yaml:"secret"`
 			SecretFile string `yaml:"secret_file"`
+			// A node, to tell a list with nothing in it from none.
+			Boards yaml.Node `yaml:"boards"`
 		} `yaml:"keys"`
 		Staff []staffDoc `yaml:"staff"`
 	} `yaml:"tenants"`
@@ -196,6 +198,11 @@ func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
 				key.Public, err = k.JWK.Public()
 			default:
 				key.Public, err = ParsePEM(k.PublicKey)
+			}
+			if err == nil && !k.Boards.IsZero() {
+				if err = k.Boards.Decode(&key.Boards); err == nil && len(key.Boards) == 0 {
+					err = errors.New("boards has none in it: leave it out for all of the tenant")
+				}
 			}
 			if err != nil {
 				return nil, fmt.Errorf("key %q: %w", k.Kid, err)

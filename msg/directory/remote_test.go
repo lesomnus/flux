@@ -193,6 +193,31 @@ func TestRemoteReadsFiles(t *testing.T) {
 	}
 }
 
+func TestRemoteReadsTheBoardsOfAKey(t *testing.T) {
+	for name, tc := range map[string]struct {
+		boards     any
+		this, that bool
+	}{
+		"a control plane of before": {nil, true, true},
+		"a key of all":              {[]string{}, true, true},
+		"a key of one":              {[]string{boardID}, true, false},
+	} {
+		c := serveControl(t)
+		if tc.boards != nil {
+			c.keys[kidHS]["boards"] = tc.boards
+		}
+		k, err := c.remote(RemoteOptions{}).Key(t.Context(), kidHS)
+		if err != nil || k.Covers(boardID) != tc.this || k.Covers(nobody) != tc.that {
+			t.Errorf("%s: %+v %v", name, k, err)
+		}
+	}
+	c := serveControl(t)
+	c.keys[kidHS]["boards"] = []string{"no board"}
+	if _, err := c.remote(RemoteOptions{}).Key(t.Context(), kidHS); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("a board that is none: %v", err)
+	}
+}
+
 func TestRemoteReadsThePlan(t *testing.T) {
 	for name, tc := range map[string]struct {
 		says       obj

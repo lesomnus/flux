@@ -152,7 +152,7 @@ func TestTheExampleForGit(t *testing.T) {
 		t.Fatal("there is no example")
 	}
 	dir := t.TempDir()
-	for _, name := range []string{"posts-tenant", "posts-signing", "posts-backend", "helpdesk-tenant", "helpdesk-hook"} {
+	for _, name := range []string{"acme-tenant", "posts-signing", "posts-backend", "helpdesk-hook"} {
 		write(t, filepath.Join(dir, name), name+strings.Repeat("s", 32))
 	}
 	write(t, filepath.Join(dir, "directory.yaml"), doc)
@@ -163,7 +163,18 @@ func TestTheExampleForGit(t *testing.T) {
 	if b, err := f.Board(t.Context(), "posts-comments"); err != nil || b.Access != RoomMembers || b.Preset != PresetComments {
 		t.Errorf("%+v %v", b, err)
 	}
-	if b, err := f.Board(t.Context(), "helpdesk-chat"); err != nil || b.Tenant != "helpdesk" || b.Preset != PresetChat {
+	if b, err := f.Board(t.Context(), "helpdesk-chat"); err != nil || b.Tenant != "acme" || b.Preset != PresetChat {
 		t.Errorf("%+v %v", b, err)
+	}
+	for kid, board := range map[string]string{"posts-2026": "posts-comments", "helpdesk-2026": "helpdesk-chat"} {
+		k, err := f.Key(t.Context(), kid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range []string{"posts-comments", "helpdesk-chat"} {
+			if k.Covers(b) != (b == board) {
+				t.Errorf("%s: %s", kid, b)
+			}
+		}
 	}
 }

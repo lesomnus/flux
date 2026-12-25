@@ -145,6 +145,34 @@ func TestKeys(t *testing.T) {
 	}
 }
 
+func TestBoardsOfAKey(t *testing.T) {
+	const doc = "tenants:\n  - id: a\n    secret: 0123456789abcdef\n    keys:\n      - kid: k\n        alg: HS256\n        secret: 01234567890123456789012345678901\n        %s\n"
+	for boards, want := range map[string][2]string{ // what is covered, and what is not
+		"":                              {"poster poster-a other", ""},
+		"boards: [poster]":              {"poster", "poster-a poste other"},
+		"boards: [poster-*, helpdesk]":  {"poster-a poster- helpdesk", "poster helpdesk-2 other"},
+		"boards:\n          - poster-*": {"poster-a", "poster"},
+	} {
+		s, err := parse(fmt.Appendf(nil, doc, boards))
+		if err != nil {
+			t.Fatal(boards, err)
+		}
+		for i, ids := range want {
+			for _, id := range strings.Fields(ids) {
+				if s.keys["k"].Covers(id) != (i == 0) {
+					t.Errorf("%q: %s", boards, id)
+				}
+			}
+		}
+	}
+	// None of them may be taken for a key of all boards.
+	for _, boards := range []string{"boards:", "boards: []", "boards: ~", `boards: [""]`, `boards: ["*"]`, `boards: ["a*b"]`, `boards: ["a**"]`, "boards: [a b]", "boards: {a: b}"} {
+		if _, err := parse(fmt.Appendf(nil, doc, boards)); err == nil {
+			t.Errorf("%q: accepted", boards)
+		}
+	}
+}
+
 func TestModeration(t *testing.T) {
 	const doc = "tenants: [{id: t, secret: 0123456789abcdef}]\nboards: [{id: b, tenant: t, moderation: {%s}}]\n"
 	s, err := parse(fmt.Appendf(nil, doc, `mode: hold_links, reports: "off", hide_after: 3, max_links: 2, repeat: "3/m:3"`))

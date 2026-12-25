@@ -141,6 +141,8 @@ tenants:
           ...
         # or jwk: { kty: OKP, crv: Ed25519, x: "..." }
         # or, for HS256, secret: "32 bytes or more"
+        boards: [acme-*]     # the boards it signs users in to: ids, or how they begin and a *.
+                             # Left out it is all of the tenant
     staff:                   # who may use /v1/admin for this tenant
       - name: console        # unique in the tenant; what the staff log shows
         role: admin          # or moderator
@@ -221,35 +223,35 @@ is relative to the directory file, or a whole path, and line ends after the secr
 count. Public keys are no secrets, and neither is the `token_sha256` of a random token.
 
 It is one file and not a directory of them: all of a tenant is in one place, and
-a pull request shows what changes. Here are two apps. Each is a tenant of its own, as **a key of a tenant
-signs users in to all of its boards**, and its staff see them all:
+a pull request shows what changes. Here are two apps of one company, which is the tenant. Each has a key
+of its own, and **`boards` says which boards a key signs users in to**, so that neither app can let anybody in to
+those of the other. Without it a key is for all boards of the tenant, those of later too:
 
 ```yaml
 # directory.yaml
 tenants:
-  - id: posts
-    secret_file: posts-tenant          # openssl rand -hex 32, and then never changed
+  - id: acme
+    secret_file: acme-tenant           # openssl rand -hex 32, and then never changed
     keys:
       - kid: posts-2026
         alg: HS256
         secret_file: posts-signing     # the app has the same
-    staff:
-      - name: backend                  # with which the app says who is in a room
-        role: admin
-        token_file: posts-backend
-  - id: helpdesk
-    secret_file: helpdesk-tenant
-    keys:
+        boards: [posts-*]              # those that begin with it
       - kid: helpdesk-2026
         alg: EdDSA
         public_key: |                  # the app alone has the other half
           -----BEGIN PUBLIC KEY-----
           MCowBQYDK2VwAyEAjMXmE/U4kE+lsF9kfW614KAvz4PP+ypryl+A8WFUvGg=
           -----END PUBLIC KEY-----
+        boards: [helpdesk-chat]
+    staff:
+      - name: posts-backend            # with which the app says who is in a room. It is for
+        role: admin                    # the whole tenant, the boards of helpdesk included
+        token_file: posts-backend
 boards:
   # Comments below each post, for those whom the app let in.
   - id: posts-comments
-    tenant: posts
+    tenant: acme
     preset: comments
     access: members
     anonymity: "off"
@@ -257,7 +259,7 @@ boards:
     react: users
     origins: ["https://posts.example.com"]
   - id: helpdesk-chat
-    tenant: helpdesk
+    tenant: acme
     preset: chat
     anonymity: "off"
     write: users
@@ -273,6 +275,16 @@ Ids of boards are unique in the file, whichever tenant has them, so begin them w
 does not ask for that; whoever reviews has to. Who is in a room of `posts-comments` is up to the app: it
 adds them, or names the rooms in the user token ([private-rooms.md](private-rooms.md#which-way-in)).
 
+What the apps of one tenant share, `boards` or not:
+
+- **Users.** The same `sub` is the same person on the boards of both, so both have to take it from the same place.
+  Whom somebody blocks, and a ban from the whole tenant, holds on the boards of both.
+- **Staff.** `staff` have no `boards`: a token of theirs moderates, and as `admin` changes and exports, everything
+  of the tenant. An app that needs none is better off without; to let people in to rooms, `rooms` in the user token does.
+
+Apps that must not share these are a tenant each. An entry of `boards` that no board has is no mistake to flux, and a key
+that does not cover a board has its tokens refused there with `unauthenticated`.
+
 With the [chart](deploy.md#kubernetes) the file is a ConfigMap, and its secrets are the keys of a Secret, which
 are put beside it in `/etc/flux`. With kustomize, for one:
 
@@ -284,7 +296,7 @@ configMapGenerator:
     files: [directory.yaml]
     options: { disableNameSuffixHash: true } # or each change replaces the servers
 resources:
-  - secrets.yaml # the Secret flux-directory, with posts-tenant and the others, encrypted as you do
+  - secrets.yaml # the Secret flux-directory, with acme-tenant and the others, encrypted as you do
 helmCharts:
   - name: flux # deploy/helm/flux, copied below `helmGlobals.chartHome`: it is in no repository of charts
     releaseName: flux
@@ -318,7 +330,8 @@ With `FLUX_DIRECTORY=remote` tenants, boards and keys are those of the control p
 FLUX_DIRECTORY=remote FLUX_DIRECTORY_URL=http://control:18081 FLUX_DIRECTORY_TOKEN=... flux serve
 ```
 
-A board's id is the UUID that the control plane shows. Each server remembers what it
+The `boards` of a key are of the directory file for now: flux takes them from a control plane, but
+ours does not send any, so each of its keys is for all boards of the tenant. A board's id is the UUID that the control plane shows. Each server remembers what it
 used and asks every `FLUX_DIRECTORY_INTERVAL` what changed, so requests do not wait for
 the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` without it.
 A server that starts meanwhile knows nothing, unless `FLUX_DIRECTORY_KEEP` is on: then every
