@@ -10,6 +10,7 @@ const alias = [
 	{ find: /^@lesomnus\/flux-react$/, replacement: src('react') },
 	{ find: /^@lesomnus\/flux-testing$/, replacement: src('testing') },
 	{ find: /^@lesomnus\/flux-admin$/, replacement: src('admin') },
+	{ find: /^@lesomnus\/flux-push$/, replacement: src('push') },
 	{ find: /^@lesomnus\/flux-server$/, replacement: src('server') },
 	{ find: /^@lesomnus\/flux-elements\/static$/, replacement: at('./packages/elements/src/static.ts') },
 	{ find: /^@lesomnus\/flux-elements$/, replacement: src('elements') },

@@ -13,6 +13,7 @@ export {
 export type { InitialCounts, InitialRoom } from './initial.ts';
 export type { ListOptions, ListSnapshot, MessageList } from './list.ts';
 export type { MentionList, MentionListOptions, MentionListSnapshot } from './mention-list.ts';
+export type { Followed, FollowPage, NotificationLevel, NotificationPrefs } from './notifications.ts';
 export type { PagedOptions, PagedSnapshot } from './paged.ts';
 export type { LogQuery, MessagePage, MessagesQuery, Room, Subscription } from './room.ts';
 export type { RoomList, RoomListOptions, RoomListSnapshot } from './room-list.ts';

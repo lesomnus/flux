@@ -20,6 +20,8 @@ export type WebhookKind =
 	| 'ban.created'
 	| 'room.closed'
 	| 'room.deleted'
+	| 'notify'
+	| 'notify.digest'
 	| 'webhook.test';
 
 /** The body of a webhook, with the names of the protocol. */

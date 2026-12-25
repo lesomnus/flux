@@ -5,6 +5,7 @@ import { type Request, retrying } from './http.ts';
 import { type InitialRoom, isFresh } from './initial.ts';
 import { type ListHost, type ListOptions, MessageList, type Page } from './list.ts';
 import { type Attached, heldBack, type Outgoing, outgoingView } from './outbox.ts';
+import type { Notifications } from './notifications.ts';
 import type { SearchPage, SearchQuery } from './search.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
@@ -125,6 +126,7 @@ export interface RoomHost {
 	search(room: string, q: string, query: SearchQuery): Promise<SearchPage>;
 	/** A server counted the room's messages already. */
 	counted(count: RoomCount): void;
+	notifications: Notifications;
 }
 
 const TYPING_REPEAT_MS = 3_000;
@@ -584,6 +586,21 @@ export class Room {
 			if (isFluxError(e, 'already')) return false;
 			throw e;
 		}
+	}
+
+	/** Whether the visitor follows the room, and so is told of its messages while they are away. */
+	following(): Promise<boolean> {
+		return this.#host.notifications.following(this.name);
+	}
+
+	/** Follows the room, which need not exist yet. `forbidden` where the board has no `notifications`. */
+	follow(): Promise<void> {
+		return this.#host.notifications.follow(this.name, true);
+	}
+
+	/** Stops following it. Writing in it does not follow it again. */
+	unfollow(): Promise<void> {
+		return this.#host.notifications.follow(this.name, false);
 	}
 
 	/** Moves this participant's read position forward. A seq behind it is ignored. */

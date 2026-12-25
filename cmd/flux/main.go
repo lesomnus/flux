@@ -23,6 +23,7 @@ import (
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/files"
 	"github.com/lesomnus/flux/msg/metrics"
+	"github.com/lesomnus/flux/msg/push"
 	"github.com/lesomnus/flux/msg/reindex"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
@@ -75,6 +76,7 @@ type config struct {
 	natsCreds      string
 	webhooksInside bool
 	files          filesConfig
+	push           pushConfig
 }
 
 // parseConfig reads the flags, whose defaults come from the environment.
@@ -116,7 +118,7 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	duration(&c.shutdownGrace, "shutdown-grace", "FLUX_SHUTDOWN_GRACE", 10*time.Second, "how long open requests and sockets get at the end")
 	fs.TextVar(&c.logLevel, "log-level", c.logLevel, "debug, info, warn or error ($FLUX_LOG_LEVEL)")
 	fs.StringVar(&c.logFormat, "log-format", env("FLUX_LOG_FORMAT", "text"), "text or json ($FLUX_LOG_FORMAT)")
-	errs = append(errs, c.soft.flags(fs, getenv), c.files.flags(fs, getenv))
+	errs = append(errs, c.soft.flags(fs, getenv), c.files.flags(fs, getenv), c.push.flags(fs, getenv))
 	fs.StringVar(&c.bus, "bus", env("FLUX_BUS", "local"), "what joins the servers of a deployment: local for a single one, or nats ($FLUX_BUS)")
 	fs.StringVar(&c.natsCreds, "nats-creds", env("FLUX_NATS_CREDS", ""), "NATS credentials file ($FLUX_NATS_CREDS)")
 	if v := getenv("FLUX_WEBHOOKS_PRIVATE"); v != "" {
@@ -152,7 +154,7 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	if c.logFormat != "text" && c.logFormat != "json" {
 		errs = append(errs, fmt.Errorf("unknown log format %q", c.logFormat))
 	}
-	errs = append(errs, c.soft.check(), c.directory.check(getenv), c.files.check())
+	errs = append(errs, c.soft.check(), c.directory.check(getenv), c.files.check(), c.push.check())
 	return c, errors.Join(errs...)
 }
 
@@ -243,10 +245,15 @@ func serve(ctx context.Context, args []string) error {
 
 	hooks := webhook.New(webhook.Config{Store: st, Log: log, Private: c.webhooksInside, Metrics: reg, Withheld: directory.NoWebhooks(dir)})
 	go hooks.Run(ctx)
+	notices := push.New(push.Config{
+		Store: st, Directory: dir, Log: log, Metrics: reg,
+		Contact: c.push.contact, Hosts: c.push.services(), Private: c.push.inside,
+	})
 	app := api.New(api.Config{
 		Directory: dir, Admin: staff, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
-		Limits: c.soft.limits, Metrics: reg, Webhooks: hooks, Files: kept,
+		Limits: c.soft.limits, Metrics: reg, Webhooks: hooks, Files: kept, Push: notices,
 	})
+	go notices.Run(ctx) // it uses what the API lends it
 	if c.soft.sweep {
 		go c.soft.sweeper(st, dir, log, reg).Run(ctx)
 	}
@@ -268,6 +275,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 
 	log.Info("shutting down", "delay", c.shutdownDelay, "grace", c.shutdownGrace)
+	last := func(ctx context.Context) error { return errors.Join(app.Flush(ctx), notices.Flush(ctx)) }
 	// Sockets are not the http.Server's any more, so they are closed on their own.
-	return front.end(c.shutdownDelay, c.shutdownGrace, app.Flush, app.Shutdown, srv.Shutdown)
+	return front.end(c.shutdownDelay, c.shutdownGrace, last, app.Shutdown, srv.Shutdown)
 }

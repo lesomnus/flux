@@ -5,6 +5,7 @@ import type { CountList } from './counts.ts';
 import { FluxError } from './errors.ts';
 import { Http } from './http.ts';
 import type { MentionList, MentionListOptions } from './mention-list.ts';
+import { type FollowPage, type NotificationLevel, type NotificationPrefs, Notifications } from './notifications.ts';
 import type { PagedOptions } from './paged.ts';
 import { Room } from './room.ts';
 import type { RoomList, RoomListOptions } from './room-list.ts';
@@ -71,6 +72,7 @@ export class Flux {
 	readonly #sessions: Sessions;
 	readonly #socket: Connection;
 	readonly #reads: BoardReads;
+	readonly #notifications: Notifications;
 	readonly #rooms = new Map<string, Room>();
 	readonly #make: (name: string) => Room;
 
@@ -90,6 +92,7 @@ export class Flux {
 		const retryDelay = options.retryDelay ?? 500;
 		const api = new Api(http, sessions, { retryDelay, bare: options.publicRead ?? false });
 		const reads = new BoardReads(api, options.board);
+		const notifications = new Notifications(api, options.board);
 		const socket = new Connection(
 			`${base.replace(/^http/, 'ws')}/v1/ws`,
 			options.board,
@@ -115,6 +118,7 @@ export class Flux {
 		this.#sessions = sessions;
 		this.#socket = socket;
 		this.#reads = reads;
+		this.#notifications = notifications;
 
 		this.#make = (name) =>
 			new Room(name, {
@@ -131,6 +135,7 @@ export class Flux {
 				replaced: (room) => reads.replaced(room),
 				search: (room, q, query) => reads.search(q, room, query),
 				counted: (count) => reads.counter.prime(count),
+				notifications,
 			});
 
 		let me = sessions.participant?.id;
@@ -265,6 +270,37 @@ export class Flux {
 	 */
 	connect(): () => void {
 		return this.#socket.hold();
+	}
+
+	/**
+	 * What the visitor is told of while they are not looking. `forbidden` where the
+	 * board does not have the feature `notifications`, and for a reader.
+	 */
+	notificationPrefs(): Promise<NotificationPrefs> {
+		return this.#notifications.prefs();
+	}
+
+	/** Changes it, on this board. Null goes back to what the board says. */
+	setNotificationLevel(level: NotificationLevel | null): Promise<NotificationPrefs> {
+		return this.#notifications.setLevel(level);
+	}
+
+	/** Reads one page of the rooms that the visitor follows. */
+	follows(query: PageQuery = {}): Promise<FollowPage> {
+		return this.#notifications.follows(query);
+	}
+
+	/**
+	 * Has push messages for the visitor go to a browser: what its
+	 * `PushSubscription.toJSON()` gives. `@lesomnus/flux-push` does all of it.
+	 */
+	addPushSubscription(subscription: PushSubscriptionJSON): Promise<void> {
+		return this.#notifications.addPush(subscription);
+	}
+
+	/** Stops that, for whoever it was. */
+	removePushSubscription(endpoint: string): Promise<void> {
+		return this.#notifications.removePush(endpoint);
 	}
 
 	/** Opens a session now rather than when something needs it. */

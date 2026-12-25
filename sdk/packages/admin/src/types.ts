@@ -108,6 +108,10 @@ export type ExportLine =
 			readonly at: string;
 			readonly resolvedAt: string | null;
 	  }
+	| { readonly kind: 'notifications'; readonly board: string; readonly level: 'off' | 'mentions' | 'all'; readonly at: string }
+	| { readonly kind: 'follow'; readonly board: string; readonly room: string; readonly following: boolean; readonly at: string }
+	/** A browser that push messages go to: only at whose service, since the address is a secret. */
+	| { readonly kind: 'push'; readonly board: string; readonly service: string; readonly at: string }
 	| { readonly kind: 'end'; readonly lines: number };
 
 /** What a purge removed. */
@@ -401,7 +405,9 @@ export type WebhookKind =
 	| 'mention.created'
 	| 'ban.created'
 	| 'room.closed'
-	| 'room.deleted';
+	| 'room.deleted'
+	| 'notify'
+	| 'notify.digest';
 
 export interface Webhook {
 	readonly id: number;
