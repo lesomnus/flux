@@ -17,6 +17,7 @@ import (
 
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/files"
+	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 )
 
@@ -567,4 +568,26 @@ func TestImageShape(t *testing.T) {
 		t.Error(got)
 	}
 	e.gone(f["url"].(string))
+}
+
+// Both messages looked before either was written.
+func TestOneFileTwoMessages(t *testing.T) {
+	e := startFiles(t, "dir", 0)
+	id, ann := e.whoami("pics", "ann")
+	f := store.File{ID: e.upload("pics", "r", ann, "x.png", "image/png", "1"), Name: "x.png", Size: 1, Type: "image/png"}
+	k := store.RoomKey{Tenant: e.a, Board: "pics", Room: "r"}
+	from := &session.Participant{ID: id, Kind: session.KindAnon, Name: "ann"}
+	draft := func() store.Draft {
+		return store.Draft{ID: uuid.NewString(), Type: store.TypeMessage, Files: []store.File{f}}
+	}
+	if _, _, err := e.api.Store.Append(t.Context(), k, from, draft()); err != nil {
+		t.Fatal(err)
+	}
+	var refusal *store.Refusal
+	if _, _, err := e.api.Store.Append(t.Context(), k, from, draft()); !errors.As(err, &refusal) || refusal.Code != "already" {
+		t.Errorf("the second: %v", err)
+	}
+	if es := e.events("pics", "r", ann, "view=log"); len(es) != 1 {
+		t.Errorf("%d events", len(es))
+	}
 }
