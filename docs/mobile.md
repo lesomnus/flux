@@ -92,6 +92,12 @@ not looked at; the option goes for both.
 `storage` as well, so most starts of the app need no request for it; `keepSession: false` turns that off. That of
 somebody signed in is not kept, since somebody else may be at the next start.
 
+**A board with a challenge.** Proof of work has no worker here: it runs in pieces of 12 ms, so that lists go on
+scrolling, and Hermes has no JIT, so it is slow: some 15 s on average for the default of 18 bits, by a
+stand-in (Node without its JIT) and not on a phone. Call `flux.prove()` when the screen opens, show `proof` of `useSend`, and
+have fewer bits on the board: each less halves it, so 14 are about a second. Signed in users are asked for nothing. For a captcha
+give `createFlux` a `captcha` that shows the widget in a web view and resolves to its token, which nobody tried.
+
 ## In the background
 
 The client closes its socket 3 seconds after the app left the screen (`backgroundGrace`), and lists stop to

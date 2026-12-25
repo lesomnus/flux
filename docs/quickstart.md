@@ -376,7 +376,8 @@ leaves open is:
 - **Uploads.** `upload: users`, which is the default, unless strangers have to.
 - **Webhooks.** Leave `FLUX_WEBHOOKS_PRIVATE` off.
 - **Your page.** Its Content-Security-Policy, if it has one, needs flux in `connect-src`
-  (`https:` and `wss:`) and `img-src` (with `blob:`), and the script in `script-src`.
+  (`https:` and `wss:`) and `img-src` (with `blob:`), and the script in `script-src`,
+  with the files next to it unless you use the one that has all.
 
 [limits.md](limits.md) says what flux does not promise. There are no files for a production
 deployment yet, and nobody runs one.

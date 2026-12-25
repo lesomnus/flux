@@ -91,7 +91,7 @@ challenge and nothing else, and what your own backend posts is not looked at. Yo
 | stop somebody who never tires | `daily_messages`, 200 say | nothing, if it is high enough |
 | stop links from accounts made for them | `newcomers: { minutes: 60 }`, or `anonymous: true` for all who did not sign in | new people cannot link |
 | stop one text from many accounts | `flood: { writers: 3, seconds: 60 }` | a slogan that people chant waits |
-| make bots cost something | `challenge` | a second at the first message, or a captcha |
+| make bots cost something | `challenge` | a second or two at the first message, more in an app, or a captcha |
 | use a classifier or rules of your own | `hook` | the time it takes, with each message |
 | have a troll talk to the wall | a shadow ban | nothing |
 
@@ -118,8 +118,10 @@ third party, and says nothing about who is there. Know what you get:
 
 - It stops scripts that do not bother: those that post forms and never ran your page.
 - **It does not tell people from bots, and does not stop anybody who wants to get in.** The
-  default, 18 bits, is 260,000 hashes: by reckoning, and not measured on devices, up to a second or two for a
-  laptop's browser and several for an old phone; for a program in a fast language some hundredths of a second, and
+  default, 18 bits, is 260,000 hashes: a quarter of a second in a browser here, 1.5 s on average when
+  that is slowed down six times to stand in for a phone, and three times as long for one in 20
+  ([measured](limits.md)). In an app of React Native it takes far longer, some 15 s by a rough
+  stand-in: use 14 bits or so for a board that has one, or sign its users in. For a program in a fast language some hundredths of a second, and
   a rented graphics card does it many thousand times a second. A bit more doubles the work
   for all of them, and your visitors with old phones are the first to notice.
 - Work is per session, not per message: one proof is good for as many messages as the rates allow.
