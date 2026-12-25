@@ -86,9 +86,15 @@ type (
 		Ref json.RawMessage `json:"ref,omitempty"`
 		*apiError
 	}
-	plainFrame struct {
+	byeFrame struct {
 		Op   string `json:"op"`
-		Code string `json:"code,omitempty"`
+		Code string `json:"code"`
+		*banScope
+	}
+	// banScope is of the ban that a socket is closed for.
+	banScope struct {
+		Room  *string    `json:"room"` // null is the whole board
+		Until *time.Time `json:"until"`
 	}
 )
 
@@ -109,6 +115,7 @@ type conn struct {
 
 	once    sync.Once
 	code    string // of the bye; empty closes without one
+	scope   *banScope
 	leaving chan struct{}
 }
 
@@ -238,7 +245,7 @@ func (c *conn) writeAll(ctx context.Context) {
 			}
 		}
 		if c.code != "" {
-			send(wctx, encode(plainFrame{Op: "bye", Code: c.code}))
+			send(wctx, encode(byeFrame{"bye", c.code, c.scope}))
 		}
 		c.ws.Close(websocket.StatusNormalClosure, c.code)
 		return
@@ -246,9 +253,14 @@ func (c *conn) writeAll(ctx context.Context) {
 }
 
 // bye makes the writer say goodbye and close. Only the first one counts.
-func (c *conn) bye(code string) {
+func (c *conn) bye(code string) { c.leave(code, nil) }
+
+// banned is a bye that says from where and for how long.
+func (c *conn) banned(room *string, until *time.Time) { c.leave("banned", &banScope{room, until}) }
+
+func (c *conn) leave(code string, scope *banScope) {
 	c.once.Do(func() {
-		c.code = code
+		c.code, c.scope = code, scope
 		if code != "" {
 			c.srv.metrics.hub.byes.Inc(code)
 		}
@@ -342,7 +354,7 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 	old := c.sess.Swap(s)
 	if err := c.srv.refuseBanned(ctx, s, ""); err != nil {
 		if e := (*apiError)(nil); errors.As(err, &e) {
-			c.bye("banned")
+			c.banned(nil, e.Until)
 			return nil
 		}
 		c.sess.Store(old)

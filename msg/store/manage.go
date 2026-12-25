@@ -229,6 +229,21 @@ func (s *Store) RedactByStaff(ctx context.Context, k RoomKey, target, reason, ac
 	return e, err
 }
 
+// PinByStaff pins a message, or with [TypeUnpin] takes the pin off.
+func (s *Store) PinByStaff(ctx context.Context, k RoomKey, typ, target, actor string) (*Event, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
+	e, _, err := s.Append(ctx, k, &staff, Draft{
+		ID: id.String(), Type: typ, Target: &target,
+		Staff: &StaffAction{
+			Actor: actor, Action: strings.TrimPrefix(typ, "m."), Board: k.Board, Room: k.Room, Event: target,
+		},
+	})
+	return e, err
+}
+
 // ParticipantInfo is a participant as staff see it.
 type ParticipantInfo struct {
 	ID   string       `json:"id"`

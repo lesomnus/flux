@@ -170,13 +170,18 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	refused, err := s.refusedIn(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	canWrite, canReact := policy(q.board, &room)
 	reply(w, map[string]any{
 		"head_seq": room.HeadSeq, "floor_seq": room.FloorSeq, "generation": room.Generation(),
 		"write": canWrite, "react": canReact, "read_seq": read,
 		"closed": room.Closed, "can_write": mayWrite, "can_react": mayReact, "can_pin": mayPin,
 		"messages": room.Messages, "last_activity": room.LastActivity(), "pins": pins,
-		"moderation": moderationOf(q.board, &room),
+		"moderation": moderationOf(q.board, &room), "refused": refused,
 	})
 }
 
@@ -264,10 +269,11 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		}
 		q.conceal(page.Events)
 		return struct {
-			Events  []*store.Event `json:"events"`
-			HeadSeq int64          `json:"head_seq"`
-			Next    string         `json:"next,omitempty"`
-		}{orEmpty(page.Events), page.HeadSeq, page.Next}, nil
+			Events     []*store.Event `json:"events"`
+			HeadSeq    int64          `json:"head_seq"`
+			Generation *string        `json:"generation"`
+			Next       string         `json:"next,omitempty"`
+		}{orEmpty(page.Events), page.HeadSeq, page.Generation, page.Next}, nil
 	}
 	return nil, refuse("invalid", "view is log or messages")
 }

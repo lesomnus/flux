@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -47,14 +48,15 @@ func TestGeneration(t *testing.T) {
 	s := e.dial()
 	s.send(obj{"op": "hello", "token": a})
 	s.next("ready")
-	// told checks that the three places agree, and returns what they say.
+	// told checks that the four places agree, and returns what they say.
 	told := func() any {
 		t.Helper()
 		of := e.want(200, "GET", r, a, nil)
 		log := e.want(200, "GET", r+"/events?view=log", a, nil)
+		page := e.want(200, "GET", r+"/events", a, nil)
 		s.send(obj{"op": "sub", "board": "chat", "room": "r"})
 		sub := s.next("sub")
-		for _, o := range []obj{of, log, sub} {
+		for _, o := range []obj{of, log, page, sub} {
 			if g, ok := o["generation"]; !ok || g != of["generation"] {
 				t.Errorf("%v is not %v", o, of["generation"])
 			}
@@ -130,4 +132,118 @@ type away struct{ directory.Directory }
 
 func (away) Board(_ context.Context, _ string) (*directory.Board, error) {
 	return nil, errors.Join(directory.ErrUnavailable, errors.New("away"))
+}
+
+func TestStandingIsTold(t *testing.T) {
+	one := startAdmin(t)
+	two := startAdminWith(t, one.run, one.bus)
+	e := one
+	who, token := e.whoami("chat", "s")
+	e.post("chat", "r", token, "x")
+	here, there := e.join(token, "chat", "r"), two.join(token, "chat", "lounge")
+	bystander := two.join(two.anon("chat", "other"), "chat", "r")
+	elsewhere := one.join(one.anon("open", "s"), "open", "r") // the same participant
+
+	refused := func(want string, until any) {
+		t.Helper()
+		for _, p := range []*adminEnv{one, two} {
+			out := p.want(200, "GET", roomPath("chat", "r"), token, nil)
+			got, _ := out["refused"].(obj)
+			if _, there := out["refused"]; !there || (got == nil) != (want == "") || got != nil && (got["code"] != want || got["until"] != until) {
+				t.Errorf("want %q until %v: %v", want, until, out)
+			}
+		}
+	}
+	told := func(room any, by ...*socket) {
+		t.Helper()
+		for _, s := range by {
+			if f := s.other(); f["op"] != "standing" || f["board"] == nil || f["room"] != room {
+				t.Errorf("want standing of %v: %v", room, f)
+			}
+		}
+	}
+	bans := e.of(e.a, "/bans")
+	lift := func(b obj) { e.want(204, "DELETE", fmt.Sprintf("%s/%.0f", bans, b["id"]), e.mod, nil) }
+
+	refused("", nil)
+	const until = "2099-01-01T00:00:00Z"
+	mute := e.want(200, "POST", bans, e.mod, obj{"participant": who, "kind": "mute", "board": "chat", "room": "r", "expires_at": until})
+	told("r", here, there)
+	refused("muted", until)
+	lift(mute)
+	told("r", here, there)
+	refused("", nil)
+
+	g := e.want(200, "POST", e.of(e.a, "/grants"), e.admin, obj{"participant": who, "role": "writer", "board": "chat"})
+	told(nil, here, there)
+	e.want(204, "DELETE", e.of(e.a, fmt.Sprintf("/grants/%.0f", g["id"])), e.admin, nil)
+	told(nil, here, there)
+	lift(e.want(200, "POST", bans, e.mod, obj{"participant": who, "kind": "mute"})) // of the tenant
+	told(nil, here, there, elsewhere, here, there, elsewhere)
+
+	// A ban from a room: those in it are closed, and the rest are told.
+	e.want(200, "POST", bans, e.mod, obj{"participant": who, "kind": "ban", "board": "chat", "room": "r", "expires_at": until})
+	if f := here.next("bye"); f["code"] != "banned" || f["room"] != "r" || f["until"] != until {
+		t.Error(f)
+	}
+	told("r", there)
+	refused("banned", until)
+	e.want(200, "POST", bans, e.mod, obj{"participant": who, "kind": "ban", "board": "chat"})
+	f := there.next("bye")
+	if room, ok := f["room"]; !ok || room != nil || f["until"] != nil {
+		t.Error(f)
+	}
+	late := two.dial()
+	late.send(obj{"op": "hello", "token": token})
+	if f := late.next("bye"); f["code"] != "banned" {
+		t.Error(f)
+	} else if room, ok := f["room"]; !ok || room != nil {
+		t.Error(f)
+	}
+
+	// Nobody else hears of any of it.
+	bystander.send(obj{"op": "ping"})
+	if f := bystander.other(); f["op"] != "pong" {
+		t.Error(f)
+	}
+}
+
+func TestPinsByStaff(t *testing.T) {
+	e := startAdmin(t)
+	token := e.anon("chat", "s")
+	id := e.post("chat", "r", token, "x")
+	s := e.join(token, "chat", "r")
+	path := adminRoom("chat", "r") + "/events/" + id
+	pins := func() int { return len(e.want(200, "GET", roomPath("chat", "r"), token, nil)["pins"].([]any)) }
+
+	e.want(200, "PATCH", adminRoom("chat", "r"), e.mod, obj{"closed": true})
+	ev := e.want(200, "POST", path+"/pin", e.mod, nil)["event"].(obj)
+	if ev["type"] != "m.pin" || ev["target"] != id || ev["sender"].(obj)["id"] != "staff" || pins() != 1 {
+		t.Error(ev)
+	}
+	if got := s.next("event")["event"].(obj); got["id"] != ev["id"] {
+		t.Error(got)
+	}
+	e.want(409, "POST", path+"/pin", e.mod, nil)
+	e.want(404, "POST", path+"/pin", e.stranger, nil)
+	e.want(404, "POST", path+"/unpin", e.stranger, nil)
+	e.want(400, "POST", adminRoom("chat", "r")+"/events/x/pin", e.mod, nil)
+	e.want(200, "POST", path+"/unpin", e.mod, nil)
+	e.want(409, "POST", path+"/unpin", e.mod, nil)
+	if pins() != 0 {
+		t.Error("still pinned")
+	}
+	if out := e.want(200, "GET", e.of(e.a, "/log"), e.admin, nil); names(out, "log", "action") != "unpin pin set_room" {
+		t.Error(out)
+	}
+}
+
+// other reads the next frame that is not about presence.
+func (s *socket) other() obj {
+	s.Helper()
+	for {
+		if f := s.any(); f["op"] != "presence" {
+			return f
+		}
+	}
 }

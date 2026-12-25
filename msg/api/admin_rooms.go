@@ -181,3 +181,22 @@ func (s *Server) adminRedact(ctx context.Context, c *staffCall) (any, error) {
 	s.publish(ctx, k, e)
 	return map[string]any{"event": e}, nil
 }
+
+func (s *Server) adminPin(typ string) staffFunc {
+	return func(ctx context.Context, c *staffCall) (any, error) {
+		k, err := c.room()
+		if err != nil {
+			return nil, err
+		}
+		target := c.PathValue("event")
+		if !uuidPattern.MatchString(target) {
+			return nil, refuse("invalid", "not an event id")
+		}
+		e, err := s.Store.PinByStaff(ctx, k, typ, target, c.caller.String())
+		if err != nil {
+			return nil, err
+		}
+		s.publish(ctx, k, e)
+		return map[string]any{"event": e}, nil
+	}
+}

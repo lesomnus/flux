@@ -44,7 +44,7 @@ func newServerMetrics(r *metrics.Registry) *serverMetrics {
 		hub: hubMetrics{
 			published: r.Counter("flux_bus_publishes_total", "Payloads handed to the bus, by kind.", "kind"),
 			failed:    r.Counter("flux_bus_publish_failures_total", "Payloads that other servers may not have heard."),
-			gaps:      r.Counter("flux_bus_gaps_total", "Times that this server may have missed payloads."),
+			gaps:      r.Counter("flux_bus_gaps_total", "Occasions on which this server may have missed payloads. Not how many payloads."),
 			byes:      r.Counter("flux_socket_byes_total", "Sockets the server closed, by code.", "code"),
 		},
 	}

@@ -245,7 +245,7 @@ loopback. In a container, `127.0.0.1` is the container's own.
 | `flux_sockets`, `flux_subscriptions`, `flux_subscribed_rooms` | now |
 | `flux_socket_byes_total{code}` | sockets that flux closed; `slow` are the clients that did not keep up |
 | `flux_bus_publishes_total{kind}`, `flux_bus_publish_failures_total` | what this server told the others |
-| `flux_bus_gaps_total` | how often this server may have missed something: a lost connection, or a room that dropped payloads. Not how many |
+| `flux_bus_gaps_total` | occasions on which this server may have missed something: a lost connection, or a room that dropped payloads. Not how many payloads |
 | `flux_held_total{cause}` | messages kept back: `policy`, `links`, `filter`; or hidden: `reports` |
 | `flux_held_decided_total{result}` | `approved`, `rejected`, `withdrawn` by the sender, and `restored` after being hidden |
 | `flux_filter_hits_total{action}` | sends that a blocklist had a say in: `reject`, `hold`, `mask`; one for each send, the strongest |

@@ -67,7 +67,7 @@ board's `anonymity` says what the scope is:
 | --- | --- | --- |
 | `tenant` | empty | one seed is the same participant on every board of the tenant |
 | `board` | the board id | the same seed is a different participant on each board |
-| `session` | random, per call; the seed is ignored | a different participant every session |
+| `session` | random, per call; the seed is ignored | a different participant every session. **A ban or a mute holds until they ask for another session**, which makes them somebody new |
 | `off` | | anonymous sessions only read |
 
 Whoever holds a seed is that participant. The SDK makes one at random and keeps
@@ -135,7 +135,7 @@ message are the server's summary of those events, current as of the read.
 `target`, `thread` and `reply_to` are event ids. Details of the effects:
 
 - `sender.name` is the name at the time of writing. `sender.kind` is `anon`, `user`, or
-  `staff` for a redaction by staff, which is not by a participant.
+  `staff` for what staff do, which is not by a participant.
 - `thread` names a top-level message; threads do not nest. `reply_count` counts
   the replies written, redacted ones included, since those are still listed.
   `reply_to` is stored without looking at what it names.
@@ -143,7 +143,8 @@ message are the server's summary of those events, current as of the read.
 - `m.reaction` targets a message or an event of a custom type. One target shows
   about 50 different keys at most; a new key past that is `too_large`.
 - `m.redaction` targets anything but an edit or a redaction. The content of a
-  redacted event and of its edits is erased from the log, its reactions are
+  redacted event and of its edits is erased from the log: `body` and `content` are null
+  in every read from then on. Its reactions are
   dropped from the summary, and nothing can target it any more (`already` for a
   second redaction, `invalid` for the rest). A target that is not in the room is
   `not_found`.
@@ -170,7 +171,7 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "can_write", "can_react", "can_pin", "read_seq" }`. The last four are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
+| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "can_write", "can_react", "can_pin", "read_seq", "refused" }`. The last five are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
@@ -184,7 +185,7 @@ message are the server's summary of those events, current as of the read.
 
 Both lists of events answer `{ "events": [...], "head_seq": 42 }`. `view=log` adds the room's
 `floor_seq` and `generation`, and takes `after` or `before`, not both; with neither it starts at the
-oldest. `view=messages` adds `next` and is the default view, with `order=new` the
+oldest. `view=messages` adds `generation` and `next`, and is the default view, with `order=new` the
 default order. A cursor is good only for the `order` and `thread` it came from.
 With a session that has a participant, each event of `view=messages` also has
 `my_reactions`, `{ "👍": "<id of the reaction>" }`: what the caller put there and
@@ -364,8 +365,9 @@ Server to client:
 | `read` | `board`, `room`, `read_seq`: the participant's read position moved, by this socket, another one or over HTTP |
 | `mention` | `board`, `room`, `event`: a message that mentions the participant |
 | `room` | `board`, `room`, `write`, `react`, `closed`, `deleted`: staff changed the room |
+| `standing` | `board`, `room`: staff changed what the participant may do, there or, with `room` null, on the whole board |
 | `err` | `ref` when it answers one, `code`, `message`, `event_id`, `retry_after` and `until` as in section 5 |
-| `bye` | `code`: `expired`, `slow`, `banned`, `shutdown`; the server closes after it |
+| `bye` | `code`: `expired`, `slow`, `banned`, `shutdown`; the server closes after it. `banned` has `room`, null for a ban from the whole board, and `until`, null when it is for good |
 
 **The socket never replays.** `sub` answers where the room's head is; a client
 that is behind reads `(its seq, head_seq]` over HTTP, and does the same when an
@@ -383,7 +385,7 @@ redaction that changed it is.
 over then: the new head may well be past the client's. `generation` tells. It stays the
 same for as long as the room exists, and no two lives of a room have the same.
 
-- It comes with `sub`, `GET R` and `view=log`. A client that has one and is told
+- It comes with `sub`, `GET R` and both lists of events. A client that has one and is told
   another, null included, drops what it has of the room and reads it anew.
 - Null is a room that nobody wrote to or set up. Going from null to a value is no
   change: the room was created. Events do not carry it, so a client that subscribed
@@ -394,6 +396,13 @@ same for as long as the room exists, and no two lives of a room have the same.
 client asks `GET R` again for what it may do itself. With `deleted` the room is empty
 and its next event has seq 1: a client drops what it has. The subscription stays.
 Like any frame it may be lost. A client ignores ops it does not know.
+
+`standing` goes to every socket of the participant on the board when staff grant or revoke
+a role, mute, lift a mute or a ban, or ban from a room that the socket is not subscribed
+to; sockets that a ban closes get their `bye` alone. It does not say what changed: ask
+`GET R` of the rooms on screen, whose `can_write` and `refused` do. A mute that ends by
+itself is not told, so ask again at its `until`. The frame may be lost, and a client that
+missed it learns from its next refusal.
 
 `read` and `mention` go to every socket of the participant on the board, whether it is
 subscribed to the room or not; one that is gets the message as an `event` as well. They
@@ -514,6 +523,7 @@ grants and log entries are integers.
 | `GET B/rooms/{room}/events` | moderator | as `GET R/events` in section 5, without `my_reactions` |
 | `POST B/rooms/{room}/events/{event}/redact` | moderator | `{ "event" }` |
 | `POST B/rooms/{room}/events/{event}/dismiss` | moderator | `{ "event" }`, the `m.release` or null |
+| `POST B/rooms/{room}/events/{event}/pin`, `.../unpin` | moderator | `{ "event" }`, the `m.pin` or `m.unpin` |
 | `GET B/filters` | moderator | `filters`, all of them |
 | `POST B/filters` | moderator | `filters`, those added |
 | `DELETE B/filters/{id}` | moderator | 204 |
@@ -577,7 +587,7 @@ written.
   A field that is absent stays as it is, and null goes back to the board's. A room
   that does not exist is created, so that it can be set up before anybody writes.
   An announcement room is `{ "write": "writers" }`.
-- A closed room can be read, and takes nothing but redactions.
+- A closed room can be read, and takes nothing but redactions, and what staff do.
 - `DELETE` removes the room with its events, its overrides and its read positions.
   Bans and grants that name it stay. Whoever writes to it again starts it over.
 
@@ -716,6 +726,12 @@ appends an `m.redaction` whose sender is `{ "id": "staff", "kind": "staff", "nam
 Who it was and the reason, 1000 bytes at most, are only in the log. `already` when it
 is redacted.
 
+### Pins by staff
+
+`.../pin` and `.../unpin` take no body, and append an `m.pin` or `m.unpin` with the sender
+that redactions by staff have, in a closed room as well. What a pin may be on, how many
+there are and when it is `already` is as in section 4.
+
 ### Roles
 
 ```
@@ -732,7 +748,8 @@ POST T/grants
   its user tokens. The user need not have been here yet. The same goes for bans, and
   for `user=` in the queries below.
 - `name` is null for a participant who never wrote.
-- Granting the same again answers the same grant.
+- Granting the same again keeps the grant and its `id`, and sets `created_by` and
+  `created_at` anew.
 - `GET T/grants?participant=|user=&board=&room=&role=`, the latest first.
   `board` and `room` match grants that name exactly them.
 
@@ -794,10 +811,11 @@ GET T/usage?from=&to=
   "days": [ { "day": "2026-12-25", "events": 20, "bytes": 3000, "active": 7 } ] }
 ```
 
-`totals` and `boards` are what is stored now, `days` what was written on each day:
+`totals` and `boards` are what is stored now, `days` what was written on each day, up to
+10 seconds behind:
 `active` is how many different participants wrote, and a day without events is left
 out. `boards` has the boards with rooms, and is absent when there are none.
-`GET B/usage` is the same of one board, with `board` and without `boards`.
+`GET B/usage` is the same of one board, with `board` next to `tenant` and without `boards`.
 `GET /v1/admin/usage` has `from`, `to` and `days` only, summed over all tenants.
 
 `GET /v1/admin/tenants` lists
@@ -817,7 +835,7 @@ without rooms is not in it, whatever the directory knows: the control plane's
 
 `by` is `staff/<id>` or `operator/<id>` of the credential. `action` and `detail` are
 `set_room` (what was set of `write`, `react`, `moderation`, `closed`), `delete_room` (`head_seq`),
-`redact`, `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `add_filter` (`patterns`, `action`),
+`redact`, `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `pin` and `unpin` (null), `add_filter` (`patterns`, `action`),
 `delete_filter` (`pattern`), `add_webhook`, `set_webhook` and `delete_webhook` (`id` and what was set, never the secret), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,
 `expires_at`), `unban` and `unmute` (null).
 

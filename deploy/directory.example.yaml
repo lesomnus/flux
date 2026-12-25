@@ -30,6 +30,7 @@ boards:
     tenant: demo
     preset: chat
     anonymity: tenant
+    features: { room_list: true }
 
   - id: demo-news
     tenant: demo

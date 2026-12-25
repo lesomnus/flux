@@ -238,7 +238,7 @@ func (s *Store) PutSanction(ctx context.Context, tenant string, v Sanction) (San
 	return out, explain(err)
 }
 
-func (s *Store) DeleteSanction(ctx context.Context, tenant string, id int64, actor string) (participant string, err error) {
+func (s *Store) DeleteSanction(ctx context.Context, tenant string, id int64, actor string) (StaffAction, error) {
 	return s.deleteStanding(ctx, `DELETE FROM sanctions WHERE tenant = $1 AND id = $2
 		RETURNING participant_id, board, room, kind`, tenant, id, actor, "un")
 }
@@ -273,12 +273,13 @@ func (s *Store) PutGrant(ctx context.Context, tenant string, v Grant) (Grant, er
 	return out, explain(err)
 }
 
-func (s *Store) DeleteGrant(ctx context.Context, tenant string, id int64, actor string) (participant string, err error) {
+func (s *Store) DeleteGrant(ctx context.Context, tenant string, id int64, actor string) (StaffAction, error) {
 	return s.deleteStanding(ctx, `DELETE FROM grants WHERE tenant = $1 AND id = $2
 		RETURNING participant_id, board, room, role`, tenant, id, actor, "revoke")
 }
 
-func (s *Store) deleteStanding(ctx context.Context, sql, tenant string, id int64, actor, action string) (string, error) {
+// deleteStanding returns what it logged, which says whose it was and where.
+func (s *Store) deleteStanding(ctx context.Context, sql, tenant string, id int64, actor, action string) (StaffAction, error) {
 	a := StaffAction{Actor: actor, Action: action}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var kind string
@@ -299,7 +300,7 @@ func (s *Store) deleteStanding(ctx context.Context, sql, tenant string, id int64
 	if a.Participant != "" {
 		s.ForgetStanding(tenant, a.Participant)
 	}
-	return a.Participant, err
+	return a, err
 }
 
 func deref(s *string) string {
