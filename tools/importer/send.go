@@ -22,6 +22,9 @@ const (
 	tries = 5
 )
 
+// ErrToken is of a token that flux does not take, or not any more. Nothing after it will do.
+var ErrToken = errors.New("flux does not know the token; a pass of the control plane ends after minutes, so get another and run this again")
+
 // Target is the board that everything goes to.
 type Target struct {
 	// URL is of flux, Token of its staff, with the role admin.
@@ -136,6 +139,9 @@ func (t *Target) once(ctx context.Context, method, to, kind string, body []byte,
 	}
 	if res.StatusCode == http.StatusOK {
 		return -1, json.Unmarshal(raw, out)
+	}
+	if res.StatusCode == http.StatusUnauthorized {
+		return -1, ErrToken
 	}
 	var e struct {
 		Error struct {

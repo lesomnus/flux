@@ -167,8 +167,8 @@ func importHistory(ctx context.Context, args []string, getenv func(string) strin
 		if err != nil {
 			failed++
 			fmt.Fprintf(out, "[%d/%d] %s: NOT DONE: %v\n", i+1, len(plan), r.Name, err)
-			if ctx.Err() != nil {
-				return ctx.Err()
+			if ctx.Err() != nil || errors.Is(err, importer.ErrToken) {
+				return err
 			}
 			continue
 		}

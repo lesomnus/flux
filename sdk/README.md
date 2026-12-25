@@ -473,6 +473,18 @@ search, and `room.pin(event)` and `room.unpin(event)` are there for staff who ar
 participant; `(await room.get()).pins` has what is pinned. `body` of an event is null when it
 was redacted.
 
+### Moving in
+
+`flux import` brings comments from Disqus, WordPress, GitHub and others, and boards from another
+flux: [docs/import.md](../docs/import.md). For a system of your own, `room.import(lines)` writes
+events with the times and the authors they had, in order, at most 1000 a call:
+
+```ts
+await admin.board('blog').room('post-42').import([
+	{ kind: 'event', event: { id: uuid, type: 'm.message', ts: '2019-05-01T10:00:00Z', sender: { kind: 'user', user: '42', name: 'Ada' }, body: 'First!' } },
+]);
+```
+
 ### Personal data
 
 ```ts

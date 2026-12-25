@@ -69,6 +69,9 @@ func (f *Flux) Move(ctx context.Context, r io.Reader) (left map[string]int, err 
 		}
 		f.Done(from, name, len(lines), got, err)
 		room, lines, last = nil, nil, time.Time{}
+		if errors.Is(err, ErrToken) {
+			return err
+		}
 		return ctx.Err()
 	}
 	in := bufio.NewReaderSize(r, 1<<20)
