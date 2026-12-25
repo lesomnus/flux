@@ -1,0 +1,125 @@
+edition = "2023";
+
+package flux;
+
+import "google/protobuf/timestamp.proto";
+
+option features.field_presence = IMPLICIT;
+option go_package = "github.com/lesomnus/flux/control";
+
+// DirectoryService is what the message server asks: boards, tenants and keys by
+// the ids a request carries, whichever tenant they are of.
+//
+// It crosses the tenant wall on purpose and answers with secrets, so it is not
+// among the services a person calls. It is served on a listener of its own
+// (`directory` in the configuration), to whoever holds that listener's token,
+// and the public listener does not have it.
+//
+// Ids are UUID strings. What is not there, was erased, or is of an erased
+// tenant is `NotFound`, and so is an id that is no UUID.
+service DirectoryService {
+  rpc GetBoard(DirectoryGetBoardRequest) returns (DirectoryBoard);
+  rpc GetTenant(DirectoryGetTenantRequest) returns (DirectoryTenant);
+  rpc GetKey(DirectoryGetKeyRequest) returns (DirectoryKey);
+
+  // GetChanges is the ids of what was written at `since` or later, for a cache
+  // to drop. An id may come again: drop it again.
+  rpc GetChanges(DirectoryGetChangesRequest) returns (DirectoryChanges);
+
+  // GetStaff reads a pass `StaffService.Pass` gave. One that is no good, or no
+  // longer, is `NotFound`.
+  rpc GetStaff(DirectoryGetStaffRequest) returns (DirectoryStaff);
+}
+
+message DirectoryGetStaffRequest {
+  string pass = 1;
+}
+
+message DirectoryStaff {
+  string holder = 1;
+  // The tenant they are staff of, and the only one they may act in unless they
+  // are the operator.
+  string tenant = 2;
+  bool operator = 3;
+  // Whether they may moderate: `/flux.Permission/Moderate` at roster.
+  bool moderate = 4;
+  // Whether they may do the rest of the administration:
+  // `/flux.Permission/Administer`.
+  bool administer = 5;
+  google.protobuf.Timestamp date_expired = 6;
+}
+
+message DirectoryGetBoardRequest {
+  string id = 1;
+}
+
+message DirectoryGetTenantRequest {
+  string id = 1;
+}
+
+message DirectoryGetKeyRequest {
+  string kid = 1;
+}
+
+message DirectoryBoard {
+  string id = 1;
+  string tenant = 2;
+  // comments, chat
+  string preset = 3;
+  // tenant, board, session, off
+  string anonymity = 4;
+  bool public_read = 5;
+  // anyone, users, writers
+  string write = 6;
+  string react = 7;
+  repeated string origins = 8;
+  DirectoryRetention retention = 9;
+  DirectoryFeatures features = 10;
+  // The tenant's, as DirectoryTenant has it.
+  bytes anonymous_secret = 11;
+  google.protobuf.Timestamp date_updated = 13;
+}
+
+message DirectoryRetention {
+  uint32 max_age_seconds = 1;
+  uint32 max_events = 2;
+  int64 max_bytes = 3;
+}
+
+message DirectoryFeatures {
+  bool typing = 1;
+  bool presence = 2;
+}
+
+message DirectoryTenant {
+  string id = 1;
+  string alias = 2;
+  // What anonymous subjects are derived with.
+  bytes anonymous_secret = 3;
+}
+
+message DirectoryKey {
+  string kid = 1;
+  string tenant = 2;
+  // EdDSA, ES256, RS256, HS256
+  string alg = 3;
+  // PEM of a SubjectPublicKeyInfo; empty with HS256.
+  string public_key = 4;
+  // The HMAC key of HS256; empty otherwise.
+  bytes secret = 5;
+}
+
+message DirectoryGetChangesRequest {
+  // The `next` of the answer before. Without one nothing is listed and `next`
+  // is where to begin.
+  google.protobuf.Timestamp since = 1;
+}
+
+message DirectoryChanges {
+  repeated string boards = 1;
+  repeated string tenants = 2;
+  repeated string keys = 3;
+  google.protobuf.Timestamp next = 4;
+  // More was written than one answer lists: drop everything.
+  bool all = 5;
+}

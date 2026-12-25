@@ -1,0 +1,29 @@
+# TLS for every name of the development stack, under a certificate authority
+# Caddy makes for itself. A browser warns of it once per name.
+{
+	auto_https disable_redirects
+	skip_install_trust
+	pki {
+		ca local {
+			name "flux development"
+		}
+	}
+}
+
+# The issuer.
+https://id.flux.localhost:18443 {
+	tls internal
+	reverse_proxy hydra:4444
+}
+
+# roster's sign-in page, which the issuer sends a browser to.
+https://login.flux.localhost:18443 {
+	tls internal
+	reverse_proxy login:8091
+}
+
+# The control plane: a name for the customer and one for the operator.
+https://acme.flux.localhost:18443, https://ops.flux.localhost:18443 {
+	tls internal
+	reverse_proxy control:18080
+}

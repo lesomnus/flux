@@ -1,0 +1,294 @@
+package cmd
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/protobuf-orm/ent/dialect/sql"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
+	"uuid"
+
+	"github.com/lesomnus/payday/config"
+	"github.com/lesomnus/payday/grpcx"
+	"github.com/lesomnus/payday/web"
+
+	app "github.com/lesomnus/flux/control"
+	"github.com/lesomnus/flux/control/internal/ent"
+	entboard "github.com/lesomnus/flux/control/internal/ent/board"
+	entkey "github.com/lesomnus/flux/control/internal/ent/operatorkey"
+	enttenant "github.com/lesomnus/flux/control/internal/ent/tenant"
+	entsecret "github.com/lesomnus/flux/control/internal/ent/tenantsecret"
+)
+
+const (
+	// changesOverlap is how far before now an answer of GetChanges says to go on
+	// from. A row is stamped before its transaction commits, so one that commits
+	// within this of its stamp is not missed.
+	changesOverlap = 10 * time.Second
+	// changesMax is how many of a kind one answer lists before it says "all".
+	changesMax = 1000
+)
+
+// directory answers the message server. It reads the database with no wall in
+// between, which is right for one reader: whoever holds the listener's token.
+type directory struct {
+	app.UnimplementedDirectoryServiceServer
+	db   *ent.Client
+	pass *passes
+}
+
+// Directory is the handler of the directory's own listener: the one service,
+// behind the one credential.
+func (s *Server) Directory(ctx context.Context, c DirectoryConfig) (http.Handler, error) {
+	tokens, err := c.tokens()
+	if err != nil {
+		return nil, err
+	}
+
+	timeout := c.Timeout
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	chain := grpcx.Serving(ctx, grpcx.WithDeadline(timeout)).WithUnary(bearing(tokens))
+	g := Stop.NewServer(chain.ServerOptions()...)
+	app.RegisterDirectoryServiceServer(g, &directory{db: s.Ent, pass: newPasses(tokens)})
+
+	return web.New(config.ServerConfig{Http: config.HttpConfig{Addr: c.Addr, AllowWeb: true}}, g)
+}
+
+// bearing lets in whoever presents one of the tokens. A credential of anybody
+// else's -- a session, a staff key -- is not looked at, so it is refused as
+// nothing at all is.
+func bearing(tokens []string) grpc.UnaryServerInterceptor {
+	digests := make([][sha256.Size]byte, len(tokens))
+	for i, t := range tokens {
+		digests[i] = sha256.Sum256([]byte(t))
+	}
+
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+		ok := 0
+		md, _ := metadata.FromIncomingContext(ctx)
+		for _, v := range md.Get("authorization") {
+			t, is := strings.CutPrefix(v, "Bearer ")
+			if !is {
+				continue
+			}
+			d := sha256.Sum256([]byte(t))
+			for i := range digests {
+				ok |= subtle.ConstantTimeCompare(d[:], digests[i][:])
+			}
+		}
+		if ok != 1 {
+			return nil, status.Error(codes.Unauthenticated, "the directory answers to its own token")
+		}
+
+		return next(ctx, req)
+	}
+}
+
+func notThere(what string) error { return status.Errorf(codes.NotFound, "%s not found", what) }
+
+// read tells a row that is not there from a database that did not answer, whose
+// words stay here.
+func read(err error, what string) error {
+	switch {
+	case err == nil:
+		return nil
+	case ent.IsNotFound(err):
+		return notThere(what)
+	default:
+		return status.Errorf(codes.Unavailable, "%s: the directory cannot read its database: %s", what, "try again")
+	}
+}
+
+func (d *directory) tenant(ctx context.Context, id uuid.UUID) (*ent.Tenant, []byte, error) {
+	t, err := d.db.Tenant.Query().Where(enttenant.IdEQ(id), enttenant.DateClosedIsNil()).Only(ctx)
+	if err != nil {
+		return nil, nil, read(err, "tenant")
+	}
+	v, err := d.db.TenantSecret.Query().Where(entsecret.TenantIdEQ(id)).Only(ctx)
+	if err != nil {
+		return nil, nil, read(err, "tenant")
+	}
+
+	return t, v.Anonymous, nil
+}
+
+func (d *directory) GetTenant(ctx context.Context, req *app.DirectoryGetTenantRequest) (*app.DirectoryTenant, error) {
+	id, err := uuid.Parse(req.GetId())
+	if err != nil {
+		return nil, notThere("tenant")
+	}
+	t, secret, err := d.tenant(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	return app.DirectoryTenant_builder{Id: t.Id.String(), Alias: t.Alias, AnonymousSecret: secret}.Build(), nil
+}
+
+func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequest) (*app.DirectoryBoard, error) {
+	id, err := uuid.Parse(req.GetId())
+	if err != nil {
+		return nil, notThere("board")
+	}
+	b, err := d.db.Board.Query().Where(entboard.IdEQ(id), entboard.DateErasedIsNil()).Only(ctx)
+	if err != nil {
+		return nil, read(err, "board")
+	}
+	_, secret, err := d.tenant(ctx, b.TenantId)
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return nil, notThere("board")
+		}
+
+		return nil, err
+	}
+
+	return app.DirectoryBoard_builder{
+		Id:         b.Id.String(),
+		Tenant:     b.TenantId.String(),
+		Preset:     word(app.Preset(b.Preset).String()),
+		Anonymity:  word(app.Anonymity(b.Anonymity).String()),
+		PublicRead: b.PublicRead,
+		Write:      word(app.Who(b.Write).String()),
+		React:      word(app.Who(b.React).String()),
+		Origins:    b.Origins.GetItems(),
+		Retention: app.DirectoryRetention_builder{
+			MaxAgeSeconds: b.Retention.GetMaxAgeSeconds(),
+			MaxEvents:     b.Retention.GetMaxEvents(),
+			MaxBytes:      b.Retention.GetMaxBytes(),
+		}.Build(),
+		Features: app.DirectoryFeatures_builder{
+			Typing:   b.Features.GetTyping(),
+			Presence: b.Features.GetPresence(),
+		}.Build(),
+		AnonymousSecret: secret,
+		DateUpdated:     timestamppb.New(b.DateUpdated),
+	}.Build(), nil
+}
+
+// word is an enum value as the message server spells it: WHO_ANYONE is anyone.
+func word(v string) string {
+	_, v, _ = strings.Cut(v, "_")
+	return strings.ToLower(v)
+}
+
+var algs = map[app.KeyAlg]string{
+	app.KeyAlg_KEY_ALG_EDDSA: "EdDSA",
+	app.KeyAlg_KEY_ALG_ES256: "ES256",
+	app.KeyAlg_KEY_ALG_RS256: "RS256",
+	app.KeyAlg_KEY_ALG_HS256: "HS256",
+}
+
+func (d *directory) GetKey(ctx context.Context, req *app.DirectoryGetKeyRequest) (*app.DirectoryKey, error) {
+	id, err := uuid.Parse(req.GetKid())
+	if err != nil {
+		return nil, notThere("key")
+	}
+	k, err := d.db.OperatorKey.Query().Where(entkey.IdEQ(id), entkey.DateErasedIsNil()).Only(ctx)
+	if err != nil {
+		return nil, read(err, "key")
+	}
+	if _, _, err := d.tenant(ctx, k.TenantId); err != nil {
+		if status.Code(err) == codes.NotFound {
+			return nil, notThere("key")
+		}
+
+		return nil, err
+	}
+
+	var secret []byte
+	if k.Secret != nil {
+		secret = *k.Secret
+	}
+
+	return app.DirectoryKey_builder{
+		Kid:       k.Id.String(),
+		Tenant:    k.TenantId.String(),
+		Alg:       algs[app.KeyAlg(k.Alg)],
+		PublicKey: k.PublicKey,
+		Secret:    secret,
+	}.Build(), nil
+}
+
+func (d *directory) GetChanges(ctx context.Context, req *app.DirectoryGetChangesRequest) (*app.DirectoryChanges, error) {
+	// Read before the rows are, so that what is written meanwhile is in the next.
+	next := timestamppb.New(time.Now().Add(-changesOverlap))
+	if req.GetSince() == nil {
+		return app.DirectoryChanges_builder{Next: next}.Build(), nil
+	}
+	if err := req.GetSince().CheckValid(); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "since: %s", err)
+	}
+	since := req.GetSince().AsTime()
+
+	// Erased rows are among them: an erasure is a write.
+	boards, err := d.db.Board.Query().Where(entboard.DateUpdatedGTE(since)).
+		Order(entboard.ByDateUpdated(sql.OrderDesc())).Limit(changesMax + 1).Select(entboard.FieldId).All(ctx)
+	if err != nil {
+		return nil, read(err, "changes")
+	}
+	keys, err := d.db.OperatorKey.Query().Where(entkey.DateUpdatedGTE(since)).
+		Order(entkey.ByDateUpdated(sql.OrderDesc())).Limit(changesMax + 1).Select(entkey.FieldId).All(ctx)
+	if err != nil {
+		return nil, read(err, "changes")
+	}
+	tenants, err := d.db.Tenant.Query().Where(enttenant.DateUpdatedGTE(since)).
+		Limit(changesMax + 1).Select(enttenant.FieldId).All(ctx)
+	if err != nil {
+		return nil, read(err, "changes")
+	}
+	secrets, err := d.db.TenantSecret.Query().Where(entsecret.DateUpdatedGTE(since)).
+		Limit(changesMax + 1).Select(entsecret.FieldTenantId).All(ctx)
+	if err != nil {
+		return nil, read(err, "changes")
+	}
+	if max(len(boards), len(keys), len(tenants), len(secrets)) > changesMax {
+		return app.DirectoryChanges_builder{Next: next, All: true}.Build(), nil
+	}
+
+	o := app.DirectoryChanges_builder{Next: next}
+	for _, v := range boards {
+		o.Boards = append(o.Boards, v.Id.String())
+	}
+	for _, v := range keys {
+		o.Keys = append(o.Keys, v.Id.String())
+	}
+	seen := map[uuid.UUID]bool{}
+	for _, v := range tenants {
+		seen[v.Id] = true
+	}
+	for _, v := range secrets {
+		seen[v.TenantId] = true
+	}
+	for id := range seen {
+		o.Tenants = append(o.Tenants, id.String())
+	}
+
+	return o.Build(), nil
+}
+
+func (d *directory) GetStaff(_ context.Context, req *app.DirectoryGetStaffRequest) (*app.DirectoryStaff, error) {
+	v, ok := d.pass.read(req.GetPass())
+	if !ok {
+		return nil, notThere("staff")
+	}
+
+	return app.DirectoryStaff_builder{
+		Holder:      v.Holder,
+		Tenant:      v.Tenant,
+		Operator:    v.Operator,
+		Moderate:    v.Moderate,
+		Administer:  v.Administer,
+		DateExpired: timestamppb.New(time.Unix(v.Expires, 0)),
+	}.Build(), nil
+}

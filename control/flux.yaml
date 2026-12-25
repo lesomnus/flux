@@ -1,0 +1,63 @@
+# What this deployment of the control plane is configured with.
+#
+# A file, then the environment over the top of it: `FLUX_DB_DSN` beats what is
+# written here. `flux-control config` prints what came out, and `flux-control
+# config env` lists every variable there is. This one is for a checkout: SQLite,
+# loopback, and nobody to sign in with. docs/control.md has a deployment's.
+
+db:
+  driver: sqlite3
+  dsn: "file:flux.db?_pragma=foreign_keys(1)"
+  # Lets `serve` make and alter its tables. A deployment runs `migrate` instead.
+  migrate: true
+
+# Believes whatever a caller says of themselves (`Authorization: Plain
+# @tenant/holder`) and asks nobody what they may do. Take it out and fill `roster`
+# in before anybody else can reach the addresses below.
+auth_plain: true
+
+server:
+  addr: "127.0.0.1:50061"
+  # The same server for a browser: Connect and JSON over POST, the sign-in, and a
+  # page that says who is signed in.
+  http:
+    addr: "127.0.0.1:18080"
+    allow_web: true
+    # Other origins whose pages may call, such as a console's `npm run dev`.
+    origins: ["http://localhost:5173"]
+
+# The message server's listener: every tenant's boards, keys and secrets, to
+# whoever holds a token. Never on a network anybody else is on.
+directory:
+  addr: "127.0.0.1:18081"
+  tokens: ["development-directory-token-0000000"]
+
+# Who signs people in.
+#
+# roster:
+#   addr: roster.internal:50051
+#   key: ${file:/run/secrets/roster.key}     # rk_…, see docs/control.md
+#   operator: flux                           # the tenant whose people run this
+#   issuer: https://id.example.com
+#   client_id: flux
+#   client_secret: ${file:/run/secrets/oidc}
+#   origin: https://{name}
+#   lifetime: 12h
+#   idle: 1h
+
+client:
+  addr: "localhost:50061"
+  auth:
+    scheme: plain
+    credential: "@acme/admin"
+
+# One process: sessions are kept in its memory, and so is what a watch hears.
+watch:
+  broker: memory
+spin:
+  lease: local
+
+# The trail of who changed what is kept whole and forever until this says
+# otherwise (payday's docs/guide/trail.md).
+# audit:
+#   profile: pipa

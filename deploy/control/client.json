@@ -1,0 +1,19 @@
+[
+  {
+    "client_id": "flux",
+    "client_secret": "development-client-secret",
+    "client_name": "flux",
+    "grant_types": ["authorization_code"],
+    "response_types": ["code"],
+    "scope": "openid",
+    "redirect_uris": [
+      "https://acme.flux.localhost:18443/oidc/callback",
+      "https://ops.flux.localhost:18443/oidc/callback"
+    ],
+    "post_logout_redirect_uris": [
+      "https://acme.flux.localhost:18443/",
+      "https://ops.flux.localhost:18443/"
+    ],
+    "token_endpoint_auth_method": "client_secret_basic"
+  }
+]
