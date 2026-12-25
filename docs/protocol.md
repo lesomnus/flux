@@ -159,7 +159,7 @@ oldest. `view=messages` adds `next` and is the default view, with `order=new` th
 default order. A cursor is good only for the `order` and `thread` it came from.
 With a session that has a participant, each event of `view=messages` also has
 `my_reactions`, `{ "👍": "<id of the reaction>" }`: what the caller put there and
-the ids to redact to take it back. `read_seq` is null without a participant.
+the ids to redact to take it back; absent when there are none. `read_seq` is null without a participant.
 
 `limit` is 50 when absent and at most 200. `floor_seq` is the oldest seq still
 kept (section 8); a reader asking below it gets what is left.
