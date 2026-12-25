@@ -34,6 +34,41 @@ jobs:
       - run: npm run build
       - run: npm run build:examples
 
+  # React Native has an install of its own, for the package and for the example: it is
+  # large, and wants another React than the rest.
+  react-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: sdk/packages/react-native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            sdk/package-lock.json
+            sdk/packages/react-native/package-lock.json
+            sdk/examples/react-native/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: sdk
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:real
+      # The example installs the packages as built above.
+      - run: npm ci
+        working-directory: sdk/examples/react-native
+      - run: npm run typecheck
+        working-directory: sdk/examples/react-native
+      # To Hermes bytecode, whose compiler there is for this machine and not for arm64.
+      - run: npm run bundle
+        working-directory: sdk/examples/react-native
+        env:
+          EXPO_NO_TELEMETRY: 1
+
   # The same suite against the message server of this commit.
   real-server:
     runs-on: ubuntu-latest

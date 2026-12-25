@@ -5,7 +5,27 @@ import { Derived, type Store, Value } from './store.ts';
 import type { FileInfo, FileLimits } from './types.ts';
 import { uuidv7 } from './uuid.ts';
 
-/** What `room.upload()` takes. */
+/**
+ * A file of a device by where it is, as React Native's pickers give it. Elsewhere the
+ * `uri` has to be one that `fetch` reads, such as `blob:`.
+ */
+export interface LocalFile {
+	/** Such as `file:///...` or `content://...`. */
+	readonly uri: string;
+	readonly name: string;
+	/** A media type. */
+	readonly type: string;
+	/** In bytes, and exactly that many: the server takes no other number. */
+	readonly size: number;
+	/** Of a picture, in pixels. Nothing else tells them here. */
+	readonly width?: number;
+	readonly height?: number;
+}
+
+/** @internal */
+export const isSource = (f: object): f is Blob | LocalFile => f instanceof Blob || 'uri' in f;
+
+/** What `room.upload()` takes, beside the file. */
 export interface UploadOptions {
 	/** The name to give it; that of the `File` by default. */
 	name?: string;
@@ -88,7 +108,7 @@ export function checkCount(limits: FileLimits, count: number): FluxError | null 
  */
 export class Upload implements Store<UploadSnapshot> {
 	readonly #host: UploadHost;
-	readonly #blob: Blob;
+	readonly #blob: Blob | LocalFile;
 	readonly #state: Value<UploadSnapshot>;
 	readonly #onProgress: UploadOptions['onProgress'];
 	#abort = new AbortController();
@@ -98,7 +118,7 @@ export class Upload implements Store<UploadSnapshot> {
 	#url: string | null;
 
 	/** @internal */
-	constructor(host: UploadHost, blob: Blob, { name, onProgress, signal }: UploadOptions = {}) {
+	constructor(host: UploadHost, blob: Blob | LocalFile, { name, onProgress, signal }: UploadOptions = {}) {
 		this.#host = host;
 		this.#blob = blob;
 		this.#onProgress = onProgress;
@@ -162,6 +182,7 @@ export class Upload implements Store<UploadSnapshot> {
 		const url = this.#url;
 		if (!url) return;
 		this.#url = null;
+		if ('uri' in this.#blob) return; // it is the app's
 		if (after > 0) setTimeout(() => URL.revokeObjectURL(url), after);
 		else URL.revokeObjectURL(url);
 	}
@@ -240,10 +261,21 @@ export class Upload implements Store<UploadSnapshot> {
 function put(
 	fetcher: typeof fetch,
 	to: Ticket['upload'],
-	body: Blob,
+	file: Blob | LocalFile,
 	signal: AbortSignal,
 	onProgress: (sent: number) => void,
 ): Promise<void> {
+	if ('uri' in file && globalThis.navigator?.product !== 'ReactNative') {
+		return fetcher(file.uri, { signal }).then(
+			async (res) => put(fetcher, to, await res.blob(), signal, onProgress),
+			(cause: unknown) => {
+				throw signal.aborted ? new FluxError('aborted', 'aborted') : new FluxError('invalid', 'the file cannot be read', { cause });
+			},
+		);
+	}
+	const { size } = file;
+	// Its XMLHttpRequest reads the file by itself, and never has all of it in memory.
+	const body = 'uri' in file ? ({ uri: file.uri } as unknown as Blob) : file;
 	const failed = (status: number) =>
 		status === 413
 			? new FluxError('too_large', 'the file is too large for the server', { status })
@@ -260,7 +292,7 @@ function put(
 				(res) => {
 					void res.body?.cancel().catch(() => {});
 					if (!res.ok) throw failed(res.status);
-					onProgress(body.size);
+					onProgress(size);
 				},
 				() => {
 					throw signal.aborted ? new FluxError('aborted', 'aborted') : lost();
@@ -290,7 +322,7 @@ function put(
 		for (const [k, v] of Object.entries(to.headers)) xhr.setRequestHeader(k, v);
 		xhr.upload.onprogress = (e) => {
 			alive();
-			onProgress(Math.min(e.loaded, body.size));
+			onProgress(Math.min(e.loaded, size));
 		};
 		xhr.onload = () => over(xhr.status >= 200 && xhr.status < 300 ? undefined : failed(xhr.status));
 		xhr.onerror = () => over(lost());
@@ -307,7 +339,11 @@ interface Shape {
 }
 
 /** How large a picture is, where there is something that can tell. */
-function shapeOf(blob: Blob, url: string | null): Promise<Shape | null> {
+function shapeOf(blob: Blob | LocalFile, url: string | null): Promise<Shape | null> {
+	if ('uri' in blob) {
+		const { width, height } = blob;
+		return Promise.resolve(width && height ? { width: Math.round(width), height: Math.round(height) } : null);
+	}
 	if (!url || !blob.type.startsWith('image/') || typeof Image === 'undefined') return Promise.resolve(null);
 	return new Promise((resolve) => {
 		const img = new Image();
@@ -322,7 +358,8 @@ function shapeOf(blob: Blob, url: string | null): Promise<Shape | null> {
 	});
 }
 
-function previewOf(blob: Blob): string | null {
+function previewOf(blob: Blob | LocalFile): string | null {
+	if ('uri' in blob) return blob.uri;
 	// jsdom has the one and not the other.
 	if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
 	return URL.createObjectURL(blob);
@@ -357,14 +394,14 @@ export interface UploadListSnapshot {
 
 /** The files next to a form: picked, uploading, and not sent yet. */
 export class UploadList implements Store<UploadListSnapshot> {
-	readonly #make: (file: Blob) => Upload;
+	readonly #make: (file: Blob | LocalFile) => Upload;
 	readonly #limits: () => FileLimits | null;
 	readonly #uploads = new Map<string, { upload: Upload; stop: () => void }>();
 	readonly #store = new Derived<UploadListSnapshot>(() => this.#compute());
 	#error: FluxError | null = null;
 
 	/** @internal */
-	constructor(make: (file: Blob) => Upload, limits: () => FileLimits | null) {
+	constructor(make: (file: Blob | LocalFile) => Upload, limits: () => FileLimits | null) {
 		this.#make = make;
 		this.#limits = limits;
 	}
@@ -373,7 +410,7 @@ export class UploadList implements Store<UploadListSnapshot> {
 	readonly subscribe = (listener: () => void): (() => void) => this.#store.subscribe(listener);
 
 	/** Starts to upload files. Those over what one message carries are left out, and `error` says so. */
-	add(files: Iterable<Blob>): void {
+	add(files: Iterable<Blob | LocalFile>): void {
 		this.#error = null;
 		for (const file of files) {
 			const limits = this.#limits();

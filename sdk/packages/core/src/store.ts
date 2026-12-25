@@ -9,6 +9,20 @@ export interface Store<T> {
 	readonly subscribe: (listener: () => void) => () => void;
 }
 
+/** Whether anybody is there to see what the client shows, and whether it can reach anything. */
+export interface Activity {
+	/** False while the app is in the background. */
+	readonly visible: boolean;
+	/** False while the device has no network. */
+	readonly online: boolean;
+}
+
+/** @internal */
+export const isActive = (a: Store<Activity> | undefined): boolean => {
+	const now = a?.getSnapshot();
+	return !now || (now.visible && now.online);
+};
+
 /** @internal A store that holds one value. */
 export class Value<T> implements Store<T> {
 	#value: T;

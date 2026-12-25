@@ -34,9 +34,11 @@ export class Http {
 		const q = new URLSearchParams();
 		for (const [k, v] of Object.entries(r.query ?? {})) {
 			if (typeof v === 'object') for (const x of v) q.append(k, x);
-			else if (v !== undefined) q.set(k, String(v));
+			else if (v !== undefined) q.append(k, String(v));
 		}
-		if (q.size > 0) url += `?${q}`;
+		// Not `size`, which older URLSearchParams lack, as those of React Native did.
+		const search = q.toString();
+		if (search) url += `?${search}`;
 
 		const headers: Record<string, string> = {};
 		if (r.token) headers['Authorization'] = `Bearer ${r.token}`;
