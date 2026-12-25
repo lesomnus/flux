@@ -5,6 +5,12 @@ export interface Page<T> {
 	readonly next: string | null;
 }
 
+/** One page of a search. */
+export interface SearchPage<T> extends Page<T> {
+	/** False while older messages are still being made ready to be found. */
+	readonly complete: boolean;
+}
+
 /**
  * A list that is read page by page as it is walked. Nothing is read before
  * something is asked of it, and every walk begins at the start.
@@ -14,23 +20,23 @@ export interface Page<T> {
  * const { items, next } = await board.rooms({ limit: 20, cursor }).page(); // one screen
  * ```
  */
-export class Pages<T> implements AsyncIterable<T> {
-	readonly #read: (cursor: string | undefined) => Promise<Page<T>>;
+export class Pages<T, P extends Page<T> = Page<T>> implements AsyncIterable<T> {
+	readonly #read: (cursor: string | undefined) => Promise<P>;
 	readonly #cursor: string | undefined;
 
 	/** @internal */
-	constructor(read: (cursor: string | undefined) => Promise<Page<T>>, cursor?: string) {
+	constructor(read: (cursor: string | undefined) => Promise<P>, cursor?: string) {
 		this.#read = read;
 		this.#cursor = cursor;
 	}
 
 	/** Reads the first page: the one at the query's `cursor`. */
-	page(): Promise<Page<T>> {
+	page(): Promise<P> {
 		return this.#read(this.#cursor);
 	}
 
 	/** Walks the pages. */
-	async *pages(): AsyncGenerator<Page<T>, void, undefined> {
+	async *pages(): AsyncGenerator<P, void, undefined> {
 		let cursor = this.#cursor;
 		for (;;) {
 			const page = await this.#read(cursor);

@@ -6,7 +6,10 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "elements": "vite build ../sdk/packages/elements --outDir ../../../console/public",
+    "predev": "npm run elements",
     "dev": "vite",
+    "prebuild": "npm run elements",
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",

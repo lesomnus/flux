@@ -17,8 +17,8 @@ import { HolderSchema } from '../gen/flux/payday/holder_pb.js';
 import { HolderService } from '../gen/flux/payday/holder_svc_pb.js';
 import { type Tenant, TenantSchema } from '../gen/flux/payday/tenant_pb.js';
 import { TenantService } from '../gen/flux/payday/tenant_svc_pb.js';
-import type { Ban, Delivery, Event, Filter, Found, Grant, Held, LogEntry, Reported, Room, Webhook } from '../src/api/admin.ts';
 import { bytes, uuid } from '../src/api/ids.ts';
+import type { Ban, Delivery, Event, Filter, Found, Grant, Held, LogEntry, Reported, Room, Webhook } from './wire.ts';
 
 export const acme = '01a2ab09-95f6-8347-b601-6d4d73677de3';
 export const blog = '00000000-0000-8000-8007-000000000001';
@@ -221,13 +221,6 @@ export function fakes(as: As = 'admin'): Fakes {
 	f.fetch = async (input, init = {}) => {
 		const url = new URL(String(input), 'http://console.test');
 		if (url.pathname === '/console.json') return json(200, { messageServer: 'https://msg.test', roster: 'https://{tenant}.id.test', version: 'v0', signIn: true, issuer: 'https://id.test', directory: true });
-		if (url.pathname === '/v1/session') return json(200, { token: 'fxs_visitor', participant: { id: ann } });
-		if (/^\/v1\/boards\/.*\/events$/.test(url.pathname)) {
-			f.asked.push(`visitor ${init.body}`);
-			const e = message(f.events.length + 1, JSON.parse(String(init.body)).body);
-			f.events.push(e);
-			return json(200, { event: e });
-		}
 		const path = decodeURIComponent(url.pathname.replace('/v1/admin', ''));
 		const body = init.body ? JSON.parse(String(init.body)) : undefined;
 		f.asked.push(`${init.method} ${path}${url.search}${body ? ` ${JSON.stringify(body)}` : ''}`);
@@ -251,6 +244,8 @@ export function fakes(as: As = 'admin'): Fakes {
 		}
 		if (call === `GET /tenants/${acme}/search`) return f.found.length ? json(200, f.found.shift()) : no(503, 'unavailable', 'the search took too long');
 		if (call.endsWith('/export')) return new Response(`${f.lines.map((v) => JSON.stringify(v)).join('\n')}\n`, { headers: { 'content-type': 'application/x-ndjson' } });
+		// These take a while, so that there is something to see on the way.
+		if (call.endsWith('/erase') || call.endsWith('/data')) await new Promise((r) => setTimeout(r, 200));
 		if (call.endsWith('/erase')) return json(200, { participant_id: ann, events: 1000, done: --f.steps <= 0 });
 		if (call === `DELETE /tenants/${acme}/data`) return json(200, { rooms: 1, events: 1000, files: 0, done: --f.steps <= 0 });
 		if (call === `GET /tenants/${acme}/reports`) return json(200, { reports: f.reports });

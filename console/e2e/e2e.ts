@@ -5,6 +5,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { type Browser, chromium, type Page } from 'playwright';
 
 const messages = process.env.FLUX_CONSOLE_MESSAGE_SERVER ?? 'http://localhost:18490';
@@ -107,14 +109,58 @@ try {
 	assert.equal(await alice.getByRole('alert').count(), 0);
 	console.log('ok: she changes its settings, twice');
 
-	// The first steps, up to a message that a visitor sends and she sees.
+	// The first steps, up to a message that is written in the real tag and that she sees.
 	await alice.goto(`${new URL(alice.url()).origin}/boards/${board}`);
 	await alice.getByRole('link', { name: 'Try it step by step' }).click();
-	await alice.getByRole('button', { name: 'Send as a visitor' }).click();
+	const tag = alice.locator('.tried flux-comments');
+	await tag.getByText('No comments yet').waitFor();
+	await tag.getByLabel('Write a comment').fill('Hello from the console!');
+	await tag.getByRole('button', { name: 'Post', exact: true }).click();
 	await alice.getByText('It arrived').waitFor();
-	await alice.getByRole('listitem').filter({ hasText: 'Test visitor' }).getByText('Hello from the console!').waitFor();
+	await alice.getByRole('list', { name: 'It arrived' }).getByRole('listitem').filter({ hasText: 'Test visitor' }).getByText('Hello from the console!').waitFor();
 	await shot(alice, 'start', true);
-	console.log('ok: she tries the board as a visitor and sees the message arrive');
+	console.log('ok: she writes in <flux-comments> as a visitor and sees the message arrive');
+
+	// The snippet as it is, on somebody else's site.
+	const snippet = await alice.locator('pre', { hasText: '<flux-comments room=' }).innerText();
+	const site = createServer((_, res) => res.setHeader('content-type', 'text/html; charset=utf-8').end(`<!doctype html><html lang="en"><title>a site</title><h1>A post</h1>${snippet}`));
+	await new Promise<void>((done) => site.listen(0, '127.0.0.1', done));
+	try {
+		const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US' });
+		const page = await context.newPage();
+		page.setDefaultTimeout(15_000);
+		page.on('pageerror', (e) => complaints.push(`site: ${e.message}`));
+		await page.goto(`http://127.0.0.1:${(site.address() as AddressInfo).port}/`);
+		await page.getByLabel('Write a comment').fill('From the site');
+		await page.getByRole('button', { name: 'Post', exact: true }).click();
+		await page.getByText('Posted.').waitFor();
+		await page.reload();
+		await page.getByRole('listitem').getByText('From the site').waitFor();
+		await context.close();
+	} finally {
+		site.close();
+	}
+	console.log('ok: the snippet works as it was copied, on a page of another origin');
+
+	// A chat has the other tag, and needs a socket.
+	await alice.evaluate(async () => {
+		const call = async (method: string, body: unknown) => (await fetch(`/flux.${method}`, { method: 'POST', headers: { 'content-type': 'application/json', 'connect-protocol-version': '1' }, body: JSON.stringify(body) })).json();
+		for (const b of (await call('BoardService/List', {})).items ?? []) if (b.alias === 'lounge') await call('BoardService/Erase', { id: b.id });
+	});
+	await alice.goto(`${new URL(alice.url()).origin}/boards/new`);
+	await alice.getByLabel('Alias').fill('lounge');
+	await alice.getByLabel('Name', { exact: true }).fill('The lounge');
+	await alice.getByRole('group', { name: 'Kind' }).getByLabel(/^Chat/).check();
+	await alice.getByRole('button', { name: 'Create the board' }).click();
+	await alice.getByRole('heading', { name: /The lounge/ }).waitFor();
+	await alice.getByRole('link', { name: 'Try it step by step' }).click();
+	const chat = alice.locator('.tried flux-chat');
+	await chat.getByLabel('Write a message').fill('Anybody here?');
+	await chat.getByLabel('Write a message').press('Enter');
+	await alice.getByText('It arrived').waitFor();
+	await chat.getByRole('log').getByText('Anybody here?').waitFor();
+	await shot(alice, 'start-chat', true);
+	console.log('ok: a chat is tried in <flux-chat>');
 
 	// Files and search, which are read back as they were saved.
 	await alice.goto(`${new URL(alice.url()).origin}/boards/${board}/settings`);

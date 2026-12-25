@@ -1,19 +1,20 @@
 // The first steps: a board, its snippet, a key if there are users to sign in, and
 // a message that a visitor sends and staff see.
 
-import { type ReactNode, useEffect, useState } from 'react';
+import type { FluxElementEvents } from '@lesomnus/flux-elements';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Anonymity, type Board, Preset, Who } from '../../gen/app/board_pb.js';
 import { byId } from '../api/control.ts';
+import { Failure } from '../api/failure.ts';
 import { uuid } from '../api/ids.ts';
-import { sendAsVisitor } from '../api/visitor.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
 import { newDraft, toAdd } from '../draft.ts';
-import { t } from '../i18n/index.ts';
+import { t, useLanguage } from '../i18n/index.ts';
 import { useAction, useLoad } from '../load.ts';
 import { presets } from '../options.ts';
 import { navigate, useSearch } from '../router.tsx';
 import { Badge, Button, Check, Choices, Empty, Link, LinkButton, Note, Problem, Read, SelectField, TextField, Title } from '../ui/index.tsx';
-import { Embed } from './boards.tsx';
+import { Embed, elementsFile, tagOf } from './boards.tsx';
 import { Issue } from './keys.tsx';
 import { EventRow, roomPath } from './rooms.tsx';
 
@@ -154,8 +155,24 @@ function FirstBoard({ onMade }: { onMade: (id: string) => void }) {
 }
 
 const room = 'try-it';
-/** One visitor for as long as the page is open, whom flux tells from others by this. */
-const seed = `console-${crypto.randomUUID()}`;
+
+let script: Promise<void> | undefined;
+/** Has the browser run the file that sites load, once for the page. */
+function loadElements(): Promise<void> {
+	if (customElements.get('flux-comments')) return Promise.resolve();
+	script ??= new Promise<void>((done, failed) => {
+		const s = document.createElement('script');
+		s.src = elementsFile;
+		s.onload = () => done();
+		s.onerror = () => {
+			script = undefined;
+			s.remove();
+			failed(new Failure('not_found', t.guide.noElements(elementsFile)));
+		};
+		document.head.append(s);
+	});
+	return script;
+}
 
 /** Why a visitor from this page could not write on the board, if so. */
 function hindered(b: Board): string | undefined {
@@ -165,37 +182,39 @@ function hindered(b: Board): string | undefined {
 	return undefined;
 }
 
-/** Sends a message as anybody who comes to the site would, and shows it as staff see it. */
+/** The board as it is on a site, and what is written there as staff see it. */
 export function TryIt({ board }: { board: Board }) {
 	const { info } = useApp();
 	const { base } = useArea();
 	const id = uuid(board.id);
-	const [body, setBody] = useState(t.guide.hello);
+	const tag = tagOf(board);
+	const at = useRef<HTMLDivElement>(null);
+	const language = useLanguage();
 	const [sent, setSent] = useState<{ id: string; held: boolean }>();
-	const send = useAction(async () => {
-		const e = await sendAsVisitor(info.messageServer, { board: id, room, seed, name: t.guide.visitor, body: body.trim() });
-		setSent({ id: e.id, held: !!e.held });
-	});
 	const why = hindered(board);
+	const elements = useLoad('elements', async () => {
+		if (!why) await loadElements();
+		return true;
+	});
+	const ready = !why && !!elements.data;
+	useEffect(() => {
+		const place = at.current;
+		if (!ready || !place) return;
+		const el = document.createElement(tag);
+		for (const [k, v] of Object.entries({ url: info.messageServer, board: id, room, name: t.guide.visitor, lang: language, theme: document.documentElement.dataset.theme ?? '' })) if (v) el.setAttribute(k, v);
+		const hear = (e: FluxElementEvents['flux-message']) => {
+			if (e.detail.mine) setSent({ id: e.detail.event.id, held: e.detail.event.held });
+		};
+		el.addEventListener('flux-message', hear);
+		place.replaceChildren(el);
+		return () => el.remove();
+	}, [ready, tag, id, info.messageServer, language]);
 	if (why) return <Note>{why}</Note>;
 	return (
 		<>
-			<p>{t.guide.tryHint(<code>{room}</code>)}</p>
-			<form
-				className="filters"
-				onSubmit={(e) => {
-					e.preventDefault();
-					send.run();
-				}}
-			>
-				<div className="field wide">
-					<TextField label={t.guide.message} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} />
-				</div>
-				<Button type="submit" look="primary" busy={send.busy} disabled={!body.trim()}>
-					{t.guide.send}
-				</Button>
-			</form>
-			<Problem error={send.error} />
+			<p>{t.guide.tryHint(<code>{`<${tag}>`}</code>, <code>{room}</code>)}</p>
+			<Problem error={elements.error} retry={elements.reload} />
+			<div ref={at} className="tried" />
 			{sent?.held && (
 				<Note title={t.guide.held}>
 					<Link to={`${base}/held`}>{t.guide.heldHint}</Link>
@@ -209,7 +228,7 @@ export function TryIt({ board }: { board: Board }) {
 function Arrived({ board }: { board: string }) {
 	const admin = useAdmin();
 	const { base } = useArea();
-	const events = useLoad(`tried ${board}`, () => admin.messages(board, room, { limit: 3 }));
+	const events = useLoad(`tried ${board}`, () => admin.board(board).room(room).messages({ limit: 3 }).page());
 	return (
 		<>
 			<Note title={t.guide.arrived}>{t.guide.arrivedHint}</Note>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Attachment } from '../api/admin.ts';
+import type { AdminFile } from '@lesomnus/flux-admin';
 import { size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { Button } from './index.tsx';
@@ -8,7 +8,7 @@ import { Button } from './index.tsx';
 const shown = /^image\/(png|jpeg|gif|webp|avif)$/;
 
 /** The files of a message. A picture is loaded when somebody asks to see it, as nobody has looked at it before. */
-export function Files({ files }: { files?: Attachment[] }) {
+export function Files({ files }: { files?: readonly AdminFile[] }) {
 	if (!files?.length) return null;
 	return (
 		<ul className="files" aria-label={t.files.title}>
@@ -19,7 +19,7 @@ export function Files({ files }: { files?: Attachment[] }) {
 	);
 }
 
-function File({ file: f }: { file: Attachment }) {
+function File({ file: f }: { file: AdminFile }) {
 	const [state, setState] = useState<'' | 'shown' | 'failed'>('');
 	return (
 		<li>

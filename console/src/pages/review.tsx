@@ -2,7 +2,7 @@
 // words that a board does not want.
 
 import { useEffect, useState } from 'react';
-import type { Decided, FilterAction, Held as HeldItem, Reported } from '../api/admin.ts';
+import type { FilterAction, HeldItem, HeldResult, ReportedEvent } from '@lesomnus/flux-admin';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useArea } from '../context.tsx';
 import { count } from '../format.ts';
@@ -60,8 +60,8 @@ function Place({ board, room }: { board: string; room: string }) {
 }
 
 /** The same decision about many, as many at a time as the server takes. */
-async function inParts(ids: number[], act: (ids: number[]) => Promise<Decided[]>): Promise<Decided[]> {
-	const all: Decided[] = [];
+async function inParts(ids: number[], act: (ids: number[]) => Promise<HeldResult[]>): Promise<HeldResult[]> {
+	const all: HeldResult[] = [];
 	for (let i = 0; i < ids.length; i += 100) all.push(...(await act(ids.slice(i, i + 100))));
 	return all;
 }
@@ -76,12 +76,12 @@ export function Held() {
 	const room = q.get('room') ?? '';
 	const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
 	const [asked, setAsked] = useState<Asked>();
-	const [failed, setFailed] = useState<Decided[]>([]);
-	const list = usePages(`held ${id} ${board} ${room}`, (cursor) => admin.held(id, { board, room, cursor, limit: pageSize }));
+	const [failed, setFailed] = useState<HeldResult[]>([]);
+	const list = usePages(`held ${id} ${board} ${room}`, (cursor) => admin.tenant(id).held({ board: board || undefined, room: room || undefined, cursor, limit: pageSize }).page());
 	const items = list.items ?? [];
 	const ids = items.map((h) => h.id).filter((h) => chosen.has(h));
 
-	const decide = async (of: number[], how: (ids: number[]) => Promise<Decided[]>, done: (n: number) => string) => {
+	const decide = async (of: number[], how: (ids: number[]) => Promise<HeldResult[]>, done: (n: number) => string) => {
 		setFailed([]);
 		try {
 			const results = await inParts(of, how);
@@ -95,7 +95,7 @@ export function Held() {
 			matters.reload();
 		}
 	};
-	const approve = useAction((of: number[]) => decide(of, (v) => admin.approve(id, v), t.review.approved));
+	const approve = useAction((of: number[]) => decide(of, (v) => admin.tenant(id).approve(v), t.review.approved));
 	useFresh(list, !!asked || approve.busy);
 
 	const toggle = (h: number) => {
@@ -182,7 +182,7 @@ export function Held() {
 			</Card>
 			<p className="hint">{t.review.limits}</p>
 			{asked?.what === 'reject' && (
-				<ReasonDialog title={t.review.rejectTitle(asked.ids.length, count(asked.ids.length))} act={t.review.reject} onClose={() => setAsked(undefined)} does={(reason) => decide(asked.ids, (v) => admin.reject(id, v, reason), t.review.rejected)}>
+				<ReasonDialog title={t.review.rejectTitle(asked.ids.length, count(asked.ids.length))} act={t.review.reject} onClose={() => setAsked(undefined)} does={(reason) => decide(asked.ids, (v) => admin.tenant(id).reject(v, { reason }), t.review.rejected)}>
 					{t.review.rejectWarn}
 				</ReasonDialog>
 			)}
@@ -207,8 +207,8 @@ export function Reports() {
 	const [q] = useSearch();
 	const board = q.get('board') ?? '';
 	const room = q.get('room') ?? '';
-	const [open, setOpen] = useState<{ what: 'dismiss' | 'remove' | 'ban'; of: Reported }>();
-	const list = usePages(`reports ${id} ${board} ${room}`, (cursor) => admin.reports(id, { board, room, cursor, limit: pageSize }));
+	const [open, setOpen] = useState<{ what: 'dismiss' | 'remove' | 'ban'; of: ReportedEvent }>();
+	const list = usePages(`reports ${id} ${board} ${room}`, (cursor) => admin.tenant(id).reports({ board: board || undefined, room: room || undefined, cursor, limit: pageSize }).page());
 	useFresh(list, !!open);
 	const close = () => setOpen(undefined);
 	const settled = () => {
@@ -281,7 +281,7 @@ export function Reports() {
 					danger={false}
 					onClose={close}
 					does={async (reason) => {
-						await admin.dismiss(open.of.board, open.of.room, open.of.event.id, reason);
+						await admin.board(open.of.board).room(open.of.room).dismiss(open.of.event, { reason });
 						say(t.reports.dismissed);
 						settled();
 					}}
@@ -308,7 +308,7 @@ export function patternMistake(p: string): string | undefined {
 export function Blocklist({ board }: { board: string }) {
 	const admin = useAdmin();
 	const staff = useStaff();
-	const filters = useLoad(`filters ${board}`, () => admin.filters(board));
+	const filters = useLoad(`filters ${board}`, () => admin.board(board).filters());
 	const [typed, setTyped] = useState('');
 	const [action, setAction] = useState<FilterAction>('hold');
 	const [wrong, setWrong] = useState<string>();
@@ -323,7 +323,7 @@ export function Blocklist({ board }: { board: string }) {
 		const had = new Set(filters.data?.map((f) => f.pattern));
 		const bad = !patterns.length ? t.blocklist.sayWhat : (patterns.map(patternMistake).find(Boolean) ?? (had.size + patterns.filter((p) => !had.has(p)).length > mostPatterns ? t.blocklist.full : undefined));
 		setWrong(bad);
-		if (!bad) change.run(() => admin.addFilters(board, patterns, action), t.blocklist.added).then((ok) => ok && setTyped(''));
+		if (!bad) change.run(() => admin.board(board).addFilters(patterns, action), t.blocklist.added).then((ok) => ok && setTyped(''));
 	};
 	return (
 		<>
@@ -363,7 +363,7 @@ export function Blocklist({ board }: { board: string }) {
 											<code>{f.pattern}</code>
 										</td>
 										<td>
-											<select aria-label={t.blocklist.actionOf(f.pattern)} value={f.action} disabled={change.busy} onChange={(e) => change.run(() => admin.addFilters(board, [f.pattern], e.target.value as FilterAction), t.common.saved)}>
+											<select aria-label={t.blocklist.actionOf(f.pattern)} value={f.action} disabled={change.busy} onChange={(e) => change.run(() => admin.board(board).addFilters([f.pattern], e.target.value as FilterAction), t.common.saved)}>
 												{(['hold', 'reject', 'mask'] as const).map((a) => (
 													<option key={a} value={a}>
 														{actions[a]}
@@ -371,12 +371,12 @@ export function Blocklist({ board }: { board: string }) {
 												))}
 											</select>
 										</td>
-										<td>{staff(f.created_by)}</td>
+										<td>{staff(f.createdBy)}</td>
 										<td className="num">
-											<Time at={f.created_at} />
+											<Time at={f.createdAt} />
 										</td>
 										<td className="end">
-											<Button small look="quiet" aria-label={t.blocklist.deleteOf(f.pattern)} disabled={change.busy} onClick={() => change.run(() => admin.deleteFilter(board, f.id), t.blocklist.deleted)}>
+											<Button small look="quiet" aria-label={t.blocklist.deleteOf(f.pattern)} disabled={change.busy} onClick={() => change.run(() => admin.board(board).deleteFilter(f), t.blocklist.deleted)}>
 												{t.common.delete}
 											</Button>
 										</td>

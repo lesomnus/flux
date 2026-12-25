@@ -169,6 +169,13 @@ describe('lists', () => {
 	});
 });
 
+it('says whether a search has seen everything', async () => {
+	const { admin } = client([{ results: [], complete: false, next: 'c' }, { results: [], complete: true }]);
+	const found = admin.tenant('t').search({ q: 'x' });
+	expect(await found.page()).toEqual({ items: [], complete: false, next: 'c' });
+	expect(await found.page()).toEqual({ items: [], complete: true, next: null });
+});
+
 describe('errors', () => {
 	it('have the code of the protocol, or one made of the status', async () => {
 		for (const [status, code] of [[400, 'invalid'], [401, 'unauthenticated'], [403, 'forbidden'], [404, 'not_found'], [409, 'already'], [413, 'too_large']] as const) {
@@ -248,9 +255,19 @@ describe('personal data', () => {
 		expect(got).toEqual(['export', 'event']);
 	});
 
+	it('is had as the protocol has it, whole or not', async () => {
+		const { admin, asked } = client([lines({ kind: 'export', participant_id: 'p' })]);
+		const text = async (o?: { participant: string }) => new Blob(await all(admin.tenant('t').exportBytes(o))).text();
+		expect(await text({ participant: 'p' })).toBe('{"kind":"export","participant_id":"p"}\n');
+		await text();
+		expect(asked.map((a) => a.url)).toEqual(['/tenants/t/participants/p/export', '/tenants/t/export']);
+	});
+
 	it('is erased, and a tenant purged, call by call until it is done', async () => {
 		const erase = client([{ done: false, events: 5 }, { done: true, events: 2 }]);
-		expect(await erase.admin.tenant('t').eraseParticipant('p_a')).toEqual({ events: 7 });
+		const steps: number[] = [];
+		expect(await erase.admin.tenant('t').eraseParticipant('p_a', { onProgress: (v) => steps.push(v.events) })).toEqual({ events: 7 });
+		expect(steps).toEqual([5, 7]);
 		expect(erase.asked.map((a) => a.url)).toEqual(Array(2).fill('/tenants/t/participants/p_a/erase'));
 
 		const purge = client([{ done: false, rooms: 1, events: 5, files: 9 }, { done: true, rooms: 2, events: 1, files: 3 }]);

@@ -2,9 +2,11 @@ name: console
 
 on:
   push:
-    paths: ["console/**", "control/ts/**", ".github/workflows/console.yml"]
+    # The console is built from the source of these packages, and needs no `npm ci` in sdk/.
+    paths: ["console/**", "control/ts/**", "sdk/packages/admin/**", "sdk/packages/core/**", "sdk/packages/elements/**", ".github/workflows/console.yml"]
   pull_request:
-    paths: ["console/**", "control/ts/**", ".github/workflows/console.yml"]
+    # The console is built from the source of these packages, and needs no `npm ci` in sdk/.
+    paths: ["console/**", "control/ts/**", "sdk/packages/admin/**", "sdk/packages/core/**", "sdk/packages/elements/**", ".github/workflows/console.yml"]
 
 permissions:
   contents: read

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Ban, FilterAction, Grant, Mode } from '../api/admin.ts';
+import type { Ban, FilterAction, Grant, Moderation } from '@lesomnus/flux-admin';
 import { byId, dateOf, everything } from '../api/control.ts';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
@@ -53,7 +53,7 @@ export function Participants() {
 	const kind = q.get('kind') ?? '';
 	const value = q.get('q') ?? '';
 	const [typed, setTyped] = useState(value);
-	const list = usePages(`participants ${id} ${by} ${kind} ${value}`, (cursor) => admin.participants(id, { [by]: value, kind, cursor }));
+	const list = usePages(`participants ${id} ${by} ${kind} ${value}`, (cursor) => admin.tenant(id).participants({ [by]: value || undefined, kind: (kind || undefined) as 'anon' | 'user' | undefined, cursor }).page());
 	return (
 		<>
 			<Title sub={t.people.sub}>{t.people.title}</Title>
@@ -100,10 +100,10 @@ export function Participants() {
 								<td>{p.kind === 'anon' ? t.people.anonymous : t.people.signedIn}</td>
 								<td className="name">{p.user ?? <span className="faint">{t.common.none}</span>}</td>
 								<td className="num">
-									<Time at={p.first_seen} />
+									<Time at={p.firstSeen} />
 								</td>
 								<td className="num">
-									<Time at={p.last_seen} />
+									<Time at={p.lastSeen} />
 								</td>
 							</tr>
 						))}
@@ -120,8 +120,8 @@ export function ParticipantPage({ participant }: { participant: string }) {
 	const admin = useAdmin();
 	const { can } = useApp();
 	const { id, base, boardName } = useArea();
-	const one = useLoad(`participant ${id} ${participant}`, () => admin.participant(id, participant));
-	const events = usePages(`events of ${id} ${participant}`, (cursor) => admin.participantEvents(id, participant, { cursor }));
+	const one = useLoad(`participant ${id} ${participant}`, () => admin.tenant(id).participant(participant));
+	const events = usePages(`events of ${id} ${participant}`, (cursor) => admin.tenant(id).participantEvents(participant, { cursor }).page());
 	const [open, setOpen] = useState<{ what: 'ban' | 'grant' | 'erase' } | { what: 'lift'; ban: Ban } | { what: 'revoke'; grant: Grant }>();
 	const close = () => setOpen(undefined);
 	const { participant: found, bans = [], grants = [] } = one.data ?? {};
@@ -163,8 +163,8 @@ export function ParticipantPage({ participant }: { participant: string }) {
 									[t.people.participantId, pid ? <Id key="i" id={pid} /> : t.common.unknown],
 									[t.common.kind, p ? (p.kind === 'anon' ? t.people.anonymous : t.people.signedInSite) : t.people.notWritten],
 									[t.people.yourId, p?.user ?? user ?? t.common.unknown],
-									[t.people.firstSeen, p ? <Time key="f" at={p.first_seen} /> : t.common.unknown],
-									[t.people.lastSeen, p ? <Time key="l" at={p.last_seen} /> : t.common.unknown],
+									[t.people.firstSeen, p ? <Time key="f" at={p.firstSeen} /> : t.common.unknown],
+									[t.people.lastSeen, p ? <Time key="l" at={p.lastSeen} /> : t.common.unknown],
 								]}
 							/>
 						</Card>
@@ -205,7 +205,7 @@ export function ParticipantPage({ participant }: { participant: string }) {
 			</p>
 			{can.administer && (
 				<div className="pair">
-					<ExportCard title={t.data.person} hint={t.data.personHint} name={`flux-${pid ?? 'participant'}`} act={(onSize, signal) => admin.exportParticipant(id, participant, onSize, signal)} />
+					<ExportCard title={t.data.person} hint={t.data.personHint} name={`flux-${pid ?? 'participant'}`} act={(signal) => admin.tenant(id).exportBytes({ participant, signal })} />
 					<Card title={t.data.erase}>
 						<p>{t.data.eraseHint}</p>
 						<div>
@@ -223,7 +223,7 @@ export function ParticipantPage({ participant }: { participant: string }) {
 	);
 }
 
-function BanTable({ bans, onLift, anonymous }: { bans: Ban[]; onLift: (b: Ban) => void; anonymous?: boolean }) {
+function BanTable({ bans, onLift, anonymous }: { bans: readonly Ban[]; onLift: (b: Ban) => void; anonymous?: boolean }) {
 	const staff = useStaff();
 	return (
 		<Table label={t.people.bans} head={[...(anonymous ? [] : [t.common.who]), t.common.kind, t.common.where, t.common.reason, t.people.until, t.common.by, '']}>
@@ -241,11 +241,11 @@ function BanTable({ bans, onLift, anonymous }: { bans: Ban[]; onLift: (b: Ban) =
 						<Where board={b.board} room={b.room} />
 					</td>
 					<td className="name">{b.reason ?? <span className="faint">{t.common.none}</span>}</td>
-					<td className="num">{b.expires_at ? when(new Date(b.expires_at)) : t.people.noEnd}</td>
+					<td className="num">{b.expiresAt ? when(new Date(b.expiresAt)) : t.people.noEnd}</td>
 					<td className="name">
-						{staff(b.created_by)}
+						{staff(b.createdBy)}
 						<div className="hint">
-							<Time at={b.created_at} />
+							<Time at={b.createdAt} />
 						</div>
 					</td>
 					<td className="end">
@@ -264,7 +264,7 @@ export function Bans() {
 	const { id } = useArea();
 	const [q, setQ] = useSearch();
 	const kind = q.get('kind') ?? '';
-	const list = usePages(`bans ${id} ${kind}`, (cursor) => admin.bans(id, { kind, cursor }));
+	const list = usePages(`bans ${id} ${kind}`, (cursor) => admin.tenant(id).bans({ kind: (kind || undefined) as Ban['kind'] | undefined, cursor }).page());
 	const [open, setOpen] = useState<'new' | Ban>();
 	return (
 		<>
@@ -305,7 +305,7 @@ export function Bans() {
 	);
 }
 
-function GrantTable({ grants, onRevoke, anonymous }: { grants: Grant[]; onRevoke?: (g: Grant) => void; anonymous?: boolean }) {
+function GrantTable({ grants, onRevoke, anonymous }: { grants: readonly Grant[]; onRevoke?: (g: Grant) => void; anonymous?: boolean }) {
 	const staff = useStaff();
 	return (
 		<Table label={t.people.roles} head={[...(anonymous ? [] : [t.common.who]), t.people.role, t.common.where, t.common.by, '']}>
@@ -323,9 +323,9 @@ function GrantTable({ grants, onRevoke, anonymous }: { grants: Grant[]; onRevoke
 						<Where board={g.board} room={g.room} />
 					</td>
 					<td className="name">
-						{staff(g.created_by)}
+						{staff(g.createdBy)}
 						<div className="hint">
-							<Time at={g.created_at} />
+							<Time at={g.createdAt} />
 						</div>
 					</td>
 					<td className="end">
@@ -345,7 +345,7 @@ export function Roles() {
 	const admin = useAdmin();
 	const { can } = useApp();
 	const { id } = useArea();
-	const list = usePages(`grants ${id}`, (cursor) => admin.grants(id, { cursor }));
+	const list = usePages(`grants ${id}`, (cursor) => admin.tenant(id).grants({ cursor }).page());
 	const [open, setOpen] = useState<'new' | Grant>();
 	return (
 		<>
@@ -375,20 +375,20 @@ export function Roles() {
 }
 
 /** What a line of the log says besides who and where, in the words of the settings. */
-function detail(v: Record<string, unknown> | null): string {
+function detail(v: object | null): string {
 	const value = (k: string, x: unknown): string => {
 		if (typeof x === 'boolean') return x ? t.log.yes : t.log.no;
 		if (typeof x === 'number') return count(x);
-		if (k.endsWith('_at')) return when(new Date(String(x)));
+		if (k.endsWith('At')) return when(new Date(String(x)));
 		if ((k === 'write' || k === 'react') && (x === 'anyone' || x === 'users' || x === 'writers')) return t.who[x];
-		if (k === 'moderation') return t.modes[x as Mode] ?? String(x);
+		if (k === 'moderation') return t.modes[x as Moderation] ?? String(x);
 		if (k === 'action') return t.blocklist.actions[x as FilterAction] ?? String(x);
 		if (Array.isArray(x)) return x.join(', ');
 		return typeof x === 'object' ? JSON.stringify(x) : String(x);
 	};
 	return Object.entries(v ?? {})
 		.filter(([k, x]) => x !== '' && (x !== null || ['write', 'react', 'moderation'].includes(k)))
-		.map(([k, x]) => `${t.log.fields[k] ?? k.replaceAll('_', ' ')}: ${x === null ? t.who.asBoard : value(k, x)}`)
+		.map(([k, x]) => `${t.log.fields[k] ?? k.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)}: ${x === null ? t.who.asBoard : value(k, x)}`)
 		.join(', ');
 }
 
@@ -396,7 +396,7 @@ export function StaffLog() {
 	const admin = useAdmin();
 	const staff = useStaff();
 	const { id, base } = useArea();
-	const list = usePages(`log ${id}`, (cursor) => admin.staffLog(id, { cursor }));
+	const list = usePages(`log ${id}`, (cursor) => admin.tenant(id).log({ cursor }).page());
 	return (
 		<>
 			<Title sub={t.log.sub}>{t.log.title}</Title>
@@ -411,7 +411,7 @@ export function StaffLog() {
 								<td className="num">
 									<Time at={l.at} />
 								</td>
-								<td className="name">{staff(l.by, l.by_name)}</td>
+								<td className="name">{staff(l.by, l.byName)}</td>
 								<td className="num">{t.log.actions[l.action] ?? l.action}</td>
 								<td className="name">{l.board ? <Where board={l.board} room={l.room} /> : <span className="faint">{t.people.allBoards}</span>}</td>
 								<td className="num">{l.participant ? <Link to={`${base}/participants/${l.participant}`}>{l.participant.slice(0, 12)}…</Link> : l.event ? <code title={l.event}>{l.event.slice(0, 13)}…</code> : ''}</td>

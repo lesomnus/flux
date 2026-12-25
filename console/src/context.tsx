@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, use } from 'react';
-import type { Admin } from './api/admin.ts';
+import type { FluxAdmin } from '@lesomnus/flux-admin';
 import { type Board, byId, type Control, covers, everything, type Me } from './api/control.ts';
 import { uuid } from './api/ids.ts';
 import { short } from './format.ts';
@@ -60,7 +60,7 @@ export interface App {
 	can: Can;
 	control: Control;
 	/** Absent when the control plane was told of no message server. */
-	admin?: Admin;
+	admin?: FluxAdmin;
 }
 
 const AppContext = createContext<App | null>(null);
@@ -72,7 +72,7 @@ export function useApp(): App {
 	return app;
 }
 
-export function useAdmin(): Admin {
+export function useAdmin(): FluxAdmin {
 	const { admin } = useApp();
 	if (!admin) throw new Error('no message server');
 	return admin;
@@ -114,8 +114,8 @@ export function AreaProvider({ id, alias, name, base, children }: { id: string; 
 	);
 	const matters = useLoad(`matters ${id}`, async () => {
 		if (!admin || !can.moderate) return undefined;
-		const of = (v: { items: unknown[]; next?: string }) => ({ n: v.items.length, more: !!v.next });
-		const [held, reports] = await Promise.all([admin.held(id, { limit: 100 }), admin.reports(id, { limit: 100 })]);
+		const of = (v: { items: readonly unknown[]; next: string | null }) => ({ n: v.items.length, more: !!v.next });
+		const [held, reports] = await Promise.all([admin.tenant(id).held({ limit: 100 }).page(), admin.tenant(id).reports({ limit: 100 }).page()]);
 		return { held: of(held), reports: of(reports) };
 	});
 	useEvery(60_000, matters.reload);

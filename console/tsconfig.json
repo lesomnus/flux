@@ -16,6 +16,11 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
     "preserveSymlinks": true,
+    "paths": {
+      "@lesomnus/flux": ["../sdk/packages/core/src/index.ts"],
+      "@lesomnus/flux-admin": ["../sdk/packages/admin/src/index.ts"],
+      "@lesomnus/flux-elements": ["../sdk/packages/elements/src/index.ts"]
+    },
     "skipLibCheck": true
   },
   "include": ["src", "test", "e2e", "vite.config.ts"]

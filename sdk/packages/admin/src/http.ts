@@ -58,7 +58,27 @@ export class Http {
 	}
 
 	/** Makes a call whose answer is lines of JSON, and gives each as it comes. It is not made again. */
-	async *lines<T>({ path, signal }: Pick<Call, 'path' | 'signal'>): AsyncGenerator<T, void, undefined> {
+	async *lines<T>(c: Pick<Call, 'path' | 'signal'>): AsyncGenerator<T, void, undefined> {
+		const text = new TextDecoder();
+		let rest = '';
+		for await (const bytes of this.bytes(c)) {
+			const lines = (rest + text.decode(bytes, { stream: true })).split('\n');
+			rest = lines.pop()!;
+			for (const line of lines) {
+				if (!line) continue;
+				let json: unknown;
+				try {
+					json = JSON.parse(line);
+				} catch (e) {
+					throw new FluxAdminError('unavailable', 'the answer was not JSON', { cause: e });
+				}
+				yield camel(json) as T;
+			}
+		}
+	}
+
+	/** Makes a call and gives the bytes of its answer as they come. It is not made again. */
+	async *bytes({ path, signal }: Pick<Call, 'path' | 'signal'>): AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined> {
 		const abort = new AbortController();
 		const stop = () => abort.abort();
 		if (signal?.aborted) throw new FluxAdminError('aborted', 'aborted', { cause: signal.reason });
@@ -94,17 +114,12 @@ export class Http {
 			});
 			if (!res.body) throw new FluxAdminError('unavailable', 'the answer is empty');
 			const reader = res.body.getReader();
-			const text = new TextDecoder();
-			let rest = '';
 			for (;;) {
 				alive();
 				const { done, value } = await reader.read();
-				clearTimeout(timer); // whoever takes the lines may be slow
-				rest += done ? text.decode() : text.decode(value, { stream: true });
-				const lines = rest.split('\n');
-				rest = lines.pop()!;
-				for (const line of lines) if (line) yield camel(JSON.parse(line)) as T;
+				clearTimeout(timer); // whoever takes them may be slow
 				if (done) return;
+				yield value;
 			}
 		} catch (e) {
 			if (e instanceof FluxAdminError) throw e;

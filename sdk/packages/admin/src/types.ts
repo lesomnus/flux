@@ -239,6 +239,9 @@ export interface Totals {
 	readonly rooms: number;
 	readonly events: number;
 	readonly bytes: number;
+	/** Those that messages carry. */
+	readonly files: number;
+	readonly fileBytes: number;
 	readonly lastActivity: string | null;
 }
 
@@ -298,8 +301,13 @@ interface Logged<Action extends string, Detail> {
 export type LogEntry =
 	| Logged<'set_room', RoomPatch>
 	| Logged<'delete_room', { readonly headSeq: number }>
-	| Logged<'redact', { readonly reason: string }>
-	| Logged<'pin' | 'unpin' | 'export' | 'erase', null>
+	| Logged<'redact' | 'reject' | 'dismiss', { readonly reason: string }>
+	| Logged<'pin' | 'unpin' | 'approve' | 'export' | 'erase', null>
+	| Logged<'add_filter', { readonly patterns: readonly string[]; readonly action: FilterAction }>
+	| Logged<'delete_filter', { readonly pattern: string }>
+	| Logged<'add_webhook', { readonly id: number; readonly url: string; readonly kinds: readonly WebhookKind[] }>
+	| Logged<'set_webhook', { readonly id: number; readonly secret?: 'changed' } & Omit<WebhookPatch, 'secret'>>
+	| Logged<'delete_webhook', { readonly id: number; readonly url: string }>
 	| Logged<'grant' | 'revoke', { readonly role: ParticipantRole }>
 	| Logged<'ban' | 'mute', { readonly reason: string; readonly expiresAt: string | null }>
 	| Logged<'unban' | 'unmute', null>;
@@ -477,6 +485,12 @@ export interface MessagesQuery extends ListQuery {
 export interface EventsQuery extends ListQuery {
 	after?: number;
 	before?: number;
+}
+
+/** What a call that goes on for long takes. */
+export interface ProgressOptions<T> extends CallOptions {
+	/** Hears what is done so far, each time the server answers. */
+	onProgress?: (sofar: T) => void;
 }
 
 /** What to search the messages of a tenant for, on every board that has search, or on one. */
