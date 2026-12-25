@@ -229,11 +229,12 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			MaxBytes      int64 `json:"maxBytes,string"`
 		} `json:"retention"`
 		Features struct {
-			Typing   bool `json:"typing"`
-			Presence bool `json:"presence"`
-			RoomList bool `json:"roomList"`
-			Search   bool `json:"search"`
-			Files    bool `json:"files"`
+			Typing        bool `json:"typing"`
+			Presence      bool `json:"presence"`
+			RoomList      bool `json:"roomList"`
+			Search        bool `json:"search"`
+			Files         bool `json:"files"`
+			Notifications bool `json:"notifications"`
 		} `json:"features"`
 		// Empty, and absent from a control plane that has none, is the default.
 		Limits struct {
@@ -264,6 +265,15 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Vote          Access        `json:"vote"`
 			Reactions     []string      `json:"reactions"`
 		} `json:"content"`
+		Notifications struct {
+			Level         NotifyLevel `json:"level"`
+			AutoFollow    bool        `json:"autoFollow"`
+			WindowSeconds int64       `json:"windowSeconds"`
+			PauseSeconds  int64       `json:"pauseSeconds"`
+			Daily         int         `json:"daily"`
+			Snippet       bool        `json:"snippet"`
+			DigestHour    int         `json:"digestHour"`
+		} `json:"notifications"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
 		Restricted      string `json:"restricted"`
 		// Absent from a control plane that has no plans, which is yes.
@@ -283,6 +293,12 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		Moderation: Moderation(a.Moderation),
 		Files:      Files(a.Files),
 		Content:    Content(a.Content),
+		Notifications: Notifications{
+			Level: a.Notifications.Level, AutoFollow: a.Notifications.AutoFollow,
+			Window: time.Duration(a.Notifications.WindowSeconds) * time.Second,
+			Pause:  time.Duration(a.Notifications.PauseSeconds) * time.Second,
+			Daily:  a.Notifications.Daily, Snippet: a.Notifications.Snippet, DigestHour: a.Notifications.DigestHour,
+		},
 		Restricted: a.Restricted,
 	}
 	err := errors.Join(readRate(&b.Limits.Participant, a.Limits.Participant), readRate(&b.Limits.Room, a.Limits.Room))

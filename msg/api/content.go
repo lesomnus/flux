@@ -445,3 +445,24 @@ func (s *Server) adminPost(ctx context.Context, c *staffCall) (any, error) {
 	}
 	return map[string]any{"event": e, "duplicate": dup}, nil
 }
+
+// staysBehind reports whether an import passes over an event. Whose the votes of a secret
+// poll are is not in an export, so no poll goes on elsewhere, and links are looked at anew.
+func staysBehind(l *importedLine) bool {
+	switch l.Event.Type {
+	case store.TypeVote, store.TypePollClose, store.TypePreview:
+		return true
+	case store.TypeRedaction:
+		return len(l.Event.Options) > 0 // of a vote
+	}
+	return false
+}
+
+// pollText is what an import makes of a poll.
+func pollText(question string, options []string) string {
+	text := question + "\n\n- " + strings.Join(options, "\n- ")
+	if len(text) > maxBody {
+		return question
+	}
+	return text
+}

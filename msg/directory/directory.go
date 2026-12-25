@@ -97,13 +97,14 @@ type Board struct {
 	Write      Access
 	React      Access
 	// Origins are the web origins that may use the board; empty means any.
-	Origins    []string
-	Retention  Retention
-	Limits     Limits
-	Features   Features
-	Moderation Moderation
-	Files      Files
-	Content    Content
+	Origins       []string
+	Retention     Retention
+	Limits        Limits
+	Features      Features
+	Moderation    Moderation
+	Files         Files
+	Notifications Notifications
+	Content       Content
 	// Restricted is why nothing may be written for now, or empty. Reading, taking
 	// back and all that staff do go on.
 	Restricted string
@@ -184,6 +185,8 @@ type Features struct {
 	Search bool
 	// Files lets messages carry files, where the server has a place for them.
 	Files bool
+	// Notifications has participants told of what they miss.
+	Notifications bool
 }
 
 // AllowsOrigin reports whether a page of the given origin may use the board. A
@@ -254,6 +257,9 @@ func (b *Board) Normalize() error {
 		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
 	if err := b.Content.normalize(); err != nil {
+		return fmt.Errorf("board %q: %w", b.ID, err)
+	}
+	if err := b.Notifications.normalize(); err != nil {
 		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
 	if b.Limits.Participant.IsZero() {

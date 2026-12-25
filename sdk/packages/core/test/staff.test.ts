@@ -34,6 +34,56 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
 const posts = () => server.requests.filter((r) => r.startsWith('POST') && r.endsWith('/events')).length;
 
+describe('a site that takes nothing for now', () => {
+	it('says so before anybody tries, and why after', async () => {
+		const name = freshRoom();
+		const a = client().room(name);
+		const m = await a.send('from before');
+		server.restrictBoard('chat');
+		const flux = client();
+		const room = flux.room(name);
+		await room.subscribe().ready;
+		await room.info();
+		expect(room.state.getSnapshot()).toMatchObject({
+			canWrite: false, canReact: false, canPin: false, closed: false, restriction: { code: 'restricted', until: null, reason: null },
+		});
+		const before = posts();
+		const refusal = { code: 'restricted', reason: 'billing', status: 403, retryable: false };
+		await expect(client().room(freshRoom()).send('x')).rejects.toMatchObject(refusal);
+		expect(posts() - before).toBe(1);
+		await expect(room.send('x')).rejects.toMatchObject({ code: 'restricted', reason: 'billing', retryable: false });
+		await until(() => room.state.getSnapshot().restriction?.reason === 'billing');
+		await room.info();
+		expect(room.state.getSnapshot().restriction).toEqual({ code: 'restricted', until: null, reason: 'billing' });
+
+		// Taking back goes on, and is no sign that the rest does.
+		await expect(a.send('x')).rejects.toMatchObject({ code: 'restricted' });
+		await a.redact(m);
+		expect(a.state.getSnapshot().restriction?.code).toBe('restricted');
+
+		server.restrictBoard('chat', null);
+		await room.info();
+		expect(room.state.getSnapshot()).toMatchObject({ canWrite: true, restriction: null });
+		await room.send('again');
+	});
+
+	it('is told apart from what the policies do not let somebody do', async () => {
+		const room = client().room(freshRoom());
+		server.setRoom('chat', room.name, { write: 'writers' });
+		await flushed(room);
+		expect(room.state.getSnapshot()).toMatchObject({ canWrite: false, canReact: true, restriction: null });
+		server.setRoom('chat', room.name, { write: null, closed: true });
+		await room.info();
+		expect(room.state.getSnapshot()).toMatchObject({ canWrite: false, restriction: null });
+	});
+});
+
+/** Reads the room as a participant. */
+async function flushed(room: Room): Promise<void> {
+	await room.subscribe().ready;
+	await room.info();
+}
+
 describe('a room that staff change', () => {
 	it('tells what may be done in it, and follows', async () => {
 		const name = freshRoom();

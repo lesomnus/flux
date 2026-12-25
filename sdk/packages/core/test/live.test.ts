@@ -225,7 +225,7 @@ describe('gaps', () => {
 	it('gives each gap a time of its own', async () => {
 		const name = freshRoom();
 		const a = t.client().flux.room(name);
-		const { flux, net } = t.client({ timeline: { gapDelay: 300 } });
+		const { flux, net } = t.client({ timeline: { gapDelay: 1_000 } });
 		const b = flux.room(name);
 		await a.send('first');
 		await live(b);
@@ -234,15 +234,15 @@ describe('gaps', () => {
 		const send = async (many: number) => {
 			for (let i = 0; i < many; i++) await a.send(`${i}`);
 		};
-		// Held: 2, 3 and 4, 5. Of each pair the later one comes first, and the other 200 ms after it.
+		// Held: 2, 3 and 4, 5. Of each pair the later one comes first, and the other 600 ms after it: together longer than a gap may last, and each well below.
 		await send(4);
 		await until(() => n === 4);
 		const before = net.requests.length;
 		net.release(1);
-		await new Promise((r) => setTimeout(r, 200));
+		await new Promise((r) => setTimeout(r, 600));
 		net.release(2); // 5, while 2 is on its way
 		net.release(0);
-		await new Promise((r) => setTimeout(r, 200));
+		await new Promise((r) => setTimeout(r, 600));
 		expect(shown(b)).toHaveLength(3);
 		net.release(0);
 		await until(() => shown(b).length === 5);

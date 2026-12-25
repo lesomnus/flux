@@ -528,6 +528,54 @@ func TestSystemMessage(t *testing.T) {
 	}
 }
 
+// An export with all of it goes into another board, as far as it does.
+func TestContentMoves(t *testing.T) {
+	e := startContent(t, false)
+	a := e.anon("rich", "a")
+	p := poll()
+	e.sendTo(200, "rich", a, p)
+	for _, seed := range []string{"b", "c"} {
+		v := vote(p["id"], 1)
+		e.sendTo(200, "rich", e.anon("rich", seed), v)
+		e.sendTo(200, "rich", e.anon("rich", seed), related("m.redaction", v["id"]))
+		e.sendTo(200, "rich", e.anon("rich", seed), vote(p["id"], 0))
+	}
+	e.sendTo(200, "rich", a, related("m.poll_close", p["id"]))
+	m := message("Ann joined")
+	m["as"] = obj{"id": "greeter", "name": "Greeter"}
+	e.want(200, "POST", adminRoom("rich", "r")+"/messages", e.admin, m)
+	var lines []string
+	for _, l := range e.lines(e.of(e.a, "/export"), e.admin) {
+		raw, _ := json.Marshal(l)
+		lines = append(lines, string(raw))
+	}
+	if out := e.want(200, "POST", adminRoom("chat", "r")+"/import", e.admin, strings.Join(lines, "\n")); out["imported"] != 2.0 || out["dangling"] != 0.0 {
+		t.Error(out)
+	}
+	u := e.anon("chat", "x")
+	if got := e.one("chat", u, p["id"].(string)); got["body"] != "Shall we?\n\n- yes\n- no\n- maybe" || got["poll"] != nil {
+		t.Error(got)
+	}
+	if from := e.one("chat", u, m["id"].(string))["sender"].(obj); from["kind"] != "system" || from["name"] != "Greeter" {
+		t.Error(from)
+	}
+	if n := e.scalar(`SELECT count(*) FROM participants WHERE tenant = $1 AND (id = 'voter' OR id LIKE 'system%')`, e.a); n != 0 {
+		t.Error(n)
+	}
+}
+
+func TestSilentIsNotPushed(t *testing.T) {
+	e := startNotify(t, func(n *directory.Notifications) { n.Snippet = true })
+	annID, ann := e.whoami("chat", "ann")
+	e.subscribe("chat", ann)
+	e.sendTo(200, "chat", e.anon("chat", "bob"), with(message("hush"), "mentions", []string{annID}, "silent", true))
+	e.quiet(0)
+	e.sendTo(200, "chat", e.anon("chat", "bob"), with(message("hey"), "mentions", []string{annID}))
+	if m := e.next(1); m.Data["text"] != "hey" || m.Data["count"] != 1.0 {
+		t.Error(m.Data)
+	}
+}
+
 func TestExpiry(t *testing.T) {
 	e := startContent(t, false)
 	a := e.anon("rich", "a")

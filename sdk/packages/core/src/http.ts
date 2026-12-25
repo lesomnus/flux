@@ -3,7 +3,7 @@ import { backoff, sleep } from './util.ts';
 
 /** @internal */
 export interface Request {
-	method: 'GET' | 'POST' | 'PUT';
+	method: 'GET' | 'POST' | 'PUT' | 'DELETE';
 	path: string;
 	query?: Record<string, string | number | readonly string[] | undefined>;
 	body?: unknown;

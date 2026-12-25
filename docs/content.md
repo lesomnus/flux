@@ -131,7 +131,7 @@ It takes an `admin` token, which belongs in a backend and never in a page.
 
 ## Quiet and short-lived ones
 
-`silent` keeps the server from telling who is mentioned: no `mention` frame and no `mention.created` webhook. The
+`silent` keeps the server from telling who is mentioned: no `mention` frame, no `mention.created` webhook and no [notification](notifications.md). The
 message still counts as unread, and `message.created` is still delivered, with `silent` in it.
 
 `expires_in` has the message redacted, some 30 seconds late as a rule. The row stays as that of a

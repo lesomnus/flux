@@ -1,0 +1,6 @@
+{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"c1"},"nodes":[
+{"id":"DC_1","body":"Lovely **chair**","createdAt":"2021-05-01T10:00:00Z","lastEditedAt":"2021-05-01T10:30:00Z","isMinimized":false,"author":{"login":"ada","name":"Ada Example"},
+ "reactions":{"totalCount":2,"nodes":[{"content":"HEART","createdAt":"2021-05-01T11:00:00Z","user":{"login":"grace","name":null}},{"content":"THUMBS_UP","createdAt":"2021-05-01T11:01:00Z","user":null}]},
+ "replies":{"pageInfo":{"hasNextPage":true,"endCursor":"r1"},"nodes":[
+  {"id":"DC_2","body":"It is","createdAt":"2021-05-01T12:00:00Z","lastEditedAt":null,"isMinimized":false,"author":{"login":"grace","name":null},"reactions":{"totalCount":0,"nodes":[]}}]}}
+]}}}}

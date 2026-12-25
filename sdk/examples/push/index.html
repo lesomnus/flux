@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>flux: push messages</title>
+  </head>
+  <body>
+    <h1>Push messages</h1>
+    <p>
+      <button id="push" disabled>Notify me</button>
+      <button id="follow" disabled>Follow this room</button>
+      <output id="status"></output>
+    </p>
+    <form><input name="body" placeholder="Say something" /> <button>Send</button></form>
+    <ul id="messages"></ul>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

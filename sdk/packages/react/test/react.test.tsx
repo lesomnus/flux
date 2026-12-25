@@ -3,6 +3,8 @@ import { createFlux, type Flux, type FluxOptions } from '@lesomnus/flux';
 import {
 	FluxProvider,
 	useCount,
+	useFollow,
+	useNotificationPrefs,
 	useFileUrl,
 	useMentions,
 	useReport,
@@ -331,4 +333,42 @@ it('useSearch asks when the typing pauses', async () => {
 	if (target.fake) expect(target.fake.requests.filter((r) => r.includes(`${encodeURIComponent(name)}/search`))).toHaveLength(1);
 	rerender({ q: '' });
 	await waitFor(() => expect(result.current).toMatchObject({ status: 'idle', results: [] }));
+});
+
+it('useFollow and useNotificationPrefs show what is, change it, and hide where there is none', async () => {
+	const name = freshRoom();
+	const { flux, net, wrapper } = client({ board: target.notified });
+	const { result } = renderHook(() => ({ follow: useFollow(name), prefs: useNotificationPrefs() }), { wrapper });
+	expect(result.current.follow).toMatchObject({ following: null, available: null, loading: true });
+	await waitFor(() => expect(result.current.follow).toMatchObject({ following: false, available: true, loading: false }));
+	await waitFor(() => expect(result.current.prefs.prefs?.level).toBe('all'));
+	await act(() => result.current.follow.setFollowing(true));
+	expect(result.current.follow.following).toBe(true);
+	expect(await flux.room(name).following()).toBe(true);
+	await act(() => result.current.prefs.setLevel('off'));
+	expect(result.current.prefs.prefs?.level).toBe('off');
+
+	// A change that fails goes back.
+	net.onRequest = () => 'before';
+	await act(() => result.current.follow.setFollowing(false));
+	expect(result.current.follow).toMatchObject({ following: true, error: { code: 'network' } });
+	net.onRequest = null;
+	await act(() => result.current.follow.refresh());
+	expect(result.current.follow).toMatchObject({ following: true, error: null });
+
+	const none = client();
+	const hidden = renderHook(() => useFollow(name), { wrapper: none.wrapper });
+	await waitFor(() => expect(hidden.result.current).toMatchObject({ following: null, available: false, loading: false, error: null }));
+	expect(none.net.requests.filter((r) => /follow/.test(r))).toEqual([]);
+});
+
+it('useNotificationPrefs is read again for somebody else', async () => {
+	let user: string | null = null;
+	const { flux, wrapper } = client({ board: target.notified, userToken: () => user && target.userToken(user) });
+	const { result } = renderHook(() => useNotificationPrefs(), { wrapper });
+	await waitFor(() => expect(result.current.prefs).not.toBeNull());
+	await act(() => result.current.setLevel('off'));
+	user = `u-${crypto.randomUUID()}`;
+	await act(async () => void (await flux.renew()));
+	await waitFor(() => expect(result.current.prefs?.level).toBe('all'));
 });

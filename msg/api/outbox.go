@@ -106,6 +106,7 @@ func (s *Server) publishStored(k store.RoomKey, e *store.Event) {
 		// It is stored, so it was sent. Subscribers find it by the gap.
 		s.Log.Warn("event not published", "error", err)
 	}
+	s.Push.Stored(k, e)
 	if len(e.Mentions) > 0 && !e.Silent {
 		s.hub.tellPeople(ctx, k, e.Mentions, mentionFrame{Op: "mention", Board: k.Board, Room: k.Room, Event: e})
 	}

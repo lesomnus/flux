@@ -49,6 +49,10 @@ services:
       FLUX_LOG_LEVEL: ${FLUX_LOG_LEVEL:-info}
       # The suite's own receiver of webhooks listens on the host, without TLS.
       FLUX_WEBHOOKS_PRIVATE: "true"
+      # So does what stands in for a push service.
+      FLUX_PUSH_CONTACT: https://example.com/
+      FLUX_PUSH_HOSTS: "*"
+      FLUX_PUSH_PRIVATE: "true"
       # Each server has a directory of its own, so files are only good at the first.
       FLUX_FILES: dir
       FLUX_FILES_DIR: /files
