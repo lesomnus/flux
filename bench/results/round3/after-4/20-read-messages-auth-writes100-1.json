@@ -1,0 +1,56 @@
+{
+  "scenario": "read",
+  "label": "read-messages-auth-writes100",
+  "params": {
+    "auth": "true",
+    "board": "demo",
+    "concurrency": "32",
+    "connections": "1000",
+    "duration": "8s",
+    "gap-wait": "200ms",
+    "hot-rooms": "1",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "page_bytes": 25018,
+    "payload": "120",
+    "prefill": "2000",
+    "rate": "0",
+    "react": "false",
+    "rooms": "1",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18633",
+    "view": "messages",
+    "warmup": "2s",
+    "writes": "100"
+  },
+  "started": "2026-12-25T13:29:12.575604059Z",
+  "seconds": 8,
+  "rate": 0,
+  "ops": 46724,
+  "ops_per_second": 5837.32,
+  "errors": {},
+  "latency_ms": {
+    "count": 46724,
+    "mean": 5.477,
+    "p50": 5.046,
+    "p90": 9.306,
+    "p99": 13.959,
+    "max": 28.232
+  },
+  "cpu_cores": {
+    "client": 1.52,
+    "server": 1.75,
+    "server_kernel": 0.66,
+    "postgres": 2.58,
+    "other": 1.02,
+    "idle": 1.16
+  },
+  "server_rss": 52969472,
+  "notes": [
+    "other processes used 1.0 cores meanwhile"
+  ]
+}

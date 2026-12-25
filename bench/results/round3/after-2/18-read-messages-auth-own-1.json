@@ -1,0 +1,56 @@
+{
+  "scenario": "read",
+  "label": "read-messages-auth-own",
+  "params": {
+    "auth": "true",
+    "board": "demo",
+    "concurrency": "32",
+    "connections": "1000",
+    "duration": "8s",
+    "gap-wait": "200ms",
+    "hot-rooms": "1",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "page_bytes": 25178,
+    "payload": "120",
+    "prefill": "2000",
+    "rate": "0",
+    "react": "true",
+    "rooms": "1",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18633",
+    "view": "messages",
+    "warmup": "2s",
+    "writes": "0"
+  },
+  "started": "2026-12-25T13:16:24.178918762Z",
+  "seconds": 8.02,
+  "rate": 0,
+  "ops": 14726,
+  "ops_per_second": 1837.21,
+  "errors": {},
+  "latency_ms": {
+    "count": 14726,
+    "mean": 17.382,
+    "p50": 16.646,
+    "p90": 25.034,
+    "p99": 35.913,
+    "max": 75.149
+  },
+  "cpu_cores": {
+    "client": 0.6,
+    "server": 2.18,
+    "server_kernel": 0.45,
+    "postgres": 4.22,
+    "other": 0.7,
+    "idle": 0.24
+  },
+  "server_rss": 54874112,
+  "notes": [
+    "the machine had 0.2 of 8 cores idle: the load generator (0.6) and the server compete for it, so this is a floor of what the server can do"
+  ]
+}

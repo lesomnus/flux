@@ -1,7 +1,7 @@
 # What the message server does, and where its time goes
 
 Measured on 2026-12-25 with [`bench/`](../bench/README.md). First [what it does now](#what-it-does-now),
-then [the second round](#the-second-round): what the features that came meanwhile cost who does not use them, and what was
+then [the third round](#the-third-round-pages-with-a-session), which is one change to pages with a session, and [the second](#the-second-round): what the features that came meanwhile cost who does not use them, and what was
 made faster. Then [the first round](#the-first-round), [what is left to do](#what-is-left-by-gain-for-the-effort), and the first measurements
 themselves, which tell why. Two sets of numbers are in those, with the raw results in
 `bench/results/`:
@@ -30,7 +30,8 @@ latency from when a send was due.
 ## What it does now
 
 The end of the first round (`ce49596`) and the end of the second, all optional features off, in turns, four runs each,
-medians and ranges. The neighbours took 0.4 to 1.9 of the 8 cores. Raw: `bench/results/round2/6-headline`.
+medians and ranges. The neighbours took 0.4 to 1.9 of the 8 cores. Raw: `bench/results/round2/6-headline`. The two rows
+marked with ³ are of the third round (`bench/results/round3`), which left the others as they were.
 
 | | the first round | now |
 | --- | ---: | ---: |
@@ -42,12 +43,42 @@ medians and ranges. The neighbours took 0.4 to 1.9 of the 8 cores. Raw: `bench/r
 | 1000 subscribers, 100 sends/s: delivery p50 / p99 | 7.4 / 17.5 ms | 8.6 / 38.8 ms (28.8..76.0; before 15.3..65.3) |
 | the same: CPU of flux for a delivery | 16.8 µs | 17.3 µs |
 | public page of 50 messages | 16,201/s (12,290..16,402) | 15,275/s (13,212..16,406) |
-| the same with a session | 2469/s (2088..2481) | 2182/s (2011..2330), 6 to 8 % more CPU |
+| the same with a session, nothing of the reader's own on it ³ | 2469/s (2088..2481) | **6408/s** (5970..6479); with something of its own 1887/s (1837..1904) |
 | page reads at 200/s beside one busy room, public / with a session: p50 | 1.2 / 3.3 ms | 1.2 / 3.6 ms, beside 1.8 times the sends |
-| page reads at 200/s with a session beside **100 busy rooms** | p50 15.7, p99 35.1 ms | **p50 7.8, p99 21.6 ms** |
+| page reads at 200/s with a session beside **100 busy rooms** | p50 15.7, p99 35.1 ms | **p50 4.2, p99 12.6 ms** ³ |
 
 The p99 of deliveries looks worse here, and is not: in eight more runs of that alone, in turns, it was 45.9 ms (28 to 69) on `ce49596`, 29.1 (22 to 47) on
 `2098349` and 37.5 (18 to 541) now. It follows what the neighbours take, 541 ms being the run where that was 4.8 cores. The median is 8.3 to 8.9 ms in all of them.
+
+## The third round: pages with a session
+
+`msg/api/pages.go` (`sharedPage`) and `msg/store/list.go` (`CheckPage`). The first page of an open room was kept for a second for
+readers without a session. Now it is made once for everybody, and for a reader with a session one short query asks two things: is the log where it was when
+the page was read, and has the reader something of its own there (a reaction, a vote, a message that only it may read). If the log
+moved, the page is made anew, once for all who wait; if there is something of its own, the reader gets a page of its own as before.
+So nothing is older than before for who has a session, and nobody misses what they just wrote, whichever server took it.
+
+`2065d11` and `eb1e1cf`, five runs each in turns, 8 s, 32 readers, medians and ranges. The neighbours took 0.5 to 1.0 cores in the median run, 1.4 at most.
+
+| | before | after | CPU of flux for one, µs | CPU of PostgreSQL for one, µs |
+| --- | ---: | ---: | ---: | ---: |
+| page with a session | 2269/s (2198..2301), p99 31.5 ms | **6408/s** (5970..6479), p99 12.6 ms | 983 → **307** | 1836 → **442** |
+| the same, 5 messages a second coming to the room | 2317/s (2293..2323) | **6639/s** (6401..6725) | 971 → 291 | 1810 → 408 |
+| the same, 100 messages a second | 2270/s (2258..2288) | **5837/s** (5154..5968) | 987 → 301 | 1790 → 442 |
+| the reader has a reaction on the page | 2248/s (2221..2286) | **1887/s** (1837..1904), 16 % fewer | 1001 → 1187 | 1829 → 2274 |
+| 3000 rooms in turns, so that no page is there | 2139/s (1940..2202) | 2136/s (2104..2155) | 985 → 998 | 2009 → 2024 |
+| page reads at 200/s with a session beside 100 busy rooms | p50 7.4, p99 18.0 ms | p50 **4.2**, p99 **12.6** ms | | |
+| page without a session | 16,315/s (15,969..16,330) | 16,305/s (16,010..16,372) | 125 → 125 | |
+| sends, one room, 32 sockets | 4957/s (4884..5163) | 5006/s (4986..5110) | 246 → 247 | 139 → 138 |
+| sends, 100 rooms, 32 sockets | 4792/s (4766..4862) | 4796/s (4606..4868) | 421 → 422 | 692 → 688 |
+| sends, 100 rooms, 128 sockets | 6956/s (6812..7011) | 6898/s (6591..7002) | 305 → 305 | 498 → 504 |
+
+- **It is not the rate of a page without a session**, since that asks the database nothing. What is left is the query, and doing without it
+  would mean that somebody who writes and loads the page again may not find it.
+- **Who has something of its own pays for the query and gets nothing**: a fifth more CPU. By the rates above it is a gain as long as
+  fewer than three in four of the reads are of such readers. Where nobody else reads, theirs make the common page as well as their own, which was not measured.
+- The query looks at one entry of an index for each message with reactions or votes. Written with `target = ANY(...)`
+  it read the index of the whole room (2400 entries in one of 2000 messages), and would have become slower with every message.
 
 ## The second round
 
@@ -296,8 +327,8 @@ Six runs each for sends and three for the page, 8 s long.
    below had 20,000 to 28,000 events/s with 16 rooms in a commit in place of 4,100 to 5,000. Then a
    mistake or a lock of one room holds up the others, and rooms have to be locked in one order on all servers.
    Effort: large. This is what limits a server with much traffic in many rooms.
-2. **Pages with a session.** Some 0.95 ms of flux and 1.2 to 1.9 of PostgreSQL. All readers of a room get the same but for
-   `my_reactions`, so the kept page could serve them with those read apart. Effort: medium.
+2. **Pages for who has something of its own on them.** Some 1.2 ms of flux and 2.3 of PostgreSQL. Their reactions could be put into the
+   common page. It would have to be kept as events and encoded for each such reader. Effort: medium.
 3. **`order=top` in a large thread** reads all replies to sort them: 25 ms with 20,000. An index by thread
    and score would do, at the price of another entry for each reply. Effort: small, once somebody has such threads.
 4. **Order across servers.** Two servers may still publish the events of a room in another order than their seqs.

@@ -1,0 +1,6 @@
+time=2026-12-25T13:09:03.069Z level=INFO msg="serving metrics and profiles" address=127.0.0.1:16633
+time=2026-12-25T13:09:03.365Z level=INFO msg=serving address=127.0.0.1:18633
+time=2026-12-25T13:12:01.286Z level=INFO msg="shutting down" delay=0s grace=10s
+time=2026-12-25T13:12:01.335Z level=INFO msg="serving metrics and profiles" address=127.0.0.1:16633
+time=2026-12-25T13:12:01.358Z level=INFO msg=serving address=127.0.0.1:18633
+time=2026-12-25T13:12:01.460Z level=INFO msg="shutting down" delay=0s grace=10s

@@ -110,7 +110,7 @@ magnitude, not for a promise, and measure yours with [`bench/`](../bench/README.
 | messages reaching sockets | 100,000 a second for 1.7 cores | a room with 1,000 readers and 10 messages a second is a sixth of a core |
 | idle sockets | 42 to 45 KiB each | 1 GiB for 10,000, with room to spare |
 | opening sockets | 2,500 a second | when a server with 10,000 ends, the others need seconds for them |
-| pages of 50 messages | 2,200 a second with a session, 15,000 of the first page without | 1.0 ms of flux and 1.8 ms of PostgreSQL each with a session. A CDN takes the public ones |
+| first pages of 50 messages | 6,400 a second with a session, 1,900 for readers who reacted or voted on the page, 16,000 without a session | 0.3 ms of flux and 0.4 ms of PostgreSQL each with a session, and 1.2 and 2.3 ms for those who reacted, for rooms that nobody read just now 1.0 and 2.0. A CDN takes the public ones |
 
 - **Small**: a few sites, hundreds of readers at once. Two servers of 0.25 CPU and 256 MiB, a
   database of 2 cores and 4 GiB.
