@@ -253,3 +253,8 @@ checked, by whom, and how far the real number can be from the stated one.
 | `renderComments`: emoji | `:name:` | on a server that draws | the images come when the script runs, which may move a line a little |
 | Tags: who voted | the first page of votes | when it is pressed | the others are not shown; `room.votes()` has them |
 | Tags: names of mentions in markup | those who wrote what is on the page | in the browser | anybody else is "Somebody" |
+| SDK: messages of who is blocked | emptied in rooms that both are in | in the browser | the server sends them, so other clients and the network log of the browser have them. Mention lists, search results, counts, reactions, typing and presence are as they were, but for what the tags leave out themselves |
+| SDK: whom one blocks | read when a room is opened, all pages | on boards with `member_rooms`, `direct` or rooms for members | until it is read a message may show for a moment. A block made in another tab shows on a reload, or at once where they have a conversation that is open |
+| SDK: the list of conversations | read every 30 s (`poll`) and when one begins | while the page is in view | order and `unread` are that late. `unread` counts reactions, edits and one's own messages too |
+| SDK: who is in a room | read when it is shown, and after what this page changes | | nobody is told of what other owners do. A new title shows at once to who has the room open, in lists with their next read |
+| Tags: "Leave" in a conversation | not shown once two are left | | it began with more, and the server would let them |

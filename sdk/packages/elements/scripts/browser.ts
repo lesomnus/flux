@@ -181,6 +181,91 @@ for (const [lang, t] of Object.entries(said)) {
 	}
 }
 step('markup, polls and emoji');
+
+// Rooms for members, conversations and blocks, by keyboard and by pointer.
+const inside = {
+	en: {
+		title: 'Moving the office',
+		lines: ['The new place has room for all of us.', 'I will bring the boxes on Friday.', 'Can we keep the old coffee machine?'],
+		psst: ['Did you see the plan?', 'Yes. Let us talk after lunch.'],
+		all: 'Lunch at noon?',
+		ui: { members: 'Members', block: 'Block', unblock: 'Unblock', actions: 'Actions', back: 'Back', cannot: 'You cannot write to each other.', line: 'From somebody you blocked.', leave: 'Leave', gone: 'This is only for its members.' },
+	},
+	ko: {
+		title: '사무실 이사',
+		lines: ['새 사무실은 모두 들어갈 만큼 넓어요.', '금요일에 상자를 가져올게요.', '예전 커피 머신은 그대로 쓸 수 있을까요?'],
+		psst: ['계획 보셨어요?', '네. 점심 먹고 이야기해요.'],
+		all: '열두 시에 점심 어때요?',
+		ui: { members: '멤버', block: '차단', unblock: '차단 해제', actions: '더 보기 메뉴', back: '뒤로', cannot: '서로 메시지를 보낼 수 없어요.', line: '차단한 사람의 메시지예요.', leave: '나가기', gone: '멤버만 볼 수 있어요.' },
+	},
+};
+for (const [lang, t] of Object.entries(inside)) {
+	for (const colorScheme of ['light', 'dark']) {
+		const names = texts[lang as 'en'].names;
+		const people = names.map((name, i) => who('circle', `in-${lang}-${colorScheme}${i}`, name));
+		const [a, g, l] = people as [ReturnType<typeof who>, ReturnType<typeof who>, ReturnType<typeof who>];
+		const ids = await Promise.all(people.map(async (p) => (await p.flux.open()).participant!.id));
+		const ref = (i: number) => ({ user: `in-${lang}-${colorScheme}${i}` });
+		const group = await a.flux.createRoom({ title: t.title, people: [ref(1), ref(2)] });
+		for (const [i, line] of t.lines.entries()) await people[i]!.flux.room(group.name).send(line);
+		const dm = (await g.flux.openDirect([ref(0)])).room;
+		await dm.send(t.psst[0]!);
+		await a.flux.room(dm.name).send(t.psst[1]!);
+		await dm.send('👍');
+		await (await l.flux.openDirect([ref(0), ref(1)])).room.send(t.all);
+		const shoot = (el: any, name: string) => el.screenshot({ path: `${shots}/${name}-${lang}-${colorScheme}.png` });
+		const button = (el: any, name: string) => el.getByRole('button', { name, exact: true });
+		const page = await open(
+			`<flux-chat id="room" board="circle" room="${group.name}" user-token="${a.userToken}"></flux-chat><br><flux-directs board="circle" user-token="${a.userToken}"></flux-directs>`,
+			{ colorScheme, viewport: { width: 640, height: 1200 } },
+			lang,
+		);
+		const chat = page.locator('#room');
+		await chat.getByText(t.lines[2]!).waitFor();
+		await button(chat, t.ui.members).press('Enter');
+		await chat.locator('.members li').nth(2).waitFor();
+		await page.waitForTimeout(200);
+		await accessible(page, `members ${lang} ${colorScheme}`);
+		await shoot(chat, 'members');
+
+		const directs = page.locator('flux-directs');
+		await directs.locator('.count').nth(1).waitFor();
+		await shoot(directs, 'directs');
+		await directs.locator('.direct', { hasText: names[1]! }).last().press('Enter');
+		const inner = directs.locator('flux-chat');
+		await inner.getByText(t.psst[0]!).waitFor();
+		assert.equal(await page.evaluate(() => document.querySelector('flux-directs')!.shadowRoot!.activeElement?.id), 'back');
+		await page.waitForTimeout(200);
+		await accessible(page, `a conversation ${lang} ${colorScheme}`);
+		await shoot(directs, 'direct');
+
+		// Blocked in the conversation, and so in the room too.
+		const theirs = inner.locator('li.message', { hasText: t.psst[0]! });
+		await theirs.hover();
+		await button(theirs, t.ui.actions).click();
+		await button(theirs, t.ui.block).click();
+		await inner.getByText(t.ui.cannot).waitFor();
+		await chat.getByText(t.ui.line).first().waitFor();
+		await page.waitForTimeout(200);
+		await accessible(page, `blocked ${lang} ${colorScheme}`);
+		await page.screenshot({ path: `${more}/blocked-${lang}-${colorScheme}.png` });
+		await button(inner.locator('.foot'), t.ui.unblock).click();
+		await inner.locator('#write').waitFor();
+		await chat.getByText(t.lines[1]!).waitFor();
+		await button(directs, t.ui.back).press('Enter');
+		await directs.locator('.direct').first().waitFor();
+		await page.waitForFunction(() => document.querySelector('flux-directs')!.shadowRoot!.activeElement?.id.startsWith('d-'));
+
+		await button(chat, t.ui.leave).press('Enter');
+		await page.keyboard.press('Enter');
+		await chat.getByText(t.ui.gone).waitFor();
+		await accessible(page, `not a member ${lang} ${colorScheme}`);
+		await page.screenshot({ path: `${more}/left-${lang}-${colorScheme}.png` });
+		assert.deepEqual((await g.flux.room(group.name).members()).members.map((m) => m.id).sort(), [ids[1], ids[2]].sort());
+		await page.context().close();
+	}
+}
+step('rooms for members and conversations');
 // Anonymous, by keyboard: write, react, reply, edit, delete.
 {
 	const page = await open('<flux-comments board="blog" room="keys"></flux-comments><flux-count board="blog" room="keys" plain></flux-count>');

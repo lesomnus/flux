@@ -9,6 +9,9 @@ import {
 	useFluxAppState,
 	useMentions,
 	usePresence,
+	useBlocks,
+	useDirects,
+	useMembers,
 	useRooms,
 	useSearch,
 	useTyping,
@@ -108,6 +111,23 @@ it('useCommentList reads pages without a socket, and again on a pull', async () 
 	}
 	expect(bodies(result.current.listProps.data)[0]).toBe('c6');
 	expect(flux.connection.getSnapshot().status).toBe('idle');
+});
+
+it('has conversations, members and blocks', async () => {
+	const user = (name: string) => {
+		const sub = `${name}-${crypto.randomUUID()}`;
+		return { sub, ...t.client({ board: t.target.circle, userToken: t.target.userToken(sub, { name }) }) };
+	};
+	const [ann, bob] = [user('Ann'), user('Bob')];
+	const { result } = await renderHook(() => ({ directs: useDirects({ poll: 100 }), blocks: useBlocks() }), under(ann.flux));
+	const { room } = await bob.flux.openDirect([{ user: ann.sub }]);
+	await room.send('hi');
+	await waitFor(() => expect(result.current.directs.rooms[0]).toMatchObject({ room: room.name, unread: 1 }));
+	const him = (await bob.flux.open()).participant!.id;
+	await act(async () => result.current.blocks.block(him));
+	expect(result.current.blocks.isBlocked(him)).toBe(true);
+	const members = await renderHook(() => useMembers(room.name), under(ann.flux));
+	await waitFor(() => expect(members.result.current.members).toHaveLength(2));
 });
 
 it('useUnreadBadge counts rooms, mentions or all', async () => {

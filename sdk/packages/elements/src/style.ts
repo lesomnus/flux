@@ -173,6 +173,10 @@ time { color: var(--_muted); font-size: .867em; }
 .members { border-block-end: 1px solid var(--_border); background: var(--_surface); padding: 8px 14px; max-block-size: 45%; overflow-y: auto; }
 .members ul { display: grid; gap: 6px; margin-block-end: 6px; }
 .members .avatar { inline-size: 24px; block-size: 24px; font-size: 11px; }
+/* So that their texts are in line with what is above. */
+.members .link { margin-inline: -8px; }
+.members .link + .link { margin-inline-start: 0; }
+.members .small + .link { margin-inline-start: 0; }
 #shut { margin: auto; text-align: center; }
 .directs { border: 1px solid var(--_border); border-radius: var(--_radius); overflow: hidden; }
 .directs .head { padding: 8px 14px; border-block-end: 1px solid var(--_border); font-weight: 600; }

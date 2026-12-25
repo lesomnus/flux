@@ -62,6 +62,12 @@ A control plane sends the same as `access`, `memberRooms` (`create`, `max`) and 
 - `access` of a board that has rooms already closes all that do not say `open` themselves: their readers get
   `unsub` within a minute, not at once, since no server is told of a change in the directory.
 
+## In the page
+
+`<flux-chat>` shows a room for members and `<flux-directs>` the conversations of the visitor; with hooks they are
+`useMembers`, `useDirects` and `useBlocks`: [the SDK's page](../sdk/README.md#rooms-for-members-and-conversations). Comments of a room for members cannot be
+[drawn on a server](seo.md) for search engines, since nobody reads them without a session.
+
 ## Unwanted messages
 
 `from: shared` is the setting for a community of strangers. With `users` anybody signed in may write to anybody whose id
