@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,7 @@ type adminEnv struct {
 	mod      string // of a
 	stranger string // the admin of b
 	operator string
+	some     string // an admin of a, for chat and the boards that begin with qui
 }
 
 func startAdmin(t *testing.T) *adminEnv {
@@ -41,6 +43,7 @@ func startAdminWith(t *testing.T, run string, b *flakyBus) *adminEnv {
 	e := &adminEnv{env: startWith(t, 0, "unused-"+run, b), a: "a-" + run, b: "b-" + run, run: run}
 	token := func(who string) string { return who + "-0123456789abcdef-" + run }
 	e.admin, e.mod, e.stranger, e.operator = token("admin"), token("mod"), token("stranger"), token("operator")
+	e.some = token("some")
 	e.tenant = e.a
 	doc := fmt.Sprintf(`
 operators: [{name: op, token: %[6]s}]
@@ -48,7 +51,7 @@ tenants:
   - id: %[1]s
     secret: 0123456789abcdef
     keys: [{kid: k1, alg: HS256, secret: "%[7]s"}]
-    staff: [{name: ann, role: admin, token: %[3]s}, {name: moe, role: moderator, token: %[4]s}]
+    staff: [{name: ann, role: admin, token: %[3]s}, {name: moe, role: moderator, token: %[4]s}, {name: sue, role: admin, token: %[8]s, boards: [chat, qui*]}]
   - id: %[2]s
     secret: 0123456789abcdef
     staff: [{name: sam, role: admin, token: %[5]s}]
@@ -69,7 +72,7 @@ boards:
   - {id: gallery, tenant: %[1]s, public_read: true, features: {files: true}, files: {upload: anyone}, moderation: {hide_after: 1}}
   - {id: vetted, tenant: %[1]s, features: {files: true}, files: {upload: anyone}, moderation: {mode: hold_all}}
   - {id: signed, tenant: %[1]s, features: {files: true}}
-`, e.a, e.b, e.admin, e.mod, e.stranger, e.operator, userSecret)
+`, e.a, e.b, e.admin, e.mod, e.stranger, e.operator, userSecret, e.some)
 	path := filepath.Join(t.TempDir(), "directory.yaml")
 	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
 		t.Fatal(err)
@@ -218,6 +221,98 @@ func TestAdminIsolation(t *testing.T) {
 	}
 	if out := e.want(200, "GET", e.of(e.a, "/bans"), e.operator, nil); names(out, "bans", "id") != fmt.Sprint(ban["id"]) {
 		t.Error(out)
+	}
+}
+
+// The calls are those of the table in docs/protocol.md, so that a new one is looked at, too.
+func TestAdminOfSomeBoards(t *testing.T) {
+	e := startAdmin(t)
+	raw, err := os.ReadFile("../../docs/protocol.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, table, _ := strings.Cut(string(raw), "\n## 9. Administration\n")
+	table, _, _ = strings.Cut(table, "\n### ")
+	who, _ := e.whoami("chat", "s")
+	fill := strings.NewReplacer("{room}", "none", "{event}", uuid.NewString(), "{participant}", who, "{name}", "smile", "{id}", "1")
+	answer := func(method, path, token string) string {
+		st, out, _ := e.call(method, path, token, nil)
+		return fmt.Sprint(st, " ", out["error"])
+	}
+	ofBoard, ofTenant := 0, 0
+	for _, row := range regexp.MustCompile("(?m)^\\| `(?:GET|POST|PUT|PATCH|DELETE) .*$").FindAllString(table, -1) {
+		call, _, _ := strings.Cut(row[1:], " | ")
+		last := ""
+		for _, c := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(call, -1) {
+			if short, ok := strings.CutPrefix(c[1], "..."); ok { // `B/.../pin`, `.../unpin`
+				last = last[:strings.LastIndex(last, "/")] + short
+			} else {
+				last = c[1]
+			}
+			method, path, _ := strings.Cut(fill.Replace(last), " ")
+			switch {
+			case strings.HasPrefix(path, "B/"):
+				ofBoard++
+				on := func(board string) string { return "/v1/admin/boards/" + board + path[1:] }
+				for _, board := range []string{"news", "theirs", "nowhere", "chat-2"} {
+					if got, want := answer(method, on(board), e.some), "404 map[code:not_found message:no such board]"; got != want {
+						t.Errorf("%s of %s: %s", last, board, got)
+					}
+				}
+				if got, want := answer(method, on("news"), e.stranger), answer(method, on("news"), e.some); got != want {
+					t.Errorf("%s: %s, and staff of another tenant get %s", last, want, got)
+				}
+				for _, board := range []string{"chat", "quiet"} {
+					if got, want := answer(method, on(board), e.some), answer(method, on(board), e.admin); got != want {
+						t.Errorf("%s of %s: %s, and an admin of the tenant gets %s", last, board, got, want)
+					}
+				}
+			case strings.HasPrefix(path, "T/"):
+				ofTenant++
+				if got := answer(method, e.of(e.a, path[1:]+"?board=chat"), e.some); !strings.HasPrefix(got, "403 ") {
+					t.Errorf("%s: %s", last, got)
+				}
+				if got := answer(method, e.of(e.b, path[1:]), e.some); !strings.HasPrefix(got, "404 ") && !strings.Contains(got, "operator") {
+					t.Errorf("%s of another tenant: %s", last, got)
+				}
+			case path == "/v1/admin/me":
+			default:
+				if got := answer(method, path, e.some); !strings.HasPrefix(got, "403 ") {
+					t.Errorf("%s: %s", last, got)
+				}
+			}
+		}
+	}
+	if ofBoard < 28 || ofTenant < 33 {
+		t.Errorf("only %d calls of a board and %d of a tenant were found in the table", ofBoard, ofTenant)
+	}
+
+	if out := e.want(200, "GET", "/v1/admin/me", e.some, nil); fmt.Sprint(out["boards"]) != "[chat qui*]" || out["tenant"] != e.a {
+		t.Error(out)
+	}
+	for _, token := range []string{e.admin, e.operator} {
+		if out := e.want(200, "GET", "/v1/admin/me", token, nil); out["boards"] != nil {
+			t.Error(out)
+		}
+	}
+
+	// What an app does with it, and that the log says who it was, looks at conversations too.
+	e.want(200, "PATCH", adminRoom("quiet", "r"), e.some, obj{"access": "members"})
+	e.want(200, "POST", adminRoom("quiet", "r")+"/members", e.some, obj{"add": []string{"user:u"}})
+	id := e.post("chat", "r", e.anon("chat", "s"), "x")
+	e.want(200, "POST", adminRoom("chat", "r")+"/events/"+id+"/redact", e.some, nil)
+	e.want(200, "POST", adminRoom("chat", directNames+"x")+"/import", e.some, obj{
+		"kind": "event", "event": obj{"id": uuid.NewString(), "type": "m.message", "body": "x", "ts": time.Now(), "sender": obj{"id": "z", "kind": "anon"}},
+	})
+	e.want(200, "GET", adminRoom("chat", directNames+"x")+"/events", e.some, nil)
+	log := e.want(200, "GET", e.of(e.a, "/log"), e.admin, nil)
+	if got := names(log, "log", "action"); !strings.HasPrefix(got, "read_direct ") || !strings.Contains(got, "redact") {
+		t.Error(got)
+	}
+	for _, by := range strings.Fields(names(log, "log", "by")) {
+		if by != "staff/sue" {
+			t.Error(by)
+		}
 	}
 }
 

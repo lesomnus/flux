@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"fmt"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/lesomnus/flux/msg/admin"
 )
 
@@ -21,6 +23,7 @@ type staffDoc struct {
 	Token       string     `yaml:"token"`
 	TokenSHA256 string     `yaml:"token_sha256"`
 	TokenFile   string     `yaml:"token_file"`
+	Boards      yaml.Node  `yaml:"boards"` // [readBoards]
 }
 
 type staffTokens map[[sha256.Size]byte]*admin.Caller
@@ -63,7 +66,11 @@ func (m staffTokens) addTenant(tenant string, ds []staffDoc) error {
 		if !d.Role.Valid() {
 			return fmt.Errorf("staff %q: role is admin or moderator", d.Name)
 		}
-		if err := m.add(d, &admin.Caller{Tenant: tenant, Role: d.Role}); err != nil {
+		boards, err := readBoards(d.Boards)
+		if err != nil {
+			return fmt.Errorf("tenant %q: staff %q: %w", tenant, d.Name, err)
+		}
+		if err := m.add(d, &admin.Caller{Tenant: tenant, Role: d.Role, Boards: boards}); err != nil {
 			return fmt.Errorf("tenant %q: %w", tenant, err)
 		}
 	}
@@ -74,6 +81,9 @@ func (m staffTokens) addOperators(ds []staffDoc) error {
 	for _, d := range ds {
 		if d.Role != "" {
 			return fmt.Errorf("operator %q: an operator has no role", d.Name)
+		}
+		if !d.Boards.IsZero() {
+			return fmt.Errorf("operator %q: an operator has no boards", d.Name)
 		}
 		if err := m.add(d, &admin.Caller{Operator: true}); err != nil {
 			return fmt.Errorf("operators: %w", err)

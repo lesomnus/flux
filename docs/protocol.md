@@ -874,6 +874,12 @@ web origin may call it; there are no cookies.
 
 These roles are not the `writer` and `moderator` of participants (section 3).
 
+A credential of staff may be **for some boards of its tenant alone** ([msg.md](msg.md#managing-boards-in-git)).
+With it every call `B/...` of those boards works, by its role. Another board is `not_found`, whether there is
+one or not. **Every call `T/...` is `forbidden`**, as they are about the whole tenant, also where a `board` could
+narrow them down: bans, grants, what waits, reports, search, participants, webhooks, the log and `T/emoji`
+among them. `GET B/emoji` has the tenant's emoji still, as it does for visitors. An operator is always for all.
+
 Below, `T` is `/v1/admin/tenants/{tenant}` and `B` is `/v1/admin/boards/{board}`.
 A tenant or a board that is not the caller's is `not_found`, as if it did not exist;
 a role that does not suffice is `forbidden`. Errors look like those of section 5 and
@@ -950,8 +956,11 @@ grants and log entries are integers.
 
 ```
 GET /v1/admin/me
-{ "id": "ann", "operator": false, "tenant": "acme", "role": "admin" }
+{ "id": "ann", "operator": false, "tenant": "acme", "role": "admin", "boards": null }
 ```
+
+`boards` is null for a credential of the whole tenant. One of some boards has them as they were set,
+`["acme-blog", "shop-*"]`, where a `*` at the end stands for all that begin so.
 
 An operator has `"operator": true` and `"tenant": null`. Its `role` is `admin`, or
 `moderator` for one that the control plane lets moderate only.

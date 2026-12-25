@@ -67,7 +67,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | what a ban stops | sends, sockets, new sessions | | reading over HTTP goes on until the session ends, and without one on a public board |
 | closing sockets of the banned, telling the others (`standing`) | at most once | by looking at every socket of the server | subscribing and connecting wait for that moment. A `standing` that is lost shows with the next refusal. `GET R` right after it may be served by a server that has not heard yet, and say what was |
 | closed room, override by staff | | as `room policy` above | servers that hear it over the bus notice at once |
-| staff credentials | the directory file | each server, each call | one taken out works up to 5 s longer. Guesses are not counted or slowed down |
+| staff credentials | the directory file | each server, each call | one taken out, or held to other `boards`, works as before up to 5 s longer, in a ConfigMap or a Secret a minute or two; a call under way is finished. Nothing is remembered of it beyond that. Whether there is a board by each name in `boards` is not checked. Guesses are not counted or slowed down |
 | deleting a room | 1 min | | 0.5 s for 300,000 small events on a development machine with everything in memory. Sends to the room wait for it. One that takes over a minute answers `unavailable` and deletes nothing |
 | rooms by `order=recent` or `prefix` | | | reads all rooms of the board: 0.2 s for 100,000. Rooms move between pages while they are written to |
 | totals of usage | when asked | | reads the row of every room: 0.2 s for a million, all in memory. Over 10 s it answers `unavailable` |

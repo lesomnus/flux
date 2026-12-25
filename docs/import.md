@@ -13,7 +13,8 @@ flux import disqus -board blog -file chairs-2024.xml.gz
 
 `go run ./cmd/flux import` does it from a checkout, and so does the image:
 `docker run --rm -i -e FLUX_URL -e FLUX_TOKEN flux import disqus -board blog < chairs.xml`.
-The token is one of `staff` in the directory file, or a pass of the control plane. A pass
+The token is one of `staff` in the directory file, or a pass of the control plane. One with
+`boards` has to have the board, or each room is `not_found`. A pass
 ends after 5 minutes; when it does, run the same again with another, and it goes on.
 
 | source | what it reads |

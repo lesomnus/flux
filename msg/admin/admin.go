@@ -4,6 +4,10 @@ package admin
 import (
 	"context"
 	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
 )
 
 // ErrUnauthenticated says that the credential is nobody's. Any other error of an
@@ -45,6 +49,30 @@ const (
 
 func (r Role) Valid() bool { return r == RoleModerator || r == RoleAdmin }
 
+// Boards are the boards of a tenant that a credential is for, by their ids. One that ends
+// with a `*` is of all that begin with what is before it. None is every board of the tenant.
+type Boards []string
+
+var boardsEntry = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}\*?$`)
+
+// Check says what is wrong with them.
+func (bs Boards) Check() error {
+	for _, b := range bs {
+		if !boardsEntry.MatchString(b) {
+			return fmt.Errorf("boards: %q is neither the id of a board nor the beginning of one and a `*`", b)
+		}
+	}
+	return nil
+}
+
+// Covers reports whether the board, which is of the tenant, is one of them.
+func (bs Boards) Covers(board string) bool {
+	return len(bs) == 0 || slices.ContainsFunc(bs, func(v string) bool {
+		prefix, all := strings.CutSuffix(v, "*")
+		return v == board || all && strings.HasPrefix(board, prefix)
+	})
+}
+
 // Caller is either one of the staff of one tenant or an operator of the
 // deployment, who sees every tenant.
 type Caller struct {
@@ -58,6 +86,9 @@ type Caller struct {
 	// Role is what they may do in the tenants they see. An operator without one is an
 	// admin.
 	Role Role
+	// Boards are those of the tenant that they see. With any, what is of the whole tenant
+	// is not for them. An operator has none.
+	Boards Boards
 }
 
 // Sees reports whether the tenant is any business of the caller.
