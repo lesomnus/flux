@@ -1,0 +1,8 @@
+The message server is the service {{ include "flux.name" . }}{{ if .Values.ingress.enabled }}, at http{{ if .Values.ingress.tlsSecret }}s{{ end }}://{{ .Values.ingress.host }}{{ end }}.
+
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "flux.name" . }}
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ include "flux.name" . }} 8080:{{ .Values.service.port }} &
+  BOARD=<a board> scripts/smoke.sh http://localhost:8080
+{{ if not .Values.clientIPHeader }}
+clientIPHeader is not set: behind an ingress all clients share one rate limit.
+{{ end }}

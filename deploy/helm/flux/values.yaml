@@ -1,0 +1,121 @@
+# The message server. docs/deploy.md goes with this: what has to be there before, how
+# large to make it, and what to set for each kind of ingress controller.
+
+image:
+  # Required. Nothing is published, so build and push your own: `docker build -t <repository>:<tag> .`
+  repository: ""
+  tag: "" # the chart's appVersion when empty
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# More than one needs NATS, below.
+replicaCount: 2
+
+# Required: the name of a Secret that you made. The chart takes no secret as a value, since
+# values end up in Helm's own records. Its keys:
+#   database-url      postgres://user:password@host:5432/flux?sslmode=verify-full&pool_max_conns=20
+#   session-secrets   kid:secret[,kid:secret...]; the first signs, all verify
+#   nats-password     with nats.enabled; `openssl rand -hex 32`, as it becomes part of a URL
+#   nats-url          with nats.external
+#   directory-token   with directory.mode: remote
+#   s3-secret-key     with files.s3.url
+# A server reads them when it starts: `kubectl rollout restart` after a change.
+existingSecret: ""
+
+directory:
+  # file: tenants, keys and boards from a YAML file (docs/msg.md). remote: a control plane.
+  mode: file
+  file:
+    # A Secret, as the file has secrets in it. With `remote` it is optional and only for its
+    # `staff` and `operators`. A change is noticed by itself, within a minute or two.
+    existingSecret: ""
+    key: directory.yaml
+  # With remote: the control plane's directory listener, http://control:18081
+  url: ""
+
+nats:
+  # One small NATS for this release alone. While it restarts, the sockets of a server hear
+  # only what that server takes in, and catch up after.
+  enabled: true
+  # Or yours, by nats-url in existingSecret. Give each deployment an account of its own.
+  external: false
+  image: nats:2-alpine
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+files:
+  s3:
+    url: "" # of the bucket; empty is no files. docs/files.md has the rest
+    publicURL: ""
+    region: ""
+    accessKey: ""
+  # Where browsers reach flux for files, https://files.example.com
+  url: ""
+
+# The header in which the proxy in front tells the client's address, such as
+# X-Forwarded-For. The last address in it counts. Without it all clients share one rate
+# limit; set where clients reach flux around the proxy, they choose their own address.
+clientIPHeader: ""
+
+# Other settings of docs/msg.md, as FLUX_...: value
+env: {}
+
+shutdown:
+  # Seconds. First for the ingress to stop sending clients here, then for requests and
+  # sockets to end: 2000 sockets a second are told, and need some moments to close.
+  delay: 10
+  grace: 25
+
+resources:
+  requests: { cpu: 250m, memory: 256Mi }
+  # A socket takes some 50 KiB, so this is for 10,000 and some.
+  limits: { memory: 1Gi }
+
+service:
+  type: ClusterIP
+  port: 80
+  nodePort: null
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  host: "" # flux.example.com
+  tlsSecret: ""
+  # Sockets are quiet for up to 30 s, and live for hours. See docs/deploy.md for others:
+  #   ingress-nginx  nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  #                  nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  #   HAProxy        haproxy.org/timeout-tunnel: "1h"
+  #   AWS ALB        alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=3600
+  #   Traefik        nothing
+  annotations: {}
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  # Times pool_max_conns this has to fit into PostgreSQL's max_connections.
+  maxReplicas: 6
+  targetCPU: 70 # percent of the request
+  # Average flux_sockets of a pod. Needs an adapter that serves Prometheus metrics of pods
+  # to the HPA, such as prometheus-adapter. 0 is off.
+  targetSockets: 0
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+metrics:
+  # /metrics alone, on a port that the Service does not have.
+  port: 9464
+  # Needs the CRDs of the Prometheus operator.
+  podMonitor:
+    enabled: false
+    labels: {}
+    interval: 15s
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

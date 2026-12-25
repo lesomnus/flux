@@ -1,0 +1,146 @@
+{{- include "flux.check" . }}
+{{- $v := .Values }}
+{{- $secret := $v.existingSecret }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "flux.name" . }}
+  labels: {{- include "flux.labels" . | nindent 4 }}
+spec:
+  {{- if not $v.autoscaling.enabled }}
+  replicas: {{ $v.replicaCount }}
+  {{- end }}
+  strategy:
+    type: RollingUpdate
+    # The first new server updates the schema while the old ones serve.
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  # A new pod that has just taken over from another gets a moment before the next goes.
+  minReadySeconds: 5
+  selector:
+    matchLabels:
+      {{- include "flux.selector" . | nindent 6 }}
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        {{- include "flux.labels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+        {{- with $v.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      {{- with $v.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      # Kubernetes would put FLUX_... variables of its own there, after the service's name.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ add $v.shutdown.delay $v.shutdown.grace 5 }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      {{- with $v.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: flux
+          image: "{{ $v.image.repository }}:{{ $v.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: metrics, containerPort: {{ $v.metrics.port }} }
+          env:
+            - name: FLUX_DATABASE_URL
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: database-url } }
+            - name: FLUX_SESSION_SECRETS
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: session-secrets } }
+            - { name: FLUX_LOG_FORMAT, value: json }
+            - { name: FLUX_METRICS_LISTEN, value: ":{{ $v.metrics.port }}" }
+            # Profiles, by `kubectl port-forward <pod> 6060`.
+            - { name: FLUX_DEBUG_LISTEN, value: "127.0.0.1:6060" }
+            - { name: FLUX_SHUTDOWN_DELAY, value: "{{ $v.shutdown.delay }}s" }
+            - { name: FLUX_SHUTDOWN_GRACE, value: "{{ $v.shutdown.grace }}s" }
+            - { name: FLUX_DIRECTORY, value: {{ $v.directory.mode }} }
+            {{- if $v.directory.file.existingSecret }}
+            - { name: FLUX_DIRECTORY_FILE, value: "/etc/flux/{{ $v.directory.file.key }}" }
+            {{- end }}
+            {{- if eq $v.directory.mode "remote" }}
+            - { name: FLUX_DIRECTORY_URL, value: {{ $v.directory.url | quote }} }
+            - name: FLUX_DIRECTORY_TOKEN
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: directory-token } }
+            {{- end }}
+            {{- if $v.nats.enabled }}
+            - name: NATS_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: nats-password } }
+            - { name: FLUX_BUS, value: nats }
+            - { name: FLUX_NATS_URL, value: "nats://flux:$(NATS_PASSWORD)@{{ include "flux.name" . }}-nats:4222" }
+            {{- else if $v.nats.external }}
+            - { name: FLUX_BUS, value: nats }
+            - name: FLUX_NATS_URL
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: nats-url } }
+            {{- end }}
+            {{- if $v.files.s3.url }}
+            - { name: FLUX_FILES, value: s3 }
+            - { name: FLUX_FILES_URL, value: {{ $v.files.url | quote }} }
+            - { name: FLUX_FILES_S3_URL, value: {{ $v.files.s3.url | quote }} }
+            {{- with $v.files.s3.publicURL }}
+            - { name: FLUX_FILES_S3_PUBLIC_URL, value: {{ . | quote }} }
+            {{- end }}
+            {{- with $v.files.s3.region }}
+            - { name: FLUX_FILES_S3_REGION, value: {{ . | quote }} }
+            {{- end }}
+            - { name: FLUX_FILES_S3_ACCESS_KEY, value: {{ $v.files.s3.accessKey | quote }} }
+            - name: FLUX_FILES_S3_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: s3-secret-key } }
+            {{- end }}
+            {{- with $v.clientIPHeader }}
+            - { name: FLUX_CLIENT_IP_HEADER, value: {{ . | quote }} }
+            {{- end }}
+            {{- range $name, $value := $v.env }}
+            - { name: {{ $name }}, value: {{ $value | quote }} }
+            {{- end }}
+          # It listens once the schema is up to date, which may take minutes in an update that
+          # rewrites something. Killed before, it would begin again: so half an hour.
+          startupProbe:
+            httpGet: { path: /livez, port: http }
+            periodSeconds: 2
+            failureThreshold: 900
+          readinessProbe: # the database answers, and the server is not on its way out
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe: # asks nobody else: a restart brings no database back
+            httpGet: { path: /livez, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources: {{- toYaml $v.resources | nindent 12 }}
+          {{- if $v.directory.file.existingSecret }}
+          volumeMounts:
+            # The whole directory, as a subPath would not follow changes.
+            - { name: directory, mountPath: /etc/flux, readOnly: true }
+          {{- end }}
+      {{- if $v.directory.file.existingSecret }}
+      volumes:
+        - name: directory
+          secret: { secretName: {{ $v.directory.file.existingSecret }} }
+      {{- end }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "flux.selector" . | nindent 14 }}
+              app.kubernetes.io/component: server
+      {{- with $v.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

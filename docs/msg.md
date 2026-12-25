@@ -289,7 +289,7 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_directory_lookups_total{kind,result}` | with a control plane: `hit`, `stale`, `miss` |
 | `flux_directory_calls_total{method,result}` | calls to it |
 | `flux_db_connections`, `_in_use`, `_max`, `flux_db_acquires_total`, `flux_db_acquire_waits_total`, `flux_db_acquire_seconds_total` | the pool. Waits that grow mean that it is too small |
-| `go_goroutines`, `flux_go_*`, `process_start_time_seconds`, `flux_build_info` | the process |
+| `go_goroutines`, `flux_go_*`, `process_cpu_seconds_total`, `process_start_time_seconds`, `flux_build_info` | the process |
 
 No tenant, board or room is in a label: usage is in the [administration API](protocol.md#usage).
 

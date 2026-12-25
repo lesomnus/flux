@@ -1,0 +1,7 @@
+# One server and no NATS.
+image: { repository: registry.example.com/flux, tag: abc123 }
+existingSecret: flux
+replicaCount: 1
+directory: { file: { existingSecret: flux-directory } }
+nats: { enabled: false }
+podDisruptionBudget: { enabled: false }

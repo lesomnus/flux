@@ -7,6 +7,7 @@ import (
 	"net/http/pprof"
 	"runtime"
 	rtmetrics "runtime/metrics"
+	"syscall"
 	"time"
 
 	"github.com/lesomnus/flux/msg/metrics"
@@ -28,6 +29,13 @@ func processMetrics(r *metrics.Registry) {
 	r.Gauge("flux_go_heap_bytes", "Memory of objects, those not collected yet included.", read("/memory/classes/heap/objects:bytes"))
 	r.Gauge("flux_go_memory_bytes", "Memory that the runtime has from the system.", read("/memory/classes/total:bytes"))
 	r.CounterFunc("flux_go_gc_cycles_total", "Garbage collections.", read("/gc/cycles/total:gc-cycles"))
+	r.CounterFunc("process_cpu_seconds_total", "Time on the CPU, the system's part included.", func() float64 {
+		var u syscall.Rusage
+		if syscall.Getrusage(syscall.RUSAGE_SELF, &u) != nil {
+			return 0
+		}
+		return time.Duration(u.Utime.Nano() + u.Stime.Nano()).Seconds()
+	})
 	start := float64(time.Now().UnixMilli()) / 1000
 	r.Gauge("process_start_time_seconds", "When the process started.", func() float64 { return start })
 }
