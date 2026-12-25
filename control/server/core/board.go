@@ -192,7 +192,7 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 
 func features(v *app.Features, preset app.Preset) *app.Features {
 	chat := preset == app.Preset_PRESET_CHAT
-	o := app.Features_builder{Typing: &chat, Presence: new(chat), RoomList: v.GetRoomList(), Files: v.GetFiles()}.Build()
+	o := app.Features_builder{Typing: &chat, Presence: new(chat), RoomList: v.GetRoomList(), Files: v.GetFiles(), Search: v.GetSearch()}.Build()
 	if v.HasTyping() {
 		o.SetTyping(v.GetTyping())
 	}

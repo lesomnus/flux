@@ -116,6 +116,7 @@ message DirectoryFeatures {
   bool presence = 2;
   bool room_list = 3;
   bool files = 4;
+  bool search = 5;
 }
 
 // What messages may carry, where the feature is on. 0 and empty are for the message

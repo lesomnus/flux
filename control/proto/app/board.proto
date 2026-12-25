@@ -173,6 +173,9 @@ message Features {
   // Whether messages may carry files, which takes a message server that has a
   // place for them (docs/files.md). Off when nobody said.
   bool files = 4;
+  // Whether whoever reads the board may search it (docs/search.md). About doubles
+  // what a message takes on disk. Off when nobody said.
+  bool search = 5;
 }
 
 // Limits are rates, written `120/m:20` (120 a minute, 20 of them at once), with

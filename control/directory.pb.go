@@ -1028,6 +1028,7 @@ type DirectoryFeatures struct {
 	xxx_hidden_Presence bool                   `protobuf:"varint,2,opt,name=presence"`
 	xxx_hidden_RoomList bool                   `protobuf:"varint,3,opt,name=room_list,json=roomList"`
 	xxx_hidden_Files    bool                   `protobuf:"varint,4,opt,name=files"`
+	xxx_hidden_Search   bool                   `protobuf:"varint,5,opt,name=search"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -1085,6 +1086,13 @@ func (x *DirectoryFeatures) GetFiles() bool {
 	return false
 }
 
+func (x *DirectoryFeatures) GetSearch() bool {
+	if x != nil {
+		return x.xxx_hidden_Search
+	}
+	return false
+}
+
 func (x *DirectoryFeatures) SetTyping(v bool) {
 	x.xxx_hidden_Typing = v
 }
@@ -1101,6 +1109,10 @@ func (x *DirectoryFeatures) SetFiles(v bool) {
 	x.xxx_hidden_Files = v
 }
 
+func (x *DirectoryFeatures) SetSearch(v bool) {
+	x.xxx_hidden_Search = v
+}
+
 type DirectoryFeatures_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1108,6 +1120,7 @@ type DirectoryFeatures_builder struct {
 	Presence bool
 	RoomList bool
 	Files    bool
+	Search   bool
 }
 
 func (b0 DirectoryFeatures_builder) Build() *DirectoryFeatures {
@@ -1118,6 +1131,7 @@ func (b0 DirectoryFeatures_builder) Build() *DirectoryFeatures {
 	x.xxx_hidden_Presence = b.Presence
 	x.xxx_hidden_RoomList = b.RoomList
 	x.xxx_hidden_Files = b.Files
+	x.xxx_hidden_Search = b.Search
 	return m0
 }
 
@@ -1685,12 +1699,13 @@ const file_app_directory_proto_rawDesc = "" +
 	"\x0fmax_age_seconds\x18\x01 \x01(\rR\rmaxAgeSeconds\x12\x1d\n" +
 	"\n" +
 	"max_events\x18\x02 \x01(\rR\tmaxEvents\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"z\n" +
+	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"\x92\x01\n" +
 	"\x11DirectoryFeatures\x12\x16\n" +
 	"\x06typing\x18\x01 \x01(\bR\x06typing\x12\x1a\n" +
 	"\bpresence\x18\x02 \x01(\bR\bpresence\x12\x1b\n" +
 	"\troom_list\x18\x03 \x01(\bR\broomList\x12\x14\n" +
-	"\x05files\x18\x04 \x01(\bR\x05files\"x\n" +
+	"\x05files\x18\x04 \x01(\bR\x05files\x12\x16\n" +
+	"\x06search\x18\x05 \x01(\bR\x06search\"x\n" +
 	"\x0eDirectoryFiles\x12\x1b\n" +
 	"\tmax_bytes\x18\x01 \x01(\x03R\bmaxBytes\x12\x1b\n" +
 	"\tmax_count\x18\x02 \x01(\rR\bmaxCount\x12\x14\n" +

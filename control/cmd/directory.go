@@ -172,6 +172,7 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 			Presence: b.Features.GetPresence(),
 			RoomList: b.Features.GetRoomList(),
 			Files:    b.Features.GetFiles(),
+			Search:   b.Features.GetSearch(),
 		}.Build(),
 		Limits: app.DirectoryLimits_builder{
 			Participant: b.Limits.GetParticipant(),

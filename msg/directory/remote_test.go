@@ -177,13 +177,13 @@ func TestRemoteReadsFiles(t *testing.T) {
 		c := serveControl(t)
 		if tc.files != nil {
 			c.board["files"] = tc.files
-			c.board["features"] = obj{"files": true}
+			c.board["features"] = obj{"files": true, "search": true}
 		}
 		b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID)
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		if !reflect.DeepEqual(b.Files, tc.want) || b.Features.Files != (tc.files != nil) {
+		if !reflect.DeepEqual(b.Files, tc.want) || b.Features.Files != (tc.files != nil) || b.Features.Search != (tc.files != nil) {
 			t.Errorf("%s: %+v %+v", name, b.Files, b.Features)
 		}
 	}

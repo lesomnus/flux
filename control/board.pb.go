@@ -866,6 +866,7 @@ type Features struct {
 	xxx_hidden_Presence    bool                   `protobuf:"varint,2,opt,name=presence"`
 	xxx_hidden_RoomList    bool                   `protobuf:"varint,3,opt,name=room_list,json=roomList"`
 	xxx_hidden_Files       bool                   `protobuf:"varint,4,opt,name=files"`
+	xxx_hidden_Search      bool                   `protobuf:"varint,5,opt,name=search"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -925,14 +926,21 @@ func (x *Features) GetFiles() bool {
 	return false
 }
 
+func (x *Features) GetSearch() bool {
+	if x != nil {
+		return x.xxx_hidden_Search
+	}
+	return false
+}
+
 func (x *Features) SetTyping(v bool) {
 	x.xxx_hidden_Typing = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *Features) SetPresence(v bool) {
 	x.xxx_hidden_Presence = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *Features) SetRoomList(v bool) {
@@ -941,6 +949,10 @@ func (x *Features) SetRoomList(v bool) {
 
 func (x *Features) SetFiles(v bool) {
 	x.xxx_hidden_Files = v
+}
+
+func (x *Features) SetSearch(v bool) {
+	x.xxx_hidden_Search = v
 }
 
 func (x *Features) HasTyping() bool {
@@ -978,6 +990,9 @@ type Features_builder struct {
 	// Whether messages may carry files, which takes a message server that has a
 	// place for them (docs/files.md). Off when nobody said.
 	Files bool
+	// Whether whoever reads the board may search it (docs/search.md). About doubles
+	// what a message takes on disk. Off when nobody said.
+	Search bool
 }
 
 func (b0 Features_builder) Build() *Features {
@@ -985,15 +1000,16 @@ func (b0 Features_builder) Build() *Features {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Typing != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_Typing = *b.Typing
 	}
 	if b.Presence != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_Presence = *b.Presence
 	}
 	x.xxx_hidden_RoomList = b.RoomList
 	x.xxx_hidden_Files = b.Files
+	x.xxx_hidden_Search = b.Search
 	return m0
 }
 
@@ -1354,12 +1370,13 @@ const file_app_board_proto_rawDesc = "" +
 	"\x0fmax_age_seconds\x18\x01 \x01(\rR\rmaxAgeSeconds\x12\x1d\n" +
 	"\n" +
 	"max_events\x18\x02 \x01(\rR\tmaxEvents\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"\x7f\n" +
+	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"\x97\x01\n" +
 	"\bFeatures\x12\x1d\n" +
 	"\x06typing\x18\x01 \x01(\bB\x05\xaa\x01\x02\b\x01R\x06typing\x12!\n" +
 	"\bpresence\x18\x02 \x01(\bB\x05\xaa\x01\x02\b\x01R\bpresence\x12\x1b\n" +
 	"\troom_list\x18\x03 \x01(\bR\broomList\x12\x14\n" +
-	"\x05files\x18\x04 \x01(\bR\x05files\">\n" +
+	"\x05files\x18\x04 \x01(\bR\x05files\x12\x16\n" +
+	"\x06search\x18\x05 \x01(\bR\x06search\">\n" +
 	"\x06Limits\x12 \n" +
 	"\vparticipant\x18\x01 \x01(\tR\vparticipant\x12\x12\n" +
 	"\x04room\x18\x02 \x01(\tR\x04room\"\xb5\x01\n" +
