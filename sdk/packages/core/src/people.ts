@@ -183,8 +183,10 @@ export class Blocks implements Store<BlocksSnapshot> {
 					if (gen === this.#gen) this.#state.set({ ...this.getSnapshot(), status: 'error', error: asFluxError(e) });
 				},
 			)
-			.finally(() => {
+			.then(() => {
 				if (gen === this.#gen) this.#reading = null;
+				// A later read knows more: whoever waits for this one waits for that.
+				return this.#reading ?? undefined;
 			});
 		this.#reading = p;
 		return p;

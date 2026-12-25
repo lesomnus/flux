@@ -458,7 +458,7 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		await other.subscribe().ready;
 
 		expect(await room.setMembers({ add: [{ user: `in-${name}` }, { user: `new-${name}` }] })).toMatchObject({ added: expect.arrayContaining([id]), removed: [] });
-		expect(await room.set({ access: 'members', title: 'Plans' })).toMatchObject({ access: 'members', title: 'Plans', history: 'all', direct: false, effective: { access: 'members' } });
+		expect(await room.set({ access: 'members', title: 'Plans' })).toMatchObject({ access: 'members', title: 'Plans', history: 'all', direct: null, effective: { access: 'members' } });
 		await until(() => other.timeline.getSnapshot().error?.code === 'not_member');
 		expect(await flux.room(name).info()).toMatchObject({ access: 'members', title: 'Plans', role: 'member' });
 		expect(await room.setMembers({ add: [id], role: 'owner' })).toEqual({ added: [], removed: [] });
@@ -478,7 +478,7 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		const [a, b] = users.map((u) => visitor({ board: target.closed, userToken: target.userToken(u, { name: u }) }).room(name)) as [Room, Room];
 		const m = await a.send('psst');
 		await expect(board.room(name).set({ access: 'open' })).rejects.toMatchObject({ code: 'invalid' });
-		expect(await board.room(name).get()).toMatchObject({ direct: true, access: 'members', pins: [] });
+		expect(await board.room(name).get()).toMatchObject({ direct: 2, access: 'members', pins: [] });
 		expect(await board.room(name).events().page()).toEqual({ items: [], next: null, onlyReported: true });
 		await b.report(m, 'rude');
 		expect(await board.room(name).messages().page()).toMatchObject({ onlyReported: true, items: [{ body: 'psst' }] });

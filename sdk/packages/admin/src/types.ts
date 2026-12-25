@@ -47,8 +47,8 @@ export interface AdminRoom {
 	readonly history: 'all' | 'since_join';
 	/** A name to show; empty when it has none. */
 	readonly title: string;
-	/** Whether it is a conversation. */
-	readonly direct: boolean;
+	/** Of a conversation, how many people it began with; null when it is none. */
+	readonly direct: number | null;
 	/** What comes of the room's policy and the board's. */
 	readonly effective: { readonly write: Policy; readonly react: Policy; readonly moderation: Moderation; readonly access: RoomAccess };
 	readonly createdAt: string;
