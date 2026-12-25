@@ -63,8 +63,8 @@ Both are for development: their secrets are in this repository.
 It works and is tested against real PostgreSQL and NATS, and nobody runs it in
 production yet. There is no release, and the protocol may still change.
 
-- The consoles, for the operator and for customers, are being written. Until then the
-  control plane is an API and a page that says who is signed in.
+- The consoles, for the operator and for customers, are in `console/` and are served
+  by the control plane ([docs/console.md](docs/console.md)). They are in English only.
 - The SDK is not on npm.
 - The control plane runs as one process, with sign-ins in its memory. The message
   server does not depend on it being up.
