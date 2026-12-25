@@ -18,8 +18,9 @@ type RoomCount struct {
 }
 
 // Counts answers for each of the names once, in their order. It reads the rows of
-// the rooms and nothing of their logs.
-func (s *Store) Counts(ctx context.Context, tenant, board string, names []string) ([]RoomCount, error) {
+// the rooms and nothing of their logs. A room that the reader is not to know of is as one
+// that nobody wrote to.
+func (s *Store) Counts(ctx context.Context, tenant, board string, who Reader, names []string) ([]RoomCount, error) {
 	at := make(map[string]int, len(names))
 	out := make([]RoomCount, 0, len(names))
 	for _, name := range names {
@@ -28,9 +29,10 @@ func (s *Store) Counts(ctx context.Context, tenant, board string, names []string
 			out = append(out, RoomCount{Room: name})
 		}
 	}
+	q := &query{args: []any{tenant, board, names}}
 	rows, err := s.pool.Query(ctx, `
-		SELECT key, messages, head_seq, CASE WHEN head_seq > 0 THEN updated_at END FROM rooms
-		WHERE tenant = $1 AND board = $2 AND key = ANY($3)`, tenant, board, names)
+		SELECT key, messages, head_seq, CASE WHEN head_seq > 0 THEN updated_at END FROM rooms r
+		WHERE tenant = $1 AND board = $2 AND key = ANY($3) AND `+q.visible(who, "r", ""), q.args...)
 	if err != nil {
 		return nil, explain(err)
 	}
@@ -83,8 +85,10 @@ const (
 type ReaderRoomsQuery struct {
 	Which Which
 	Order RoomOrder
-	// Reader is a participant, or empty when Which is RoomsAll.
-	Reader string
+	// Reader has no id only when Which is RoomsAll.
+	Reader Reader
+	// Direct lists nothing but conversations, or none of them.
+	Direct *bool
 	Cursor string
 	Limit  int
 }
@@ -93,14 +97,17 @@ type ReaderRoomsQuery struct {
 // found by its markers and sorted, however many; for all of a board it is as costly
 // as [Store.Rooms].
 func (s *Store) ReaderRooms(ctx context.Context, tenant, board string, rq ReaderRoomsQuery) ([]ListedRoom, string, error) {
-	q := &query{args: []any{tenant, board, rq.Reader}}
+	q := &query{args: []any{tenant, board, rq.Reader.ID}}
 	join := ` LEFT JOIN `
 	if rq.Which != RoomsAll {
 		join = ` JOIN `
 	}
 	sql := `SELECT ` + roomColumns + `, key, m.seq FROM rooms r` + join + `
 		(SELECT room_id, seq FROM read_markers WHERE participant_id = $3) m ON m.room_id = r.id
-		WHERE r.tenant = $1 AND r.board = $2`
+		WHERE r.tenant = $1 AND r.board = $2 AND ` + q.visible(rq.Reader, "r", "")
+	if rq.Direct != nil {
+		sql += ` AND (r.direct > 0) = ` + q.arg(*rq.Direct)
+	}
 	if rq.Which == RoomsUnread {
 		sql += ` AND r.head_seq > greatest(m.seq, r.floor_seq - 1)`
 	}
@@ -158,24 +165,25 @@ type Mention struct {
 	id int64
 }
 
-// Mentions lists the messages of a board that mention a participant, the newest first.
-func (s *Store) Mentions(ctx context.Context, tenant, board, participant, cursor string, limit int) ([]Mention, string, error) {
-	q := &query{args: []any{tenant, board, participant}}
-	where := `tenant = $1 AND board = $2 AND participant_id = $3`
+// Mentions lists the messages of a board that mention a participant, the newest first. Those
+// in rooms that it is not in are left out until it is.
+func (s *Store) Mentions(ctx context.Context, tenant, board string, who Reader, cursor string, limit int) ([]Mention, string, error) {
+	q := &query{args: []any{tenant, board, who.ID}}
+	where := `n.tenant = $1 AND n.board = $2 AND n.participant_id = $3 AND ` + q.visible(who, "r", "n.seq")
 	if cursor != "" {
 		var last int64
 		if err := decodeCursor(cursor, "mentions", &last); err != nil {
 			return nil, "", err
 		}
-		where += ` AND id < ` + q.arg(last)
+		where += ` AND n.id < ` + q.arg(last)
 	}
 	limited := q.arg(limit + 1)
 	rows, err := s.pool.Query(ctx, `
 		SELECT placed_id, placed_room, placed_read, `+eventColumns+` FROM (
-			SELECT e.*, n.id AS placed_id, r.key AS placed_room, coalesce(m.seq >= n.seq, false) AS placed_read
-			FROM (SELECT id, room_id, seq FROM mentions WHERE `+where+` ORDER BY id DESC LIMIT `+limited+`) n
+			SELECT e.*, n.id AS placed_id, n.key AS placed_room, coalesce(m.seq >= n.seq, false) AS placed_read
+			FROM (SELECT n.id, n.room_id, n.seq, r.key FROM mentions n JOIN rooms r ON r.id = n.room_id
+				WHERE `+where+` ORDER BY n.id DESC LIMIT `+limited+`) n
 			JOIN events e ON e.room_id = n.room_id AND e.seq = n.seq
-			JOIN rooms r ON r.id = n.room_id
 			LEFT JOIN read_markers m ON m.room_id = n.room_id AND m.participant_id = $3
 		) AS events ORDER BY placed_id DESC`, q.args...)
 	if err != nil {

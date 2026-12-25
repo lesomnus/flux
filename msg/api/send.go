@@ -182,6 +182,9 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if room.Closed && d.Type != store.TypeRedaction {
 		return nil, false, refuse("forbidden", "the room is closed")
 	}
+	if q.member.Blocked && d.Type != store.TypeRedaction {
+		return nil, false, errBlocked
+	}
 	write, react := policy(q.board, &room)
 	ok := false
 	switch d.Type {
@@ -208,7 +211,7 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if err != nil {
 		// It may be the answer of one that got through that was lost.
 		if e, dup, sentErr := s.Store.Sent(ctx, q.key, q.participant(), d.ID); sentErr == nil && dup {
-			s.link(q.board, e)
+			s.link(ctx, q.board, q.key.Room, e)
 			return e, true, nil
 		}
 		return nil, false, err
@@ -223,7 +226,7 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if err != nil {
 		return nil, false, err
 	}
-	s.link(q.board, e)
+	s.link(ctx, q.board, q.key.Room, e)
 	if dup {
 		return e, true, nil
 	}
@@ -235,9 +238,9 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 // hear of it by [Server.publishStored].
 func (s *Server) notify(ctx context.Context, k store.RoomKey, e *store.Event) {
 	if len(e.Mentions) > 0 {
-		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MentionCreated, map[string]any{"event": e})
+		s.notice(ctx, k, webhook.MentionCreated, map[string]any{"event": e})
 	}
 	if e.Type == store.TypeMessage {
-		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MessageCreated, map[string]any{"event": e})
+		s.notice(ctx, k, webhook.MessageCreated, map[string]any{"event": e})
 	}
 }

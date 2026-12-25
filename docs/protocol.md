@@ -20,7 +20,8 @@ by both sides.
 
 A room does not exist until something is written to it. Reading a room nobody
 wrote to answers an empty room with `head_seq: 0` and `floor_seq: 1`, and stores
-nothing. Staff may set a room up before that (section 9). `floor_seq > head_seq` always means that nothing is kept.
+nothing. Names that begin with `~` are flux's own, for the rooms of section 10: writing does not
+make such a room. Staff may set a room up before anybody writes (section 9). `floor_seq > head_seq` always means that nothing is kept.
 
 ## 2. Sessions
 
@@ -34,7 +35,9 @@ POST /v1/session
   "can_write": true,
   "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...",
              "features": { "typing": true, "presence": true, "room_list": false, "search": false, "files": true },
-             "files": { "max_bytes": 10485760, "max_count": 10, "types": ["image/*", "application/pdf"] } } }
+             "files": { "max_bytes": 10485760, "max_count": 10, "types": ["image/*", "application/pdf"] },
+             "access": "open" | "members", "member_rooms": { "max": 20 },
+             "direct": { "from": "users", "max_people": 8, "staff": "reported" } } }
 ```
 
 - `seed` and `user_token` are both optional. With neither, the session is a
@@ -57,6 +60,8 @@ POST /v1/session
   a room allows is in `GET R`.
 - `features.files` says whether messages of the board may carry files, and `files` what
   this participant may attach; it is null when that is nothing. "Files" in section 5.
+- `access` is that of rooms which do not say. `member_rooms` and `direct` are null where this
+  participant can make no rooms and begin no conversations. Section 10.
 - `name` names an anonymous participant only. Without it the server makes one from
   the subject (`anon-7f3a`). A participant the site vouches for is named by the
   token's `name` claim, or `user-7f3a`. Names are cut at 80 characters, and lose
@@ -91,6 +96,7 @@ never read. Algorithms: `EdDSA`, `ES256`, `RS256`, `HS256`.
 | `name` | display name |
 | `roles` | any of `writer`, `moderator` |
 | `board` | optional; when present the token is good for that board only |
+| `rooms` | optional; names of rooms for members that the user is let in to for as long as the session lives, section 10. 50 at most, of 2048 bytes together, or the token is `invalid` |
 
 ## 3. Policy
 
@@ -181,7 +187,7 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "can_write", "can_react", "can_pin", "read_seq", "refused" }`. The last five are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
+| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "can_write", "can_react", "can_pin", "read_seq", "refused", "access", "history", "title", "role", "direct" }`. `access` and what follows it are in section 10. Of the others the last five are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
@@ -192,6 +198,7 @@ message are the server's summary of those events, current as of the read.
 | `PUT R/read` | `{ "seq" }`; a participant's read-through position, which only moves forward and never past the head. Answers `{ "read_seq" }` |
 | `GET /v1/boards/{board}/counts?room=&room=` | how much is in each of the rooms named, below |
 | `GET /v1/boards/{board}/rooms?mine=1&order=recent\|name&cursor=&limit=` | rooms, below |
+| `POST`, `PATCH`, `DELETE` and more | rooms for members, conversations and blocks: section 10 |
 | `GET /v1/boards/{board}/unread?cursor=&limit=` | the caller's rooms with something new in them, below |
 | `GET /v1/boards/{board}/mentions?cursor=&limit=` | the messages that mention the caller, below |
 | `GET R/search?q=&before=&limit=` | the messages of the room with certain words, below |
@@ -226,7 +233,8 @@ A board with `origins` refuses a request that carries any other `Origin` (403).
 
 Errors are the HTTP status and `{ "error": { "code", "message" } }`:
 `invalid` 400, `unauthenticated` 401, `forbidden` 403, `not_found` 404,
-`already` 409, `too_large` 413, `rate_limited` 429, `unavailable` 503. `banned` and
+`already` 409, `too_large` 413, `rate_limited` 429, `unavailable` 503. `not_member` is 403: the
+room is for its members (section 10). `banned` and
 `muted` are 403, and have `until`, a time, unless it is for good. When `already`
 is about a reaction the caller has already made, the error has `event_id`, the id of
 that reaction. Sending an id that another participant used in the room is `already`.
@@ -390,7 +398,8 @@ and a cache can answer.
 { "rooms": [ { "room": "lobby", "messages": 12, "head_seq": 42, "last_activity": "...",
                "write": "anyone", "react": "anyone", "closed": false,
                "can_write": true, "can_react": true,
-               "read_seq": 40, "unread": 2 } ],
+               "read_seq": 40, "unread": 2,
+               "access": "open", "history": "all", "title": "", "role": null, "direct": null } ],
   "next": "..." }
 ```
 
@@ -398,6 +407,8 @@ and a cache can answer.
   read position in. A reaction or a redaction is not enough. It needs a participant (403).
 - Without, they are all rooms of the board, where the board has the feature `room_list`;
   403 elsewhere. A room that staff set up is there before anybody writes.
+- `direct=1` lists only conversations, and `direct=0` none of them, here and in `unread`. A room
+  for members is only listed to those who are in it. Section 10.
 - `order=recent`, the default, has the last active first, and `name` goes by the name.
   Rooms move while they are written to, so between pages of `recent` one may come twice
   or be missed.
@@ -480,7 +491,9 @@ Server to client:
 | `read` | `board`, `room`, `read_seq`: the participant's read position moved, by this socket, another one or over HTTP |
 | `mention` | `board`, `room`, `event`: a message that mentions the participant |
 | `room` | `board`, `room`, `write`, `react`, `closed`, `deleted`: staff changed the room |
-| `standing` | `board`, `room`: staff changed what the participant may do, there or, with `room` null, on the whole board |
+| `standing` | `board`, `room`: staff changed what the participant may do, there or, with `room` null, on the whole board. Also a block, section 10 |
+| `membership` | `board`, `room`, `role`, `direct`: the participant is in the room now, as `member` or `owner`, or with `role` null not any more; section 10 |
+| `unsub` | `board`, `room`, `code`: the server ended the subscription, for `not_member`; section 10 |
 | `err` | `ref` when it answers one, `code`, `message`, `event_id`, `retry_after` and `until` as in section 5 |
 | `bye` | `code`: `expired`, `slow`, `banned`, `shutdown`; the server closes after it. `banned` has `room`, null for a ban from the whole board, and `until`, null when it is for good |
 
@@ -644,7 +657,10 @@ grants and log entries are integers.
 | `GET B/rooms/{room}` | moderator | a room, and its `pins` |
 | `PATCH B/rooms/{room}` | moderator for `closed`, admin for the rest | the room |
 | `DELETE B/rooms/{room}` | admin | 204 |
-| `GET B/rooms/{room}/events` | moderator | as `GET R/events` in section 5, without `my_reactions` |
+| `GET B/rooms/{room}/events` | moderator | as `GET R/events` in section 5, without `my_reactions`; of a conversation see section 10 |
+| `GET B/rooms/{room}/members` | moderator | `members`; section 10 |
+| `POST B/rooms/{room}/members` | admin | `{ "added", "removed" }`; section 10 |
+| `POST B/direct` | admin | a conversation; section 10 |
 | `POST B/rooms/{room}/events/{event}/redact` | moderator | `{ "event" }` |
 | `POST B/rooms/{room}/events/{event}/dismiss` | moderator | `{ "event" }`, the `m.release` or null |
 | `POST B/rooms/{room}/events/{event}/pin`, `.../unpin` | moderator | `{ "event" }`, the `m.pin` or `m.unpin` |
@@ -700,11 +716,12 @@ get another when a call answers `unauthenticated`. `id` is their holder id then.
 { "board": "acme-blog", "room": "post-1",
   "head_seq": 42, "floor_seq": 1, "events": 42, "messages": 12, "bytes": 5120,
   "write": "writers", "react": null, "moderation": null, "closed": false,
-  "effective": { "write": "writers", "react": "anyone", "moderation": "none" },
+  "access": "members", "history": "since_join", "title": "Plans", "direct": null,
+  "effective": { "write": "writers", "react": "anyone", "moderation": "none", "access": "members" },
   "created_at": "...", "last_activity": "..." }
 ```
 
-`write`, `react` and `moderation` are the room's overrides of its board's policy, null when it
+`write`, `react`, `moderation` and `access` are the room's overrides of its board's policy, null when it
 follows the board; `effective` is what comes of both. `events` counts everything in
 the log, reactions and redactions included; it is taken from the seqs, so where
 retention removed reactions and edits with their messages it is somewhat too high. `messages` is as in `counts` of section 5. `last_activity` is null when nothing was
@@ -714,7 +731,7 @@ written.
   `GET R` of section 5. The other calls that answer rooms do not.
 - `GET B/rooms?order=name|recent&prefix=&limit=&cursor=`. `order=name` is the
   default; `recent` has the last active first. `prefix` is of the name, in its case.
-- `PATCH` takes any of `{ "write": "anyone"|"users"|"writers"|null, "react": ..., "moderation": "none"|"hold_anonymous"|"hold_all"|"hold_links"|null, "closed": true|false }`.
+- `PATCH` takes any of `{ "write": "anyone"|"users"|"writers"|null, "react": ..., "moderation": "none"|"hold_anonymous"|"hold_all"|"hold_links"|null, "access": "open"|"members"|null, "history": "all"|"since_join", "title": "...", "closed": true|false }`.
   A field that is absent stays as it is, and null goes back to the board's. A room
   that does not exist is created, so that it can be set up before anybody writes.
   An announcement room is `{ "write": "writers" }`.
@@ -814,6 +831,9 @@ URL is `https`. `PATCH` takes any of `url`, `secret`, `kinds` and `disabled`. A 
 | `room.closed` | staff closed a room | `room` |
 | `room.deleted` | staff deleted a room | |
 | `webhook.test` | staff asked for it; not for `kinds` | |
+
+Of a room for members `data` has `"private": true` as well, and of a conversation `"direct": true` too.
+Both are absent otherwise. **The text is in them**: do not pass it on to who is not in the room.
 
 flux sends a `POST` with this JSON, where `board` and `room` may be null:
 
@@ -953,6 +973,8 @@ For a visitor who asks for what a site has of them, or wants it gone.
 { "kind": "participant", "participant": { "id": "p_...", ... } }
 { "kind": "ban", "ban": { ... } }
 { "kind": "grant", "grant": { ... } }
+{ "kind": "block", "participant_id": "p_...", "blocked_id": "p_...", "at": "..." }
+{ "kind": "member", "board": "...", "room": "...", "participant_id": "p_...", "role": "member", "joined_at": "..." }
 { "kind": "event", "board": "...", "room": "...", "event": { ... }, "original": { "body", "content" } }
 { "kind": "held", "board": "...", "room": "...", "cause": "policy", "event": { ... } }
 { "kind": "file", "board": "...", "room": "...", "file": { "id": "5b1e...", "name": "cat.png", ... }, "at": "..." }
@@ -992,7 +1014,7 @@ again after that is harmless, and erases what was written since.
   staff with the `content` `{ "reason": "erased" }`, so counts and open pages follow, and the text goes
   as with any redaction. Everything they wrote, their own redactions and pins included,
   gets the sender `{ "id": "erased", "name": "erased" }` with the `kind` it had.
-- Their read positions, mentions, reports, waiting messages, uploads and the participant itself are
+- Their read positions, memberships, blocks in either direction, mentions, reports, waiting messages, uploads and the participant itself are
   deleted. The bytes of files, sent or not, go within a minute. The same user or visitor who writes again is somebody new to flux, under the same id, which is
   derived: nothing of before is theirs.
 - **What stays**: replies to them and quotes of them, which others wrote, with the names
@@ -1007,7 +1029,8 @@ again after that is harmless, and erases what was written since.
 ### Leaving with the data
 
 `POST T/export` has no body and streams lines as above: an `export`, a `participant`, a
-`ban` or a `grant` for each there is, and then each room, followed by its events by seq:
+`ban`, a `block` or a `grant` for each there is, and then each room, followed by its members and its
+events by seq. Conversations are in it in full, whatever `direct.staff` says:
 
 ```
 { "kind": "room", "board": "...", "room": "post-1", "head_seq": 42, ... }
@@ -1069,7 +1092,7 @@ without rooms is not in it, whatever the directory knows: the control plane's
 `by` is `staff/<id>` or `operator/<id>` of the credential. `by_name` is what they were called
 when they did it: the name, or else the alias, that the control plane has of them, or the name of
 a token in the file, which is its id too. It is null when nobody said, as in entries older than this field. `action` and `detail` are
-`set_room` (what was set of `write`, `react`, `moderation`, `closed`), `delete_room` (`head_seq`),
+`set_members` (`add`, `remove`, `role`), `open_direct` (`people`), `read_direct` (null), `set_room` (what was set of `write`, `react`, `moderation`, `access`, `history`, `title`, `closed`), `delete_room` (`head_seq`),
 `redact`, `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `pin` and `unpin` (null), `export` and `erase` (null; with a `participant`, unless all of the tenant was exported; one for each call), `add_filter` (`patterns`, `action`),
 `delete_filter` (`pattern`), `add_webhook`, `set_webhook` and `delete_webhook` (`id` and what was set, never the secret), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,
 `expires_at`), `unban` and `unmute` (null).
@@ -1088,3 +1111,149 @@ GET /v1/admin/stats
 It is about the one process that answered; `node` tells processes apart. `rooms` are
 those it has sockets for. `waited` counts the acquires that found no idle connection,
 and `acquire_ms` is the time spent in all of them.
+
+## 10. Rooms for members
+
+Who reads a board reads all of its rooms, except those whose `access` is `members`. These are for
+their members, and for staff. A room says so itself, or follows its board. [private-rooms.md](private-rooms.md)
+is about when to use what, and about what staff read.
+
+To everybody else the room is as good as not there:
+
+- Every call on it, and a `sub`, `send`, `typing` or `read` on a socket, is `not_member` (403), or
+  `unauthenticated` without a session. A role as `writer` or `moderator` is not membership.
+- It is in no list of rooms, `unread`, `mentions` or search, and `counts` has zeros. A message in it may
+  mention somebody who is not in it: they do not hear of it, and find it in `mentions` once they are.
+- On a board with `public_read` too, nothing of it is cacheable and the `url` of a file is signed and expires.
+  A `url` that was given out works until then, for somebody who was removed meanwhile as well.
+
+**That there is a room by a name one knows is not hidden**: `not_member` says so. Of names that
+begin with `~` it is, as they answer it whether there is a room or not.
+
+`GET R` and the lists of rooms have
+
+| | |
+| --- | --- |
+| `access` | `open` or `members`, in effect |
+| `history` | `all`, or `since_join`: members read from where they joined, and `floor_seq` is that for them. Nothing older is in any list, search, `pins` or file; `messages` and `last_activity` still count all |
+| `title` | a name to show, `""` when it has none; 200 bytes at most |
+| `role` | `member` or `owner`, null in an open room |
+| `direct` | null, or for a conversation `{ "people": [ ... ] }`, members as below |
+
+### Who is a member
+
+There are three ways in:
+
+1. **The site's backend** says so, with `B/rooms/{room}/members` below.
+2. **`rooms` in the user token** names the room. Nothing is stored: the user is not among `members`, gets no
+   `mention` frames of the room, and reads all of it whatever `history` says. It holds until the session
+   ends, 1 h by default, and **cannot be taken back before that**.
+3. **An owner** of the room adds them, on a board that has `member_rooms`.
+
+```
+GET R/members?cursor=&limit=
+{ "members": [ { "id": "p_...", "kind": "user", "name": "Ann", "role": "owner", "joined_at": "..." } ], "next": "..." }
+```
+
+is for members, by id. `kind` and `name` are null for somebody who was never here. A participant is named by
+its id or, here and in all calls of this section, by `user:` and the site's own id.
+
+A participant that joins has read what is there, so the room is among its `mine=1` with `unread` 0.
+
+### Rooms that participants make
+
+| call | who | |
+| --- | --- | --- |
+| `POST /v1/boards/{board}/rooms` | who `member_rooms.create` says | `{ "title", "history", "people": ["p_...", "user:42"] }`, all optional; answers `{ "room": "~..." }`. The caller owns it |
+| `PATCH R` | owners | `{ "title" }`; 204 |
+| `POST R/members` | owners | `{ "people": [...], "role": "member" \| "owner" }`, 50 people at most; answers `{ "added", "removed" }`, lists of ids. Without `role` those who are in it keep theirs |
+| `DELETE R/members/{participant}` | owners, or oneself as `me` | the same answer |
+
+- An id of somebody who was never here is `not_found`; `user:` takes anybody.
+- `forbidden` when the board or the role does not allow it, or one of the people and the caller block
+  each other. `too_large` past `member_rooms.max` rooms owned on the board, or 10,000 members.
+- **Nobody is asked before they are added.** They may leave, and block who added them.
+- A room whose last owner left has none; staff make one.
+- Anybody who is banned or muted there, or on a board that is `restricted`, may only leave.
+- These changes, conversations and blocks have a rate of their own: 60 a minute, 20 at once.
+
+### Conversations
+
+A conversation is a room for members between a few people, on a board that has them.
+
+```
+POST /v1/boards/{board}/direct
+{ "people": ["user:42"] }
+
+200
+{ "room": "~dm-...", "created": true, "people": [ { "id": "p_...", ... }, ... ] }
+```
+
+- **The same people have the same room**, whoever asks and in whatever order; the caller is one of them,
+  named or not. From then on it is a room like others: `GET R/events`, `sub`, `send`.
+- `rooms?mine=1&direct=1` is the caller's conversations, the last active first, with `unread`. One that
+  nobody wrote in yet has `last_activity` null.
+- More than two may leave, and come back by asking for it again; who asks for it does not bring back others
+  who left. Two may not leave. Nobody is added: other people are another conversation.
+- `history` is `since_join`, which matters only to who left and came back.
+- `forbidden` for one who may not begin it. The board says who: `users`, `shared` (each of the others is in a
+  room for members with the caller) or `staff`. Anonymous participants take part where the board has
+  `direct.anonymous`. Finding one that exists does not ask for that again.
+- `write` of the board and the room count here as anywhere.
+
+### Blocks
+
+| call | |
+| --- | --- |
+| `GET /v1/boards/{board}/blocks` | `{ "blocks": [ { "id", "name", "at" } ], "next" }`, by id: whom the caller blocks |
+| `PUT /v1/boards/{board}/blocks/{participant}` | 204, also when it was so |
+| `DELETE /v1/boards/{board}/blocks/{participant}` | 204 |
+
+A block counts on every board of the tenant. Between the two, whoever blocked whom:
+
+- Their conversation can be read, and takes nothing but redactions: `can_write` is false, and a send is `forbidden`. Both get a
+  `standing` for the room, so **who is blocked can tell**.
+- Neither begins a conversation with the other in it, or adds the other to a room.
+- **In rooms they share nothing changes**, larger conversations included. A client that wants to hide the messages of who
+  is blocked does so by `GET .../blocks`.
+
+### On a socket
+
+`membership` goes to every socket of the participant on the board, subscribed or not, when it is added or
+removed, or its role is set. A client adds the room to its list or takes it off. It may be lost like any
+frame: `rooms?mine=1` knows.
+
+`unsub` ends one subscription: the participant was removed, the room became one for members, or a `hello`
+renewed the session without the room in its `rooms`. Nothing of the room comes after it. A client drops
+what it shows, and may `sub` again once it is let in.
+
+### By staff
+
+```
+POST B/rooms/{room}/members
+{ "add": ["user:42", "p_..."], "remove": ["user:7"], "role": "member" | "owner" }
+{ "added": ["p_..."], "removed": ["p_..."] }
+```
+
+- 1000 at most together. Those added need not have been here. Who was in it, or was not, is not in the answer
+  and no error. `role` is given to all of `add`; without it those new are `member`s.
+- The room has to exist: `PATCH` it with `{ "access": "members" }` first. **In an open room members mean nothing**
+  until its `access` changes, so add them before.
+- `access` and `history` can be changed at any time, but not of a conversation (`invalid`). Making a room `members`
+  does not take back what was read before.
+- **Deleting a room for members on a board whose `access` is `open` frees its name**: whoever writes to it next
+  begins an open room. Close it instead, or have the board's `access` be `members`. Names with `~` do not come back.
+
+`POST B/direct` with `{ "people": [...] }`, all of them, finds or begins a conversation, and does not look at
+blocks or at who may begin it, only that the board has conversations. A block still keeps it from being created.
+
+**What staff read of conversations** is the board's `direct.staff`:
+
+- `reported`, the default: `GET B/rooms/{room}/events` answers only the messages with open reports and the 10 seqs
+  before and after each, 200 at most, with `"only_reported": true`, whatever is asked for. There are no `pins`.
+  Search by staff and the events of a participant leave conversations out.
+- `all`: like any room.
+
+Either way each look at a conversation is `read_direct` in the log, reports and messages that wait are shown with their
+text, and exports and webhooks have everything. **flux is not end-to-end encrypted**: who runs the server or has its database can
+read every conversation.

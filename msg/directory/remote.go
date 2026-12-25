@@ -254,6 +254,17 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Types    []string `json:"types"`
 			Upload   Access   `json:"upload"`
 		} `json:"files"`
+		Access      RoomAccess `json:"access"`
+		MemberRooms struct {
+			Create Access `json:"create"`
+			Max    int    `json:"max"`
+		} `json:"memberRooms"`
+		Direct struct {
+			From      Access     `json:"from"`
+			Anonymous bool       `json:"anonymous"`
+			MaxPeople int        `json:"maxPeople"`
+			Staff     StaffReads `json:"staff"`
+		} `json:"direct"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
 		Restricted      string `json:"restricted"`
 		// Absent from a control plane that has no plans, which is yes.
@@ -273,6 +284,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		Moderation: Moderation(a.Moderation),
 		Files:      Files(a.Files),
 		Restricted: a.Restricted,
+		Access:     a.Access, MemberRooms: MemberRooms(a.MemberRooms), Direct: Direct(a.Direct),
 	}
 	err := errors.Join(readRate(&b.Limits.Participant, a.Limits.Participant), readRate(&b.Limits.Room, a.Limits.Room))
 	if err := errors.Join(err, sameID(id, a.ID), b.Normalize()); err != nil {

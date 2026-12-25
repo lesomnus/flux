@@ -103,6 +103,10 @@ type Board struct {
 	Features   Features
 	Moderation Moderation
 	Files      Files
+	// Access is that of rooms that do not say.
+	Access      RoomAccess
+	MemberRooms MemberRooms
+	Direct      Direct
 	// Restricted is why nothing may be written for now, or empty. Reading, taking
 	// back and all that staff do go on.
 	Restricted string
@@ -250,6 +254,9 @@ func (b *Board) Normalize() error {
 		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
 	if err := b.Files.normalize(); err != nil {
+		return fmt.Errorf("board %q: %w", b.ID, err)
+	}
+	if err := b.normalizePrivate(); err != nil {
 		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
 	if b.Limits.Participant.IsZero() {

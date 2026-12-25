@@ -82,7 +82,7 @@ func New(c Config) *Server {
 	}
 	s := &Server{
 		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(), metrics: m,
-		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval, m.hub),
+		hub: newHub(c.Bus, c.Store, c.Directory, c.Log, c.PresenceInterval, m.hub),
 	}
 	s.pages = newPages()
 	s.outbox = newOutbox(s.publishStored)
@@ -109,6 +109,7 @@ func New(c Config) *Server {
 	s.readRoutes()
 	s.searchRoutes()
 	s.fileRoutes()
+	s.memberRoutes()
 	s.adminRoutes()
 	return s
 }
@@ -198,6 +199,7 @@ var statuses = map[string]int{
 	"forbidden":       http.StatusForbidden,
 	"banned":          http.StatusForbidden,
 	"muted":           http.StatusForbidden,
+	"not_member":      http.StatusForbidden,
 	"restricted":      http.StatusForbidden,
 	"not_found":       http.StatusNotFound,
 	"already":         http.StatusConflict,

@@ -70,6 +70,8 @@ func (s *Store) Erase(ctx context.Context, tenant, participant string, until tim
 	}
 	jobs := []job{
 		{`read_markers`, `participant_id = $2 AND room_id IN (SELECT id FROM rooms WHERE tenant = $1)`, []any{tenant, participant}},
+		{`room_members`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
+		{`blocks`, `tenant = $1 AND (participant_id = $2 OR blocked_id = $2)`, []any{tenant, participant}},
 		{`reports`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
 	}
 	boards, err := s.mentionedOn(ctx, tenant)
@@ -300,6 +302,7 @@ func (s *Store) purgeRooms(ctx context.Context, tenant string, sum *Purged) (mor
 func (s *Store) ForgetParticipant(tenant, participant string) {
 	s.participants.drop(participantKey{tenant, participant})
 	s.joined.dropAll(func(k joinedKey) bool { return k.participant == participant })
+	s.ForgetMembers([]string{participant})
 }
 
 // ForgetTenant drops what is remembered of a tenant that was purged. Who is in which
@@ -310,6 +313,7 @@ func (s *Store) ForgetTenant(tenant string) {
 	s.participants.dropAll(func(k participantKey) bool { return k.tenant == tenant })
 	s.standings.dropAll(func(k participantKey) bool { return k.tenant == tenant })
 	s.joined.dropAll(func(joinedKey) bool { return true })
+	s.members.dropAll(func(joinedKey) bool { return true })
 	s.blocklists.dropAll(func(k boardKey) bool { return k.tenant == tenant })
 	s.webhooks.drop(tenant)
 	s.searched.dropAll(func(k boardKey) bool { return k.tenant == tenant })
