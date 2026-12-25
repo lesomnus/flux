@@ -10,6 +10,7 @@ export {
 	type UploadOptions,
 	type UploadSnapshot,
 } from './files.ts';
+export type { InitialCounts, InitialRoom } from './initial.ts';
 export type { ListOptions, ListSnapshot, MessageList } from './list.ts';
 export type { MentionList, MentionListOptions, MentionListSnapshot } from './mention-list.ts';
 export type { PagedOptions, PagedSnapshot } from './paged.ts';

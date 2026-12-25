@@ -5,6 +5,7 @@ export {
 	type RoomsState,
 	useCount,
 	useCounts,
+	type UseCountsOptions,
 	useMentions,
 	type UseMentionsOptions,
 	useRooms,

@@ -110,6 +110,13 @@ export class RoomState implements Store<RoomSnapshot> {
 		};
 	}
 
+	/** What a server read already, unless something is known. */
+	prime(info: RoomInfo): void {
+		if (this.#info) return;
+		this.#info = info;
+		this.invalidate();
+	}
+
 	/** Reads again what was read before, if it was, after `least` ms and up to `spread` more. */
 	reread(spread = SPREAD_MS, least = 0): void {
 		if (!this.#info || this.#disposed) return;
@@ -245,4 +252,19 @@ export class RoomState implements Store<RoomSnapshot> {
 			restriction,
 		};
 	}
+}
+
+/** @internal The state for somebody of whom nothing is known, as a server draws it. */
+export function stateOf(info: RoomInfo): RoomSnapshot {
+	const may = (policy: Policy): boolean => !info.closed && policy === 'anyone';
+	return {
+		info,
+		error: null,
+		closed: info.closed,
+		canWrite: may(info.write),
+		canReact: may(info.react),
+		canPin: false,
+		pins: info.pins,
+		restriction: null,
+	};
 }

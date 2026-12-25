@@ -3,6 +3,7 @@ import {
 	type FileLimits,
 	type Flux,
 	type FluxError,
+	type InitialRoom,
 	isErased,
 	isFluxError,
 	type Message,
@@ -69,6 +70,13 @@ export abstract class RoomElement extends FluxElement {
 	/** @internal Every message that is shown. */
 	protected abstract shown(): Iterable<Message>;
 
+	/** @internal What a server read already. */
+	protected get initial(): InitialRoom | null {
+		return null;
+	}
+	/** @internal And whether nothing of it needs to be read again. */
+	protected fresh = false;
+
 	/** @internal */
 	protected start(flux: Flux): void {
 		const name = this.getAttribute('room')!;
@@ -90,12 +98,13 @@ export abstract class RoomElement extends FluxElement {
 		});
 		this.watch(room.state);
 		this.watch(flux.session);
-		room.info().catch(() => {}); // the state has the error
+		this.fresh = this.initial !== null && room.prime(this.initial);
+		if (!this.fresh) room.info().catch(() => {}); // the state has the error
 	}
 
 	/** @internal */
 	protected override beforeDraw(): void {
-		const had = this.shadowRoot!.activeElement;
+		const had = this.shadowRoot?.activeElement ?? null;
 		this.#had = had && { row: had.closest<HTMLElement>('.message') };
 		if (!this.inRoom) return;
 		this.state = this.inRoom.state.getSnapshot();

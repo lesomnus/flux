@@ -1,3 +1,4 @@
+import { type InitialCounts, isFresh } from './initial.ts';
 import { Api } from './api.ts';
 import { BoardReads, type MentionPage, type PageQuery, type RoomPage, type RoomsQuery } from './board.ts';
 import type { CountList } from './counts.ts';
@@ -129,6 +130,7 @@ export class Flux {
 				changed: (room, change) => reads.changed(room, change),
 				replaced: (room) => reads.replaced(room),
 				search: (room, q, query) => reads.search(q, room, query),
+				counted: (count) => reads.counter.prime(count),
 			});
 
 		let me = sessions.participant?.id;
@@ -177,6 +179,15 @@ export class Flux {
 	/** The same as a store, which follows the writes this page hears of. Nothing is read before its `refresh()`. */
 	countList(names: readonly string[]): CountList {
 		return this.#reads.countList(names);
+	}
+
+	/**
+	 * Has the counts begin with what a server read, where nothing is known. Returns whether
+	 * that will do, or `refresh()` of a list should be called as if there were none.
+	 */
+	primeCounts(initial: InitialCounts): boolean {
+		for (const c of initial.counts) this.#reads.counter.prime(c);
+		return isFresh(initial);
 	}
 
 	/**

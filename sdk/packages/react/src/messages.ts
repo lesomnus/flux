@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { useFlux } from './context.ts';
 import { useStore } from './use-store.ts';
 
-/** `order`, `thread`, `limit` and `hold`; see `ListOptions` of the core. */
+/** `order`, `thread`, `limit`, `hold` and `initial`; see `ListOptions` of the core. */
 export interface UseMessagesOptions extends ListOptions {
 	/**
 	 * Follow the room over the socket while mounted. What is shown changes in place, and
@@ -31,11 +31,12 @@ export interface MessagesState extends ListSnapshot {
  */
 export function useMessages(name: string, options: UseMessagesOptions = {}): MessagesState {
 	const room = useFlux().room(name);
-	const { order = 'new', thread = null, limit = 50, live = false, hold = live } = options;
+	const { order = 'new', thread = null, limit = 50, live = false, hold = live, initial } = options;
 	const { list, loadMore, refresh, showNew } = useMemo(() => {
-		const list = room.list({ order, thread, limit, hold });
+		const list = room.list({ order, thread, limit, hold, initial });
 		return { list, loadMore: () => list.loadMore(), refresh: () => list.refresh(), showNew: () => list.showNew() };
-	}, [room, order, thread, limit, hold]);
+		// Another object with the same in it, as a render makes, is no reason to begin anew.
+	}, [room, order, thread, limit, hold, initial?.at]);
 	const snapshot = useStore(list);
 	useEffect(() => void list.load(), [list]);
 	useEffect(() => {
