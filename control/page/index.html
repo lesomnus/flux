@@ -3,34 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>flux</title>
-<style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; }
-  pre { background: #8882; padding: 1rem; overflow: auto; }
-</style>
+<link rel="stylesheet" href="/page.css">
 <h1>flux</h1>
-<p id="who">…</p>
-<pre id="me" hidden></pre>
-<form method="post" action="/oidc/logout" id="out" hidden><button>Sign out</button></form>
-<a href="/oidc/login?next=/" id="in" hidden>Sign in</a>
-<script type="module">
-  const call = async (method, body = {}) => {
-    const res = await fetch(`/flux.${method}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'connect-protocol-version': '1' },
-      body: JSON.stringify(body),
-    })
-    const v = await res.json()
-    if (!res.ok) throw Object.assign(new Error(v.message), { code: v.code })
-    return v
-  }
-  const $ = id => document.getElementById(id)
-  try {
-    const me = await call('StaffService/Me')
-    $('who').textContent = `Signed in as ${me.holderName || me.holderAlias} of ${me.tenantName || me.tenantAlias}${me.operator ? ', running this deployment' : ''}.`
-    $('me').textContent = JSON.stringify(me, null, 2)
-    $('me').hidden = $('out').hidden = false
-  } catch (e) {
-    $('who').textContent = e.code === 'unauthenticated' ? 'Nobody is signed in.' : e.message
-    $('in').hidden = false
-  }
-</script>
+<p>This control plane runs, and has no console: <code>console.dir</code> in its configuration names none.</p>
+<p><a href="/oidc/login?next=/">Sign in</a></p>
+<form method="post" action="/oidc/logout"><button>Sign out</button></form>

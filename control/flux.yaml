@@ -45,6 +45,13 @@ directory:
 #   lifetime: 12h
 #   idle: 1h
 
+# The pages people work in: console/ of the repository, built (`npm run build`).
+#
+# console:
+#   dir: ../console/dist
+#   message_server: https://msg.example.com   # as a browser reaches it
+#   roster: https://{tenant}.id.example.com   # where people and roles are managed
+
 client:
   addr: "localhost:50061"
   auth:
