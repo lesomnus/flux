@@ -176,6 +176,8 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
   sees every tenant.
 - The control plane has no rates for boards yet, so all have the defaults. `room_list` is
   off until it answers `roomList` among a board's `features`.
+  The same goes for `moderation`: rooms, blocklists and webhooks can be set over
+  `/v1/admin`, but a board's own `mode`, `reports`, `hide_after`, `max_links` and `repeat` cannot.
 
 ### The whole product
 
