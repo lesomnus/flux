@@ -1,0 +1,252 @@
+// A control plane and a message server that live in memory, with as much of each
+// as the pages ask for.
+
+import { create } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
+import { Anonymity, type Board, BoardSchema, Preset, Who } from '../gen/app/board_pb.js';
+import { BoardService } from '../gen/app/board_svc_pb.js';
+import { KeyAlg, type OperatorKey, OperatorKeySchema } from '../gen/app/operator_key_pb.js';
+import { OperatorKeyService } from '../gen/app/operator_key_svc_pb.js';
+import { StaffMeResponseSchema, StaffPassResponseSchema, StaffService } from '../gen/app/staff_pb.js';
+import { TenantSecretSchema } from '../gen/app/tenant_secret_pb.js';
+import { TenantSecretService } from '../gen/app/tenant_secret_svc_pb.js';
+import { HolderSchema } from '../gen/flux/payday/holder_pb.js';
+import { HolderService } from '../gen/flux/payday/holder_svc_pb.js';
+import { type Tenant, TenantSchema } from '../gen/flux/payday/tenant_pb.js';
+import { TenantService } from '../gen/flux/payday/tenant_svc_pb.js';
+import type { Ban, Event, Grant, LogEntry, Room } from '../src/api/admin.ts';
+import { bytes, uuid } from '../src/api/ids.ts';
+
+export const acme = '01a2ab09-95f6-8347-b601-6d4d73677de3';
+export const blog = '00000000-0000-8000-8007-000000000001';
+export const ann = `p_${'a'.repeat(26)}`;
+const alice = '01a2ab09-0000-8000-8002-000000000001';
+
+const id = (v: string) => bytes(v) as Uint8Array;
+const now = () => timestampFromDate(new Date());
+let made = 100;
+const fresh = () => id(`00000000-0000-8000-8007-${String(++made).padStart(12, '0')}`);
+
+export type As = 'admin' | 'moderator' | 'operator';
+
+export interface Fakes {
+	transport: ReturnType<typeof createRouterTransport>;
+	fetch: typeof fetch;
+	boards: Board[];
+	keys: OperatorKey[];
+	tenants: Tenant[];
+	rooms: Room[];
+	events: Event[];
+	bans: Ban[];
+	grants: Grant[];
+	log: LogEntry[];
+	/** What the message server was asked: `POST /tenants/... {json}`. */
+	asked: string[];
+	/** Every call of the control plane that changes something. */
+	did: [string, unknown][];
+	/** Passes that are good; the first is what the next Pass gives. */
+	passes: string[];
+}
+
+export function room(name: string, v: Partial<Room> = {}): Room {
+	const write = v.write ?? null;
+	const react = v.react ?? null;
+	return {
+		board: blog,
+		room: name,
+		head_seq: 2,
+		floor_seq: 1,
+		events: 2,
+		bytes: 2048,
+		closed: false,
+		created_at: '2026-12-01T00:00:00Z',
+		last_activity: '2026-12-25T00:00:00Z',
+		...v,
+		write,
+		react,
+		effective: { write: write ?? 'anyone', react: react ?? 'anyone' },
+	};
+}
+
+export function message(seq: number, body: string, v: Partial<Event> = {}): Event {
+	return {
+		id: `0199c3f4-0000-7000-8000-${String(seq).padStart(12, '0')}`,
+		seq,
+		type: 'm.message',
+		ts: '2026-12-25T00:00:00Z',
+		sender: { id: ann, kind: 'anon', name: 'anon-7f3a' },
+		body,
+		content: null,
+		target: null,
+		thread: null,
+		redacted: false,
+		reactions: {},
+		reply_count: 0,
+		edited_seq: null,
+		...v,
+	};
+}
+
+export function fakes(as: As = 'admin'): Fakes {
+	const tenant = create(TenantSchema, { id: id(acme), alias: 'acme', name: 'Acme', dateCreated: now() });
+	const f: Fakes = {
+		boards: [create(BoardSchema, { id: id(blog), tenant, alias: 'blog', name: 'The blog', preset: Preset.COMMENTS, anonymity: Anonymity.BOARD, write: Who.ANYONE, react: Who.ANYONE, publicRead: true, origins: {}, retention: {}, features: { typing: false, presence: false }, dateUpdated: now(), dateCreated: now() })],
+		keys: [],
+		tenants: [tenant],
+		rooms: [room('post-1'), room('news/2027', { write: 'writers', react: 'anyone' })],
+		events: [message(1, 'First!'), message(2, 'Buy my pills', { sender: { id: ann, kind: 'anon', name: 'spammer' } })],
+		bans: [],
+		grants: [],
+		log: [],
+		asked: [],
+		did: [],
+		passes: ['fxp_1'],
+		transport: undefined as never,
+		fetch: undefined as never,
+	};
+	const refused = (what: string) => new ConnectError(what, Code.PermissionDenied);
+	const idOf = (ref?: { key: { case?: string; value?: unknown } }) => uuid(ref?.key.value as Uint8Array);
+	const board = (ref?: Parameters<typeof idOf>[0]) => {
+		const b = f.boards.find((v) => uuid(v.id) === idOf(ref));
+		if (!b) throw new ConnectError('no such board', Code.NotFound);
+		return b;
+	};
+
+	f.transport = createRouterTransport(({ service }) => {
+		service(StaffService, {
+			me: () =>
+				create(StaffMeResponseSchema, {
+					holder: id(alice),
+					holderAlias: as === 'moderator' ? 'mia' : 'alice',
+					tenant: id(acme),
+					tenantAlias: 'acme',
+					tenantName: 'Acme',
+					operator: as === 'operator',
+					methods: as === 'moderator' ? ['/flux.BoardService/Get', '/flux.BoardService/List', '/flux.HolderService/List', '/flux.Permission/Moderate'] : ['/flux.*/*'],
+				}),
+			pass: () => create(StaffPassResponseSchema, { pass: f.passes[0], dateExpired: timestampFromDate(new Date(Date.now() + 300_000)) }),
+		});
+		service(BoardService, {
+			list: () => ({ items: f.boards }),
+			get: (r) => board(r.ref),
+			add: (r) => {
+				f.did.push(['add', r]);
+				if (f.boards.some((b) => b.alias === r.alias)) throw new ConnectError('that alias is taken', Code.AlreadyExists);
+				const b = create(BoardSchema, { ...r, $typeName: undefined, id: fresh(), tenant, dateUpdated: now(), dateCreated: now() } as never);
+				f.boards.push(b);
+				return b;
+			},
+			update: (r) => {
+				f.did.push(['update', r]);
+				const b = board(r.ref);
+				if (r.dateUpdated && b.dateUpdated && r.dateUpdated.seconds !== b.dateUpdated.seconds) throw new ConnectError('written since', Code.Aborted);
+				Object.assign(b, Object.fromEntries(Object.entries(r).filter(([k]) => !['$typeName', 'ref', 'dateUpdated'].includes(k))));
+				return b;
+			},
+			erase: (r) => {
+				f.did.push(['erase', r]);
+				f.boards = f.boards.filter((b) => uuid(b.id) !== uuid(r.key.value as Uint8Array));
+				return { erased: true };
+			},
+		});
+		service(OperatorKeyService, {
+			list: () => ({ items: f.keys }),
+			issue: (r) => {
+				f.did.push(['issue', r]);
+				const key = create(OperatorKeySchema, { id: fresh(), name: r.name, alg: r.alg, publicKey: r.publicKey, dateCreated: now() });
+				f.keys.push(key);
+				return { key, kid: uuid(key.id), secret: r.alg === KeyAlg.HS256 ? 'fxs_once' : '' };
+			},
+			erase: (r) => {
+				f.did.push(['revoke', r]);
+				f.keys = f.keys.filter((k) => uuid(k.id) !== uuid(r.key.value as Uint8Array));
+				return { erased: true };
+			},
+		});
+		service(HolderService, { list: () => ({ items: [create(HolderSchema, { id: id(alice), alias: 'alice', name: 'Alice', dateCreated: now() })] }) });
+		service(TenantService, {
+			list: () => ({ items: f.tenants }),
+			get: () => tenant,
+			close: (r) => {
+				if (as !== 'operator') throw refused('for whoever runs this deployment');
+				f.did.push(['close', r]);
+				tenant.dateClosed = now();
+				return tenant;
+			},
+			reopen: () => {
+				tenant.dateClosed = undefined;
+				return tenant;
+			},
+		});
+		service(TenantSecretService, {
+			get: () => create(TenantSecretSchema, {}),
+			rotate: (r) => {
+				f.did.push(['rotate', r]);
+				return {};
+			},
+		});
+	});
+
+	const json = (status: number, body: unknown) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+	const no = (status: number, code: string, message: string) => json(status, { error: { code, message } });
+	f.fetch = async (input, init = {}) => {
+		const url = new URL(String(input), 'http://console.test');
+		if (url.pathname === '/console.json') return json(200, { messageServer: 'https://msg.test', roster: 'https://{tenant}.id.test', version: 'v0', signIn: true, issuer: 'https://id.test', directory: true });
+		const path = decodeURIComponent(url.pathname.replace('/v1/admin', ''));
+		const body = init.body ? JSON.parse(String(init.body)) : undefined;
+		f.asked.push(`${init.method} ${path}${url.search}${body ? ` ${JSON.stringify(body)}` : ''}`);
+		const token = new Headers(init.headers).get('authorization')?.replace('Bearer ', '') ?? '';
+		if (!f.passes.includes(token)) return no(401, 'unauthenticated', 'nobody has this credential');
+
+		const call = `${init.method} ${path}`;
+		const named = (name: string) => f.rooms.find((r) => r.room === name);
+		let m: RegExpExecArray | null;
+		if (call === `GET /boards/${blog}/rooms`) return json(200, { rooms: f.rooms.filter((r) => r.room.startsWith(url.searchParams.get('prefix') ?? '')) });
+		if ((m = /^POST \/boards\/[^/]+\/rooms\/(.+)\/events\/([^/]+)\/redact$/.exec(call))) {
+			const e = f.events.find((v) => v.id === m?.[2]);
+			if (!e) return no(404, 'not_found', 'no such event');
+			Object.assign(e, { redacted: true, body: null });
+			return json(200, { event: message(9, '', { type: 'm.redaction' }) });
+		}
+		if ((m = /^GET \/boards\/[^/]+\/rooms\/(.+)\/events$/.exec(call))) return json(200, { events: [...f.events].reverse(), head_seq: 2, floor_seq: 1 });
+		if ((m = /^(GET|PATCH|DELETE) \/boards\/[^/]+\/rooms\/(.+)$/.exec(call))) {
+			const name = m[2] ?? '';
+			if (m[1] === 'PATCH') {
+				const r = room(name, { ...named(name), ...body });
+				f.rooms = [...f.rooms.filter((v) => v.room !== name), r];
+				return json(200, r);
+			}
+			if (!named(name)) return no(404, 'not_found', 'no such room');
+			if (m[1] === 'GET') return json(200, named(name));
+			f.rooms = f.rooms.filter((r) => r.room !== name);
+			return json(204, null);
+		}
+		if (call.endsWith('/usage'))
+			return json(200, { from: url.searchParams.get('from'), to: url.searchParams.get('to'), totals: { rooms: 2, events: 4, bytes: 4096, last_activity: null }, days: [{ day: url.searchParams.get('to'), events: 4, bytes: 4096, active: 1 }] });
+		if (call === `GET /tenants/${acme}/bans`) return json(200, { bans: f.bans });
+		if (call === `POST /tenants/${acme}/bans`) {
+			const b: Ban = { id: f.bans.length + 1, participant: body.participant ?? ann, name: 'spammer', board: null, room: null, reason: null, expires_at: null, created_by: `staff/${alice}`, created_at: new Date().toISOString(), ...body };
+			f.bans.push(b);
+			return json(200, b);
+		}
+		if ((m = /^DELETE \/tenants\/[^/]+\/bans\/(\d+)$/.exec(call))) {
+			f.bans = f.bans.filter((b) => b.id !== Number(m?.[1]));
+			return json(204, null);
+		}
+		if (call === `GET /tenants/${acme}/grants`) return json(200, { grants: f.grants });
+		if (call === `POST /tenants/${acme}/grants`) {
+			const g: Grant = { id: f.grants.length + 1, participant: body.participant ?? ann, name: null, room: null, created_by: `staff/${alice}`, created_at: new Date().toISOString(), ...body };
+			f.grants.push(g);
+			return json(200, g);
+		}
+		if (call === `GET /tenants/${acme}/participants`) return json(200, { participants: [{ id: ann, kind: 'anon', name: 'spammer', user: null, first_seen: '2026-12-01T00:00:00Z', last_seen: '2026-12-02T00:00:00Z' }] });
+		if (call === `GET /tenants/${acme}/participants/${ann}`) return json(200, { participant: { id: ann, kind: 'anon', name: 'spammer', user: null, first_seen: '2026-12-01T00:00:00Z', last_seen: '2026-12-02T00:00:00Z' }, bans: f.bans, grants: f.grants, events: [] });
+		if (call === `GET /tenants/${acme}/participants/${ann}/events`) return json(200, { events: [{ board: blog, room: 'post-1', event: message(2, 'Buy my pills') }] });
+		if (call === `GET /tenants/${acme}/log`) return json(200, { log: f.log });
+		if (call === 'GET /tenants') return json(200, { tenants: [{ tenant: acme, rooms: 2, events: 4, bytes: 4096, last_activity: '2026-12-25T00:00:00Z' }] });
+		if (call === 'GET /stats') return json(200, { node: 'n1', version: 'v0', go: 'go1.27', bus: 'local', started_at: '', uptime_seconds: 3600, goroutines: 12, connections: 3, subscriptions: 4, rooms: 2, database: { max: 20, total: 8, in_use: 1, idle: 7, acquires: 10, waited: 0, acquire_ms: 5 } });
+		return no(404, 'not_found', `the fake has no ${call}`);
+	};
+	return f;
+}

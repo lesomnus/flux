@@ -43,6 +43,15 @@ jobs:
           v=$(cd "$GITHUB_WORKSPACE/control" && go list -m -f '{{.Version}}' github.com/lesomnus/roster)
           GOBIN="$RUNNER_TEMP/bin" go install "github.com/lesomnus/roster/cmd/roster@$v"
       - run: go tool pd gen --check .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: control/ts/package-lock.json
+      - name: the console's client is up to date
+        run: |
+          (cd ts && npm ci)
+          PATH="$PWD/ts/node_modules/.bin:$PATH" go tool pd gen --check --ts .
       - run: go build ./...
       - run: go vet ./...
       # SQLite, as `go test` is without a database.
