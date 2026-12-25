@@ -149,6 +149,56 @@ describe('calls', () => {
 		expect(asked).toHaveLength(calls.length);
 	});
 
+	it('are about one board the same way, without naming it again', async () => {
+		const { admin, asked } = client([{ events: [], bans: [], grants: [], held: [], results: [], reports: [], webhooks: [], deliveries: [] }]);
+		const b = admin.board('a/b');
+		const B = '/boards/a%2Fb';
+		const calls: [() => Promise<unknown>, string, unknown?][] = [
+			[() => b.grants({ user: 'ada', role: 'writer' }).page(), `GET ${B}/grants?user=ada&role=writer`],
+			[() => b.grant({ user: 'ada', role: 'writer', room: 'r' }), `POST ${B}/grants`, { user: 'ada', role: 'writer', room: 'r' }],
+			[() => b.revoke(7), `DELETE ${B}/grants/7`],
+			[() => b.bans().page(), `GET ${B}/bans`],
+			[() => b.bans({ kind: 'mute', room: 'r' }).page(), `GET ${B}/bans?kind=mute&room=r`],
+			[() => b.ban({ participant: 'p_a', expiresAt: new Date(0) }), `POST ${B}/bans`, { participant: 'p_a', kind: 'ban', expires_at: '1970-01-01T00:00:00.000Z' }],
+			[() => b.mute({ user: 'ada', room: 'r', reason: 'spam' }), `POST ${B}/bans`, { user: 'ada', room: 'r', kind: 'mute', reason: 'spam' }],
+			[() => b.shadowBan({ participant: 'p_a' }), `POST ${B}/bans`, { participant: 'p_a', kind: 'shadow' }],
+			[() => b.unban(3), `DELETE ${B}/bans/3`],
+			[() => b.participant({ user: '42' }), `GET ${B}/participants/user%3A42`],
+			[() => b.participantEvents('p_a', { limit: 2 }).page(), `GET ${B}/participants/p_a/events?limit=2`],
+			[() => b.search({ q: 'a b', room: 'r', user: '4' }).page(), `GET ${B}/search?q=a+b&room=r&user=4`],
+			[() => b.held({ cause: 'shadow', room: 'r' }).page(), `GET ${B}/held?cause=shadow&room=r`],
+			[() => b.approve([12, { id: 13 }]), `POST ${B}/held/approve`, { ids: [12, 13] }],
+			[() => b.reject(12, { reason: 'spam' }), `POST ${B}/held/reject`, { ids: [12], reason: 'spam' }],
+			[() => b.reports({ room: 'r' }).page(), `GET ${B}/reports?room=r`],
+			[() => b.webhooks(), `GET ${B}/webhooks`],
+			[() => b.addWebhook({ url: 'https://x', kinds: ['room.closed'] }), `POST ${B}/webhooks`, { url: 'https://x', kinds: ['room.closed'] }],
+			[() => b.setWebhook(4, { disabled: false }), `PATCH ${B}/webhooks/4`, { disabled: false }],
+			[() => b.deleteWebhook(4), `DELETE ${B}/webhooks/4`],
+			[() => b.testWebhook(4), `POST ${B}/webhooks/4/test`],
+			[() => b.deliveries(4, { limit: 2 }).page(), `GET ${B}/webhooks/4/deliveries?limit=2`],
+		];
+		for (const [call, want, body] of calls) {
+			await call().catch((e: unknown) => {
+				if (e instanceof FluxAdminError) throw e;
+			});
+			expect(`${asked.at(-1)!.method} ${asked.at(-1)!.url}`).toBe(want);
+			expect(asked.at(-1)!.body).toEqual(body);
+		}
+		expect(asked).toHaveLength(calls.length);
+
+		// Only the types are looked at, by `npm run typecheck`.
+		void (() => {
+			// @ts-expect-error the path has the board
+			b.ban({ participant: 'p_a', board: 'blog' });
+			// @ts-expect-error the path has the board
+			b.held({ board: 'blog' });
+			// @ts-expect-error a role of the tenant's calls needs one
+			admin.tenant('t').grant({ user: 'ada', role: 'writer' });
+			// @ts-expect-error nobody is named
+			b.ban({ reason: 'spam' });
+		});
+	});
+
 	it('name fields like the types do, and leave what sites and visitors wrote', async () => {
 		const event = { id: 'e', edited_seq: 3, body: null, content: { my_key: 1 }, reactions: { a_b: 1 } };
 		const { admin } = client([{ events: [{ board: 'b', room: 'r', event }] }]);

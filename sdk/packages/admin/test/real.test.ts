@@ -12,13 +12,16 @@ let target: TestTarget;
 let ann: FluxAdmin;
 let moe: FluxAdmin;
 let operator: FluxAdmin;
+/** An admin of `held` and of the boards that begin with `s` alone. */
+let app: FluxAdmin;
 let people: TenantAdmin;
 const open: Flux[] = [];
 beforeAll(async () => {
 	target = await startTarget();
 	const { staff, url } = target;
 	if (!staff) return;
-	[ann, moe, operator] = [staff.admin, staff.moderator, staff.operator].map((token) => createFluxAdmin({ url, token })) as [
+	[ann, moe, operator, app] = [staff.admin, staff.moderator, staff.operator, staff.limited].map((token) => createFluxAdmin({ url, token })) as [
+		FluxAdmin,
 		FluxAdmin,
 		FluxAdmin,
 		FluxAdmin,
@@ -54,7 +57,7 @@ async function all<T>(lines: AsyncIterable<T>): Promise<T[]> {
 
 describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 	it('knows who calls, and what they may not', async () => {
-		expect(await ann.me()).toEqual({ id: 'ann', operator: false, tenant: target.staff!.tenant, role: 'admin' });
+		expect(await ann.me()).toEqual({ id: 'ann', operator: false, tenant: target.staff!.tenant, role: 'admin', boards: null });
 		expect(await moe.me()).toMatchObject({ role: 'moderator' });
 		expect(await operator.me()).toMatchObject({ operator: true, tenant: null });
 		const nobody = createFluxAdmin({ url: target.url, token: 'nobody' });
@@ -335,6 +338,106 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		expect(await staff.dismiss(m)).toMatchObject({ type: 'm.release', target: m.id });
 		await until(() => [a, late].every((r) => !seen(r).hidden && seen(r).body === 'edgy'));
 		await expect(staff.dismiss(m)).rejects.toMatchObject({ code: 'already' });
+	});
+
+	it('has a credential of some boards see and change those alone', async () => {
+		const tenant = target.staff!.tenant;
+		expect(await app.me()).toEqual({ id: 'app', operator: false, tenant, role: 'admin', boards: ['held', 's*'] });
+
+		// Nothing of the whole tenant, also where a board would narrow it down, and no other board.
+		const T = app.tenant(tenant);
+		const whole = [
+			() => T.bans({ board: target.held }).page(),
+			() => T.ban({ user: 'x', board: target.held }),
+			() => T.held({ board: target.held }).page(),
+			() => T.participants().page(),
+			() => T.webhooks(),
+			() => T.log().page(),
+			() => T.purgeParticipant({ user: 'x' }, { board: target.held }),
+		];
+		for (const call of whole) await expect(call()).rejects.toMatchObject({ code: 'forbidden', status: 403 });
+		for (const id of [target.chat, 'nope']) {
+			const other = app.board(id);
+			for (const call of [() => other.bans().page(), () => other.ban({ user: 'x' }), () => other.held().page(), () => other.rooms().page()]) {
+				await expect(call()).rejects.toMatchObject({ code: 'not_found', status: 404 });
+			}
+		}
+
+		// The same person on a board of theirs and on another, where a message waits, too.
+		const name = freshRoom();
+		await ann.board(target.chat).room(name).set({ moderation: 'hold_all' });
+		const seed = crypto.randomUUID();
+		const [here, there] = [visitor({ board: target.held, seed }), visitor({ seed })];
+		const participant = await idOf(here);
+		expect(await idOf(there)).toBe(participant);
+		const board = app.board(target.held);
+		await there.room(name).send('there');
+		await expect(board.participant(participant)).rejects.toMatchObject({ code: 'not_found' });
+		await here.room(name).send('here');
+
+		const queue = await board.held({ participant }).take(9);
+		expect(queue).toMatchObject([{ board: target.held, room: name, event: { body: 'here', held: true } }]);
+		const [theirs] = await people.held({ board: target.chat, participant }).take(9);
+		expect(await board.approve([theirs!, queue[0]!])).toMatchObject([
+			{ id: theirs!.id, error: { code: 'not_found' } },
+			{ id: queue[0]!.id, event: { seq: 1, body: 'here' } },
+		]);
+		expect(await board.reject(theirs!)).toMatchObject([{ error: { code: 'not_found' } }]);
+		expect(await people.held({ board: target.chat, participant }).take(9)).toHaveLength(1);
+
+		// A ban holds on that board alone; one that another made elsewhere is not to be seen or lifted.
+		const elsewhere = await people.mute({ participant, board: target.chat, room: 'elsewhere' });
+		const ban = await board.ban({ participant, reason: 'spam', expiresAt: inAnHour() });
+		expect(ban).toMatchObject({ kind: 'ban', board: target.held, room: null, createdBy: 'staff/app' });
+		await expect(here.room(name).send('again')).rejects.toMatchObject({ code: 'banned' });
+		await there.room(name).send('still here');
+		expect((await board.bans({ participant }).take(9)).map((b) => b.id)).toEqual([ban.id]);
+		await expect(board.unban(elsewhere)).rejects.toMatchObject({ code: 'not_found' });
+		const grant = await board.grant({ participant, role: 'writer', room: name });
+		expect(grant).toMatchObject({ board: target.held, room: name });
+
+		expect(await board.participant(participant)).toMatchObject({
+			participant: { id: participant, kind: 'anon', firstSeen: null, lastSeen: null },
+			bans: [{ id: ban.id }],
+			grants: [{ id: grant.id }],
+			events: [{ board: target.held, event: { body: 'here' } }],
+		});
+		expect((await people.participant(participant)).participant!.lastSeen).toBeTruthy();
+		expect(await board.participantEvents(participant).take(9)).toMatchObject([{ board: target.held }]);
+		await board.revoke(grant);
+		await board.unban(ban);
+		await people.unban(elsewhere);
+
+		// Reports and search.
+		const reported = await visitor({ board: target.strict }).room(name).send('edgy');
+		await visitor({ board: target.strict }).room(name).report(reported, 'rude');
+		expect(await app.board(target.strict).reports({ room: name }).take(9)).toMatchObject([{ count: 1, event: { id: reported.id } }]);
+		const word = `w${crypto.randomUUID().slice(0, 8)}`;
+		await visitor({ board: target.search }).room(name).send(`a ${word}`);
+		expect(await app.board(target.search).search({ q: word, room: name }).take(9)).toMatchObject([{ board: target.search, event: { body: `a ${word}` } }]);
+		await expect(board.search({ q: word }).page()).rejects.toMatchObject({ code: 'forbidden' });
+
+		// Webhooks: that of the tenant hears of this board as well, and is none of theirs. Nobody listens at the address.
+		const url = 'http://host.docker.internal:9/';
+		const all = await people.addWebhook({ url, kinds: ['room.deleted'] });
+		const own = await board.addWebhook({ url, kinds: ['room.deleted'] });
+		try {
+			expect(own).toMatchObject({ board: target.held, secret: expect.any(String) });
+			expect((await board.webhooks()).map((w) => w.id)).toEqual([own.id]);
+			const sent = await board.testWebhook(own);
+			expect(sent).toMatchObject({ kind: 'webhook.test', board: target.held });
+			expect((await board.deliveries(own).take(9)).map((d) => d.id)).toEqual([sent.id]);
+			expect(await board.setWebhook(own, { disabled: true })).toMatchObject({ disabled: true });
+			await expect(board.deliveries(all).page()).rejects.toMatchObject({ code: 'not_found' });
+			await expect(board.deleteWebhook(all)).rejects.toMatchObject({ code: 'not_found' });
+		} finally {
+			await board.deleteWebhook(own);
+			await people.deleteWebhook(all);
+		}
+
+		// Staff of the whole tenant may use the same calls, by their role.
+		expect(await moe.board(target.held).bans({ participant }).take(9)).toEqual([]);
+		await expect(moe.board(target.held).webhooks()).rejects.toMatchObject({ code: 'forbidden' });
 	});
 
 	it('sends webhooks that can be verified', async () => {

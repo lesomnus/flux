@@ -42,6 +42,10 @@ tenants:
       - name: moe
         role: moderator
         token: only-for-tests-staff-moderator-token
+      - name: app
+        role: admin
+        token: only-for-tests-staff-limited-token
+        boards: [held, s*]
   # One test exports and purges it.
   - id: leaving
     secret: only-for-tests-another-secret

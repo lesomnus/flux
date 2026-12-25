@@ -742,6 +742,8 @@ in seconds, 600 by default. `rooms` makes the user a member of up to 50 rooms, f
 who is in them itself. A session that a token opened outlives it, by an hour at
 most by default: that is how long a role taken out of the token still works.
 
+To ban, to review what waits, and to write as the site, the backend has the client below.
+
 ## Administration
 
 ```ts
@@ -758,8 +760,9 @@ for await (const entry of acme.log()) console.log(entry.by, entry.action);
 ```
 
 It has every call of [section 9 of the protocol](../docs/protocol.md#9-administration),
-with fields named the JavaScript way. `admin.board(id)` has rooms, `admin.tenant(id)`
-people, bans, roles and the log; `admin.tenants()`, `usage()` and `stats()` are the
+with fields named the JavaScript way. `admin.board(id)` has rooms and the settings of a board, `admin.tenant(id)`
+the list of people, their personal data and the log. Bans, roles, what waits, reports, search, webhooks and one participant are on both, by the
+same names: of the board alone, or of all boards. `admin.tenants()`, `usage()` and `stats()` are the
 operator's. A list is walked with `for await`, which reads page after page, or read a
 page at a time with `.page()`, which gives `{ items, next }`, or up to a number of
 items with `.take(n)`.
@@ -776,7 +779,52 @@ let pass: string | undefined;
 createFluxAdmin({ url, token: async (refused) => (pass && pass !== refused ? pass : (pass = await getPass())) });
 ```
 
+### An app that shares a tenant
+
+Several apps of one organization may have their boards in one tenant, with the same users. Give each a key and
+a staff token with [`boards`](../docs/msg.md#managing-boards-in-git), so that it signs users in to its own
+boards, and moderates those alone:
+
+```yaml
+tenants:
+  - id: acme
+    keys:
+      - { kid: posts-2026, alg: HS256, secret_file: posts-signing, boards: [posts-*] }
+    staff:
+      - { name: posts-backend, role: admin, token_file: posts-backend, boards: [posts-*] }
+```
+
+The backend of the app then needs `@lesomnus/flux-server` to sign, and `@lesomnus/flux-admin` for the rest:
+
+```ts
+import { createFluxAdmin } from '@lesomnus/flux-admin';
+import { signUserToken } from '@lesomnus/flux-server';
+
+const userToken = signUserToken({ key: process.env.FLUX_KEY!, kid: 'posts-2026', alg: 'HS256', sub: user.id, name: user.name });
+
+const board = createFluxAdmin({ url, token: process.env.FLUX_STAFF_TOKEN! }).board('posts-comments');
+await board.ban({ user: user.id, reason: 'spam', expiresAt: new Date(Date.now() + 86_400_000) });
+for await (const item of board.held()) {
+	const [result] = isFine(item.event.body) ? await board.approve(item) : await board.reject(item);
+	if (result!.error) console.warn(result!.error.code);
+}
+await board.room('post-42').post({ body: 'Comments close tonight' });
+await board.room('post-42').setMembers({ add: [{ user: user.id }] });
+await board.room('post-42').delete();
+```
+
+- **It can** do all of `admin.board(id)` for its boards, by its role: with `moderator` it bans and reviews, but posting as the site,
+  members, deleting a room, roles, webhooks and settings take `admin`. No call takes a `board`, as the path has it.
+- **It cannot** do anything of `admin.tenant(id)`, not even with a `board`: that is `forbidden`. So the list of participants,
+  `purgeParticipant`, `exportParticipant`, `eraseParticipant`, `export`, the log, and bans, webhooks and emoji for all boards are
+  for somebody with a token of the whole tenant. To remove what one person wrote, redact message by message with `board.participantEvents(who)`.
+- Another board is `not_found`, whether there is one or not. `(await admin.me()).boards` says which it is for, and is null for a token of the whole tenant.
+- A ban of the whole tenant holds on its boards, and is not in `board.bans()` nor to be lifted there. `board.webhooks()` leaves out those for all boards, too.
+- `board.participant(who)` is what this board knows: `firstSeen` and `lastSeen` are null, and it is `not_found` for who is only on others.
+
 ### Moderating
+
+On one board, `admin.board('blog')` has the same calls, without `board`.
 
 ```ts
 const acme = admin.tenant('acme');

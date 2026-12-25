@@ -47,8 +47,8 @@ export interface TestTarget {
 	userToken(sub: string, claims?: { name?: string; roles?: string[]; rooms?: string[] }): string;
 	/** The same, with a key that is for `pinned` and for boards that begin with `ne` alone. */
 	limitedToken(sub: string): string;
-	/** Credentials of the administration API; null for the fake, which has none. */
-	staff: { admin: string; moderator: string; operator: string; tenant: string } | null;
+	/** Credentials of the administration API; null for the fake, which has none. `limited` is an admin of `held` and of boards that begin with `s` alone. */
+	staff: { admin: string; moderator: string; limited: string; operator: string; tenant: string } | null;
 	stop(): Promise<void>;
 }
 
@@ -95,6 +95,7 @@ export async function startTarget(): Promise<TestTarget> {
 	const staff = {
 		admin: 'only-for-tests-staff-admin-token',
 		moderator: 'only-for-tests-staff-moderator-token',
+		limited: 'only-for-tests-staff-limited-token',
 		operator: 'only-for-tests-operator-token-0123',
 		tenant: 'sdk',
 	};

@@ -18,6 +18,11 @@ export interface Me {
 	/** Null for the operator. */
 	readonly tenant: string | null;
 	readonly role: StaffRole;
+	/**
+	 * The boards it is for, as they were set: ids, or how they begin and a `*`. Then
+	 * `admin.tenant()` is `forbidden` and another board `not_found`. Null when it is for the whole tenant.
+	 */
+	readonly boards: readonly string[] | null;
 }
 
 /** Which messages of a room wait for staff, beside those with words that a filter holds. */
@@ -316,10 +321,17 @@ export interface AdminParticipant {
 	readonly lastSeen: string;
 }
 
-/** What is known of a participant. */
-export interface ParticipantDetails {
-	/** Null for somebody who was banned or granted a role and never wrote. */
-	readonly participant: AdminParticipant | null;
+/** Somebody as one board has them. */
+export interface BoardParticipant extends Omit<AdminParticipant, 'firstSeen' | 'lastSeen'> {
+	/** Null, as it is kept for the tenant as a whole. So is `lastSeen`. */
+	readonly firstSeen: string | null;
+	readonly lastSeen: string | null;
+}
+
+/** What is known of a participant: of a tenant, or with a {@link BoardParticipant} on one board. */
+export interface ParticipantDetails<P extends BoardParticipant = AdminParticipant> {
+	/** Null for somebody who was banned or granted a role and never wrote; of a board, for who did nothing there. */
+	readonly participant: P | null;
 	readonly bans: readonly Ban[];
 	readonly grants: readonly Grant[];
 	/** The latest 20. */
@@ -360,6 +372,9 @@ export interface Ban {
 
 /** Names somebody: by participant id, or by the `sub` that the site signs into their user tokens. */
 export type Subject = { participant: string; user?: undefined } | { user: string; participant?: undefined };
+
+/** What a call about one board takes: the same without the `board`, which it has already. */
+export type OfBoard<T> = T extends unknown ? Omit<T, 'board'> : never;
 
 export type GrantInput = Subject & {
 	role: ParticipantRole;

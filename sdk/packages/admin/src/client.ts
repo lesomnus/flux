@@ -11,6 +11,7 @@ import type {
 	BanInput,
 	BansQuery,
 	BoardGuard,
+	BoardParticipant,
 	BoardUsage,
 	BusyRooms,
 	BusyTenants,
@@ -40,6 +41,7 @@ import type {
 	MemberChange,
 	MembersChanged,
 	MessagesQuery,
+	OfBoard,
 	ParticipantDetails,
 	ParticipantsQuery,
 	PlacedEvent,
@@ -149,7 +151,7 @@ export class FluxAdmin {
 		return this.#http.call({ path: '/me', signal });
 	}
 
-	/** The people of a tenant. Calls nobody by itself. */
+	/** A tenant as a whole. Calls nobody by itself. */
 	tenant(id: string): TenantAdmin {
 		return new TenantAdmin(id, this.#http);
 	}
@@ -196,26 +198,28 @@ export type HeldRef = number | { readonly id: number };
 
 const idOf = (x: HeldRef): number => (typeof x === 'number' ? x : x.id);
 
-/** The people of one tenant: roles, bans, and what staff did. */
-export class TenantAdmin {
-	readonly id: string;
+/**
+ * What there is of a tenant and of one of its boards alike: roles, bans, what waits,
+ * reports, search, webhooks, and what is known of somebody. `Where` is how a call names a
+ * board, and `GrantWhere` how a grant does, which has to.
+ */
+export abstract class ScopeAdmin<Where, GrantWhere, Participant extends BoardParticipant> {
 	readonly #http: Http;
 	readonly #path: string;
 
 	/** @internal */
-	constructor(id: string, http: Http) {
-		this.id = id;
+	constructor(path: string, http: Http) {
 		this.#http = http;
-		this.#path = `/tenants/${segment(id)}`;
+		this.#path = path;
 	}
 
 	/** The roles that staff granted, the latest first. */
-	grants(query: GrantsQuery = {}): Pages<Grant> {
-		return list(this.#http, 'grants', `${this.#path}/grants`, query);
+	grants(query?: Where & OfBoard<GrantsQuery>): Pages<Grant> {
+		return list(this.#http, 'grants', `${this.#path}/grants`, query ?? {});
 	}
 
 	/** Role `admin`. Gives a role; granting the same again keeps its `id` and sets who granted it and when anew. It works in open sessions at once. */
-	grant(input: GrantInput, { signal }: CallOptions = {}): Promise<Grant> {
+	grant(input: GrantWhere & OfBoard<GrantInput>, { signal }: CallOptions = {}): Promise<Grant> {
 		return this.#http.call({ method: 'POST', path: `${this.#path}/grants`, body: input, signal });
 	}
 
@@ -226,20 +230,20 @@ export class TenantAdmin {
 	}
 
 	/** The bans, mutes and shadow bans in force, the latest first. */
-	bans(query: BansQuery = {}): Pages<Ban> {
-		return list(this.#http, 'bans', `${this.#path}/bans`, query);
+	bans(query?: Where & OfBoard<BansQuery>): Pages<Ban> {
+		return list(this.#http, 'bans', `${this.#path}/bans`, query ?? {});
 	}
 
 	/**
 	 * Refuses all that a participant sends, and their sessions and live updates.
 	 * One for the same participant and scope replaces the one before.
 	 */
-	ban(input: BanInput, options: CallOptions = {}): Promise<Ban> {
+	ban(input: Where & OfBoard<BanInput>, options: CallOptions = {}): Promise<Ban> {
 		return this.#restrict('ban', input, options);
 	}
 
 	/** Refuses all that a participant sends; they go on reading. */
-	mute(input: BanInput, options: CallOptions = {}): Promise<Ban> {
+	mute(input: Where & OfBoard<BanInput>, options: CallOptions = {}): Promise<Ban> {
 		return this.#restrict('mute', input, options);
 	}
 
@@ -247,7 +251,7 @@ export class TenantAdmin {
 	 * Shows what a participant sends to nobody but them, and does not tell them. It is of a board or of
 	 * the tenant, not of a room. What they send meanwhile is in `held({ cause: 'shadow' })`.
 	 */
-	shadowBan(input: BanInput & { room?: undefined }, options: CallOptions = {}): Promise<Ban> {
+	shadowBan(input: Where & OfBoard<BanInput> & { room?: undefined }, options: CallOptions = {}): Promise<Ban> {
 		return this.#restrict('shadow', input, options);
 	}
 
@@ -257,20 +261,134 @@ export class TenantAdmin {
 		await this.#http.call({ method: 'DELETE', path: `${this.#path}/bans/${segment(id)}`, signal });
 	}
 
-	/** Those who ever wrote. */
-	participants(query: ParticipantsQuery = {}): Pages<AdminParticipant> {
-		return list(this.#http, 'participants', `${this.#path}/participants`, query);
-	}
-
 	/** What is known of one of them. */
-	async participant(who: ParticipantRef, { signal }: CallOptions = {}): Promise<ParticipantDetails> {
-		const p = await this.#http.call<ParticipantDetails>({ path: `${this.#path}/participants/${refOf(who)}`, signal });
+	async participant(who: ParticipantRef, { signal }: CallOptions = {}): Promise<ParticipantDetails<Participant>> {
+		const p = await this.#http.call<ParticipantDetails<Participant>>({ path: `${this.#path}/participants/${refOf(who)}`, signal });
 		return { ...p, events: p.events.map(placed) };
 	}
 
-	/** What they wrote on every board, reactions aside, the latest first. */
+	/** What they wrote, reactions aside, the latest first: on every board of a tenant, or on the one. */
 	participantEvents(who: ParticipantRef, query: ListQuery = {}): Pages<PlacedEvent> {
 		return list(this.#http, 'events', `${this.#path}/participants/${refOf(who)}/events`, query, placed);
+	}
+
+	/**
+	 * Messages with certain words, the newest first, on the boards that have the feature
+	 * `search`. A page may have none and still have a `next`, which walking takes care of.
+	 * Common words over a large tenant may take too long (`unavailable`): name a board.
+	 * Of a board without the feature it is `forbidden`.
+	 */
+	search(input: Where & OfBoard<SearchQuery>): Pages<FoundEvent, SearchPage<FoundEvent>> {
+		const { signal, cursor, ...query }: OfBoard<SearchQuery> = input;
+		return new Pages<FoundEvent, SearchPage<FoundEvent>>(async (cursor) => {
+			const { results, complete, next } = await this.#http.call<{ results: FoundEvent[]; complete: boolean; next?: string }>({
+				path: `${this.#path}/search`,
+				query: { ...query, cursor },
+				signal,
+			});
+			return { items: results.map((r) => ({ ...placed(r), matches: r.matches ?? [] })), complete, next: next || null };
+		}, cursor);
+	}
+
+	/** What waits for staff, the oldest first. */
+	held(query?: Where & OfBoard<HeldQuery>): Pages<HeldItem> {
+		return list(this.#http, 'held', `${this.#path}/held`, query ?? {}, placed);
+	}
+
+	/**
+	 * Publishes what waits, 100 at most, each at the end of its room. Each is decided
+	 * on its own, so look at the results: one that failed has an `error`.
+	 */
+	approve(items: HeldRef | readonly HeldRef[], options: CallOptions = {}): Promise<HeldResult[]> {
+		return this.#decide('approve', items, options);
+	}
+
+	/** Erases what waits, 100 at most. `reason` is only in the staff log. */
+	reject(items: HeldRef | readonly HeldRef[], options: CallOptions & { reason?: string } = {}): Promise<HeldResult[]> {
+		return this.#decide('reject', items, options);
+	}
+
+	async #decide(
+		what: 'approve' | 'reject',
+		items: HeldRef | readonly HeldRef[],
+		{ reason, signal }: CallOptions & { reason?: string },
+	): Promise<HeldResult[]> {
+		const ids = (Array.isArray(items) ? (items as readonly HeldRef[]) : [items as HeldRef]).map(idOf);
+		const { results } = await this.#http.call<{ results: HeldResult[] }>({
+			method: 'POST',
+			path: `${this.#path}/held/${what}`,
+			body: { ids, reason },
+			signal,
+		});
+		return results.map((r) => (r.event ? { ...r, event: eventOf(r.event) } : r));
+	}
+
+	/**
+	 * The events with open reports, the last to be reported for the first time first.
+	 * `room.dismiss()` and `room.redact()` resolve them.
+	 */
+	reports(query?: Where & OfBoard<ReportsQuery>): Pages<ReportedEvent> {
+		return list(this.#http, 'reports', `${this.#path}/reports`, query ?? {}, placed);
+	}
+
+	/** Role `admin`. All of the tenant's webhooks, or those made for the board alone. */
+	async webhooks({ signal }: CallOptions = {}): Promise<Webhook[]> {
+		return (await this.#http.call<{ webhooks: Webhook[] }>({ path: `${this.#path}/webhooks`, signal })).webhooks;
+	}
+
+	/** Role `admin`. Adds a webhook, 20 for the tenant at most. Its `secret` is never told again. */
+	addWebhook(input: Where & OfBoard<WebhookInput>, { signal }: CallOptions = {}): Promise<Webhook & { readonly secret: string }> {
+		return this.#http.call({ method: 'POST', path: `${this.#path}/webhooks`, body: input, signal });
+	}
+
+	/** Role `admin`. Changes a webhook; `{ disabled: false }` turns one on again. */
+	setWebhook(webhook: number | Webhook, patch: WebhookPatch, { signal }: CallOptions = {}): Promise<Webhook> {
+		return this.#http.call({ method: 'PATCH', path: this.#webhook(webhook), body: patch, signal });
+	}
+
+	/** Role `admin`. */
+	async deleteWebhook(webhook: number | Webhook, { signal }: CallOptions = {}): Promise<void> {
+		await this.#http.call({ method: 'DELETE', path: this.#webhook(webhook), signal });
+	}
+
+	/** Role `admin`. Sends a `webhook.test` now, and says how it went. */
+	testWebhook(webhook: number | Webhook, { signal }: CallOptions = {}): Promise<Delivery> {
+		return this.#http.call({ method: 'POST', path: `${this.#webhook(webhook)}/test`, signal });
+	}
+
+	/** Role `admin`. The deliveries of the last day, the latest first. */
+	deliveries(webhook: number | Webhook, query: ListQuery = {}): Pages<Delivery> {
+		return list(this.#http, 'deliveries', `${this.#webhook(webhook)}/deliveries`, query);
+	}
+
+	#webhook(webhook: number | Webhook): string {
+		return `${this.#path}/webhooks/${segment(typeof webhook === 'number' ? webhook : webhook.id)}`;
+	}
+
+	#restrict(kind: Ban['kind'], { expiresAt, ...input }: OfBoard<BanInput>, { signal }: CallOptions): Promise<Ban> {
+		const expires_at = expiresAt instanceof Date ? expiresAt.toISOString() : expiresAt;
+		return this.#http.call({ method: 'POST', path: `${this.#path}/bans`, body: { ...input, kind, expires_at }, signal });
+	}
+}
+
+/** One tenant: its people, what staff did, and all of its boards at once. A credential of some boards alone is refused all of it, with `forbidden`. */
+export class TenantAdmin extends ScopeAdmin<{ board?: string }, { board: string }, AdminParticipant> {
+	readonly id: string;
+	readonly #http: Http;
+	readonly #path: string;
+
+	/** @internal */
+	constructor(id: string, http: Http) {
+		const path = `/tenants/${segment(id)}`;
+		super(path, http);
+		this.id = id;
+		this.#http = http;
+		this.#path = path;
+	}
+
+	/** Those who ever wrote. */
+	participants(query: ParticipantsQuery = {}): Pages<AdminParticipant> {
+		return list(this.#http, 'participants', `${this.#path}/participants`, query);
 	}
 
 	/**
@@ -370,97 +488,6 @@ export class TenantAdmin {
 		}
 	}
 
-	/**
-	 * Messages with certain words, the newest first, on the boards that have the feature
-	 * `search`. A page may have none and still have a `next`, which walking takes care of.
-	 * Common words over a large tenant may take too long (`unavailable`): name a board.
-	 */
-	search({ signal, cursor, ...query }: SearchQuery): Pages<FoundEvent, SearchPage<FoundEvent>> {
-		return new Pages<FoundEvent, SearchPage<FoundEvent>>(async (cursor) => {
-			const { results, complete, next } = await this.#http.call<{ results: FoundEvent[]; complete: boolean; next?: string }>({
-				path: `${this.#path}/search`,
-				query: { ...query, cursor },
-				signal,
-			});
-			return { items: results.map((r) => ({ ...placed(r), matches: r.matches ?? [] })), complete, next: next || null };
-		}, cursor);
-	}
-
-	/** What waits for staff, the oldest first. */
-	held(query: HeldQuery = {}): Pages<HeldItem> {
-		return list(this.#http, 'held', `${this.#path}/held`, query, placed);
-	}
-
-	/**
-	 * Publishes what waits, 100 at most, each at the end of its room. Each is decided
-	 * on its own, so look at the results: one that failed has an `error`.
-	 */
-	approve(items: HeldRef | readonly HeldRef[], options: CallOptions = {}): Promise<HeldResult[]> {
-		return this.#decide('approve', items, options);
-	}
-
-	/** Erases what waits, 100 at most. `reason` is only in the staff log. */
-	reject(items: HeldRef | readonly HeldRef[], options: CallOptions & { reason?: string } = {}): Promise<HeldResult[]> {
-		return this.#decide('reject', items, options);
-	}
-
-	async #decide(
-		what: 'approve' | 'reject',
-		items: HeldRef | readonly HeldRef[],
-		{ reason, signal }: CallOptions & { reason?: string },
-	): Promise<HeldResult[]> {
-		const ids = (Array.isArray(items) ? (items as readonly HeldRef[]) : [items as HeldRef]).map(idOf);
-		const { results } = await this.#http.call<{ results: HeldResult[] }>({
-			method: 'POST',
-			path: `${this.#path}/held/${what}`,
-			body: { ids, reason },
-			signal,
-		});
-		return results.map((r) => (r.event ? { ...r, event: eventOf(r.event) } : r));
-	}
-
-	/**
-	 * The events with open reports, the last to be reported for the first time first.
-	 * `room.dismiss()` and `room.redact()` resolve them.
-	 */
-	reports(query: ReportsQuery = {}): Pages<ReportedEvent> {
-		return list(this.#http, 'reports', `${this.#path}/reports`, query, placed);
-	}
-
-	/** Role `admin`. All of the tenant's webhooks. */
-	async webhooks({ signal }: CallOptions = {}): Promise<Webhook[]> {
-		return (await this.#http.call<{ webhooks: Webhook[] }>({ path: `${this.#path}/webhooks`, signal })).webhooks;
-	}
-
-	/** Role `admin`. Adds a webhook. Its `secret` is never told again. */
-	addWebhook(input: WebhookInput, { signal }: CallOptions = {}): Promise<Webhook & { readonly secret: string }> {
-		return this.#http.call({ method: 'POST', path: `${this.#path}/webhooks`, body: input, signal });
-	}
-
-	/** Role `admin`. Changes a webhook; `{ disabled: false }` turns one on again. */
-	setWebhook(webhook: number | Webhook, patch: WebhookPatch, { signal }: CallOptions = {}): Promise<Webhook> {
-		return this.#http.call({ method: 'PATCH', path: this.#webhook(webhook), body: patch, signal });
-	}
-
-	/** Role `admin`. */
-	async deleteWebhook(webhook: number | Webhook, { signal }: CallOptions = {}): Promise<void> {
-		await this.#http.call({ method: 'DELETE', path: this.#webhook(webhook), signal });
-	}
-
-	/** Role `admin`. Sends a `webhook.test` now, and says how it went. */
-	testWebhook(webhook: number | Webhook, { signal }: CallOptions = {}): Promise<Delivery> {
-		return this.#http.call({ method: 'POST', path: `${this.#webhook(webhook)}/test`, signal });
-	}
-
-	/** Role `admin`. The deliveries of the last day, the latest first. */
-	deliveries(webhook: number | Webhook, query: ListQuery = {}): Pages<Delivery> {
-		return list(this.#http, 'deliveries', `${this.#webhook(webhook)}/deliveries`, query);
-	}
-
-	#webhook(webhook: number | Webhook): string {
-		return `${this.#path}/webhooks/${segment(typeof webhook === 'number' ? webhook : webhook.id)}`;
-	}
-
 	/** What is stored, and what was written by day. */
 	async usage(query: UsageQuery = {}): Promise<TenantUsage> {
 		const u = await this.#http.call<TenantUsage>({ path: `${this.#path}/usage`, query: days(query), signal: query.signal });
@@ -505,24 +532,25 @@ export class TenantAdmin {
 	log(query: ListQuery = {}): Pages<LogEntry> {
 		return list(this.#http, 'log', `${this.#path}/log`, query);
 	}
-
-	#restrict(kind: Ban['kind'], { expiresAt, ...input }: BanInput, { signal }: CallOptions): Promise<Ban> {
-		const expires_at = expiresAt instanceof Date ? expiresAt.toISOString() : expiresAt;
-		return this.#http.call({ method: 'POST', path: `${this.#path}/bans`, body: { ...input, kind, expires_at }, signal });
-	}
 }
 
-/** One board. */
-export class BoardAdmin {
+/**
+ * One board. All of it is there for a credential of some boards alone. Its bans and roles are
+ * those of the board and its rooms, and its webhooks those made for it: what is of the whole
+ * tenant is not among them, though it holds here too.
+ */
+export class BoardAdmin extends ScopeAdmin<unknown, unknown, BoardParticipant> {
 	readonly id: string;
 	readonly #http: Http;
 	readonly #path: string;
 
 	/** @internal */
 	constructor(id: string, http: Http) {
+		const path = `/boards/${segment(id)}`;
+		super(path, http);
 		this.id = id;
 		this.#http = http;
-		this.#path = `/boards/${segment(id)}`;
+		this.#path = path;
 	}
 
 	/** The rooms that were written to or set up. */
