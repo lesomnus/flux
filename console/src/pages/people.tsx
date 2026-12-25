@@ -406,6 +406,8 @@ function detail(v: object | null, action = ''): string {
 		if (k === 'role' && (x === 'member' || x === 'owner')) return t.members[x];
 		if (k === 'moderation') return t.modes[x as Moderation] ?? String(x);
 		if (k === 'onFailure') return x === 'hold' ? t.guard.hold : t.guard.publishUnchecked;
+		if (k === 'links' || k === 'messages') return x === 'reject' ? t.guard.refuse : x === 'hold' ? t.guard.hold : t.guard.allow;
+		if (k === 'kind') return x === 'pow' ? t.guard.pow : x === 'captcha' ? t.guard.captcha : x === 'none' ? t.common.none : String(x);
 		if (k === 'slowMode') return slowText(Number(x));
 		if (k === 'action') return t.blocklist.actions[x as FilterAction] ?? String(x);
 		if (Array.isArray(x)) return x.join(', ');

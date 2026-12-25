@@ -140,10 +140,12 @@ it('has the log say what the guard became, and who said that a check is away', a
 		const line = { at: '2026-12-25T00:00:00Z', by_name: null, room: null, participant: null, event: null, board: blog };
 		f.log = [
 			{ ...line, id: 1, by: 'staff/x', action: 'set_guard', detail: { slow_mode: 30, flood: { writers: 3, seconds: 60 }, hook: null } },
+			{ ...line, id: 3, by: 'staff/x', action: 'set_guard', detail: { newcomers: { minutes: 60, links: 'reject', messages: 'allow' }, challenge: { kind: 'pow' } } },
 			{ ...line, id: 2, by: 'flux', action: 'hook_down', detail: { error: 'timed out', on_failure: 'hold' } },
 		] as typeof f.log;
 	});
-	const row = await screen.findByRole('row', { name: /Changed the guard/ });
+	const row = await screen.findByRole('row', { name: /Changed the guard.*Slow mode/ });
 	expect(row.textContent).toContain('Slow mode: One message every 30 seconds, Flood detection: (People: 3, Seconds: 60), Own check: The default');
+	screen.getByRole('row', { name: /Links: Refuse, Messages: Publish\), Challenge: \(Kind: Proof of work\)/ });
 	expect(screen.getByRole('row', { name: /Own check stopped answering/ }).textContent).toMatch(/flux.*Without an answer: Hold for approval/);
 });

@@ -237,7 +237,7 @@ try {
 		await all.getByRole('button', { name: 'Remove everything' }).click();
 		await mia.getByText(/^Removed\. Events in all, .*: 1\.$/).waitFor();
 		await mia.getByText('Banned', { exact: true }).first().waitFor();
-		await mia.getByText('Nothing that is still kept').waitFor();
+		await mia.getByText('From the site').waitFor({ state: 'detached' });
 		await mia.goto(`${at.replace(/\/boards\/.*/, '')}/held?cause=shadow&board=${board}`);
 		await mia.getByText('Nothing by shadow-banned participants').waitFor();
 		await other.waitForTimeout(2000); // for as long as a page of a public room may be given out
