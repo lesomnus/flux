@@ -477,14 +477,18 @@ Server to client:
 **The socket never replays.** `sub` answers where the room's head is; a client
 that is behind reads `(its seq, head_seq]` over HTTP, and does the same when an
 `event` arrives whose seq is not the next one. Reconnecting is the same thing.
-Give such an event 100 to 200 ms before reading: with several servers what is missing
-is most often on its way.
+With several servers what is missing before an `event` is most often on its way, so give it
+150 ms, and by chance up to half as much again so that not all readers of a room ask at
+once. Each gap has a time of its own: if what was missing came and something else is missing
+now, wait anew. What the server says was missed, by the `head_seq` of a `sub` with or without
+a `ref`, is not on its way: read it at once.
 Events may arrive before the `sub` that answers the subscription, and the sender's
 own sockets hear its events like any other.
 The server also sends a `sub` without a `ref`, unasked, when it may have missed
 events of a room that the connection is subscribed to: it says where the head is
-now, and a client that is behind fills the gap as above. One that is not behind
-ignores it.
+now, and a client that is behind reads the rest. One that is not behind ignores it, also
+when it says less than the client has: the sockets of a large room are told over 2 s, to
+spread what they read.
 An `event` for a message's summary changing is not sent: the reaction, edit or
 redaction that changed it is.
 
