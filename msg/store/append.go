@@ -28,6 +28,8 @@ type Draft struct {
 	Key     *string
 	// Mentions are participant ids, of a message only.
 	Mentions []string
+	// Files are those of a message, found by [Store.FilesFor].
+	Files []File `json:",omitempty"`
 	// Staff is set on what staff do, and goes to the staff log with the event.
 	Staff *StaffAction `json:"-"`
 	// Held is the row of [Store.Hold] that the event comes from. It goes with the
@@ -45,9 +47,9 @@ const insertEvent = `
 		WHERE id = $1 RETURNING head_seq
 	)
 	INSERT INTO events (room_id, seq, id, type, ts, sender_id, sender_kind, sender_name,
-		body, content, target, thread, reply_to, key, relates_to, size, mentions)
+		body, content, target, thread, reply_to, key, relates_to, size, mentions, files)
 	SELECT $1::bigint, head.head_seq, $2::uuid, $3::text, clock_timestamp(), $4::text, $5::text, $6::text,
-		$7::text, $8::json, $9::uuid, $10::uuid, $11::uuid, $12::text, $13::uuid, $14::integer, $16::text[]
+		$7::text, $8::json, $9::uuid, $10::uuid, $11::uuid, $12::text, $13::uuid, $14::integer, $16::text[], $18::json
 	FROM head
 	RETURNING seq, ts`
 
@@ -102,16 +104,21 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		messages = 1
 	}
 
+	files, err := encodeFiles(d.Files)
+	if err != nil {
+		return nil, false, err
+	}
+
 	// The batch is one implicit transaction, sent at once.
 	batch := &pgx.Batch{}
 	e := &Event{
 		ID: d.ID, Type: d.Type, Sender: Sender{ID: from.ID, Kind: from.Kind, Name: from.Name},
 		Body: d.Body, Content: d.Content, Target: d.Target, Thread: d.Thread, ReplyTo: d.ReplyTo,
 		Key: key, RelatesTo: relatesTo, Reactions: json.RawMessage(`{}`),
-		Mentions: append([]string{}, d.Mentions...),
+		Mentions: append([]string{}, d.Mentions...), Files: append([]File(nil), d.Files...),
 	}
 	batch.Queue(insertEvent, room.ID, d.ID, d.Type, from.ID, string(from.Kind), from.Name,
-		d.Body, content, d.Target, d.Thread, d.ReplyTo, key, relatesTo, size, int64(size), d.Mentions, messages).
+		d.Body, content, d.Target, d.Thread, d.ReplyTo, key, relatesTo, size, int64(size), d.Mentions, messages, files).
 		QueryRow(func(row pgx.Row) error { return row.Scan(&e.Seq, &e.TS) })
 	if effect != nil {
 		effect(batch, room.ID)
@@ -121,6 +128,9 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 			INSERT INTO mentions (tenant, board, participant_id, room_id, seq)
 			SELECT r.tenant, r.board, p, r.id, r.head_seq FROM rooms r, unnest($2::text[]) p WHERE r.id = $1`,
 			room.ID, d.Mentions)
+	}
+	if len(d.Files) > 0 && d.Held == 0 { // what waited has its files already
+		queueFiles(batch, k, room.ID, from.ID, d)
 	}
 	joined := joinedKey{room.ID, from.ID}
 	if _, known := s.joined.get(joined); known || d.Type != TypeMessage {
@@ -152,6 +162,8 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 	case errors.Is(err, pgx.ErrNoRows): // the room is gone
 		s.rooms.drop(k)
 		return nil, false, errAgain
+	case errors.As(err, &pg) && pg.Code == "22012" && d.Held == 0:
+		return nil, false, errFileTaken
 	case errors.As(err, &pg) && pg.Code == "22012": // division by zero, see above
 		return nil, false, errDecided
 	case errors.As(err, &pg) && pg.Code == "23505":
@@ -324,7 +336,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 		// Another redaction may have come first, and the message is not counted twice.
 		b.Queue(`
 			WITH gone AS (
-				UPDATE events SET redacted = true, body = NULL, content = NULL, mentions = NULL,
+				UPDATE events SET redacted = true, body = NULL, content = NULL, mentions = NULL, files = NULL,
 					edited_body = NULL, edited_content = NULL, reactions = '{}', score = 0
 				WHERE room_id = $1 AND id = $2 AND NOT redacted RETURNING seq, type, held
 			), unmentioned AS (

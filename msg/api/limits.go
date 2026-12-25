@@ -35,6 +35,7 @@ type limiters struct {
 	sockets      *ratelimit.Limiter[netip.Prefix]
 	reports      *ratelimit.Limiter[participantKey]
 	repeats      *ratelimit.Limiter[repeatKey]
+	files        *ratelimit.Limiter[participantKey]
 
 	hintProxy sync.Once
 }
@@ -49,6 +50,7 @@ func newLimiters() *limiters {
 		sockets:      ratelimit.New[netip.Prefix](maxBuckets),
 		reports:      ratelimit.New[participantKey](maxBuckets),
 		repeats:      ratelimit.New[repeatKey](maxBuckets),
+		files:        ratelimit.New[participantKey](maxBuckets),
 	}
 }
 
