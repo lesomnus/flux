@@ -90,7 +90,8 @@ kubectl scale "$nats" --replicas 0
 kubectl wait --for=delete pod -l app.kubernetes.io/component=nats --timeout 60s
 time { kubectl rollout restart "$servers"; kubectl rollout status "$servers" --timeout 120s; }
 curl -fsS "http://localhost:$port/healthz" | tee /dev/stderr | grep -q '"bus":"away"'
-scripts/smoke.sh "http://localhost:$port" | grep WARN
+# It says so. It may fail as well: its socket hears nothing of a send that another server took in.
+{ scripts/smoke.sh "http://localhost:$port" || true; } | grep WARN
 kubectl scale "$nats" --replicas 1
 kubectl rollout status "$nats" --timeout 60s
 wait $watch

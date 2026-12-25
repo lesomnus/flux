@@ -198,7 +198,8 @@ back. Bans and closed rooms are noticed by other servers up to 30 s later.
   serves. `/healthz` is 200 with `"bus": "away"`, since a server without NATS is better than
   none. But a restart moves clients to other servers, and the more servers the fewer hear each other.
 - **After changing the address or the password of NATS look at `flux_bus_connected`**: a rollout with a wrong
-  one goes through, and the log says "NATS is not reached" with the reason. `scripts/smoke.sh` warns.
+  one goes through, and the log says "NATS is not reached" with the reason. `scripts/smoke.sh` warns,
+  and with several servers it may fail as well, since its socket then hears nothing of what another server took in.
 - Bring NATS back; there is nothing to restore in it. Within some 2 s every server is back,
   and tells its sockets where their rooms are, and clients read what they missed. Expect a rush of
   reads.
