@@ -29,6 +29,12 @@ type Room struct {
 	// Closed rooms take nothing but redactions.
 	Closed  bool
 	Created time.Time
+	// Messages are those kept and not redacted.
+	Messages int64
+	// Pins are ids of messages, the last pinned at the end.
+	Pins []string
+	// Updated is when the last event was written, or the room set up.
+	Updated time.Time
 }
 
 // Generation tells the lives of a room that is deleted and written again apart. It
@@ -48,15 +54,30 @@ var noRoom = Room{FloorSeq: 1}
 func (r *Room) Exists() bool { return r.ID != 0 }
 
 const (
-	roomColumns = `id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), closed, created_at`
-	selectRoom  = `SELECT ` + roomColumns + ` FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`
+	roomColumns = `id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), closed, created_at,
+		messages, pins::text[], updated_at`
+	selectRoom = `SELECT ` + roomColumns + ` FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`
 	// roomID resolves the room of a query whose first three arguments are its key.
 	roomID = `(SELECT id FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3)`
 )
 
+// fields are where the roomColumns go.
+func (r *Room) fields() []any {
+	return []any{&r.ID, &r.HeadSeq, &r.FloorSeq, &r.Write, &r.React, &r.Closed, &r.Created,
+		&r.Messages, &r.Pins, &r.Updated}
+}
+
+// LastActivity is nil when nothing was ever written.
+func (r *Room) LastActivity() *time.Time {
+	if r.HeadSeq == 0 {
+		return nil
+	}
+	return utc(&r.Updated)
+}
+
 func scanRoom(row pgx.Row) (Room, error) {
 	var r Room
-	err := row.Scan(&r.ID, &r.HeadSeq, &r.FloorSeq, &r.Write, &r.React, &r.Closed, &r.Created)
+	err := row.Scan(r.fields()...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return noRoom, nil
 	}
@@ -128,17 +149,18 @@ func (s *Store) ReadSeq(ctx context.Context, k RoomKey, participant string) (int
 }
 
 // MarkRead moves a participant's marker forward, up to the head of the room, and
-// returns where it is.
-func (s *Store) MarkRead(ctx context.Context, k RoomKey, participant string, seq int64) (int64, error) {
-	err := s.pool.QueryRow(ctx, `
+// returns where it is and whether it moved.
+func (s *Store) MarkRead(ctx context.Context, k RoomKey, participant string, seq int64) (at int64, moved bool, err error) {
+	err = s.pool.QueryRow(ctx, `
 		INSERT INTO read_markers AS m (room_id, participant_id, seq)
 		SELECT id, $4, least($5::bigint, head_seq) FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3
 		ON CONFLICT (room_id, participant_id)
-		DO UPDATE SET seq = greatest(m.seq, excluded.seq), updated_at = now()
+		DO UPDATE SET seq = excluded.seq, updated_at = now() WHERE m.seq < excluded.seq
 		RETURNING seq`,
-		k.Tenant, k.Board, k.Room, participant, seq).Scan(&seq)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil
+		k.Tenant, k.Board, k.Room, participant, seq).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) { // it is there already, or there is no room
+		at, err = s.ReadSeq(ctx, k, participant)
+		return at, false, err
 	}
-	return seq, err
+	return at, err == nil, err
 }

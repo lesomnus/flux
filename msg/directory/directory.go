@@ -112,6 +112,8 @@ var (
 type Features struct {
 	Typing   bool
 	Presence bool
+	// RoomList lets whoever reads the board list all of its rooms.
+	RoomList bool
 }
 
 // AllowsOrigin reports whether a page of the given origin may use the board. A

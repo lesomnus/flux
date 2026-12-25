@@ -182,23 +182,30 @@ func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Reten
 
 		// Most events have nothing to take along, and their row tells. That of a redacted
 		// one does not, since its summary was dropped.
-		var targets []string
+		var (
+			targets  []string
+			messages int64
+		)
 		rows, err = tx.Query(ctx, `
 			DELETE FROM events WHERE room_id = $1 AND seq <= $2
 			RETURNING id::text, size, type NOT IN ('m.reaction', 'm.edit', 'm.redaction')
-				AND (score > 0 OR edited_seq IS NOT NULL OR redacted)`, room, past)
+				AND (score > 0 OR edited_seq IS NOT NULL OR redacted),
+				type = 'm.message' AND NOT redacted`, room, past)
 		if err != nil {
 			return err
 		}
 		var (
-			id      string
-			related bool
+			id               string
+			related, visible bool
 		)
-		if _, err := pgx.ForEachRow(rows, []any{&id, &size, &related}, func() error {
+		if _, err := pgx.ForEachRow(rows, []any{&id, &size, &related, &visible}, func() error {
 			out.Events++
 			out.Bytes += size
 			if related {
 				targets = append(targets, id)
+			}
+			if visible {
+				messages++
 			}
 			return nil
 		}); err != nil {
@@ -222,10 +229,17 @@ func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Reten
 			}
 		}
 
+		if _, err := tx.Exec(ctx, `DELETE FROM mentions WHERE room_id = $1 AND seq <= $2`, room, past); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `
-			UPDATE rooms SET bytes = bytes - $2, floor_seq = coalesce(
+			UPDATE rooms SET bytes = bytes - $2, messages = greatest(messages - $4, 0),
+				pins = CASE WHEN pins = '{}' THEN pins ELSE ARRAY(
+					SELECT p FROM unnest(pins) WITH ORDINALITY AS u (p, n)
+					WHERE EXISTS (SELECT 1 FROM events WHERE room_id = $1 AND id = p) ORDER BY n) END,
+				floor_seq = coalesce(
 				(SELECT seq FROM events WHERE room_id = $1 AND seq > $3 ORDER BY seq LIMIT 1), head_seq + 1)
-			WHERE id = $1`, room, out.Bytes, past)
+			WHERE id = $1`, room, out.Bytes, past, messages)
 		return err
 	})
 	if err != nil {

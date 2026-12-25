@@ -127,6 +127,7 @@ type fileDoc struct {
 		Features struct {
 			Typing   *bool `yaml:"typing"`
 			Presence *bool `yaml:"presence"`
+			RoomList bool  `yaml:"room_list"`
 		} `yaml:"features"`
 	} `yaml:"boards"`
 }
@@ -193,7 +194,7 @@ func parse(raw []byte) (*snapshot, error) {
 			return nil, err
 		}
 		// A feature nobody mentioned follows the preset.
-		b.Features = Features{Typing: b.Preset == PresetChat, Presence: b.Preset == PresetChat}
+		b.Features = Features{Typing: b.Preset == PresetChat, Presence: b.Preset == PresetChat, RoomList: d.Features.RoomList}
 		if v := d.Features.Typing; v != nil {
 			b.Features.Typing = *v
 		}

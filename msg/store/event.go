@@ -15,6 +15,8 @@ const (
 	TypeReaction  = "m.reaction"
 	TypeEdit      = "m.edit"
 	TypeRedaction = "m.redaction"
+	TypePin       = "m.pin"
+	TypeUnpin     = "m.unpin"
 )
 
 type Sender struct {
@@ -37,6 +39,7 @@ type Event struct {
 	ReplyTo    *string         `json:"reply_to"`
 	Key        *string         `json:"key"`
 	RelatesTo  *string         `json:"relates_to"`
+	Mentions   []string        `json:"mentions"` // of participants
 	EditedSeq  *int64          `json:"edited_seq"`
 	Redacted   bool            `json:"redacted"`
 	Reactions  json.RawMessage `json:"reactions"`
@@ -50,7 +53,7 @@ const eventColumns = `id::text, seq, type, ts, sender_id, sender_kind, sender_na
 	CASE WHEN edited_seq IS NULL THEN body ELSE edited_body END,
 	CASE WHEN edited_seq IS NULL THEN content ELSE edited_content END,
 	target::text, thread::text, reply_to::text, key, relates_to::text,
-	edited_seq, redacted, reactions, reply_count, score`
+	coalesce(mentions, '{}'), edited_seq, redacted, reactions, reply_count, score`
 
 func scanEvent(row pgx.CollectableRow) (*Event, error) { return scanEventAfter(row) }
 
@@ -62,7 +65,7 @@ func scanEventAfter(row pgx.CollectableRow, dest ...any) (*Event, error) {
 	)
 	err := row.Scan(append(dest, &e.ID, &e.Seq, &e.Type, &e.TS, &e.Sender.ID, &e.Sender.Kind, &e.Sender.Name,
 		&e.Body, &content, &e.Target, &e.Thread, &e.ReplyTo, &e.Key, &e.RelatesTo,
-		&e.EditedSeq, &e.Redacted, &reactions, &e.ReplyCount, &e.Score)...)
+		&e.Mentions, &e.EditedSeq, &e.Redacted, &reactions, &e.ReplyCount, &e.Score)...)
 	e.TS = e.TS.UTC()
 	e.Content, e.Reactions = content, reactions
 	return &e, err

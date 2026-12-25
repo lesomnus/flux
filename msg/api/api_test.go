@@ -23,6 +23,7 @@ import (
 
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 )
@@ -80,6 +81,7 @@ tenants:
 boards:
   - {id: chat, tenant: %[1]s, preset: chat}
   - {id: open, tenant: %[1]s, public_read: true}
+  - {id: lobby, tenant: %[1]s, preset: chat, public_read: true, features: {room_list: true}}
   - {id: news, tenant: %[1]s, write: writers}
   - {id: members, tenant: %[1]s, write: users, react: users, anonymity: "off"}
   - {id: fenced, tenant: %[1]s, public_read: true, origins: ["https://good.example"]}
@@ -102,6 +104,7 @@ boards:
 	s := New(Config{
 		Directory: dir, Sessions: issuer, Store: st, Bus: b,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), PresenceInterval: 50 * time.Millisecond,
+		Metrics: metrics.New(),
 	})
 	srv := httptest.NewServer(s)
 	t.Cleanup(func() {
@@ -467,7 +470,8 @@ func TestSocketEndToEnd(t *testing.T) {
 	b.send(obj{"op": "unsub", "board": "chat", "room": "r"})
 	b.send(obj{"op": "ping"})
 	b.next("pong")
-	if out := e.want(200, "GET", roomPath("chat", "r"), bToken, nil); out["read_seq"] != 4.0 {
+	// Its own first message, the fifth, put its position there already.
+	if out := e.want(200, "GET", roomPath("chat", "r"), bToken, nil); out["read_seq"] != 5.0 {
 		t.Errorf("%v", out)
 	}
 	for a.next("presence")["count"] != 1.0 {

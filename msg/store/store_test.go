@@ -349,7 +349,7 @@ func TestReadMarker(t *testing.T) {
 	x := tester{t, open(t), key(t)}
 	mark := func(seq, want int64) {
 		t.Helper()
-		if got, err := x.s.MarkRead(t.Context(), x.k, "p_a", seq); err != nil || got != want {
+		if got, _, err := x.s.MarkRead(t.Context(), x.k, "p_a", seq); err != nil || got != want {
 			t.Errorf("mark %d: want %d, got %d, %v", seq, want, got, err)
 		}
 	}

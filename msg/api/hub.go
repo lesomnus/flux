@@ -25,9 +25,12 @@ type hub struct {
 	interval time.Duration
 	stop     chan struct{}
 	gaps     *gaps
+	people   *people
+	metrics  hubMetrics
 
 	controlMu sync.Mutex
 	control   bus.Subscription
+	toPeople  bus.Subscription
 
 	mu     sync.Mutex
 	closed bool
@@ -63,7 +66,10 @@ type signal struct {
 	Node  string `json:"node,omitempty"`
 	Count int    `json:"count,omitempty"`
 
-	// Of the signals about what staff changed.
+	// To are the participants whose sockets the frame is for, on the board below.
+	To []string `json:"to,omitempty"`
+
+	// Of the signals about what staff changed, and those to participants.
 	Tenant      string `json:"tenant,omitempty"`
 	Participant string `json:"participant,omitempty"`
 	Board       string `json:"board,omitempty"`
@@ -76,10 +82,11 @@ const (
 	signalPresence = "presence"
 )
 
-func newHub(b bus.Bus, st *store.Store, log *slog.Logger, interval time.Duration) *hub {
+func newHub(b bus.Bus, st *store.Store, log *slog.Logger, interval time.Duration, m hubMetrics) *hub {
 	h := &hub{
 		bus: b, store: st, log: log, node: rand.Text(), interval: interval, stop: make(chan struct{}), gaps: newGaps(),
 		rooms: map[string]*room{}, conns: map[*conn]struct{}{},
+		people: newPeople(), metrics: m,
 	}
 	h.listen()
 	go h.countPresence()
@@ -93,7 +100,12 @@ func (h *hub) publish(ctx context.Context, subject string, sig signal, frame []b
 	if err != nil {
 		return err
 	}
-	return h.bus.Publish(ctx, subject, bytes.Join([][]byte{head, frame}, []byte("\n")))
+	h.metrics.published.Inc(sig.Kind)
+	err = h.bus.Publish(ctx, subject, bytes.Join([][]byte{head, frame}, []byte("\n")))
+	if err != nil {
+		h.metrics.failed.Inc()
+	}
+	return err
 }
 
 func (h *hub) publishEvent(ctx context.Context, k store.RoomKey, e *store.Event) error {
@@ -278,6 +290,7 @@ func (h *hub) add(c *conn) bool {
 }
 
 func (h *hub) remove(c *conn) {
+	h.people.move(c, participantKey{})
 	h.mu.Lock()
 	delete(h.conns, c)
 	h.mu.Unlock()

@@ -17,6 +17,7 @@ import (
 	"github.com/lesomnus/flux/msg/api"
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/bus/natsbus"
+	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 )
@@ -47,6 +48,7 @@ func main() {
 type config struct {
 	databaseURL    string
 	listen         string
+	debugListen    string
 	directory      directoryConfig
 	sessionSecrets string
 	sessionTTL     time.Duration
@@ -90,6 +92,7 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	fs.StringVar(&c.databaseURL, "database-url", "", "PostgreSQL URL ($FLUX_DATABASE_URL)")
 	fs.StringVar(&c.sessionSecrets, "session-secrets", "", "kid:secret[,kid:secret...]; the first signs, all verify ($FLUX_SESSION_SECRETS)")
 	fs.StringVar(&c.listen, "listen", env("FLUX_LISTEN", ":8080"), "address to serve on ($FLUX_LISTEN)")
+	fs.StringVar(&c.debugListen, "debug-listen", env("FLUX_DEBUG_LISTEN", ""), "address to serve /metrics and /debug/pprof on, for nobody else to reach; none when empty ($FLUX_DEBUG_LISTEN)")
 	errs = append(errs, c.directory.flags(fs, getenv))
 	duration(&c.sessionTTL, "session-ttl", "FLUX_SESSION_TTL", session.DefaultTTL, "life of a session")
 	duration(&c.presenceEvery, "presence-interval", "FLUX_PRESENCE_INTERVAL", 10*time.Second, "how often presence counts are sent")
@@ -147,7 +150,14 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("FLUX_SESSION_SECRETS: %w", err)
 	}
-	dir, staff, err := c.directory.open(ctx, log)
+	reg := metrics.New()
+	processMetrics(reg)
+	stopDebug, err := serveDebug(c.debugListen, reg, log)
+	if err != nil {
+		return fmt.Errorf("FLUX_DEBUG_LISTEN: %w", err)
+	}
+	defer stopDebug()
+	dir, staff, err := c.directory.open(ctx, log, reg)
 	if err != nil {
 		return fmt.Errorf("directory: %w", err)
 	}
@@ -171,10 +181,10 @@ func serve(ctx context.Context, args []string) error {
 
 	app := api.New(api.Config{
 		Directory: dir, Admin: staff, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
-		Limits: c.soft.limits,
+		Limits: c.soft.limits, Metrics: reg,
 	})
 	if c.soft.sweep {
-		go c.soft.sweeper(st, dir, log).Run(ctx)
+		go c.soft.sweeper(st, dir, log, reg).Run(ctx)
 	}
 	srv := &http.Server{
 		Handler:           app,

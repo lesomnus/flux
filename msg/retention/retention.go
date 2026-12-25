@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/store"
 )
 
@@ -36,6 +37,8 @@ type Config struct {
 	Rooms int
 	// Batch is about how many events are removed in one transaction.
 	Batch int
+	// Metrics is where what was removed is counted. Nil counts nothing.
+	Metrics *metrics.Registry
 }
 
 // Sweeper is not safe for concurrent use. Any number of them may work on one
@@ -43,6 +46,8 @@ type Config struct {
 type Sweeper struct {
 	Config
 	cursor int64 // the room that the last tick ended at
+
+	ticks, rooms, events, bytes, failed *metrics.Counter
 }
 
 func New(c Config) *Sweeper {
@@ -58,7 +63,15 @@ func New(c Config) *Sweeper {
 	if c.Batch <= 0 {
 		c.Batch = DefaultBatch
 	}
-	return &Sweeper{Config: c}
+	m := c.Metrics
+	return &Sweeper{
+		Config: c,
+		ticks:  m.Counter("flux_sweeps_total", "Turns of this server at sweeping: done, busy when another one was at it, or failed.", "result"),
+		rooms:  m.Counter("flux_sweep_rooms_total", "Rooms looked at."),
+		events: m.Counter("flux_sweep_events_total", "Events removed."),
+		bytes:  m.Counter("flux_sweep_bytes_total", "Bytes of body and content removed."),
+		failed: m.Counter("flux_sweep_failed_rooms_total", "Rooms that could not be swept."),
+	}
 }
 
 // Result is what a tick or a pass did.
@@ -89,9 +102,18 @@ func (s *Sweeper) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		result := "done"
 		if err != nil {
+			result = "failed"
 			s.Log.Error("sweep", "error", err)
+		} else if r.Busy {
+			result = "busy"
 		}
+		s.ticks.Inc(result)
+		s.rooms.Add(uint64(r.Rooms))
+		s.events.Add(uint64(r.Events))
+		s.bytes.Add(uint64(r.Bytes))
+		s.failed.Add(uint64(r.Failed))
 		if r.Events > 0 {
 			s.Log.Info("swept", "rooms", r.Swept, "events", r.Events, "bytes", r.Bytes, "took", time.Since(start))
 		}

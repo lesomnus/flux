@@ -104,6 +104,8 @@ type conn struct {
 	timer *time.Timer      // of the hello, then of the session
 	rooms map[string]*room // by subject; the reader's own
 	typed ratelimit.Bucket // the reader's own
+	// person is who the socket is filed under in the hub; the reader's own.
+	person participantKey
 
 	once    sync.Once
 	code    string // of the bye; empty closes without one
@@ -247,6 +249,9 @@ func (c *conn) writeAll(ctx context.Context) {
 func (c *conn) bye(code string) {
 	c.once.Do(func() {
 		c.code = code
+		if code != "" {
+			c.srv.metrics.hub.byes.Inc(code)
+		}
 		close(c.leaving)
 	})
 }
@@ -343,6 +348,7 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 		c.sess.Store(old)
 		return err
 	}
+	c.srv.hub.people.move(c, personOf(s))
 	c.timer.Reset(time.Until(s.ExpiresAt))
 	c.enqueue(encode(readyFrame{Op: "ready", Participant: s.Participant, ExpiresAt: s.ExpiresAt, ExpiresIn: secondsLeft(s.ExpiresAt)}))
 	return nil
@@ -378,7 +384,7 @@ func (c *conn) onRoom(ctx context.Context, f *clientFrame) error {
 		if f.Event == nil {
 			return refuse("invalid", "no event")
 		}
-		e, dup, err := c.srv.send(ctx, q, f.Event)
+		e, dup, err := c.srv.timedSend(ctx, q, f.Event)
 		if err != nil {
 			return err
 		}
@@ -446,6 +452,7 @@ func (c *conn) typing(ctx context.Context, f *clientFrame, q *request) error {
 		return err
 	}
 	if wait, ok := c.typed.Take(c.srv.Limits.Typing, time.Now()); !ok {
+		c.srv.metrics.refused.Inc("typing")
 		return limited("too many typing signals", wait)
 	}
 	if err := c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On); err != nil {

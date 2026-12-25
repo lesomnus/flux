@@ -196,15 +196,7 @@ func (s *Server) adminMe(_ context.Context, c *staffCall) (any, error) {
 }
 
 func (c *staffCall) limit() (int, error) {
-	v := c.URL.Query().Get("limit")
-	if v == "" {
-		return defaultLimit, nil
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 1 {
-		return 0, refuse("invalid", "limit is not a number over 0")
-	}
-	return min(n, maxLimit), nil
+	return readLimit(c.Request)
 }
 
 // page is a page of a list under its name.

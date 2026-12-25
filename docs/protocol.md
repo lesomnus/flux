@@ -33,7 +33,7 @@ POST /v1/session
   "participant": { "id": "p_...", "kind": "anon" | "user", "name": "...", "roles": [] },
   "can_write": true,
   "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...",
-             "features": { "typing": true, "presence": true } } }
+             "features": { "typing": true, "presence": true, "room_list": false } } }
 ```
 
 - `seed` and `user_token` are both optional. With neither, the session is a
@@ -102,6 +102,9 @@ one is enough for `m.redaction`, so that whoever may react can take it back. An 
 room is `write: writers` with `react: anyone`. A moderator may redact anybody's
 event; everybody else only their own.
 
+`m.pin` and `m.unpin` take the role `writer` or `moderator` whatever the policy is, and
+that the participant may write in the room.
+
 ## 4. Events
 
 ```json
@@ -109,16 +112,17 @@ event; everybody else only their own.
   "sender": { "id": "p_...", "kind": "anon", "name": "..." },
   "body": "plain text", "content": { },
   "target": null, "thread": null, "reply_to": null, "key": null, "relates_to": null,
-  "edited_seq": null, "redacted": false,
+  "mentions": [], "edited_seq": null, "redacted": false,
   "reactions": { "👍": 3 }, "reply_count": 0, "score": 0 }
 ```
 
 | type | fields a client sends | effect |
 | --- | --- | --- |
-| `m.message` | `body` (<= 16 KiB), `content` (any JSON, <= 64 KiB), `thread` (root id), `reply_to` | a message |
+| `m.message` | `body` (<= 16 KiB), `content` (any JSON, <= 64 KiB), `thread` (root id), `reply_to`, `mentions`, `mention_users` | a message |
 | `m.reaction` | `target`, `key` (<= 64 bytes) | one per (sender, target, key); a second is `already` |
 | `m.edit` | `target` (the sender's own message), `body`, `content` | replaces what the target shows; the target's `edited_seq` is this event's seq |
 | `m.redaction` | `target` | the target shows nothing and is `redacted`; redacting a reaction takes it back |
+| `m.pin`, `m.unpin` | `target` (a message) | the target is among the room's `pins` (section 5), or is not any more |
 | anything else, with a dot in it | `body`, `content`, `target` | stored and delivered as it is; flux reads no meaning into it |
 
 The log is append-only: an edit, a reaction and a redaction are events of their
@@ -145,6 +149,15 @@ message are the server's summary of those events, current as of the read.
 - The server fills two fields on the redaction of a reaction, so that a client that
   never saw the reaction can still lower the count: `relates_to` is the event the
   reaction was on and `key` is the reaction's key.
+- `mentions` lists participant ids, and `mention_users` the site's own ids of users it
+  vouches for. The event has both as participant ids in `mentions`, without the sender
+  and without repetitions; it is `[]` on what mentions nobody. A message names 20 at
+  most, counted as sent; more is `too_large`. Nobody checks that they exist. An edit
+  does not change them. What the mentioned hear is in sections 5 and 6.
+- Pinning a message that is pinned, and unpinning one that is not, is `already`. A room
+  has 10 pins at most, and one more is `too_large`. A redacted message is pinned no
+  longer, nor is one that retention removed, without an `m.unpin` of its own. Pins and
+  unpins can be neither redacted nor reacted to.
 - An event of a type nobody defined here is stored with whatever `target` it has. A
   type is at most 64 bytes.
 
@@ -154,13 +167,17 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "generation", "write", "react", "closed", "can_write", "can_react", "read_seq" }`. The last three are about the caller: `can_write` and `can_react` count its roles, bans and mutes, and are false without a participant |
+| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "closed", "can_write", "can_react", "can_pin", "read_seq" }`. The last four are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
 | `PUT R/read` | `{ "seq" }`; a participant's read-through position, which only moves forward and never past the head. Answers `{ "read_seq" }` |
+| `GET /v1/boards/{board}/counts?room=&room=` | how much is in each of the rooms named, below |
+| `GET /v1/boards/{board}/rooms?mine=1&order=recent\|name&cursor=&limit=` | rooms, below |
+| `GET /v1/boards/{board}/unread?cursor=&limit=` | the caller's rooms with something new in them, below |
+| `GET /v1/boards/{board}/mentions?cursor=&limit=` | the messages that mention the caller, below |
 
-Both lists answer `{ "events": [...], "head_seq": 42 }`. `view=log` adds the room's
+Both lists of events answer `{ "events": [...], "head_seq": 42 }`. `view=log` adds the room's
 `floor_seq` and `generation`, and takes `after` or `before`, not both; with neither it starts at the
 oldest. `view=messages` adds `next` and is the default view, with `order=new` the
 default order. A cursor is good only for the `order` and `thread` it came from.
@@ -177,10 +194,11 @@ counted yet.
 `limit` is 50 when absent and at most 200. `floor_seq` is the oldest seq still
 kept (section 8); a reader asking below it gets what is left.
 
-A board with `public_read` answers the two `GET`s with no token, and marks them
+A board with `public_read` answers the two `GET`s of a room, `counts` and `rooms` without
+`mine` with no token, and marks them
 cacheable for a few seconds (`Cache-Control: public, max-age=2`). Nothing else is ever
 cacheable: a `GET` with a token is answered with `Cache-Control: private, no-store`,
-on a public board as well, and an error with `no-store`. Both `GET`s have
+on a public board as well, and an error with `no-store`. These `GET`s have
 `Vary: Authorization`, so a cache does not hand the one to who asks for the other.
 Every other call needs a session, and a session is good
 for the board it was opened for (403 elsewhere).
@@ -202,6 +220,59 @@ what everybody sends to a room, the sessions and the sockets opened from an addr
 and the typing signals of a socket. A refused send stored nothing, and is sent again
 with the same `id`. A redaction does not count against its room, so that a flooded
 one can be cleaned.
+
+### Counts
+
+```
+GET /v1/boards/demo/counts?room=post-1&room=post-2
+{ "rooms": [ { "room": "post-1", "messages": 12, "head_seq": 42, "last_activity": "..." },
+             { "room": "post-2", "messages": 0, "head_seq": 0, "last_activity": null } ] }
+```
+
+For the "12 comments" next to each of many posts. It answers every name once, in the
+order asked, those of rooms that do not exist as well. `messages` counts the messages
+that are kept and not redacted, replies included, and nothing else. `last_activity` is
+the time of the last event of any type, null when nothing was ever written. A call names
+100 rooms at most; more is `too_large`. Ask with the names in the same order each time,
+and a cache can answer.
+
+### Lists of rooms
+
+```json
+{ "rooms": [ { "room": "lobby", "messages": 12, "head_seq": 42, "last_activity": "...",
+               "write": "anyone", "react": "anyone", "closed": false,
+               "can_write": true, "can_react": true,
+               "read_seq": 40, "unread": 2 } ],
+  "next": "..." }
+```
+
+- With `mine=1` they are the rooms the caller is in: those it wrote a message in or has a
+  read position in. A reaction or a redaction is not enough. It needs a participant (403).
+- Without, they are all rooms of the board, where the board has the feature `room_list`;
+  403 elsewhere. A room that staff set up is there before anybody writes.
+- `order=recent`, the default, has the last active first, and `name` goes by the name.
+  Rooms move while they are written to, so between pages of `recent` one may come twice
+  or be missed.
+- `read_seq` and `unread` are null where the caller is not in the room.
+- **`unread` is a difference of seqs**: how many seqs are kept past `read_seq`. It counts
+  reactions, edits, redactions, the caller's own events and the holes of section 8, so it
+  is never less than the unread messages, and may be more. Show "9+", or a dot.
+- Whoever writes a message in a room without a read position gets one there, at that
+  message.
+
+`GET /v1/boards/{board}/unread` is `mine=1` in the order `recent`, of only the rooms
+whose `unread` is not 0. Nothing is pushed for a room that the client is not subscribed
+to, other than mentions: ask again now and then.
+
+### Mentions
+
+```json
+{ "mentions": [ { "room": "lobby", "read": false, "event": { ... } } ], "next": "..." }
+```
+
+The messages of the board that mention the caller, the newest first, for as long as they
+are kept and not redacted. `read` says whether the caller's read position is past it. It
+needs a participant (403).
 
 ## 6. WebSocket
 
@@ -227,6 +298,8 @@ Server to client:
 | `event` | `board`, `room`, `event` |
 | `typing` | `board`, `room`, `participant`, `on` |
 | `presence` | `board`, `room`, `count` |
+| `read` | `board`, `room`, `read_seq`: the participant's read position moved, by this socket, another one or over HTTP |
+| `mention` | `board`, `room`, `event`: a message that mentions the participant |
 | `room` | `board`, `room`, `write`, `react`, `closed`, `deleted`: staff changed the room |
 | `err` | `ref` when it answers one, `code`, `message`, `event_id`, `retry_after` and `until` as in section 5 |
 | `bye` | `code`: `expired`, `slow`, `banned`, `shutdown`; the server closes after it |
@@ -258,6 +331,12 @@ same for as long as the room exists, and no two lives of a room have the same.
 client asks `GET R` again for what it may do itself. With `deleted` the room is empty
 and its next event has seq 1: a client drops what it has. The subscription stays.
 Like any frame it may be lost. A client ignores ops it does not know.
+
+`read` and `mention` go to every socket of the participant on the board, whether it is
+subscribed to the room or not; one that is gets the message as an `event` as well. They
+may be lost like any frame: `GET R`, `unread` and `mentions` have what they said. A `read`
+may come late, so a client keeps the higher `read_seq`. No other way of telling somebody
+who is not there exists here: flux sends no mail and no push messages.
 
 `typing` and `presence` are not stored and may be lost. `presence.count` is how
 many sockets are subscribed to the room, as counted by the process the client is
@@ -403,7 +482,7 @@ get another when a call answers `unauthenticated`. `id` is their holder id then.
 
 ```json
 { "board": "acme-blog", "room": "post-1",
-  "head_seq": 42, "floor_seq": 1, "events": 42, "bytes": 5120,
+  "head_seq": 42, "floor_seq": 1, "events": 42, "messages": 12, "bytes": 5120,
   "write": "writers", "react": null, "closed": false,
   "effective": { "write": "writers", "react": "anyone" },
   "created_at": "...", "last_activity": "..." }
@@ -412,7 +491,7 @@ get another when a call answers `unauthenticated`. `id` is their holder id then.
 `write` and `react` are the room's overrides of its board's policy, null when it
 follows the board; `effective` is what comes of both. `events` counts everything in
 the log, reactions and redactions included; it is taken from the seqs, so where
-retention removed reactions and edits with their messages it is somewhat too high. `last_activity` is null when nothing was
+retention removed reactions and edits with their messages it is somewhat too high. `messages` is as in `counts` of section 5. `last_activity` is null when nothing was
 written.
 
 - `GET B/rooms?order=name|recent&prefix=&limit=&cursor=`. `order=name` is the

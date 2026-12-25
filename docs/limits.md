@@ -76,3 +76,14 @@ checked, by whom, and how far the real number can be from the stated one.
 | what a removed message leaves | | on a visit | reactions and edits go with it. Replies, redactions, taken-back reactions, custom events, and a reaction or an edit sent at the very moment stay until they are the oldest |
 | a sweep's transaction | about 1000 events | before removing | the reactions to one message and its edits go at once, however many. The room takes no sends meanwhile |
 | idempotency of an event id | as long as the event is kept | on the send | the same id sent after the sweep is a new event |
+| messages of a room (`messages`) | | counted with each send, redaction and sweep, under the lock of the room | exact, but for what a server of the version before 0003 took in after the first new one had updated the database: those messages are missing from it for good, and nothing counts again. A cache on a public board may add its 2 s |
+| rooms of one `counts` | 100 | each call | exact. With long names the URL gets long, and a proxy may refuse it before flux does: many take 8 KB |
+| `unread` | | from the seqs, on reading | never less than the unread messages. Reactions, edits, redactions, the reader's own events and what retention or a redaction took out of the middle count as well |
+| rooms of a participant | | on each `mine` and `unread` | reads all rooms the participant is in: 4 ms for 400. A position is kept for as long as the room, and nobody can leave a room |
+| who is in a room | from the first message or `read` | on sends, remembered 1 h | a reaction does not count. A position that a first message made is at that message, so what came before is not unread |
+| `features.room_list` | off | | reads all rooms of the board for `order=recent`: up to 0.2 s for 100,000, and without a session on a public board. Meant for boards with channels, not for one with a room for each post |
+| pins of a room | 10 | before the pin, without a lock | those who pin at the same moment can each add one more. `GET R` has all of them in full, so 10 of the largest are 800 KB |
+| mentions of a message | 20 | each send | exact, as sent. Nobody looks whether they exist, or may read the room |
+| `mention` and `read` frames | at most once | not checked | as delivery to sockets above. Every server hears those of all participants and drops what is not for its sockets, so they do not get cheaper with more servers. What was missed is in `mentions` and `unread`; no `sub` tells of it |
+| metrics | since the start of the process | each server | of the one that is asked. A socket is in `flux_http_requests_total` only once it is closed |
+| update of the database to 0003 | | at the start of the first new server | counts what is there, about a minute for a million events, while nothing can be read or written |

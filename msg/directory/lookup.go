@@ -18,6 +18,7 @@ type lookup[T any] struct {
 	tenant func(*T) string
 	stale  time.Duration
 	max    int
+	count  func(result string)
 
 	mu     sync.RWMutex
 	held   map[string]*held[T]
@@ -44,7 +45,7 @@ type lookupCall[T any] struct {
 
 func newLookup[T any](stale time.Duration, fetch func(context.Context, string) (*T, error), tenant func(*T) string) *lookup[T] {
 	return &lookup[T]{
-		fetch: fetch, tenant: tenant, stale: stale, max: maxHeld,
+		fetch: fetch, tenant: tenant, stale: stale, max: maxHeld, count: func(string) {},
 		held: map[string]*held[T]{}, gone: map[string]time.Time{}, calls: map[string]*lookupCall[T]{},
 	}
 }
@@ -65,14 +66,21 @@ func (l *lookup[T]) get(ctx context.Context, id string) (*T, error) {
 	now := time.Now()
 	l.mu.RLock()
 	v, ok, err := l.known(id, now)
+	overdue := ok && l.held[id] != nil && l.held[id].waiting
 	l.mu.RUnlock()
 	if ok {
+		if overdue {
+			l.count("stale")
+		} else {
+			l.count("hit")
+		}
 		return v, err
 	}
 
 	l.mu.Lock()
 	if v, ok, err := l.known(id, now); ok {
 		l.mu.Unlock()
+		l.count("hit")
 		return v, err
 	}
 	c := l.calls[id]
@@ -84,9 +92,11 @@ func (l *lookup[T]) get(ctx context.Context, id string) (*T, error) {
 	}
 	if e := l.held[id]; e != nil && !e.changed && l.usable(e, now) {
 		l.mu.Unlock()
+		l.count("stale")
 		return e.v, nil // nothing says that it is wrong, so nobody waits
 	}
 	l.mu.Unlock()
+	l.count("miss")
 
 	select {
 	case <-c.done:
