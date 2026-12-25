@@ -51,6 +51,42 @@ describe('counts', () => {
 		await flux.room(name).redact(m);
 		expect(count()).toBe(0);
 	});
+
+	it('have what was written between the count and the subscription', async () => {
+		for (const late of [false, true]) {
+			const name = freshRoom();
+			const ann = t.client({ board: t.target.comments }).flux.room(name);
+			await ann.send('1');
+			let answered = 0;
+			let deliver = () => {};
+			const held = new Promise<void>((r) => (deliver = r));
+			const { flux } = t.client({
+				board: t.target.comments,
+				publicRead: true,
+				fetch: async (url, init) => {
+					const res = await fetch(url, init);
+					// The first answer is from before the next message, and may come after the subscription.
+					if (String(url).includes('/counts') && ++answered === 1 && late) await held;
+					return res;
+				},
+			});
+			const list = flux.countList([name]);
+			list.subscribe(() => {});
+			const count = () => list.getSnapshot().counts[0]?.messages;
+			const read = list.refresh();
+			if (!late) await read;
+			await until(() => answered === 1);
+			const gone = await ann.send('2');
+			await ann.send('3');
+			await ann.redact(gone);
+			await flux.room(name).subscribe().ready;
+			deliver();
+			await until(() => count() === 2);
+			await ann.send('4');
+			await until(() => count() === 3);
+			expect(answered).toBe(2);
+		}
+	});
 });
 
 describe('rooms', () => {
