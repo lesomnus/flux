@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -210,13 +211,22 @@ type Notice struct {
 	Data  json.RawMessage
 }
 
+// execer is the pool or a transaction.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
 // Enqueue has a notice delivered to webhooks of the tenant.
 func (s *Store) Enqueue(ctx context.Context, tenant string, hooks []int64, n Notice) error {
+	return enqueue(ctx, s.pool, tenant, hooks, n)
+}
+
+func enqueue(ctx context.Context, db execer, tenant string, hooks []int64, n Notice) error {
 	ids := make([]string, len(hooks))
 	for i := range hooks {
 		ids[i] = uuid.NewString()
 	}
-	_, err := s.pool.Exec(ctx, `
+	_, err := db.Exec(ctx, `
 		WITH w AS (
 			SELECT w.id, t.delivery, (SELECT count(*) FROM (
 				SELECT 1 FROM deliveries d WHERE d.webhook_id = w.id AND d.state = 'pending' LIMIT $8) x) >= $8 AS crowded

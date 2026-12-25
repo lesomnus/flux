@@ -1,4 +1,4 @@
-import type { CountList, Flux, Message, MessageList, Order } from '@lesomnus/flux';
+import type { CountList, Flux, InitialRoom, Message, MessageList, Order } from '@lesomnus/flux';
 import { isOn } from './base.ts';
 import { Composer } from './composer.ts';
 import { type Child, h, type VNode } from './dom.ts';
@@ -32,6 +32,7 @@ export class FluxComments extends RoomElement {
 	#counts: CountList | null = null;
 	#told: number | null = null;
 	readonly #threads = new Map<string, Thread>();
+	#initial: InitialRoom | null | undefined;
 
 	/** Whether it follows what others write. It is the attribute, a property for frameworks that set one. */
 	get live(): boolean {
@@ -51,15 +52,28 @@ export class FluxComments extends RoomElement {
 		await Promise.all([this.#list?.refresh(), this.#counts?.refresh(), ...[...this.#threads.values()].map((t) => t.list.refresh())]);
 	}
 
+	/** @internal `renderComments` of flux-server puts it into the tag. */
+	protected override get initial(): InitialRoom | null {
+		if (this.#initial !== undefined) return this.#initial;
+		try {
+			return (this.#initial = JSON.parse(this.querySelector(':scope > script[data-flux]')?.textContent ?? 'null') as InitialRoom | null);
+		} catch {
+			return (this.#initial = null);
+		}
+	}
+
 	/** @internal */
 	protected override start(flux: Flux): void {
 		super.start(flux);
+		// Somebody may have been faster than the script.
+		const typed = this.served && (this.byId(this.main.options.id) as HTMLTextAreaElement | null)?.value;
+		if (typed) this.main.text = typed;
 		const sort = this.getAttribute('sort') as Order;
 		this.#order = ORDERS.includes(sort) ? sort : 'new';
 		this.#counts = this.watch(flux.countList([this.inRoom!.name]));
 		this.#told = null;
-		void this.#counts.refresh();
-		this.#read();
+		if (!this.fresh) void this.#counts.refresh();
+		this.#read(this.initial);
 		if (this.live) this.#follow();
 		const tick = setInterval(() => this.update(), 60_000); // "5 minutes ago"
 		this.onStop(() => {
@@ -90,9 +104,9 @@ export class FluxComments extends RoomElement {
 	}
 
 	#stopList: (() => void) | undefined;
-	#read(): void {
+	#read(initial: InitialRoom | null = null): void {
 		this.#stopList?.();
-		this.#list = this.inRoom!.list({ order: this.#order, limit: PAGE, hold: true });
+		this.#list = this.inRoom!.list({ order: this.#order, limit: PAGE, hold: true, ...(initial ? { initial } : {}) });
 		const list = this.#list;
 		this.#stopList = list.subscribe(() => {
 			// Where there is nothing to read, nothing can move.
@@ -103,6 +117,7 @@ export class FluxComments extends RoomElement {
 			const { error } = list.getSnapshot();
 			if (error) this.failed(error);
 		});
+		if (initial?.room === this.inRoom!.name) for (const root of Object.keys(initial.threads)) this.#open(root, initial);
 		this.update();
 	}
 
@@ -119,8 +134,10 @@ export class FluxComments extends RoomElement {
 
 	async #send(draft: Parameters<Composer['options']['submit']>[0]): Promise<void> {
 		const event = await this.inRoom!.send(draft);
+		this.#initial = null; // it lacks this
 		this.say(this.t(event.held ? 'postedHeld' : 'posted'));
 		this.tell('flux-message', { event, mine: true });
+		this.bell.wrote();
 	}
 
 	/** @internal */
@@ -129,10 +146,10 @@ export class FluxComments extends RoomElement {
 		for (const { list } of this.#threads.values()) yield* list.getSnapshot().messages;
 	}
 
-	#open(root: string): Thread {
+	#open(root: string, initial?: InitialRoom): Thread {
 		let thread = this.#threads.get(root);
 		if (!thread) {
-			const list = this.inRoom!.list({ order: 'old', thread: root, limit: PAGE, hold: true });
+			const list = this.inRoom!.list({ order: 'old', thread: root, limit: PAGE, hold: true, initial });
 			const made: Thread = {
 				list,
 				stop: list.subscribe(() => this.update()),
@@ -196,6 +213,7 @@ export class FluxComments extends RoomElement {
 						{ id: 'title', class: 'grow', part: 'title' },
 						this.getAttribute('label') ?? (n === undefined ? this.t('comments', { n: '' }).trim() : this.many('commentsOne', 'comments', n)),
 					),
+					this.bell.button(),
 					h(
 						'select',
 						{
@@ -210,6 +228,7 @@ export class FluxComments extends RoomElement {
 						ORDERS.map((o) => h('option', { key: o, value: o }, this.t(o === 'new' ? 'sortNew' : o === 'old' ? 'sortOld' : 'sortTop'))),
 					),
 				),
+				this.bell.line(),
 				this.form(),
 				h('div', { key: 'notes' }, this.notes()),
 				list.error && this.#failure(() => void this.refresh()),

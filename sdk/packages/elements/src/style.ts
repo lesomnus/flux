@@ -62,6 +62,11 @@ p { margin: 0; }
 .composer .row { justify-content: flex-end; }
 .icon { inline-size: 32px; block-size: 32px; padding: 0; display: inline-grid; place-items: center; }
 .icon svg { inline-size: 18px; block-size: 18px; }
+/* It comes later than the title, and makes nothing higher. */
+.comments .bell { margin-block: -4px; }
+.bell[aria-pressed='true'] { color: var(--_accent); }
+.bell[aria-pressed='true'] svg { fill: currentcolor; }
+.chat > .told { padding: 6px 14px; border-block-end: 1px solid var(--_border); }
 .quote { border-inline-start: 3px solid var(--_border); padding-inline-start: 8px; color: var(--_muted); font-size: .867em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-inline-size: 0; text-align: -webkit-match-parent; text-align: match-parent; }
 .people { position: absolute; inset-block-end: 100%; inset-inline-start: 0; z-index: 1; min-inline-size: 180px; max-inline-size: 100%; background: var(--_bg); border: 1px solid var(--_border); border-radius: var(--_radius); padding: 4px; box-shadow: 0 4px 16px rgb(0 0 0 / .18); }
 .people li { padding: 6px 10px; border-radius: calc(var(--_radius) / 2); cursor: pointer; }

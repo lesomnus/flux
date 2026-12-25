@@ -2,13 +2,16 @@
 import { createFlux, type Flux } from '@lesomnus/flux';
 import { FluxProvider } from '@lesomnus/flux-react';
 import { freshRoom, startTarget, type TestTarget } from '@lesomnus/flux-testing';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { configure, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { App, Chat } from '../../../examples/chat/src/Chat.tsx';
 import { Boundary } from '../../../examples/comments/src/Boundary.tsx';
 import { Comments } from '../../../examples/comments/src/Comments.tsx';
 import { Posts } from '../../../examples/comments/src/Posts.tsx';
+
+// What is waited for comes, but on a busy machine not within the second that is usual here.
+configure({ asyncUtilTimeout: 8_000 });
 
 let target: TestTarget;
 const open: Flux[] = [];

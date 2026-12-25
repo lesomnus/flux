@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createECDH, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { type WebSocket, WebSocketServer } from 'ws';
@@ -24,6 +24,8 @@ export interface FakeBoard {
 	roomList?: boolean;
 	/** Whether it may be searched. */
 	search?: boolean;
+	/** Whether participants may follow rooms and register browsers. The fake sends no notifications. */
+	notifications?: boolean | { level?: 'off' | 'mentions' | 'all'; autoFollow?: boolean };
 	moderation?: {
 		mode?: Moderation;
 		reports?: 'anyone' | 'users' | 'off';
@@ -197,6 +199,8 @@ export class FakeServer {
 	/** What staff set of a room, which need not have been written to. */
 	readonly #overrides = new Map<string, Overrides>();
 	/** By participant id. */
+	/** The boards that take nothing, and why. */
+	readonly #restricted = new Map<string, string>();
 	readonly #sanctions = new Map<string, Sanction>();
 	readonly #http: Server;
 	readonly #wss: WebSocketServer;
@@ -207,6 +211,14 @@ export class FakeServer {
 	readonly #repeats = new Map<string, number>();
 
 	readonly #files = new Map<string, Stored>();
+	/** By board and participant. */
+	readonly #levels = new Map<string, string>();
+	/** By board and participant, then by room: since when, or null for one they stopped following. */
+	readonly #follows = new Map<string, Map<string, string | null>>();
+	/** The browsers registered: by board and endpoint, whose they are. */
+	readonly pushes = new Map<string, { board: string; endpoint: string; participant: string }>();
+	/** The key that browsers subscribe with. */
+	pushKey = createECDH('prime256v1').generateKeys('base64url');
 	/** Links with another number have expired. */
 	links = 1;
 	#failUploads = { left: 0, status: 503 };
@@ -384,6 +396,12 @@ export class FakeServer {
 		this.#make(board, room);
 		this.#overrides.set(key, { ...this.#overrides.get(key), ...change });
 		if (tell) this.tellRoom(board, room, false);
+	}
+
+	/** Has the board take nothing from anybody but redactions, and with null as before. As the server, it tells nobody. */
+	restrictBoard(board: string, reason: string | null = 'billing'): void {
+		if (reason === null) this.#restricted.delete(board);
+		else this.#restricted.set(board, reason);
 	}
 
 	deleteRoom(board: string, room: string, tell = true): void {
@@ -584,9 +602,9 @@ export class FakeServer {
 	#route(req: IncomingMessage, url: URL, body: Record<string, unknown>, res: ServerResponse): unknown {
 		if (req.method === 'POST' && url.pathname === '/v1/session') return this.#openSession(body);
 
-		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions|search)$/.exec(url.pathname);
+		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions|search|notifications|follows|push)$/.exec(url.pathname);
 		const report = /^(.+\/events)\/([^/]+)\/report$/.exec(url.pathname);
-		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? url.pathname);
+		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/follow|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? url.pathname);
 		if (!m && !b) throw new Refusal(404, 'not_found', 'no such path');
 		const board = this.#boards.get(decodeURIComponent((m ?? b)![1]!));
 		if (!board) throw new Refusal(404, 'not_found', 'no such board');
@@ -603,12 +621,14 @@ export class FakeServer {
 		}
 
 		const q = url.searchParams;
+		if (!m && ['notifications', 'follows', 'push'].includes(b![2]!)) return this.#notify(req.method!, b![2]!, session, null, body, q);
 		if (!m) {
 			if (req.method !== 'GET') throw new Refusal(404, 'not_found', 'no such path');
 			if (!session && (b![2] === 'unread' || b![2] === 'mentions')) throw unauthenticated('no session');
 			return this.#readBoard(board, b![2]!, session, q);
 		}
 		const name = decodeURIComponent(m[2]!);
+		if (m[3] === '/follow') return this.#notify(req.method!, 'follow', session, name, body, q);
 		if (report) return this.#report(session!, name, decodeURIComponent(report[2]!));
 		const file = /^\/files\/(.+)$/.exec(m[3] ?? '')?.[1];
 		if (file && req.method === 'GET') {
@@ -682,6 +702,55 @@ export class FakeServer {
 		throw new Refusal(404, 'not_found', 'no such path');
 	}
 
+	#notify(method: string, what: string, session: Session | null, room: string | null, body: Record<string, unknown>, q: URLSearchParams): unknown {
+		if (!session) throw unauthenticated('a session is needed');
+		const { board, participant } = session;
+		if (method === 'DELETE' && what === 'push') {
+			this.pushes.delete(`${board.id}\0${body['endpoint']}`);
+			return { subscribed: false };
+		}
+		if (!participant) throw forbidden('the session has no participant');
+		if (!board.notifications) throw forbidden('the board has no notifications');
+		if (board.anonymity === 'session' && participant.kind === 'anon') throw forbidden('the board makes somebody new of a visitor every time');
+		const own = typeof board.notifications === 'object' ? board.notifications : {};
+		const key = keyOf(board.id, participant.id);
+		if (method !== 'GET') this.#admit(participant, null, false);
+		const follows = this.#follows.get(key) ?? new Map<string, string | null>();
+		this.#follows.set(key, follows);
+		switch (`${method} ${what}`) {
+			case 'PUT notifications': {
+				const level = body['level'];
+				if (level === null) this.#levels.delete(key);
+				else if (level === 'off' || level === 'mentions' || level === 'all') this.#levels.set(key, level);
+				else throw invalid('level');
+			}
+			// falls through
+			case 'GET notifications': {
+				const usual = own.level ?? 'all';
+				return { level: this.#levels.get(key) ?? usual, default: usual, auto_follow: own.autoFollow ?? false, push: { key: this.pushKey } };
+			}
+			case 'GET follows': {
+				const all = [...follows].flatMap(([room, since]) => (since ? [{ room, since }] : []));
+				const { page, next } = cut(all.sort((x, y) => (x.room < y.room ? -1 : 1)), q, (f) => f.room);
+				return { follows: page, next };
+			}
+			case 'PUT follow':
+				if (typeof body['following'] !== 'boolean') throw invalid('following');
+				if (!body['following']) follows.set(room!, null);
+				else if (!follows.get(room!)) follows.set(room!, new Date().toISOString());
+			// falls through
+			case 'GET follow':
+				return { following: !!follows.get(room!) };
+			case 'POST push': {
+				const { endpoint, keys } = body as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+				if (!endpoint || !keys?.p256dh || !keys.auth) throw invalid('endpoint');
+				this.pushes.set(`${board.id}\0${endpoint}`, { board: board.id, endpoint, participant: participant.id });
+				return { subscribed: true };
+			}
+		}
+		throw new Refusal(404, 'not_found', 'no such path');
+	}
+
 	#mayAttach(board: FakeBoard, who: Participant | null): boolean {
 		return board.files !== undefined && allowed(board.files.upload ?? 'users', who);
 	}
@@ -689,6 +758,7 @@ export class FakeServer {
 	#askFile(session: Session, name: string, d: Record<string, unknown>): unknown {
 		const { board, participant } = session;
 		if (!participant) throw forbidden('a reader cannot write');
+		this.#refuseRestricted(board);
 		this.#admit(participant, name, true);
 		if (!this.#may(board, name, participant).can_write) throw forbidden('the policy of the room does not allow it');
 		if (!this.#mayAttach(board, participant)) throw forbidden('the board takes no files from you');
@@ -736,9 +806,15 @@ export class FakeServer {
 		res.writeHead(200, { 'Content-Type': f.info.type, 'X-Content-Type-Options': 'nosniff' }).end(f.bytes);
 	}
 
+	/** Refuses while nobody may write to the board: see `restrictBoard`. */
+	#refuseRestricted(board: FakeBoard): void {
+		const reason = this.#restricted.get(board.id);
+		if (reason) throw new Refusal(403, 'restricted', 'nothing can be written on this site for now', { reason });
+	}
+
 	#may(board: FakeBoard, name: string, who: Participant | null): { can_write: boolean; can_react: boolean } {
 		const { write, react, closed } = this.#policy(board, name);
-		let may = !closed;
+		let may = !closed && !this.#restricted.has(board.id);
 		try {
 			this.#admit(who, name, true);
 		} catch {
@@ -909,13 +985,13 @@ export class FakeServer {
 			expires_at: new Date(expires + this.clockAhead).toISOString(),
 			expires_in: secondsLeft(expires),
 			participant,
-			can_write: allowed(board.write ?? 'anyone', participant),
+			can_write: allowed(board.write ?? 'anyone', participant) && !this.#restricted.has(board.id),
 			board: {
 				id: board.id,
 				preset: board.preset ?? 'comments',
 				write: board.write ?? 'anyone',
 				react: board.react ?? 'anyone',
-				features: { typing: board.typing ?? true, presence: board.presence ?? true, room_list: board.roomList ?? false, files: board.files !== undefined, search: board.search ?? false },
+				features: { typing: board.typing ?? true, presence: board.presence ?? true, room_list: board.roomList ?? false, files: board.files !== undefined, search: board.search ?? false, notifications: !!board.notifications },
 				files: this.#mayAttach(board, participant)
 					? { max_bytes: limitsOf(board).maxBytes, max_count: limitsOf(board).maxCount, types: limitsOf(board).types }
 					: null,
@@ -1015,6 +1091,7 @@ export class FakeServer {
 		}
 		if (!decided && (type === 'm.hold' || type === 'm.release')) throw invalid('only the server writes this');
 
+		if (!decided && type !== 'm.redaction') this.#refuseRestricted(board);
 		if (this.#limit.left > 0) {
 			this.#limit.left--;
 			throw new Refusal(429, 'rate_limited', 'too fast', { retry_after: this.#limit.retryAfter });
@@ -1184,6 +1261,12 @@ export class FakeServer {
 		}
 
 		room.log.push(e);
+		if (type === 'm.message' && typeof board.notifications === 'object' && board.notifications.autoFollow) {
+			const at = keyOf(board.id, participant.id);
+			const follows = this.#follows.get(at) ?? new Map<string, string | null>();
+			this.#follows.set(at, follows);
+			if (!follows.has(name)) follows.set(name, e.ts);
+		}
 		room.byId.set(id, e);
 		const sent = clone(e);
 		this.#publish(room, { op: 'event', board: board.id, room: name, event: sent });

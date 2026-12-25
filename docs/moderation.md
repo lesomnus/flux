@@ -97,6 +97,9 @@ Use them to alert your staff or to feed something of your own, not as the record
 was said: a delivery may come twice, late, out of order, or, when your server was away
 for more than an hour, not at all.
 
+Two kinds are for your users and not for your staff, `notify` and `notify.digest`:
+[notifications.md](notifications.md#by-your-own-server).
+
 A program of yours can also moderate: have it hear `message.held`, decide, and approve or
 reject with a staff credential.
 

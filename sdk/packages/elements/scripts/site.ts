@@ -17,8 +17,8 @@ const secret = 'a secret for tests, 32 bytes long';
 const files = { upload: 'anyone' } as const;
 export const fake = await new FakeServer({
 	boards: [
-		{ id: 'blog', preset: 'comments', publicRead: true },
-		{ id: 'chat', preset: 'chat', files, search: true },
+		{ id: 'blog', preset: 'comments', publicRead: true, notifications: true },
+		{ id: 'chat', preset: 'chat', files, search: true, notifications: true },
 		{ id: 'members', preset: 'comments', publicRead: true, write: 'users' },
 	],
 	keys: { test: secret },

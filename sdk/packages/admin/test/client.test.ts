@@ -225,6 +225,24 @@ describe('personal data', () => {
 	const lines = (...l: object[]) => new Response(l.map((x) => `${JSON.stringify(x)}\n`).join(''));
 	const event = { kind: 'event', board: 'b', room: 'r', event: { id: 'e', reply_to: null, content: { my_key: 1 } }, original: { body: 'x', content: { my_key: 2 } } };
 
+	it('is imported as lines, those of an export as they are', async () => {
+		const sent: (BodyInit | null | undefined)[] = [];
+		const answer = { imported: 1, duplicates: 0, dangling: 0, expiring: 0, head_seq: 1 };
+		const { admin } = client([], {
+			fetch: async (_, init) => {
+				sent.push((init!.headers as Record<string, string>)['Content-Type'], init!.body);
+				return Response.json(answer);
+			},
+		});
+		const event = { id: 'e', type: 'm.message', ts: '2020-01-01T00:00:00Z', sender: { kind: 'user', user: '42' }, body: 'x', reply_to: 'f' } as const;
+		const line = { kind: 'event', event } as const;
+		const room = admin.board('b').room('r');
+		expect(await room.import([line, line])).toMatchObject({ imported: 1, headSeq: 1 });
+		await room.import('{"kind":"end"}\n');
+		const type = 'application/x-ndjson';
+		expect(sent).toEqual([type, `${JSON.stringify(line)}\n${JSON.stringify(line)}`, type, '{"kind":"end"}\n']);
+	});
+
 	it('is exported line by line, however it is cut up', async () => {
 		const bytes = new TextEncoder().encode(
 			`${JSON.stringify({ kind: 'export', participant_id: 'p_한글' })}\n${JSON.stringify(event)}\n${JSON.stringify({ kind: 'end', lines: 2 })}\n`,

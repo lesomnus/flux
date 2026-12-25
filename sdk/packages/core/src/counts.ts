@@ -70,6 +70,14 @@ export class Counter {
 		return e;
 	}
 
+	/** What a server counted already, for rooms that nobody asked about here. */
+	prime(count: RoomCount): void {
+		const entry = this.entry(count.room);
+		if (entry.count) return;
+		entry.base = count.headSeq;
+		this.#set(entry, add(count, entry.heard.filter((x) => x.seq > count.headSeq)));
+	}
+
 	/** An event changed the number of messages by `by`. */
 	heard(room: string, e: FluxEvent, by: number): void {
 		const entry = this.#entries.get(room);

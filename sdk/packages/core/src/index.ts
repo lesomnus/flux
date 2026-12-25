@@ -1,7 +1,7 @@
 export type { MentionPage, PageQuery, RoomPage, RoomsQuery } from './board.ts';
 export { createFlux, type Flux, type FluxOptions } from './client.ts';
 export type { CountList, CountListSnapshot } from './counts.ts';
-export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason } from './errors.ts';
+export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason, type RestrictedReason } from './errors.ts';
 export {
 	checkFile,
 	type LocalFile,
@@ -11,8 +11,10 @@ export {
 	type UploadOptions,
 	type UploadSnapshot,
 } from './files.ts';
+export type { InitialCounts, InitialRoom } from './initial.ts';
 export type { ListOptions, ListSnapshot, MessageList } from './list.ts';
 export type { MentionList, MentionListOptions, MentionListSnapshot } from './mention-list.ts';
+export type { Followed, FollowPage, NotificationLevel, NotificationPrefs } from './notifications.ts';
 export type { PagedOptions, PagedSnapshot } from './paged.ts';
 export type { LogQuery, MessagePage, MessagesQuery, Room, Subscription } from './room.ts';
 export type { RoomList, RoomListOptions, RoomListSnapshot } from './room-list.ts';

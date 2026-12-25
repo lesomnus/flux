@@ -181,7 +181,9 @@ export function Chat({ room: name }: { room: string }) {
 				<p>
 					{closed
 						? 'The channel is closed.'
-						: restriction
+						: restriction?.code === 'restricted'
+							? 'Writing is paused for now.'
+							: restriction
 							? `You are ${restriction.code}${restriction.until ? ` until ${new Date(restriction.until).toLocaleString()}` : ''}.`
 							: 'You can read here, but not write.'}
 				</p>

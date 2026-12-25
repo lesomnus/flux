@@ -4,6 +4,7 @@
  *
  * - `muted`: staff let the participant write nothing here, `until` some time.
  * - `banned`: the same, and the participant gets no session or live updates either.
+ * - `restricted`: the site takes nothing from anybody for now, and it is not the writer's doing. `reason` has why.
  * - `network`: no answer came: the connection failed or timed out.
  * - `aborted`: the caller's `AbortSignal` fired.
  * - `closed`: the client was closed with `flux.close()`.
@@ -14,6 +15,7 @@ export type FluxErrorCode =
 	| 'forbidden'
 	| 'banned'
 	| 'muted'
+	| 'restricted'
 	| 'not_found'
 	| 'already'
 	| 'too_large'
@@ -38,12 +40,18 @@ export type RefusalReason =
 	| 'not_uploaded'
 	| (string & {});
 
+/**
+ * Why nobody can write, with the code `restricted`: `billing` is that the site's bill was not
+ * paid. That is for the site to know and not for its visitors. A later server may have more.
+ */
+export type RestrictedReason = 'billing' | (string & {});
+
 interface FluxErrorDetails {
 	status?: number;
 	retryAfter?: number;
 	eventId?: string;
 	until?: string;
-	reason?: RefusalReason;
+	reason?: RefusalReason | RestrictedReason;
 }
 
 /** Every error the SDK rejects with. Tell them apart by `code`. */
@@ -58,8 +66,8 @@ export class FluxError extends Error {
 	readonly until: string | undefined;
 	/** With `already`, the id of the reaction that is there. */
 	readonly eventId: string | undefined;
-	/** With `invalid`, that a message was refused for what it says or carries, and why; with `too_large`, what of a file was. */
-	readonly reason: RefusalReason | undefined;
+	/** With `invalid`, that a message was refused for what it says or carries, and why; with `too_large`, what of a file was; with `restricted`, a {@link RestrictedReason}. */
+	readonly reason: RefusalReason | RestrictedReason | undefined;
 
 	constructor(
 		code: FluxErrorCode,
@@ -92,6 +100,7 @@ const wireCodes = new Set<string>([
 	'forbidden',
 	'banned',
 	'muted',
+	'restricted',
 	'not_found',
 	'already',
 	'too_large',

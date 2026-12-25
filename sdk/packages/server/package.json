@@ -10,5 +10,7 @@
   "bin": { "flux-keygen": "./dist/cli.js" },
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
   "types": "./dist/index.d.ts",
-  "files": ["dist", "!dist/.tsbuildinfo"]
+  "files": ["dist", "!dist/.tsbuildinfo"],
+  "scripts": { "bundle": "vite build" },
+  "devDependencies": { "@lesomnus/flux-elements": "0.0.0" }
 }
