@@ -100,8 +100,10 @@ type Ways struct {
 
 type Service struct {
 	Config
-	client *http.Client
-	ways   Ways
+	// withheld is whether a tenant has no webhooks, whatever is in the database.
+	withheld func(ctx context.Context, tenant string) bool
+	client   *http.Client
+	ways     Ways
 
 	mu    sync.Mutex
 	rooms map[store.RoomKey]span
@@ -136,7 +138,7 @@ func New(c Config) *Service {
 		c.Hosts = DefaultHosts
 	}
 	s := &Service{
-		Config: c, client: webhook.NewClient(c.Private, timeout, 8),
+		Config: c, withheld: directory.NoWebhooks(c.Directory), client: webhook.NewClient(c.Private, timeout, 8),
 		rooms: map[store.RoomKey]span{}, wake: make(chan struct{}, 1),
 		notices: c.Metrics.Counter("flux_notices_total", "Notifications that were due, by what became of them: sent, nothing, present, capped, banned or off.", "result"),
 		pushes:  c.Metrics.Counter("flux_pushes_total", "Attempts to push to a browser, by outcome: delivered, retry, refused, gone or stale.", "outcome"),
@@ -345,11 +347,11 @@ func (s *Service) noteRoom(ctx context.Context, k store.RoomKey, v span) error {
 	if b == nil || err != nil {
 		return err
 	}
-	hooks, err := s.Store.WebhooksFor(ctx, k.Tenant, k.Board, webhook.Notify)
+	hooks, err := s.hooks(ctx, k.Tenant, k.Board, webhook.Notify)
 	if err != nil {
 		return err
 	}
-	digests, err := s.Store.WebhooksFor(ctx, k.Tenant, k.Board, webhook.NotifyDigest)
+	digests, err := s.hooks(ctx, k.Tenant, k.Board, webhook.NotifyDigest)
 	if err != nil {
 		return err
 	}
@@ -420,7 +422,7 @@ func (s *Service) notice(ctx context.Context, d store.DueNotice, present bool) (
 	if v := st.Sanction(k.Board, k.Room); v != nil && v.Kind == store.Ban {
 		return "banned", s.Store.DropNotice(ctx, d)
 	}
-	hooks, err := s.Store.WebhooksFor(ctx, k.Tenant, k.Board, webhook.Notify)
+	hooks, err := s.hooks(ctx, k.Tenant, k.Board, webhook.Notify)
 	if err != nil {
 		return "", err
 	}
@@ -615,6 +617,15 @@ func (s *Service) digest(ctx context.Context, now time.Time) {
 	}
 }
 
+// hooks are the webhooks of a kind, none for a tenant whose plan has none.
+func (s *Service) hooks(ctx context.Context, tenant, board, kind string) ([]int64, error) {
+	hooks, err := s.Store.WebhooksFor(ctx, tenant, board, kind)
+	if len(hooks) > 0 && s.withheld(ctx, tenant) {
+		return nil, nil
+	}
+	return hooks, err
+}
+
 // lastDigest is when digests were last due.
 func lastDigest(now time.Time, hour int) time.Time {
 	now = now.UTC()
@@ -633,7 +644,7 @@ func (s *Service) digestBoard(ctx context.Context, at store.BoardOf, now time.Ti
 	if b == nil {
 		return s.Store.DropDigests(ctx, at, now)
 	}
-	hooks, err := s.Store.WebhooksFor(ctx, at.Tenant, at.Board, webhook.NotifyDigest)
+	hooks, err := s.hooks(ctx, at.Tenant, at.Board, webhook.NotifyDigest)
 	if err != nil {
 		return err
 	}

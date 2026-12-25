@@ -558,6 +558,29 @@ func TestNotifyWebhooks(t *testing.T) {
 	}
 }
 
+func TestNotifyWebhooksOfAPlanWithoutThem(t *testing.T) {
+	e := startNotify(t, nil)
+	e.runWebhooks()
+	rec := receive(t, "0123456789abcdef")
+	e.want(200, "POST", e.of(e.a, "/webhooks"), e.admin, obj{"url": rec.URL, "secret": "0123456789abcdef", "kinds": []string{webhook.Notify, webhook.NotifyDigest}})
+	tenant, err := e.api.Directory.Tenant(t.Context(), e.a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenant.NoWebhooks = true
+	ann := e.user("chat", "ann")
+	e.subscribe("chat", ann)
+	mine := e.post("chat", "r", ann, "a question")
+	e.want(200, "POST", roomPath("chat", "r")+"/events", e.anon("chat", "bob"), with(message("answer"), "reply_to", mine))
+	e.next(1) // browsers still are told
+	e.quiet(1)
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.got) != 0 || e.scalar(`SELECT count(*) FROM digests WHERE tenant = $1`, e.a) != 0 {
+		t.Error("the plan has no webhooks", rec.got)
+	}
+}
+
 func TestNotificationsErasedAndExported(t *testing.T) {
 	e := startNotify(t, nil)
 	ann, bob := e.user("chat", "ann"), e.anon("chat", "bob")

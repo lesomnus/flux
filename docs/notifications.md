@@ -118,7 +118,7 @@ Only people signed in by your site are in them, and only those whom flux has see
 mentioned by your id but never wrote, followed or chose anything is not. There is no
 mail in flux, and no link to unsubscribe: make one that sets the level to `off`.
 
-A webhook has the text of the message, whatever `snippet` says.
+A plan without webhooks has neither; push messages do not depend on it. A webhook has the text of the message, whatever `snippet` says.
 
 ## What can go wrong
 
