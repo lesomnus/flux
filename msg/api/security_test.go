@@ -2,11 +2,15 @@ package api
 
 import (
 	"encoding/base64"
+	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/lesomnus/flux/msg/ratelimit"
 )
 
 // Tests in this file attack the server. docs/security.md has what they are about.
@@ -82,5 +86,141 @@ func TestAMadeUpCursorIsInvalid(t *testing.T) {
 		if got, out, _ := e.call("GET", roomPath("open", "r")+"/events?order=top&cursor="+cursor, "", nil); got != 400 {
 			t.Error(c, got, out)
 		}
+	}
+}
+
+func isCursor(v string) bool {
+	return strings.HasPrefix(v, base64.RawURLEncoding.EncodeToString([]byte(`["`)))
+}
+
+// Whatever is in a URL or a body, it is the caller's mistake and not an outage, which
+// would be an error in the log for each.
+func TestNoInputIsAnOutage(t *testing.T) {
+	e := startAdmin(t)
+	a := e.anon("found", "s")
+	e.post("found", "r", a, "x")
+	b64 := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	values := []string{
+		"\x00", "a\x00b", "\xff", "'; DROP TABLE events; --", "%", `\`, "9223372036854775807", "-9223372036854775808",
+		"99999999999999999999", "-1", "NaN", "0001-01-01", "9999-12-31", "2026-02-30", strings.Repeat("x", 5000),
+		uuid.Nil.String(), "p_" + strings.Repeat("a", 26), "top", "recent", "name", "true", "all", "log", "new", "old",
+	}
+	for _, list := range []string{
+		"held", "names", "seen", "by", "mentions", "reports", "search", "log", "b", "g", "f", "tenants", "deliveries",
+		"rooms/name", "rooms/recent", "all/name", "all/recent",
+	} {
+		for _, key := range []string{
+			`"\u0000"`, `-9223372036854775808`, `9223372036854775807`, `"9999-12-31T23:59:59Z",1`, `"0001-01-01T00:00:00Z","\u0000"`,
+			`"0000-01-01T00:00:00Z",-1,-1`, `"9999-12-31T23:59:59Z","\u0000",1`, `"9999-12-31T23:59:59Z",1,1`, `"\u0000","\u0000"`, `null`, `null,null`, `null,null,null`,
+		} {
+			values = append(values, b64(`["`+list+`",`+key+`]`))
+		}
+	}
+	params := []string{
+		"room", "board", "cursor", "before", "after", "limit", "order", "prefix", "name", "kind", "role", "user", "participant",
+		"id", "from", "to", "q", "thread", "view", "mine",
+	}
+	tenant, board := e.of(e.a, ""), "/v1/admin/boards/found"
+	get := map[string]string{
+		roomPath("found", "r"): "", roomPath("found", "r") + "/events": "", roomPath("found", "r") + "/events?order=top": "",
+		roomPath("found", "r") + "/events?view=log": "", roomPath("found", "r") + "/held": a,
+		"/v1/boards/found/counts": "", "/v1/boards/found/rooms": a, "/v1/boards/found/rooms?mine=all": a,
+		"/v1/boards/found/rooms?mine=all&order=name": a, "/v1/boards/found/unread": a,
+		"/v1/boards/found/mentions": a, "/v1/boards/found/search?q=ab": a,
+		board + "/rooms": e.admin, board + "/rooms?order=recent": e.admin, board + "/filters": e.admin, board + "/usage": e.admin,
+		board + "/rooms/r/events": e.admin, tenant + "/grants": e.admin, tenant + "/bans": e.admin,
+		tenant + "/participants": e.admin, tenant + "/participants?name=a": e.admin, tenant + "/participants/x/events": e.admin,
+		tenant + "/usage": e.admin, tenant + "/log": e.admin, tenant + "/search?q=ab": e.admin, tenant + "/reports": e.admin,
+		tenant + "/held": e.admin, tenant + "/webhooks/1/deliveries": e.admin,
+		"/v1/admin/tenants": e.operator, "/v1/admin/usage": e.operator,
+	}
+	var (
+		bad   sync.Map
+		wg    sync.WaitGroup
+		slots = make(chan struct{}, 16)
+	)
+	check := func(what, method, path, token string, body any) {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			if got, _, _ := e.call(method, path, token, body); got >= 500 {
+				if _, again := bad.LoadOrStore(what, true); !again {
+					t.Errorf("%d: %s %.200s %.100v", got, method, path, body)
+				}
+			}
+		})
+	}
+	e.api.Limits.Searches = ratelimit.Rate{}
+	for path, token := range get {
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		for i, p := range params {
+			for j, v := range values {
+				if isCursor(v) && p != "cursor" && (p != "before" || !strings.Contains(path, "/search")) {
+					continue
+				}
+				if !isCursor(v) && (i+j+len(path))%4 != 0 {
+					continue // all of them take half a minute
+				}
+				check(path+p, "GET", path+sep+p+"="+url.QueryEscape(v), token, nil)
+			}
+		}
+	}
+	for _, v := range values {
+		if len(v) > 1000 {
+			continue
+		}
+		v := url.PathEscape(v)
+		for _, path := range []string{
+			"/v1/boards/" + v + "/rooms/r", "/v1/boards/found/rooms/" + v, "/v1/boards/found/files/" + v + "/x",
+			"/v1/boards/found/rooms/r/files/" + v,
+		} {
+			check(path, "GET", path, "", nil)
+		}
+		for _, path := range []string{
+			"/v1/admin/tenants/" + v + "/bans", "/v1/admin/boards/" + v + "/rooms", board + "/rooms/" + v,
+			tenant + "/participants/" + v, tenant + "/webhooks/" + v + "/deliveries",
+		} {
+			check(path, "GET", path, e.operator, nil)
+		}
+		for _, path := range []string{board + "/filters/", tenant + "/bans/", tenant + "/grants/", tenant + "/webhooks/"} {
+			check(path, "DELETE", path+v, e.admin, nil)
+		}
+		for _, path := range []string{"/redact", "/pin", "/dismiss"} {
+			check(path, "POST", board+"/rooms/r/events/"+v+path, e.admin, obj{})
+		}
+	}
+	for _, v := range []string{"a\x00b", "\ufffd", strings.Repeat("x", 9000)} {
+		for path, bodies := range map[string][]obj{
+			tenant + "/bans":         {{"participant": v}, {"user": v}, {"user": "u", "reason": v}, {"user": "u", "board": v}, {"user": "u", "board": "found", "room": v}, {"user": "u", "kind": v}},
+			tenant + "/grants":       {{"user": v, "role": "writer"}, {"user": "u", "role": v}, {"user": "u", "role": "writer", "board": v}, {"user": "u", "role": "writer", "board": "found", "room": v}},
+			tenant + "/webhooks":     {{"url": "https://example.com/" + v, "kinds": []string{"message"}}, {"url": "https://example.com/", "kinds": []string{v}}, {"url": "https://example.com/", "events": []string{v}, "boards": []string{v}}},
+			board + "/filters":       {{"pattern": v, "action": "reject"}, {"pattern": "x", "action": v}, {"patterns": []string{v}, "action": "hold"}, {"filters": []obj{{"pattern": v, "action": "hold"}}}},
+			tenant + "/held/approve": {{"ids": []string{v}}, {"ids": []any{1e18}}},
+		} {
+			for _, body := range bodies {
+				check(path, "POST", path, e.admin, body)
+			}
+		}
+		for _, body := range []obj{
+			{"board": "found", "seed": v}, {"board": "found", "seed": "s", "name": v}, {"board": v}, {"board": "found", "user_token": v},
+		} {
+			check("session", "POST", "/v1/session", "", body)
+		}
+		id := uuid.NewString
+		for _, body := range []obj{
+			{"id": id(), "type": "a." + v, "body": "x"}, {"id": id(), "type": "m.message", "body": "x", "mentions": []string{v}},
+			{"id": id(), "type": "m.message", "body": "x", "mention_users": []string{v}}, {"id": id(), "type": "m.message", "body": v},
+			{"id": id(), "type": "m.reaction", "target": id(), "key": v}, {"id": id(), "type": "a.b", "content": obj{v: v}},
+		} {
+			check("send", "POST", roomPath("found", "r")+"/events", a, body)
+		}
+		check("read", "PUT", roomPath("found", "r")+"/read", a, obj{"seq": int64(9223372036854775807)})
+	}
+	wg.Wait()
+	if e.scalar(`SELECT count(*) FROM events WHERE type = 'm.message' AND body = 'x'`) == 0 {
+		t.Error("no events left")
 	}
 }
