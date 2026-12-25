@@ -65,6 +65,8 @@ export interface RoomSink {
 export interface PersonSink {
 	onRead(room: string, seq: number): void;
 	onMention(room: string, event: FluxEvent): void;
+	/** Staff changed what the participant may do in a room, or with null on the board. */
+	onStanding(room: string | null): void;
 }
 
 type Frame = { op: string; [key: string]: unknown };
@@ -330,11 +332,14 @@ export class Connection {
 					this.#person.onMention(String(f['room']), decodeEvent(f['event'] as WireEvent));
 				}
 				return;
+			case 'standing':
+				if (f['board'] === this.#board) this.#person.onStanding((f['room'] as string | null | undefined) ?? null);
+				return;
 			case 'err':
 				this.#refused(f['ref'], wireError(f as WireError));
 				return;
 			case 'bye':
-				this.#bye(String(f['code']));
+				this.#bye(f);
 				return;
 		}
 	}
@@ -426,13 +431,22 @@ export class Connection {
 		}
 	}
 
-	#bye(code: string): void {
+	#bye({ code, room, until }: Frame): void {
 		switch (code) {
-			case 'banned':
-				// From the board, and the next session is a reader's; or from one room, and
-				// the others go on.
-				void this.#renewAndLose(new FluxError('banned', 'the participant is banned'));
+			case 'banned': {
+				const error = new FluxError('banned', 'the participant is banned', { until: (until as string | null) ?? undefined });
+				if (typeof room !== 'string') {
+					// From the board: the next session is a reader's.
+					void this.#renewAndLose(error);
+					return;
+				}
+				// From one room. The others go on with the same session.
+				const sink = this.#rooms.get(room);
+				this.#rooms.delete(room);
+				this.#lost(new FluxError('unavailable', `the server closed the socket for a ban from ${room}`));
+				sink?.onError(error);
 				return;
+			}
 			case 'expired':
 				void this.#renewAndLose(new FluxError('unauthenticated', 'the session expired'));
 				return;

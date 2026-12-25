@@ -1,4 +1,4 @@
-import { type FluxEvent, type Message, type Participant } from './types.ts';
+import { erased, type FluxEvent, type Message, type Participant } from './types.ts';
 
 interface Node {
 	event: FluxEvent;
@@ -30,6 +30,8 @@ export class TimelineState {
 	/** target -> its latest edit */
 	readonly #edits = new Map<string, FluxEvent>();
 	readonly #redacted = new Set<string>();
+	/** target -> the redaction, when it erased its sender as well */
+	readonly #erasures = new Map<string, FluxEvent>();
 	readonly #replies = new Map<string, number>();
 	/** target -> whether it was hidden or shown again last */
 	readonly #holds = new Map<string, { seq: number; hides: boolean }>();
@@ -84,6 +86,7 @@ export class TimelineState {
 					}
 					break;
 				case 'm.redaction':
+					if (e.target && erased(e, null)) this.#erasures.set(e.target, e);
 					if (e.target) this.#redact(e.target);
 					break;
 			}
@@ -150,7 +153,9 @@ export class TimelineState {
 		return n && (n.view ??= this.#view(n.event, me, isMe(n.event.sender?.id)));
 	}
 
-	#view(e: FluxEvent, me: Participant | null, mine: boolean): Message {
+	#view(e: FluxEvent, me: Participant | null, wrote: boolean): Message {
+		const erasure = this.#erasures.get(e.id);
+		const mine = wrote && !erasure;
 		const redacted = this.#redacted.has(e.id);
 		const reactions: Record<string, number> = {};
 		const keys: string[] = [];
@@ -174,9 +179,9 @@ export class TimelineState {
 			id: e.id,
 			seq: e.seq,
 			ts: e.ts,
-			sender: e.sender,
+			sender: erasure ? erased(erasure, e.sender) : e.sender,
 			mine: me !== null && mine,
-			body: blank ? '' : (edit ?? e).body,
+			body: blank ? '' : ((edit ?? e).body ?? ''),
 			content: blank ? null : (edit ?? e).content,
 			thread: e.thread,
 			replyTo: e.replyTo,
@@ -197,5 +202,5 @@ export class TimelineState {
 
 /** Whether an event was read while it was hidden, by somebody who does not get its text. */
 function lacksText(e: FluxEvent): boolean {
-	return e.held && e.body === '' && e.content === null && e.files.length === 0;
+	return e.held && !e.body && e.content === null && e.files.length === 0;
 }

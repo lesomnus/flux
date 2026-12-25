@@ -32,6 +32,12 @@ function client(answers: (Response | Error | object)[], options: Partial<AdminOp
 }
 const refusal = (status: number, code: string) => Response.json({ error: { code, message: 'no' } }, { status });
 
+async function all<T>(lines: AsyncIterable<T>): Promise<T[]> {
+	const out: T[] = [];
+	for await (const line of lines) out.push(line);
+	return out;
+}
+
 describe('calls', () => {
 	it('go where the protocol says', async () => {
 		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [] }]);
@@ -73,6 +79,9 @@ describe('calls', () => {
 			[() => t.usage(), `GET ${T}/usage`],
 			[() => t.log().page(), `GET ${T}/log`],
 			[() => r.dismiss('e1'), `POST ${at}/events/e1/dismiss`, {}],
+			[() => r.pin('e1'), `POST ${at}/events/e1/pin`],
+			[() => r.unpin({ id: 'e1' }), `POST ${at}/events/e1/unpin`],
+			[() => t.participantEvents({ user: 'a/b' }).page(), `GET ${T}/participants/user%3Aa%2Fb/events`],
 			[() => b.filters(), 'GET /boards/blog/filters'],
 			[() => b.addFilters('rude', 'mask'), 'POST /boards/blog/filters', { patterns: ['rude'], action: 'mask' }],
 			[() => b.deleteFilter(5), 'DELETE /boards/blog/filters/5'],
@@ -104,7 +113,7 @@ describe('calls', () => {
 		const event = { id: 'e', edited_seq: 3, body: null, content: { my_key: 1 }, reactions: { a_b: 1 } };
 		const { admin } = client([{ events: [{ board: 'b', room: 'r', event }] }]);
 		const [placed] = await admin.tenant('t').participantEvents('p_a').take(1);
-		expect(placed!.event).toEqual({ id: 'e', editedSeq: 3, held: false, body: '', content: { my_key: 1 }, reactions: { a_b: 1 } });
+		expect(placed!.event).toEqual({ id: 'e', editedSeq: 3, held: false, files: [], body: null, content: { my_key: 1 }, reactions: { a_b: 1 } });
 	});
 
 	it('ask for the credential each time', async () => {
@@ -201,5 +210,51 @@ describe('errors', () => {
 		const call = slow.admin.me({ signal: abort.signal });
 		setTimeout(() => abort.abort(), 10);
 		await expect(call).rejects.toMatchObject({ code: 'aborted' });
+	});
+});
+
+describe('personal data', () => {
+	const lines = (...l: object[]) => new Response(l.map((x) => `${JSON.stringify(x)}\n`).join(''));
+	const event = { kind: 'event', board: 'b', room: 'r', event: { id: 'e', reply_to: null, content: { my_key: 1 } }, original: { body: 'x', content: { my_key: 2 } } };
+
+	it('is exported line by line, however it is cut up', async () => {
+		const bytes = new TextEncoder().encode(
+			`${JSON.stringify({ kind: 'export', participant_id: 'p_한글' })}\n${JSON.stringify(event)}\n${JSON.stringify({ kind: 'end', lines: 2 })}\n`,
+		);
+		const body = new ReadableStream({
+			start(c) {
+				for (let i = 0; i < bytes.length; i += 7) c.enqueue(bytes.slice(i, i + 7));
+				c.close();
+			},
+		});
+		const { admin, asked } = client([refusal(401, 'unauthenticated'), new Response(body)], { token: (old) => (old ? 'new' : 'old') });
+		const got = await all(admin.tenant('t').exportParticipant({ user: '42' }));
+		expect(asked.map((a) => `${a.method} ${a.url}`)).toEqual(Array(2).fill('POST /tenants/t/participants/user%3A42/export'));
+		expect(got).toMatchObject([
+			{ kind: 'export', participantId: 'p_한글' },
+			{ kind: 'event', event: { replyTo: null, content: { my_key: 1 }, files: [] }, original: { content: { my_key: 2 } } },
+			{ kind: 'end', lines: 2 },
+		]);
+	});
+
+	it('is not taken for whole without its last line', async () => {
+		const { admin } = client([lines({ kind: 'export' }, event)]);
+		const got: string[] = [];
+		const walk = async () => {
+			for await (const line of admin.tenant('t').export()) got.push(line.kind);
+		};
+		await expect(walk()).rejects.toMatchObject({ code: 'unavailable' });
+		expect(got).toEqual(['export', 'event']);
+	});
+
+	it('is erased, and a tenant purged, call by call until it is done', async () => {
+		const erase = client([{ done: false, events: 5 }, { done: true, events: 2 }]);
+		expect(await erase.admin.tenant('t').eraseParticipant('p_a')).toEqual({ events: 7 });
+		expect(erase.asked.map((a) => a.url)).toEqual(Array(2).fill('/tenants/t/participants/p_a/erase'));
+
+		const purge = client([{ done: false, rooms: 1, events: 5, files: 9 }, { done: true, rooms: 2, events: 1, files: 3 }]);
+		await expect(purge.admin.tenant('t').purge('u')).rejects.toMatchObject({ code: 'invalid' });
+		expect(await purge.admin.tenant('t').purge('t')).toEqual({ rooms: 3, events: 6, files: 3 });
+		expect(purge.asked).toMatchObject(Array(2).fill({ method: 'DELETE', url: '/tenants/t/data', body: { tenant: 't' } }));
 	});
 });

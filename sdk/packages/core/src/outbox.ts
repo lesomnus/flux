@@ -31,7 +31,7 @@ export function outgoingView(o: Outgoing, me: Participant | null): Message {
 		sender: o.event?.sender ?? me,
 		mine: true,
 		// Words may have been masked.
-		body: o.event ? o.event.body : (o.draft.body ?? ''),
+		body: o.event ? (o.event.body ?? '') : (o.draft.body ?? ''),
 		content: o.event ? o.event.content : (o.draft.content ?? null),
 		thread: o.draft.thread ?? null,
 		replyTo: o.draft.replyTo ?? null,
@@ -56,7 +56,7 @@ function fileOf(f: Attached): FileInfo {
 
 /** @internal A message that the server has and that waits for staff, or was rejected. */
 export function heldBack(e: FluxEvent, since: number): Outgoing {
-	const draft: Outgoing['draft'] = { type: e.type, body: e.body, content: e.content };
+	const draft: Outgoing['draft'] = { type: e.type, body: e.body ?? '', content: e.content };
 	if (e.thread) draft.thread = e.thread;
 	if (e.replyTo) draft.replyTo = e.replyTo;
 	return { id: e.id, draft, ts: e.ts, status: e.redacted ? 'rejected' : 'held', since, event: e, error: null, view: null };

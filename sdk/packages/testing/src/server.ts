@@ -32,7 +32,7 @@ export interface FakeBoard {
 		repeat?: number;
 	};
 	/** What messages may carry; nothing without it. */
-	files?: { maxBytes?: number; maxCount?: number; types?: string[]; upload?: Policy };
+	files?: { maxBytes?: number; maxCount?: number; types?: string[]; /** `users` by default. */ upload?: Policy };
 	/** The blocklist: parts of words, without `*`. */
 	filters?: { pattern: string; action: 'reject' | 'hold' | 'mask' }[];
 }
@@ -66,7 +66,7 @@ interface Event {
 	type: string;
 	ts: string;
 	sender: { id: string; kind: string; name: string };
-	body: string;
+	body: string | null;
 	content: unknown;
 	target: string | null;
 	thread: string | null;
@@ -212,6 +212,7 @@ export class FakeServer {
 	#lives = 0;
 	#clock = 0;
 	#losePeople = 0;
+	#loseStanding = 0;
 	#drop = 0;
 	#hold = 0;
 	#delayed: (() => void)[] = [];
@@ -403,13 +404,46 @@ export class FakeServer {
 
 	/** Bans or mutes a participant, or with null lets them be again. */
 	restrict(participant: string, sanction: Sanction | null): void {
-		if (!sanction) return void this.#sanctions.delete(participant);
-		this.#sanctions.set(participant, sanction);
-		if (sanction.code !== 'banned') return;
+		const of = (sanction ?? this.#sanctions.get(participant))?.room ?? null;
+		if (sanction) this.#sanctions.set(participant, sanction);
+		else this.#sanctions.delete(participant);
 		for (const c of this.#clients) {
 			const who = c.session;
 			if (who?.participant?.id !== participant) continue;
-			if (!sanction.room || c.subs.has(keyOf(who.board.id, sanction.room))) this.#bye(c, 'banned');
+			if (sanction?.code === 'banned' && (of === null || c.subs.has(keyOf(who.board.id, of)))) {
+				this.#bye(c, 'banned', { room: of, until: sanction.until ?? null });
+			} else {
+				this.#standing(c, of);
+			}
+		}
+	}
+
+	/** Gives a participant roles on the board, as staff do, or takes them. */
+	setRoles(participant: string, roles: string[]): void {
+		for (const s of this.#sessions.values()) if (s.participant?.id === participant) s.participant.roles = roles;
+		for (const c of this.#clients) if (c.session?.participant?.id === participant) this.#standing(c, null);
+	}
+
+	#standing(c: Client, room: string | null): void {
+		if (this.#loseStanding > 0) this.#loseStanding--;
+		else say(c, { op: 'standing', board: c.session!.board.id, room });
+	}
+
+	/** Loses the next `n` `standing` frames. */
+	dropStanding(n: number): void {
+		this.#loseStanding = n;
+	}
+
+	/** Erases what a participant wrote, as staff do for who asks for it. */
+	erase(participant: string): void {
+		for (const r of this.#rooms.values()) {
+			const theirs = r.log.filter((e) => e.sender.id === participant);
+			for (const e of theirs) {
+				if (!e.redacted && (!relations.has(e.type) || e.type === 'm.reaction')) {
+					this.#byStaff(r.board, r.name, 'm.redaction', e.id, { reason: 'erased' });
+				}
+				e.sender = { ...e.sender, id: 'erased', name: 'erased' };
+			}
 		}
 	}
 
@@ -417,9 +451,9 @@ export class FakeServer {
 		this.#byStaff(board, room, 'm.redaction', target);
 	}
 
-	#byStaff(board: string, room: string, type: string, target: string): void {
+	#byStaff(board: string, room: string, type: string, target: string, content?: unknown): void {
 		const session = { board: this.#boards.get(board)!, participant: staff, expires: Infinity };
-		this.#write(session, room, { id: randomUUID(), type, target }, true);
+		this.#write(session, room, { id: randomUUID(), type, target, content }, true);
 	}
 
 	/** The ids of what waits in a room, the oldest first. */
@@ -479,6 +513,16 @@ export class FakeServer {
 		if (!s || (s.room !== undefined && s.room !== room) || (s.code === 'muted' && !mutes)) return;
 		if (s.until && Date.parse(s.until) <= Date.now() + this.clockAhead) return;
 		throw new Refusal(403, s.code, `you are ${s.code} here`, { until: s.until });
+	}
+
+	#refused(who: Participant | null, room: string): object | null {
+		try {
+			this.#admit(who, room, true);
+			return null;
+		} catch (e) {
+			const { code, more } = e as Refusal;
+			return { code, until: more['until'] ?? null };
+		}
 	}
 
 	// HTTP.
@@ -585,6 +629,7 @@ export class FakeServer {
 						.map((id) => r!.byId.get(id))
 						.filter((e) => e && !e.held)
 						.reverse(),
+					refused: this.#refused(who, name),
 					read_seq: session?.participant ? (r?.read.get(session.participant.id) ?? 0) : null,
 				};
 			}
@@ -602,7 +647,8 @@ export class FakeServer {
 					};
 				}
 				const page = readMessages(log, q, limit, session?.participant?.id);
-				return { ...page, events: conceal(page.events, log, session?.participant?.id), head_seq: r?.head ?? 0 };
+				const events = conceal(page.events, log, session?.participant?.id);
+				return { ...page, events, head_seq: r?.head ?? 0, generation: r?.generation ?? null };
 			}
 			case 'POST /events':
 				return this.#write(session!, name, body);
@@ -621,7 +667,7 @@ export class FakeServer {
 	}
 
 	#mayAttach(board: FakeBoard, who: Participant | null): boolean {
-		return board.files !== undefined && allowed(board.files.upload ?? 'anyone', who);
+		return board.files !== undefined && allowed(board.files.upload ?? 'users', who);
 	}
 
 	#askFile(session: Session, name: string, d: Record<string, unknown>): unknown {
@@ -1071,7 +1117,7 @@ export class FakeServer {
 					on.score--;
 				}
 			} else {
-				t.body = '';
+				t.body = null;
 				t.mentions = [];
 				delete t.files;
 				this.#removeFiles((f) => f.event === t.id);
@@ -1081,7 +1127,7 @@ export class FakeServer {
 				t.reactions = {};
 				t.score = 0;
 				for (const x of room.log) {
-					if (x.type === 'm.edit' && x.target === t.id) Object.assign(x, { body: '', content: null });
+					if (x.type === 'm.edit' && x.target === t.id) Object.assign(x, { body: null, content: null });
 				}
 			}
 		}
@@ -1229,8 +1275,8 @@ export class FakeServer {
 		for (const c of on) say(c, { op: 'presence', board, room, count: on.length });
 	}
 
-	#bye(c: Client, code: string): void {
-		say(c, { op: 'bye', code });
+	#bye(c: Client, code: string, more: object = {}): void {
+		say(c, { op: 'bye', code, ...more });
 		c.ws.close();
 	}
 }

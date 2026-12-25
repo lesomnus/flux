@@ -13,10 +13,10 @@ export interface Participant {
 	readonly id: string;
 	/**
 	 * `user` when the site vouched for them, `anon` when they came with a seed.
-	 * `staff` is the sender of a redaction by staff, and never a session's own.
+	 * `staff` is the sender of what staff do, and never a session's own.
 	 */
 	readonly kind: 'anon' | 'user' | 'staff';
-	/** Display name; empty when they have none. */
+	/** Display name; empty when they have none. For somebody whose data was erased see {@link isErased}. */
 	readonly name: string;
 	/** `writer`, `moderator`. Only filled for the session's own participant. */
 	readonly roles?: readonly string[];
@@ -82,7 +82,8 @@ export interface FluxEvent {
 	/** When the server stored it, RFC 3339. */
 	readonly ts: string;
 	readonly sender: Participant | null;
-	readonly body: string;
+	/** Null when it was redacted, or is hidden from this visitor. */
+	readonly body: string | null;
 	readonly content: Json;
 	/** The event it is about, for a reaction, an edit, a redaction, a pin and an unpin. */
 	readonly target: string | null;
@@ -93,7 +94,7 @@ export interface FluxEvent {
 	readonly key: string | null;
 	/** On the redaction of a reaction: the event the reaction was on; `key` is the reaction's then. */
 	readonly relatesTo: string | null;
-	/** It waits for staff, or was hidden by reports; then `body` and `content` are empty for all but its sender. */
+	/** It waits for staff, or was hidden by reports; then `body` and `content` are null for all but its sender. */
 	readonly held: boolean;
 	/** The participants that a message mentions, without its sender. */
 	readonly mentions: readonly string[];
@@ -182,6 +183,8 @@ export interface RoomInfo {
 	readonly pins: readonly Message[];
 	/** How far this participant has read; 0 when unknown. */
 	readonly readSeq: number;
+	/** That it is muted or banned here, and until when. */
+	readonly refused: Restriction | null;
 }
 
 /** How much there is in a room. */
@@ -338,7 +341,7 @@ export function decodeEvent(w: WireEvent): FluxEvent {
 		type: w.type,
 		ts: w.ts,
 		sender: w.sender ?? null,
-		body: w.body ?? '',
+		body: w.body ?? null,
 		content: w.content ?? null,
 		target: w.target ?? null,
 		thread: w.thread ?? null,
@@ -359,6 +362,22 @@ export function decodeEvent(w: WireEvent): FluxEvent {
 		replyCount: w.reply_count ?? 0,
 		score: w.score ?? 0,
 	};
+}
+
+/**
+ * Whether what somebody wrote was erased with their data. Their `name` is `erased`
+ * then, so an app has a word of its own to show.
+ */
+export function isErased(participant: Participant | null): boolean {
+	return participant?.id === 'erased';
+}
+
+/** @internal What a redaction that erases somebody leaves of the sender. */
+export function erased(by: FluxEvent, sender: Participant | null): Participant | null {
+	const { content } = by;
+	const erases = by.sender?.kind === 'staff' && typeof content === 'object' && content !== null && 'reason' in content;
+	if (!erases || content['reason'] !== 'erased') return sender;
+	return { id: 'erased', name: 'erased', kind: sender?.kind ?? 'anon' };
 }
 
 /**

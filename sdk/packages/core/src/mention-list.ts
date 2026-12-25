@@ -43,7 +43,7 @@ export class MentionList extends Paged<Mention, MentionListSnapshot> {
 				this.items = this.items.filter((m) => m.event.id !== e.target);
 			} else if (e.type === 'm.hold') {
 				this.items = this.items.map((m) =>
-					m.event.id === e.target ? { ...m, event: { ...m.event, held: true, body: '', content: null, files: [] } } : m,
+					m.event.id === e.target ? { ...m, event: { ...m.event, held: true, body: null, content: null, files: [] } } : m,
 				);
 			} else if (e.type === 'm.release') {
 				if (live && this.items.some((m) => m.event.id === e.target)) this.soon(); // for its text

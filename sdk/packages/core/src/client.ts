@@ -98,6 +98,10 @@ export class Flux {
 					reads.read(room, seq);
 				},
 				onMention: (room, event) => reads.heard(room, event),
+				onStanding: (room) => {
+					for (const r of room === null ? this.#rooms.values() : [this.#rooms.get(room)]) r?.standingChanged();
+					reads.reconnected();
+				},
 			},
 			options.WebSocket ?? (globalThis.WebSocket as WebSocketConstructor | undefined),
 			options.socket ?? {},

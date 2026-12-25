@@ -38,6 +38,9 @@ tenants:
       - name: moe
         role: moderator
         token: only-for-tests-staff-moderator-token
+  # One test exports and purges it.
+  - id: leaving
+    secret: only-for-tests-another-secret
 
 operators:
   - name: op
@@ -82,3 +85,7 @@ boards:
     anonymity: tenant
     features: { typing: true, presence: true, files: true }
     files: { max_bytes: 100000, max_count: 3, types: ["image/*", "text/plain"], upload: anyone }
+  - id: leaving
+    tenant: leaving
+    preset: chat
+    anonymity: tenant

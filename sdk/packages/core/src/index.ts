@@ -28,6 +28,7 @@ export {
 	type FileInfo,
 	type FileLimits,
 	type FluxEvent,
+	isErased,
 	type Json,
 	type Mention,
 	type Message,

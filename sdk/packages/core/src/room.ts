@@ -22,6 +22,7 @@ import {
 	type Order,
 	type Participant,
 	type Policy,
+	type Restriction,
 	type RoomChange,
 	type RoomInfo,
 	type Target,
@@ -49,6 +50,12 @@ export interface MessagePage {
 	readonly headSeq: number;
 	/** Pass it as `cursor` to read on; null on the last page. */
 	readonly next: string | null;
+	/**
+	 * Which life of the room it is of; another one than of the page before means that
+	 * the room was deleted and began again, so begin again too. Null for a room that
+	 * nobody wrote to.
+	 */
+	readonly generation: string | null;
 }
 
 /** What a room's `log()` takes: `after` or `before`, not both. Either is exclusive. */
@@ -137,6 +144,8 @@ export class Room {
 	#holds = 0;
 	/** Whether the connection has the room; it lets go of it itself when refused. */
 	#held = false;
+	/** Whether it is for a ban that the connection does not have it; it is taken up when the ban is over. */
+	#bannedOut = false;
 	#tail: Promise<unknown> = Promise.resolve();
 	#typingSent = 0;
 	#typingStop: ReturnType<typeof setTimeout> | undefined;
@@ -220,6 +229,7 @@ export class Room {
 			last_activity?: string | null;
 			pins?: WireEvent[];
 			read_seq?: number | null;
+			refused?: Restriction | null;
 		}>('', {}, options.signal, { mine: true }).catch((e: unknown) => {
 			done(asFluxError(e));
 			throw e;
@@ -239,9 +249,11 @@ export class Room {
 			lastActivity: w.last_activity ?? null,
 			pins: (w.pins ?? []).map((e) => this.#message(decodeEvent(e))),
 			readSeq: w.read_seq ?? 0,
+			refused: w.refused ?? null,
 		};
 		// There is no read position without a participant.
 		done(info, w.read_seq == null ? null : (this.#host.sessions.participant?.id ?? null));
+		if (this.#bannedOut && !info.refused) this.#acquire();
 		return info;
 	}
 
@@ -252,16 +264,23 @@ export class Room {
 	 */
 	async messages(query: MessagesQuery = {}): Promise<MessagePage> {
 		const { signal, ...q } = query;
-		const { answer: w } = await this.#get<{ events: WireEvent[]; head_seq?: number; next?: string | null }>(
+		const life = this.#lives;
+		const { answer: w, shared } = await this.#get<{
+			events: WireEvent[];
+			head_seq?: number;
+			next?: string | null;
+			generation?: string | null;
+		}>(
 			'/events',
 			{ view: 'messages', order: 'new', ...q },
 			signal,
 		);
+		this.#heard(w.generation, w.head_seq, life, shared);
 		const messages = w.events.map((e) => {
 			for (const [key, id] of Object.entries(e.my_reactions ?? {})) this.#noteMine(id, e.id, key);
 			return this.#message(decodeEvent(e));
 		});
-		return { messages, headSeq: w.head_seq ?? 0, next: w.next || null };
+		return { messages, headSeq: w.head_seq ?? 0, next: w.next || null, generation: w.generation ?? null };
 	}
 
 	/**
@@ -533,6 +552,14 @@ export class Room {
 		}
 	}
 
+	#acquire(): void {
+		this.#bannedOut = false;
+		if (this.#holds === 0 || this.#held) return;
+		this.#held = true;
+		this.timeline.starting();
+		this.#host.socket.acquire(this.name, this.#sink);
+	}
+
 	#moved(seq: number): void {
 		this.#state.readTo(seq);
 		this.#host.read(this.name, seq);
@@ -546,11 +573,7 @@ export class Room {
 	 */
 	subscribe(): Subscription {
 		this.#holds++;
-		if (!this.#held) {
-			this.#held = true;
-			this.timeline.starting();
-			this.#host.socket.acquire(this.name, this.#sink);
-		}
+		if (!this.#held) this.#acquire();
 
 		let stop: () => void = () => {};
 		const ready = new Promise<void>((resolve, reject) => {
@@ -640,6 +663,11 @@ export class Room {
 		this.#state.readTo(seq);
 	}
 
+	/** @internal Staff changed what this visitor may do. */
+	standingChanged(): void {
+		this.#state.standing();
+	}
+
 	/** @internal */
 	sessionChanged(): void {
 		this.#state.invalidate();
@@ -703,6 +731,11 @@ export class Room {
 			this.#quiet();
 			this.#state.refused(error);
 			this.timeline.down('error', error);
+			if (error.code === 'banned') {
+				this.#bannedOut = true;
+				// Its end is known from then on, and is waited for.
+				this.info().catch(() => {});
+			}
 		},
 	};
 
@@ -1031,7 +1064,7 @@ export class Room {
 			ts: e.ts,
 			sender: e.sender,
 			mine: this.#host.sessions.isMe(e.sender?.id),
-			body: e.body,
+			body: e.body ?? '',
 			content: e.content,
 			thread: e.thread,
 			replyTo: e.replyTo,
