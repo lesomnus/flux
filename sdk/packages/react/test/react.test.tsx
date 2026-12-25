@@ -2,11 +2,14 @@
 import { createFlux, type Flux, type FluxOptions } from '@lesomnus/flux';
 import {
 	FluxProvider,
+	useBlocks,
 	useCount,
+	useDirects,
 	useEmoji,
 	useFollow,
 	useNotificationPrefs,
 	useFileUrl,
+	useMembers,
 	useMentions,
 	useReport,
 	useRooms,
@@ -403,4 +406,38 @@ it('usePoll votes and closes, and useEmoji reads the emoji of the board', async 
 	expect(poll.result.current.error).toMatchObject({ name: 'FluxError' });
 	await waitFor(() => expect(result.current.emoji.status).toBe('ready'));
 	expect(result.current.emoji.url('no_such')).toBeUndefined();
+});
+
+it('useDirects, useMembers and useBlocks follow what this page and others do', async () => {
+	const user = (name: string) => {
+		const sub = `${name}-${crypto.randomUUID()}`;
+		return { sub, ...client({ board: target.circle, userToken: target.userToken(sub, { name }) }) };
+	};
+	const [ann, bob] = [user('Ann'), user('Bob')];
+	const { result } = renderHook(() => ({ directs: useDirects(), blocks: useBlocks() }), { wrapper: ann.wrapper });
+	await waitFor(() => expect(result.current.directs.status).toBe('ready'));
+	expect(result.current.directs.rooms).toEqual([]);
+	const me = (await ann.flux.open()).participant!;
+	await waitFor(() => expect(ann.flux.connection.getSnapshot().status).toBe('open'));
+	const { room } = await bob.flux.openDirect([{ user: ann.sub }]);
+	await waitFor(() => expect(result.current.directs.rooms[0]?.room).toBe(room.name), { timeout: 8_000 });
+	const him = (await bob.flux.open()).participant!.id;
+	expect((await act(() => result.current.directs.open([him]))).room.name).toBe(room.name);
+
+	await act(() => result.current.blocks.block(him));
+	expect(result.current.blocks.blocks).toMatchObject([{ id: him, name: 'Bob' }]);
+	expect(result.current.blocks.isBlocked(him)).toBe(true);
+	await act(() => result.current.blocks.unblock(him));
+	expect(result.current.blocks.isBlocked(him)).toBe(false);
+
+	const group = await ann.flux.createRoom({ title: 'Us' });
+	const members = renderHook(() => useMembers(group.name), { wrapper: ann.wrapper });
+	await waitFor(() => expect(members.result.current.members).toMatchObject([{ id: me.id, role: 'owner' }]));
+	await act(async () => void (await members.result.current.add([him])));
+	await waitFor(() => expect(members.result.current.members).toHaveLength(2));
+	await act(async () => void (await members.result.current.remove(him)));
+	await waitFor(() => expect(members.result.current.members).toHaveLength(1));
+	const state = renderHook(() => useRoom(group.name), { wrapper: ann.wrapper });
+	await act(() => members.result.current.leave());
+	await waitFor(() => expect(state.result.current).toMatchObject({ info: null, error: { code: 'not_member' } }));
 });

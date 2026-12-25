@@ -40,6 +40,7 @@ export function outgoingView(o: Outgoing, me: Participant | null): Message {
 		edited: false,
 		redacted: o.status === 'rejected',
 		hidden: false,
+		blocked: false,
 		reactions: {},
 		myReactions: [],
 		replyCount: 0,

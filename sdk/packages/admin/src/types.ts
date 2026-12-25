@@ -1,3 +1,5 @@
+import type { Page } from './pages.ts';
+
 /** Any JSON value. */
 export type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
 
@@ -39,8 +41,16 @@ export interface AdminRoom {
 	readonly react: Policy | null;
 	readonly closed: boolean;
 	readonly moderation: Moderation | null;
+	/** Who sees it: whoever reads the board, or its members. Null when it follows its board. */
+	readonly access: RoomAccess | null;
+	/** With `since_join` members read from where they joined. */
+	readonly history: 'all' | 'since_join';
+	/** A name to show; empty when it has none. */
+	readonly title: string;
+	/** Whether it is a conversation. */
+	readonly direct: boolean;
 	/** What comes of the room's policy and the board's. */
-	readonly effective: { readonly write: Policy; readonly react: Policy; readonly moderation: Moderation };
+	readonly effective: { readonly write: Policy; readonly react: Policy; readonly moderation: Moderation; readonly access: RoomAccess };
 	readonly createdAt: string;
 	/** Null when nothing was ever written. */
 	readonly lastActivity: string | null;
@@ -53,6 +63,57 @@ export interface RoomPatch {
 	/** Which messages wait for staff. */
 	moderation?: Moderation | null;
 	closed?: boolean;
+	/** Null for what the board says. Not of a conversation, as `history`. It does not take back what was read before. */
+	access?: RoomAccess | null;
+	history?: 'all' | 'since_join';
+	/** 200 bytes at most. */
+	title?: string;
+}
+
+/** Who sees a room: whoever reads the board, or only its members. */
+export type RoomAccess = 'open' | 'members';
+
+export type MemberRole = 'member' | 'owner';
+
+/** Somebody who is in a room for members. */
+export interface AdminMember {
+	readonly id: string;
+	/** Null, as is `name`, for somebody who was never here. */
+	readonly kind: 'anon' | 'user' | null;
+	readonly name: string | null;
+	readonly role: MemberRole;
+	readonly joinedAt: string;
+}
+
+/** Who is to be in a room from now on, and who not; 1000 at most together. */
+export interface MembersPatch {
+	/** They need not have been here. */
+	add?: readonly (string | { readonly user: string })[];
+	remove?: readonly (string | { readonly user: string })[];
+	/** Given to all of `add`; without it those new are members, and the others stay what they are. */
+	role?: MemberRole;
+}
+
+/** The ids of those who were not in the room before, and of those who were. */
+export interface MembersChange {
+	readonly added: readonly string[];
+	readonly removed: readonly string[];
+}
+
+/** A conversation that was found or begun. */
+export interface AdminDirect {
+	readonly room: string;
+	readonly created: boolean;
+	readonly people: readonly AdminMember[];
+}
+
+/** One page of the events of a room. */
+export interface EventsPage extends Page<AdminEvent> {
+	/**
+	 * Of a conversation, where the board's `direct.staff` is `reported`: these are only the messages with open
+	 * reports and what is around them, whatever was asked for, and there is no other page.
+	 */
+	readonly onlyReported: boolean;
 }
 
 /** A room and what is pinned in it. */
@@ -112,6 +173,16 @@ export type ExportLine =
 	| { readonly kind: 'follow'; readonly board: string; readonly room: string; readonly following: boolean; readonly at: string }
 	/** A browser that push messages go to: only at whose service, since the address is a secret. */
 	| { readonly kind: 'push'; readonly board: string; readonly service: string; readonly at: string }
+	| {
+			readonly kind: 'member';
+			readonly board: string;
+			readonly room: string;
+			readonly participantId: string;
+			readonly role: MemberRole;
+			readonly joinedAt: string;
+	  }
+	/** Whom a participant blocks. */
+	| { readonly kind: 'block'; readonly participantId: string; readonly blockedId: string; readonly at: string }
 	| { readonly kind: 'end'; readonly lines: number };
 
 /** What a purge removed. */
@@ -376,7 +447,9 @@ export type LogEntry =
 	| Logged<'import', { readonly events: number }>
 	| Logged<'delete_room', { readonly headSeq: number }>
 	| Logged<'redact' | 'reject' | 'dismiss', { readonly reason: string }>
-	| Logged<'pin' | 'unpin' | 'approve' | 'export' | 'erase' | 'remove_previews' | 'close_poll' | 'post', null>
+	| Logged<'pin' | 'unpin' | 'approve' | 'export' | 'erase' | 'remove_previews' | 'close_poll' | 'post' | 'read_direct', null>
+	| Logged<'set_members', { readonly add?: readonly string[]; readonly remove?: readonly string[]; readonly role?: MemberRole }>
+	| Logged<'open_direct', { readonly people: readonly string[] }>
 	| Logged<'set_emoji' | 'delete_emoji', { readonly name: string }>
 	| Logged<'add_filter', { readonly patterns: readonly string[]; readonly action: FilterAction }>
 	| Logged<'delete_filter', { readonly pattern: string }>

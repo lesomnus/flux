@@ -111,6 +111,22 @@ boards:
     limits: { participant: "off", room: "off" }
     anonymity: tenant
     content: { polls: anyone, vote: users, reactions: ["👍", ":*:"] }
+  - id: circle
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    features: { typing: true, presence: true, room_list: true, search: true }
+    member_rooms: { create: anyone, max: 2 }
+    direct: { from: users, anonymous: true, max_people: 3, staff: all }
+  - id: closed
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    public_read: true
+    access: members
+    direct: { from: shared }
   - id: leaving
     tenant: leaving
     preset: chat

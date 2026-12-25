@@ -1,3 +1,5 @@
+import { memberOf } from './people.ts';
+
 /** Any JSON value. */
 export type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
 
@@ -77,6 +79,37 @@ export interface Board {
 	/** What this visitor may attach; null when that is nothing. */
 	readonly files: FileLimits | null;
 	readonly content: BoardContent;
+	/** Who sees the rooms that do not say it themselves. */
+	readonly access: RoomAccess;
+	/** Whether this visitor may make rooms for members, and how many of them they own at most; null when not. */
+	readonly memberRooms: { readonly max: number } | null;
+	/** What conversations this visitor may begin; null when none. */
+	readonly direct: DirectRules | null;
+}
+
+/** Who sees a room: whoever reads the board, or only its members. */
+export type RoomAccess = 'open' | 'members';
+
+export interface DirectRules {
+	/** With whom: any user of the site, or those with whom one shares a room for members. */
+	readonly from: 'users' | 'shared';
+	/** How many are in one, the visitor included. */
+	readonly maxPeople: number;
+	/** What moderators read: what was `reported` and what is around it, or `all`. Tell the people who write. */
+	readonly staff: 'reported' | 'all';
+}
+
+/** What a room says about who is in it. */
+export interface RoomFacts {
+	readonly access: RoomAccess;
+	/** With `since_join` members read from where they joined. */
+	readonly history: 'all' | 'since_join';
+	/** A name to show; empty when it has none. */
+	readonly title: string;
+	/** What the visitor is in a room for members; null in an open one. */
+	readonly role: import('./people.ts').MemberRole | null;
+	/** Set when it is a conversation: who is in it, the visitor included. */
+	readonly direct: { readonly people: readonly import('./people.ts').Member[] } | null;
 }
 
 /** What messages of a board may have in them. */
@@ -215,6 +248,11 @@ export interface Message {
 	readonly redacted: boolean;
 	/** Reports had it hidden until staff look at it. */
 	readonly hidden: boolean;
+	/**
+	 * The visitor blocks its sender. The message has nothing to show then, as if it were hidden. It is so in
+	 * every room but a conversation of two, once `flux.blocks` were read.
+	 */
+	readonly blocked: boolean;
 	/** How many of each reaction it has. */
 	readonly reactions: Readonly<Record<string, number>>;
 	/**
@@ -244,7 +282,7 @@ export interface Message {
 }
 
 /** What `room.info()` answers. */
-export interface RoomInfo {
+export interface RoomInfo extends RoomFacts {
 	/** The seq of the newest event, 0 when nobody wrote yet. */
 	readonly headSeq: number;
 	/** The oldest seq still kept. */
@@ -287,7 +325,7 @@ export interface RoomCount {
 }
 
 /** A room as a list of rooms has it. */
-export interface RoomListing extends RoomCount {
+export interface RoomListing extends RoomCount, RoomFacts {
 	readonly write: Policy;
 	readonly react: Policy;
 	readonly closed: boolean;
@@ -315,9 +353,10 @@ export interface Mention {
 export interface Restriction {
 	/**
 	 * `muted` and `banned` are what staff did to this participant. `restricted` is of everybody:
-	 * the site takes nothing for now, and nobody here did anything wrong.
+	 * the site takes nothing for now, and nobody here did anything wrong. `blocked` is of a conversation
+	 * of two, where one blocks the other: `flux.blocks` says whether it is the visitor who does.
 	 */
-	readonly code: 'muted' | 'banned' | 'restricted';
+	readonly code: 'muted' | 'banned' | 'restricted' | 'blocked';
 	/** When it ends, RFC 3339; null when it does not end by itself, or nobody knows. */
 	readonly until: string | null;
 	/** With `restricted` why, once a write was refused for it; null before. */
@@ -455,11 +494,39 @@ export interface WireSession {
 	expires_in: number;
 	participant: Participant | null;
 	can_write: boolean;
-	board: Omit<Board, 'features' | 'files' | 'content'> & {
+	board: Omit<Board, 'features' | 'files' | 'content' | 'access' | 'memberRooms' | 'direct'> & {
 		features?: { typing?: boolean; presence?: boolean; room_list?: boolean; files?: boolean; search?: boolean; notifications?: boolean };
 		files?: { max_bytes: number; max_count: number; types: string[] } | null;
 		content?: WireContent | null;
+		access?: RoomAccess;
+		member_rooms?: { max: number } | null;
+		direct?: { from: 'users' | 'shared'; max_people: number; staff: 'reported' | 'all' } | null;
 	};
+}
+
+/** @internal */
+export interface WireFacts {
+	access?: RoomAccess;
+	history?: 'all' | 'since_join';
+	title?: string;
+	role?: import('./people.ts').MemberRole | null;
+	direct?: { people: import('./people.ts').WireMember[] } | null;
+}
+
+/** @internal A server that does not know of it has open rooms only. */
+export function factsOf(w: WireFacts): RoomFacts {
+	return {
+		access: w.access ?? 'open',
+		history: w.history ?? 'all',
+		title: w.title ?? '',
+		role: w.role ?? null,
+		direct: w.direct ? { people: w.direct.people.map(memberOf) } : null,
+	};
+}
+
+/** @internal A message of somebody whom the visitor blocks. */
+export function veiled(m: Message): Message {
+	return { ...m, blocked: true, body: '', content: null, mentions: [], files: [], previews: [], poll: null, myVote: null };
 }
 
 /** @internal A server that does not know of it has plain text, and nothing else. */

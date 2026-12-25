@@ -68,6 +68,8 @@ export interface TimelineHost extends Known {
 	reveal(id: string, seq: number): void;
 	/** The room was deleted and began again: what was known of it is void. */
 	restarted(): void;
+	/** A message as the visitor sees it, who may block its sender. */
+	veil(m: Message): Message;
 }
 
 const FILL_PAGE = 200;
@@ -285,6 +287,13 @@ export class Timeline implements Store<TimelineSnapshot> {
 		if (this.#live) void this.#load(head);
 	}
 
+	/** @internal The room is not for the visitor any more: nothing of it is kept. */
+	shut(error: FluxError): void {
+		this.#reset();
+		this.#early = null;
+		this.down('error', error);
+	}
+
 	/** @internal The socket is gone, or nobody is subscribed any more. */
 	down(status: 'reconnecting' | 'idle' | 'error', error: FluxError | null = null): void {
 		this.#live = false;
@@ -351,7 +360,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 		}
 		if (rejected.length > 0) weave(messages, rejected, 'old', this.#hi === null || this.#hasMore());
 		return {
-			messages,
+			messages: messages.map(this.#host.veil),
 			status: this.#status,
 			error: this.#error,
 			hasMore: this.#hasMore(),

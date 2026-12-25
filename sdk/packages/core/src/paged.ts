@@ -1,5 +1,6 @@
 import { asFluxError, type FluxError } from './errors.ts';
 import { type Activity, Derived, isActive, type Store } from './store.ts';
+import type { MemberRole } from './people.ts';
 import type { FluxEvent, RoomChange } from './types.ts';
 
 /** What every list of the board's has in its snapshot. */
@@ -33,6 +34,10 @@ export type Happening = { at: number; room: string } & (
 	| { event: FluxEvent; by: number }
 	| { read: number }
 	| { change: RoomChange }
+	/** What the visitor is in it now. */
+	| { role: MemberRole | null }
+	/** This page changed who is in it. */
+	| { members: true }
 	/** The room is in another life. */
 	| { replaced: true }
 );
@@ -193,7 +198,7 @@ export abstract class Paged<T, S extends PagedSnapshot> implements Store<S> {
 	/** @internal */
 	heard(h: Happening): void {
 		// What is being read may have the room that is gone.
-		if (this.#first && ('replaced' in h || ('change' in h && h.change.deleted))) this.soon();
+		if (this.#first && ('replaced' in h || 'role' in h || ('change' in h && h.change.deleted))) this.soon();
 		if (this.#status !== 'ready') return; // what is being read is brought up to date when it is there
 		this.apply(h, true);
 		this.#store.invalidate();

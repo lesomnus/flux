@@ -448,6 +448,47 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		await until(() => room.timeline.getSnapshot().status === 'live');
 	});
 
+	it('says who is in a room, and closes it to the others', async () => {
+		const name = freshRoom();
+		const room = ann.board(target.chat).room(name);
+		const flux = visitor({ userToken: target.userToken(`in-${name}`, { name: 'Ada' }) });
+		const other = visitor().room(name);
+		const id = await idOf(flux);
+		await flux.room(name).send('for all');
+		await other.subscribe().ready;
+
+		expect(await room.setMembers({ add: [{ user: `in-${name}` }, { user: `new-${name}` }] })).toMatchObject({ added: expect.arrayContaining([id]), removed: [] });
+		expect(await room.set({ access: 'members', title: 'Plans' })).toMatchObject({ access: 'members', title: 'Plans', history: 'all', direct: false, effective: { access: 'members' } });
+		await until(() => other.timeline.getSnapshot().error?.code === 'not_member');
+		expect(await flux.room(name).info()).toMatchObject({ access: 'members', title: 'Plans', role: 'member' });
+		expect(await room.setMembers({ add: [id], role: 'owner' })).toEqual({ added: [], removed: [] });
+		const members = await all(room.members({ limit: 1 }));
+		expect(members).toHaveLength(2);
+		expect(members.find((m) => m.id === id)).toMatchObject({ kind: 'user', name: 'Ada', role: 'owner' });
+		await expect(moe.board(target.chat).room(name).setMembers({ remove: [id] })).rejects.toMatchObject({ code: 'forbidden' });
+		const [entry] = await people.log().take(1);
+		expect(entry).toMatchObject({ action: 'set_members', room: name, detail: { add: [id], role: 'owner' } });
+	});
+
+	it('begins a conversation, and reads of it what was reported', async () => {
+		const board = ann.board(target.closed);
+		const users = ['a', 'b'].map((u) => `${u}-${crypto.randomUUID()}`);
+		const { room: name, created, people: two } = await board.openDirect(users.map((user) => ({ user })));
+		expect({ created, two: two.length }).toEqual({ created: true, two: 2 });
+		const [a, b] = users.map((u) => visitor({ board: target.closed, userToken: target.userToken(u, { name: u }) }).room(name)) as [Room, Room];
+		const m = await a.send('psst');
+		await expect(board.room(name).set({ access: 'open' })).rejects.toMatchObject({ code: 'invalid' });
+		expect(await board.room(name).get()).toMatchObject({ direct: true, access: 'members', pins: [] });
+		expect(await board.room(name).events().page()).toEqual({ items: [], next: null, onlyReported: true });
+		await b.report(m, 'rude');
+		expect(await board.room(name).messages().page()).toMatchObject({ onlyReported: true, items: [{ body: 'psst' }] });
+		const actions = (await people.log().take(5)).filter((e) => e.room === name).map((e) => e.action);
+		expect(actions).toEqual(expect.arrayContaining(['open_direct', 'read_direct']));
+
+		const lines = await all(people.exportParticipant({ user: users[0]! }));
+		expect(lines).toContainEqual(expect.objectContaining({ kind: 'member', room: name, participantId: two.find((p) => p.name === users[0])?.id ?? expect.any(String) }));
+	});
+
 	it('hands out, erases, and leaves nobody named', async () => {
 		const name = freshRoom();
 		const user = `gone-${name}`;

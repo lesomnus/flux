@@ -217,12 +217,13 @@ export class Sessions {
 			if (user || seed !== this.#beenAs) this.#been.clear();
 			this.#beenAs = seed;
 			if (w.participant) this.#been.add(w.participant.id);
+			const { member_rooms, direct, ...board } = w.board;
 			this.state.set({
 				status: 'open',
 				participant: w.participant ?? null,
 				canWrite: w.can_write,
 				board: {
-					...w.board,
+					...board,
 					features: {
 						typing: w.board.features?.typing ?? false,
 						presence: w.board.features?.presence ?? false,
@@ -235,6 +236,9 @@ export class Sessions {
 						? { maxBytes: w.board.files.max_bytes, maxCount: w.board.files.max_count, types: w.board.files.types }
 						: null,
 					content: contentOf(w.board.content),
+					access: w.board.access ?? 'open',
+					memberRooms: member_rooms ?? null,
+					direct: direct ? { from: direct.from, maxPeople: direct.max_people, staff: direct.staff } : null,
 				},
 				restriction,
 				error: null,

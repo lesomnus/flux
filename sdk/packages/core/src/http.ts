@@ -3,7 +3,7 @@ import { backoff, closedError, sleep } from './util.ts';
 
 /** @internal */
 export interface Request {
-	method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+	method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 	path: string;
 	query?: Record<string, string | number | readonly string[] | undefined>;
 	body?: unknown;
@@ -89,7 +89,7 @@ export class Http {
 					...(after > 0 ? { retryAfter: after * 1000 } : {}),
 				});
 			}
-			if (json === undefined && r.method !== 'PUT') {
+			if (json === undefined && r.method !== 'PUT' && res.status !== 204) {
 				throw new FluxError('unavailable', 'the answer was not JSON', { status: res.status });
 			}
 			return json as T;

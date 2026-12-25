@@ -1,9 +1,11 @@
 import { FluxAdminError } from './errors.ts';
 import { Http, type Query, segment } from './http.ts';
-import { type Page, Pages, type SearchPage } from './pages.ts';
+import { Pages, type SearchPage } from './pages.ts';
 import type {
+	AdminDirect,
 	AdminEmoji,
 	AdminEvent,
+	AdminMember,
 	AdminParticipant,
 	AdminRoom,
 	AdminRoomDetails,
@@ -13,6 +15,7 @@ import type {
 	BoardUsage,
 	CallOptions,
 	Delivery,
+	EventsPage,
 	EventsQuery,
 	ExportLine,
 	Filter,
@@ -28,6 +31,8 @@ import type {
 	ListQuery,
 	LogEntry,
 	Me,
+	MembersChange,
+	MembersPatch,
 	MessagesQuery,
 	ParticipantDetails,
 	ParticipantsQuery,
@@ -157,7 +162,8 @@ export class FluxAdmin {
 /** A participant: its id, or the site's own id of a user. */
 export type ParticipantRef = string | { readonly user: string };
 
-const refOf = (who: ParticipantRef): string => segment(typeof who === 'string' ? who : `user:${who.user}`);
+const wireRef = (who: ParticipantRef): string => (typeof who === 'string' ? who : `user:${who.user}`);
+const refOf = (who: ParticipantRef): string => segment(wireRef(who));
 
 /** Something that waits: its id, or the item itself. */
 export type HeldRef = number | { readonly id: number };
@@ -485,6 +491,14 @@ export class BoardAdmin {
 		return new RoomAdmin(this.id, name, this.#http);
 	}
 
+	/**
+	 * Role `admin`. Finds the conversation of some people, who are all of them, or begins it. It takes a board
+	 * that has conversations, and does not look at who may begin one.
+	 */
+	openDirect(people: readonly ParticipantRef[], { signal }: CallOptions = {}): Promise<AdminDirect> {
+		return this.#http.call({ method: 'POST', path: `${this.#path}/direct`, body: { people: people.map(wireRef) }, signal });
+	}
+
 	/** What is stored, and what was written by day. */
 	usage(query: UsageQuery = {}): Promise<BoardUsage> {
 		return this.#http.call({ path: `${this.#path}/usage`, query: days(query), signal: query.signal });
@@ -514,7 +528,7 @@ export class RoomAdmin {
 
 	/**
 	 * Changes the room, and makes it when there is none, so that it can be set up
-	 * before anybody writes. `write`, `react` and `moderation` take the role `admin`.
+	 * before anybody writes. All but `closed` takes the role `admin`.
 	 */
 	set(patch: RoomPatch, { signal }: CallOptions = {}): Promise<AdminRoom> {
 		return this.#http.call({ method: 'PATCH', path: this.#path, body: patch, signal });
@@ -537,9 +551,28 @@ export class RoomAdmin {
 		await this.#http.call({ method: 'DELETE', path: this.#path, signal, timeout: DELETE_TIMEOUT_MS });
 	}
 
-	/** The messages with their summaries, as readers see them. */
-	messages(query: MessagesQuery = {}): Pages<AdminEvent> {
-		return list(this.#http, 'events', `${this.#path}/events`, { ...query, view: 'messages' } as MessagesQuery, eventOf);
+	/** Who is in a room for members, by id. */
+	members(query: ListQuery = {}): Pages<AdminMember> {
+		return list(this.#http, 'members', `${this.#path}/members`, query);
+	}
+
+	/**
+	 * Role `admin`. Adds people to the room and takes others out. The room has to exist, and while it is `open`
+	 * its members mean nothing: `set({ access: 'members' })` first, or after when nobody is to be left out meanwhile.
+	 */
+	setMembers({ add, remove, role }: MembersPatch, { signal }: CallOptions = {}): Promise<MembersChange> {
+		const body = { add: add?.map(wireRef), remove: remove?.map(wireRef), role };
+		return this.#http.call({ method: 'POST', path: `${this.#path}/members`, body, signal });
+	}
+
+	/** The messages with their summaries, as readers see them; of a conversation see `onlyReported` of a page. */
+	messages({ signal, cursor, ...query }: MessagesQuery = {}): Pages<AdminEvent, EventsPage> {
+		return new Pages<AdminEvent, EventsPage>((cursor) => this.#events({ ...query, view: 'messages', cursor }, signal), cursor);
+	}
+
+	async #events(query: Query, signal: AbortSignal | undefined): Promise<EventsPage> {
+		const w = await this.#http.call<{ events: AdminEvent[]; next?: string; onlyReported?: boolean }>({ path: `${this.#path}/events`, query, signal });
+		return { items: w.events.map(eventOf), next: w.next || null, onlyReported: w.onlyReported ?? false };
 	}
 
 	/**
@@ -547,18 +580,16 @@ export class RoomAdmin {
 	 * that `after` or `before` gives, which has to be there as it was. For the newest
 	 * first, give a `before` past the head, such as `Number.MAX_SAFE_INTEGER`.
 	 */
-	events({ after, before, limit = 50, cursor, signal }: EventsQuery = {}): Pages<AdminEvent> {
+	events({ after, before, limit = 50, cursor, signal }: EventsQuery = {}): Pages<AdminEvent, EventsPage> {
 		if (after !== undefined && before !== undefined) throw new FluxAdminError('invalid', 'after or before, not both');
 		// The server cuts longer pages, and a page that is not full means the end.
 		const size = Math.min(limit, 200);
 		const [way, start] = before === undefined ? ['after', after ?? 0] : ['before', before];
-		const read = async (at: string | undefined): Promise<Page<AdminEvent>> => {
-			const { items } = await this.#http.page<AdminEvent>('events', {
-				path: `${this.#path}/events`,
-				query: { view: 'log', [way]: at, limit: size },
-				signal,
-			});
-			return { items: items.map(eventOf), next: items.length < size ? null : String(items.at(-1)!.seq) };
+		const read = async (at: string | undefined): Promise<EventsPage> => {
+			const page = await this.#events({ view: 'log', [way]: at, limit: size }, signal);
+			// Of what was reported there is one page, and it is the same wherever one asks from.
+			const over = page.onlyReported || page.items.length < size;
+			return { ...page, next: over ? null : String(page.items.at(-1)!.seq) };
 		};
 		return new Pages(read, cursor ?? String(start));
 	}

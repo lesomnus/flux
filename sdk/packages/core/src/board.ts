@@ -2,11 +2,13 @@ import type { Api } from './api.ts';
 import { CountList, Counter } from './counts.ts';
 import { MentionList, type MentionListOptions } from './mention-list.ts';
 import type { Activity, Store } from './store.ts';
-import type { Happening, ItemPage, Paged, PagedHost } from './paged.ts';
+import type { Happening, ItemPage, Paged, PagedHost, PagedOptions } from './paged.ts';
+import { type Blocks, MemberList, type MemberRole, readMembers } from './people.ts';
 import { RoomList, type RoomListOptions } from './room-list.ts';
 import { SearchList, type SearchOptions, type SearchPage, type SearchQuery } from './search.ts';
 import {
 	decodeEvent,
+	factsOf,
 	type FluxEvent,
 	type Mention,
 	messagesBy,
@@ -14,6 +16,7 @@ import {
 	type RoomChange,
 	type RoomListing,
 	type WireEvent,
+	type WireFacts,
 } from './types.ts';
 
 /** What a page of a board's list is asked with. */
@@ -31,6 +34,14 @@ export interface RoomsQuery extends PageQuery {
 	mine?: boolean;
 	/** `recent`, the default, has the last active first. */
 	order?: 'recent' | 'name';
+	/** Only conversations, or with false only what is none. */
+	direct?: boolean;
+}
+
+/** What `flux.unread()` takes. */
+export interface UnreadQuery extends PageQuery {
+	/** Only conversations, or with false only what is none. */
+	direct?: boolean;
 }
 
 /** One page of rooms. */
@@ -48,7 +59,7 @@ export interface MentionPage {
 	readonly next: string | null;
 }
 
-interface WireListing {
+interface WireListing extends WireFacts {
 	room: string;
 	messages: number;
 	head_seq: number;
@@ -79,9 +90,11 @@ export class BoardReads {
 	/** Messages hidden by reports, which do not count already when they are redacted. */
 	readonly #hidden = new Set<string>();
 	readonly #activity: Store<Activity> | undefined;
+	readonly #blocks: Blocks;
 	#recent: Happening[] = [];
 
-	constructor(api: Api, board: string, activity?: Store<Activity>) {
+	constructor(api: Api, board: string, blocks: Blocks, activity?: Store<Activity>) {
+		this.#blocks = blocks;
 		this.#api = api;
 		this.#activity = activity;
 		this.#path = `/v1/boards/${encodeURIComponent(board)}`;
@@ -94,6 +107,7 @@ export class BoardReads {
 			{
 				...(which === 'mine' ? { mine: 1 } : {}),
 				...(which === 'unread' ? {} : { order: q.order ?? 'recent' }),
+				...(q.direct === undefined ? {} : { direct: q.direct ? 1 : 0 }),
 				cursor: q.cursor,
 				limit: q.limit,
 			},
@@ -112,6 +126,7 @@ export class BoardReads {
 			canReact: w.can_react,
 			readSeq: w.read_seq,
 			unread: w.unread,
+			...factsOf(w),
 		}));
 		return { items, next: answer.next || null, as };
 	}
@@ -146,16 +161,21 @@ export class BoardReads {
 	}
 
 	roomList(which: 'all' | 'mine' | 'unread', o: RoomListOptions): RoomList {
-		const { order = 'recent' } = o;
+		const { order = 'recent', direct } = o;
 		const host = {
-			...this.#host((q) => this.rooms(which, { ...q, order })),
+			...this.#host((q) => this.rooms(which, { ...q, order, ...(direct === undefined ? {} : { direct }) })),
 			isMe: (id: string | undefined) => this.#api.sessions.isMe(id),
 		};
-		return new RoomList(host, which, which === 'unread' ? { poll: UNREAD_POLL_MS, ...o } : o);
+		return new RoomList(host, which, which === 'unread' || (which === 'mine' && direct) ? { poll: UNREAD_POLL_MS, ...o } : o);
 	}
 
 	mentionList(o: MentionListOptions): MentionList {
 		return new MentionList(this.#host((q) => this.mentions(q)), o);
+	}
+
+	memberList(room: string, o: PagedOptions): MemberList {
+		const path = `${this.#path}/rooms/${encodeURIComponent(room)}`;
+		return new MemberList(room, this.#host((q) => readMembers(this.#api, path, q)), o);
 	}
 
 	countList(names: readonly string[]): CountList {
@@ -179,6 +199,7 @@ export class BoardReads {
 
 		const me = this.#api.sessions.participant?.id;
 		if (me === undefined || event.silent || !event.mentions.includes(me) || this.#told.has(event.id)) return;
+		if (this.#blocks.has(event.sender?.id)) return;
 		this.#told.add(event.id);
 		if (this.#told.size > KEEP) this.#told.delete(this.#told.values().next().value!);
 		const read = this.#recent.some((h) => h.room === room && 'read' in h && h.read >= event.seq);
@@ -193,6 +214,17 @@ export class BoardReads {
 	changed(room: string, change: RoomChange): void {
 		if (change.deleted) this.#forget(room);
 		this.#tell({ at: Date.now(), room, change });
+	}
+
+	/** The visitor is something else in a room, or with null out of it. */
+	membership(room: string, role: MemberRole | null): void {
+		if (role === null) this.#forget(room);
+		this.#tell({ at: Date.now(), room, role });
+	}
+
+	/** This page changed who is in a room. */
+	membersChanged(room: string): void {
+		this.#tell({ at: Date.now(), room, members: true });
 	}
 
 	replaced(room: string): void {

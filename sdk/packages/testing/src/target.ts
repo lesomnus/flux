@@ -29,8 +29,12 @@ export interface TestTarget {
 	rich: string;
 	/** The only reactions are 👍 and the board's own emoji; its polls are for users to vote in. */
 	picky: string;
+	/** Anybody makes rooms for members, two of their own at most, and conversations of up to 3; staff read all of them. It has a list of rooms. */
+	circle: string;
+	/** Rooms are for members unless they say otherwise. Users begin conversations with whom they share a room. */
+	closed: string;
 	/** Signs a user token the server accepts. */
-	userToken(sub: string, claims?: { name?: string; roles?: string[] }): string;
+	userToken(sub: string, claims?: { name?: string; roles?: string[]; rooms?: string[] }): string;
 	/** Credentials of the administration API; null for the fake, which has none. */
 	staff: { admin: string; moderator: string; operator: string; tenant: string } | null;
 	stop(): Promise<void>;
@@ -61,6 +65,8 @@ export async function startTarget(): Promise<TestTarget> {
 		notified: 'notified',
 		rich: 'rich',
 		picky: 'picky',
+		circle: 'circle',
+		closed: 'closed',
 	};
 	const userToken: TestTarget['userToken'] = (sub, claims = {}) =>
 		signUserToken(kid, secret, { sub, exp: Math.floor(Date.now() / 1000) + 600, ...claims });
@@ -83,6 +89,8 @@ export async function startTarget(): Promise<TestTarget> {
 			{ id: names.notified, preset: 'chat', notifications: { autoFollow: true } },
 			{ id: names.rich, preset: 'chat', publicRead: true, content: { format: 'markdown', images: true, previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
 			{ id: names.picky, preset: 'chat', content: { polls: { create: 'anyone', vote: 'users' }, reactions: ['👍', ':*:'] } },
+			{ id: names.circle, preset: 'chat', roomList: true, search: true, memberRooms: { create: 'anyone', max: 2 }, direct: { from: 'users', anonymous: true, maxPeople: 3, staff: 'all' } },
+			{ id: names.closed, preset: 'chat', publicRead: true, access: 'members', direct: { from: 'shared' } },
 			{ id: names.held, preset: 'comments', moderation: { mode: 'hold_all' } },
 			{ id: names.strict, preset: 'chat', moderation: { mode: 'hold_links', hideAfter: 2, maxLinks: 2, repeat: 2 } },
 			{

@@ -7,6 +7,7 @@ const server = await new FakeServer({
 		{ id: 'demo', preset: 'chat', publicRead: true, roomList: true, files: { upload: 'anyone' }, search: true, notifications: true },
 		{ id: 'chat', preset: 'chat', roomList: true, files: { upload: 'anyone' }, search: true },
 		{ id: 'comments', preset: 'comments', publicRead: true },
+		{ id: 'circle', preset: 'chat', memberRooms: { create: 'anyone' }, direct: { from: 'users', anonymous: true } },
 		{ id: 'news', preset: 'comments', write: 'writers' },
 	],
 	keys: { test: 'a secret for tests, 32 bytes long' },

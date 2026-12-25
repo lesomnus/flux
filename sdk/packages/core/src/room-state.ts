@@ -19,7 +19,7 @@ const LOOK_AGAIN_MS = 300_000;
 export interface RoomSnapshot {
 	/** What `room.info()` read last; null until then. */
 	readonly info: RoomInfo | null;
-	/** Why the last read failed. `info` stays what it was. */
+	/** Why the last read failed. `info` stays what it was, but is null with `not_member`: the room is not for the visitor. */
 	readonly error: FluxError | null;
 	/** Staff closed the room: it takes nothing but redactions. */
 	readonly closed: boolean;
@@ -43,7 +43,8 @@ export interface RoomSnapshot {
 	 */
 	readonly pins: readonly Message[];
 	/**
-	 * That the visitor is muted or banned here, and until when. While the socket is
+	 * That the visitor is muted or banned here, and until when; or that it is a conversation of two, of
+	 * whom one blocks the other. While the socket is
 	 * open the server tells when staff change it; otherwise it shows when the room is
 	 * read again, and that is at the end of it and when a write is refused.
 	 */
@@ -65,6 +66,7 @@ export class RoomState implements Store<RoomSnapshot> {
 	readonly #serverNow: () => number;
 	readonly #read: () => Promise<unknown>;
 	readonly #find: (id: string) => Message | undefined;
+	readonly #veil: (m: Message) => Message;
 	readonly #store = new Derived(() => this.#compute());
 
 	#info: RoomInfo | null = null;
@@ -87,11 +89,13 @@ export class RoomState implements Store<RoomSnapshot> {
 		serverNow: () => number,
 		read: () => Promise<unknown>,
 		find: (id: string) => Message | undefined,
+		veil: (m: Message) => Message,
 	) {
 		this.#session = session;
 		this.#serverNow = serverNow;
 		this.#read = read;
 		this.#find = find;
+		this.#veil = veil;
 	}
 
 	readonly getSnapshot = (): RoomSnapshot => this.#store.getSnapshot();
@@ -113,7 +117,7 @@ export class RoomState implements Store<RoomSnapshot> {
 				this.#info = { ...outcome, readSeq: Math.max(outcome.readSeq, as === null ? 0 : this.#readSeq) };
 				this.#as = as;
 				this.#error = null;
-				if (as !== null || outcome.refused) this.#restrict(outcome.refused ?? this.#blocked(outcome, as));
+				if (as !== null || outcome.refused) this.#restrict(outcome.refused ?? this.#unexplained(outcome, as));
 			}
 			if (this.#restriction?.code === 'restricted') this.#lookAgain();
 			this.#applied = n;
@@ -121,18 +125,44 @@ export class RoomState implements Store<RoomSnapshot> {
 		};
 	}
 
-	/** The policies let this participant write and the server does not: nobody may for now, and only a refusal says why. */
-	#blocked(info: RoomInfo, as: string | null): Restriction | null {
+	/**
+	 * The policies let this participant write and the server does not. Between two people it is that one blocks
+	 * the other, unless nobody may on the board; elsewhere nobody may for now, and only a refusal says why.
+	 */
+	#unexplained(info: RoomInfo, as: string | null): Restriction | null {
 		const me = this.#session.getSnapshot().participant;
 		if (!me || me.id !== as || info.closed) return null;
 		if ((info.canWrite || !allows(info.write, me)) && (info.canReact || !allows(info.react, me))) return null;
-		return this.#restriction?.code === 'restricted' ? this.#restriction : { code: 'restricted', until: null, reason: null };
+		if (this.#restriction?.code === 'restricted') return this.#restriction;
+		if (info.direct?.people.length === 2 && this.#session.getSnapshot().canWrite) return { code: 'blocked', until: null };
+		return { code: 'restricted', until: null, reason: null };
 	}
 
 	/** Nobody tells when a site is let write again. */
 	#lookAgain(): void {
 		clearTimeout(this.#end);
 		if (!this.#disposed) this.#end = setTimeout(() => this.reread(SPREAD_MS), LOOK_AGAIN_MS * (1 + Math.random() / 5));
+	}
+
+	/** Whether it was read, or somebody tried to. */
+	get asked(): boolean {
+		return this.#reads > 0 || this.#info !== null;
+	}
+
+	get info(): RoomInfo | null {
+		return this.#info;
+	}
+
+	/** The room is not for the visitor any more. An answer that is on its way is of before. */
+	shut(error: FluxError): void {
+		this.#applied = ++this.#reads;
+		clearTimeout(this.#reread);
+		this.forget();
+		this.#restrict(null);
+		this.#info = null;
+		this.#as = null;
+		this.#error = error;
+		this.invalidate();
 	}
 
 	/** What a server read already, unless something is known. */
@@ -221,7 +251,7 @@ export class RoomState implements Store<RoomSnapshot> {
 
 	/** The server took something, which it does of nobody it restricts, but for what is taken back on a site that is. */
 	wrote(type: string): void {
-		if (!this.#restriction || (this.#restriction.code === 'restricted' && type === 'm.redaction')) return;
+		if (!this.#restriction || ((this.#restriction.code === 'restricted' || this.#restriction.code === 'blocked') && type === 'm.redaction')) return;
 		this.#restrict(null);
 		this.reread(0);
 	}
@@ -283,7 +313,7 @@ export class RoomState implements Store<RoomSnapshot> {
 			canVote: canReact && (content?.polls?.vote ?? false),
 			content,
 			canPin: canWrite && may('writers', info?.canPin),
-			pins: info ? this.#pins(info) : none,
+			pins: info ? this.#pins(info).map(this.#veil) : none,
 			restriction,
 		};
 	}

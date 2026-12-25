@@ -56,7 +56,11 @@ export class MentionList extends Paged<Mention, MentionListSnapshot> {
 			} else if (me !== null && e.mentions.includes(me) && !this.items.some((m) => m.event.id === e.id)) {
 				this.items = [{ room, read: false, event: e }, ...this.items];
 			}
-		} else if (live && ('replaced' in h || h.change.deleted)) {
+		} else if ('members' in h) {
+			// Nothing here is about it.
+		} else if (live && 'role' in h && h.role !== null) {
+			this.soon(); // for what was there before
+		} else if (live && (!('change' in h) || h.change.deleted)) {
 			this.items = this.items.filter((m) => m.room !== h.room);
 			this.soon();
 		}

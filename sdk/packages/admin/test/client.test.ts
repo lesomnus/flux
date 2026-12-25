@@ -58,6 +58,10 @@ describe('calls', () => {
 			[() => r.close(), `PATCH ${at}`, { closed: true }],
 			[() => r.reopen(), `PATCH ${at}`, { closed: false }],
 			[() => r.delete(), `DELETE ${at}`],
+			[() => r.set({ access: 'members', history: 'since_join', title: 'Plans' }), `PATCH ${at}`, { access: 'members', history: 'since_join', title: 'Plans' }],
+			[() => r.members({ limit: 9 }).page(), `GET ${at}/members?limit=9`],
+			[() => r.setMembers({ add: [{ user: 'ada' }, 'p_a'], role: 'owner' }), `POST ${at}/members`, { add: ['user:ada', 'p_a'], role: 'owner' }],
+			[() => r.setMembers({ remove: ['p_a'] }), `POST ${at}/members`, { remove: ['p_a'] }],
 			[() => r.messages({ order: 'top', thread: 'x' }).page(), `GET ${at}/events?order=top&thread=x&view=messages`],
 			[() => r.events().page(), `GET ${at}/events?view=log&after=0&limit=50`],
 			[() => r.events({ before: 9, limit: 500 }).page(), `GET ${at}/events?view=log&before=9&limit=200`],
@@ -176,6 +180,13 @@ describe('lists', () => {
 		for await (const e of admin.board('b').room('r').events({ before: 10, limit: 2 })) seqs.push(e.seq);
 		expect(seqs).toEqual([9, 7, 4]);
 		expect(asked.map((a) => /before=\d+/.exec(a.url)![0])).toEqual(['before=10', 'before=7']);
+	});
+
+	it('has one page of what staff may read of a conversation', async () => {
+		const { admin, asked } = client([{ events: [{ seq: 7 }, { seq: 8 }], head_seq: 99, only_reported: true }]);
+		const [page] = await all(admin.board('b').room('~dm').events({ limit: 2 }).pages());
+		expect(page).toMatchObject({ onlyReported: true, next: null, items: [{ seq: 7 }, { seq: 8 }] });
+		expect(asked).toHaveLength(1);
 	});
 });
 

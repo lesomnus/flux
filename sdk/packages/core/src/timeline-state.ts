@@ -220,6 +220,7 @@ export class TimelineState {
 			edited: edit !== undefined || e.editedSeq !== null,
 			redacted,
 			hidden,
+			blocked: false,
 			reactions,
 			myReactions: keys,
 			replyCount: this.#replies.get(e.id) ?? 0,

@@ -1,4 +1,4 @@
-export type { MentionPage, PageQuery, RoomPage, RoomsQuery } from './board.ts';
+export type { MentionPage, PageQuery, RoomPage, RoomsQuery, UnreadQuery } from './board.ts';
 export { createFlux, type Flux, type FluxOptions } from './client.ts';
 export type { CountList, CountListSnapshot } from './counts.ts';
 export type { Emoji, EmojiList, EmojiSnapshot } from './emoji.ts';
@@ -17,6 +17,20 @@ export type { ListOptions, ListSnapshot, MessageList } from './list.ts';
 export type { MentionList, MentionListOptions, MentionListSnapshot } from './mention-list.ts';
 export type { Followed, FollowPage, NotificationLevel, NotificationPrefs } from './notifications.ts';
 export type { PagedOptions, PagedSnapshot } from './paged.ts';
+export type {
+	Blocked,
+	Blocks,
+	BlocksSnapshot,
+	Member,
+	MemberChange,
+	MemberList,
+	MemberListSnapshot,
+	MemberPage,
+	MemberRole,
+	Membership,
+	PersonRef,
+	RoomDraft,
+} from './people.ts';
 export type { LogQuery, MessagePage, MessagesQuery, Room, Subscription, Vote, VotePage, VotesQuery } from './room.ts';
 export type { RoomList, RoomListOptions, RoomListSnapshot } from './room-list.ts';
 export type { RoomSnapshot } from './room-state.ts';
@@ -39,6 +53,7 @@ export {
 	allows,
 	type Board,
 	type BoardContent,
+	type DirectRules,
 	type EventDraft,
 	type FileInfo,
 	type FileLimits,
@@ -57,7 +72,9 @@ export {
 	type PollDraft,
 	type Preview,
 	type Restriction,
+	type RoomAccess,
 	type RoomCount,
+	type RoomFacts,
 	type RoomInfo,
 	type RoomListing,
 	type Target,
