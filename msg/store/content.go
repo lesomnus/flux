@@ -337,11 +337,36 @@ func (s *Store) standingVote(ctx context.Context, k RoomKey, from *session.Parti
 	return &Refusal{Code: "already", Message: "already voted; take that back first", EventID: id}
 }
 
-// myVote is a column of a query of events, with the argument of who reads.
-func myVote(reader string) string {
-	return `CASE WHEN tally IS NOT NULL THEN (SELECT json_build_object('id', v.id, 'options', v.extra #> '{vote,options}') FROM events v
-		WHERE v.room_id = events.room_id AND v.target = events.id AND v.sender_id = ` + reader + `
-			AND v.type = 'm.vote' AND NOT v.redacted) END`
+// addMyVotes fills in what the reader voted. It is asked apart, and only when there is a
+// poll with votes among the events: in the statement of a page it cost PostgreSQL 15 % more
+// for every page.
+func (s *Store) addMyVotes(ctx context.Context, k RoomKey, events []*Event, reader string) error {
+	polls := map[string]*Event{}
+	var ids []string
+	for _, e := range events {
+		if e.Poll != nil && e.Poll.Voters > 0 {
+			polls[e.ID] = e
+			ids = append(ids, e.ID)
+		}
+	}
+	if len(ids) == 0 || reader == "" {
+		return nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT target::text, id::text, extra -> 'vote' -> 'options' FROM events
+		WHERE room_id = `+roomID+` AND target = ANY($4::uuid[]) AND sender_id = $5 AND type = 'm.vote' AND NOT redacted`,
+		k.Tenant, k.Board, k.Room, ids, reader)
+	if err != nil {
+		return err
+	}
+	var (
+		target string
+		v      MyVote
+	)
+	_, err = pgx.ForEachRow(rows, []any{&target, &v.ID, &v.Options}, func() error {
+		polls[target].voted(&MyVote{ID: v.ID, Options: slices.Clone(v.Options)})
+		return nil
+	})
+	return err
 }
 
 func (e *Event) voted(v *MyVote) {
@@ -352,21 +377,19 @@ func (e *Event) voted(v *MyVote) {
 
 // PollOf reads a message that is a poll, with the vote of the reader if there is one.
 func (s *Store) PollOf(ctx context.Context, k RoomKey, id, reader string) (*Event, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+myVote("$5")+`, `+eventColumns+` FROM events
-		WHERE room_id = `+roomID+` AND id = $4`, k.Tenant, k.Board, k.Room, id, reader)
+	rows, err := s.pool.Query(ctx, `SELECT `+eventColumns+` FROM events
+		WHERE room_id = `+roomID+` AND id = $4`, k.Tenant, k.Board, k.Room, id)
 	if err != nil {
 		return nil, err
 	}
-	e, err := pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (*Event, error) {
-		var mine *MyVote
-		e, err := scanEventAfter(row, &mine)
-		e.voted(mine)
-		return e, err
-	})
+	e, err := pgx.CollectExactlyOneRow(rows, scanEvent)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && e.Poll == nil {
 		return nil, refuse("not_found", "no such poll in the room")
 	}
-	return e, err
+	if err != nil {
+		return nil, err
+	}
+	return e, s.addMyVotes(ctx, k, []*Event{e}, reader)
 }
 
 // ListedVote is a vote with whose it is.
