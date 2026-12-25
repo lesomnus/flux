@@ -1,12 +1,14 @@
 # flux SDK
 
-Comments and chat for a site that draws its own screens. The SDK gives data and
-functions; there are no components and no CSS.
+Comments and chat for a site. Either [paste a tag](#tags-to-paste) and have it all drawn,
+or take the data and functions and draw your own screens: the client and the hooks have
+no components and no CSS.
 
 | package | what |
 | --- | --- |
 | `@lesomnus/flux` | the client; no dependencies. Browsers and Node 22 or later |
 | `@lesomnus/flux-react` | hooks over it, for React 18 or later |
+| [`@lesomnus/flux-elements`](#tags-to-paste) | `<flux-comments>`, `<flux-chat>` and `<flux-count>`, for any page. No framework |
 | [`@lesomnus/flux-server`](#the-sites-backend) | signs who a user is; for the site's backend, on Node 22 or later |
 | [`@lesomnus/flux-admin`](#administration) | rooms, roles, bans, usage; for a backend or a console. No dependencies |
 
@@ -17,6 +19,73 @@ It speaks [the flux protocol](../docs/protocol.md).
 The packages are not on npm yet. From this directory, `npm ci && npm run build`,
 then `npm pack -w` with the name of each package you need makes tarballs to
 install. They are ESM only.
+
+## Tags to paste
+
+```html
+<script src="/flux-elements.iife.js" data-url="https://flux.example.com" data-board="blog" defer></script>
+
+<flux-comments room="post-42"></flux-comments>
+<flux-chat room="lobby" label="Lobby"></flux-chat>
+<small><flux-count room="post-42"></flux-count></small>
+```
+
+| comments | chat |
+| --- | --- |
+| ![comments](packages/elements/docs/comments-en-light.png) | ![chat in the dark, in Korean](packages/elements/docs/chat-ko-dark.png) |
+
+The script is `dist/flux-elements.iife.js` of `@lesomnus/flux-elements`, one file with the
+client in it, 38 kB with gzip. `dist/flux-elements.js` is the same as a module;
+`import '@lesomnus/flux-elements'` in a bundler shares the client with the rest of the
+page's code. [`examples/embed`](examples/embed/index.html) is a page with all three.
+
+| attribute | |
+| --- | --- |
+| `url`, `board` | may be on each tag instead of on the script |
+| `room` | what the page is called, such as a post's id |
+| `user-token` | the site's signed token of the visitor. It ends, so rather set a function, below |
+| `name` | a name to suggest for an anonymous visitor |
+| `lang` | `en` or `ko`; else that of the page around it, and English for all others |
+| `theme` | `light` or `dark`; else what the visitor's system says |
+| `label` | the title |
+| `reactions` | what to offer, `👍 ❤️ 😂 🎉` without it |
+| `sort` | on comments: `new`, `old` or `top` to begin with |
+| `plain` | on a count: the number alone |
+
+```js
+FluxElements.configure({ // or import { configure }
+	userToken: async () => (await fetch('/api/flux-token')).text(), // see "Who the visitor is"
+	strings: { noComments: 'Be the first.' }, // the names are in src/strings.ts
+});
+document.querySelector('flux-chat').renew(); // the visitor signed in or out
+addEventListener('flux-message', (e) => count(e.detail.event, e.detail.mine));
+addEventListener('flux-error', (e) => report(e.detail.error.code));
+```
+
+`userToken` and `strings` are properties of each element, too, and `flux` on it is its
+client. `flux-count`, with `{ count }`, says when the number changes. A
+`<a slot="sign-in" href="/login">` inside a tag takes the place of "Sign in to write here."
+
+**Looks.** Custom properties go through: `--flux-accent`, `--flux-on-accent`, `--flux-bg`,
+`--flux-fg`, `--flux-muted`, `--flux-surface`, `--flux-border`, `--flux-danger`, `--flux-mark`,
+`--flux-radius`, `--flux-gap`, `--flux-padding`, `--flux-font` and, for the chat, `--flux-height`. For the
+rest there are parts: `flux-chat::part(message)`, `mine`, `mentioned`, `author`, `avatar`, `badge`, `body`,
+`files`, `file`, `image`, `reaction`, `button`, `submit`, `composer`, `input`, `uploads`, `people`, `notice`,
+`error`, `header`, `title`, `list`; of comments `comments`, `sort`, `replies`; of the chat `chat`, `log`, `pins`,
+`divider`, `jump`, `typing`, `found`; and `count`.
+
+What they do not do:
+
+- **Comments are not live.** What others write shows on a reload or `refresh()`.
+- The chat draws every message it has loaded. After some thousands it gets slow.
+- A message that was found is looked for in the last 1000 or so events before it. When it is
+  further back the chat only says so.
+- A chat outside the view does not count as read. One in view does, whoever looks.
+- The number of people is an estimate, as is what a count says for 2 seconds.
+- They need a browser with `light-dark()`: Chrome 123, Firefox 120, Safari 17.5. The texts
+  are there in English and Korean; for another language pass `strings`.
+- A Content-Security-Policy has to let the script in, and flux in `connect-src` (with
+  `wss:`) and `img-src` (with `blob:`, for files being sent). Styles and Trusted Types need nothing.
 
 ## Start
 
@@ -469,6 +538,10 @@ set `FLUX_TEST_URL`; it needs the boards and the key of
 [`test-server/directory.yaml`](test-server/directory.yaml). `test/fake.test.ts`
 uses the fake in either case, since it needs a server that misbehaves when told.
 
+The elements are tried in a real browser with `npm run browser -w @lesomnus/flux-elements`,
+which also takes the pictures above. It needs Playwright, which is not among the
+dependencies: `PLAYWRIGHT` is the path of its `index.mjs`.
+
 To see the examples, `npm run build`, start `npm run fake`, and then
-`npm run dev -w flux-example-comments` or `npm run dev -w flux-example-chat`.
+`npm run dev -w flux-example-comments`, `-w flux-example-chat` or `-w flux-example-embed`.
 Their `.env.example` says what can be set.

@@ -140,7 +140,7 @@ it('chat: search, and a mute that closes the form', async () => {
 	);
 	fireEvent.change(await screen.findByLabelText('Message'), { target: { value: '회의실의자' } });
 	fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-	await screen.findByText('회의실의자');
+	await screen.findByText(/회의실의자/);
 	await waitFor(() => expect(flux.room(name).timeline.getSnapshot().messages[0]!.status).toBe('sent'));
 	fireEvent.change(await screen.findByLabelText('Search'), { target: { value: '의자' } });
 	expect((await within(await screen.findByRole('list', { name: 'Found' })).findByText('의자')).tagName).toBe('MARK');

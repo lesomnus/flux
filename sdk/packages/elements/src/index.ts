@@ -1,0 +1,36 @@
+import type { FluxError, FluxEvent } from '@lesomnus/flux';
+import { FluxChat } from './chat.ts';
+import { FluxComments } from './comments.ts';
+import { FluxCount } from './count.ts';
+
+export { configure, type Defaults, FluxElement } from './base.ts';
+export { en, ko, type Strings } from './strings.ts';
+export { FluxChat, FluxComments, FluxCount };
+
+/** What the elements dispatch. They bubble, out of shadow trees too. */
+export interface FluxElementEvents {
+	/** A message was sent from here, or in a chat came in. */
+	'flux-message': CustomEvent<{ event: FluxEvent; mine: boolean }>;
+	/** Something failed. The element shows it, too. */
+	'flux-error': CustomEvent<{ error: FluxError }>;
+	/** The number of comments is known, or is another one. */
+	'flux-count': CustomEvent<{ count: number }>;
+}
+
+declare global {
+	interface HTMLElementTagNameMap {
+		'flux-comments': FluxComments;
+		'flux-chat': FluxChat;
+		'flux-count': FluxCount;
+	}
+	interface HTMLElementEventMap extends FluxElementEvents {}
+}
+
+const registry = globalThis.customElements;
+for (const [name, element] of [
+	['flux-comments', FluxComments],
+	['flux-chat', FluxChat],
+	['flux-count', FluxCount],
+] as const) {
+	if (registry && !registry.get(name)) registry.define(name, element);
+}

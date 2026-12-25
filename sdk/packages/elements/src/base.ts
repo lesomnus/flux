@@ -1,0 +1,332 @@
+import { createFlux, type Flux, type FluxOptions, type Store } from '@lesomnus/flux';
+import { type Child, patch } from './dom.ts';
+import { en, fill, ko, type Strings } from './strings.ts';
+import { css } from './style.ts';
+
+/** What every element of a page falls back to when it does not say it itself. */
+export interface Defaults {
+	/** Where the message server is. */
+	url?: string;
+	board?: string;
+	/** The site's signed token, or a function that gets one: see `userToken` of `createFlux`. */
+	userToken?: FluxOptions['userToken'];
+	/** A display name to suggest for an anonymous visitor. */
+	name?: string;
+	/** Texts to use in place of the built-in ones. */
+	strings?: Partial<Strings>;
+}
+
+// `<script src="…" data-url="…" data-board="…">` says it for the page. A module has no such script.
+const script = globalThis.document?.currentScript as HTMLScriptElement | null | undefined;
+let defaults: Defaults = {};
+if (script?.dataset['url']) defaults.url = script.dataset['url'];
+if (script?.dataset['board']) defaults.board = script.dataset['board'];
+
+const all = new Set<FluxElement>();
+
+/** Says for the whole page what elements do not say themselves. Those that are there begin again. */
+export function configure(options: Defaults): void {
+	defaults = { ...defaults, ...options };
+	for (const el of all) el.restart();
+}
+
+interface Shared {
+	flux: Flux;
+	place: string;
+	uses: number;
+	end?: ReturnType<typeof setTimeout> | undefined;
+}
+
+/** Elements for the same board and visitor share a client, and with it one socket. */
+const clients = new Map<string, Shared>();
+const functions = new WeakMap<object, number>();
+let numbered = 0;
+/** How long a client is kept that no element uses, for one that is moved in the page; in ms. */
+const KEEP_MS = 1_000;
+
+function take(o: Pick<FluxOptions, 'url' | 'board' | 'userToken' | 'name'>, any: boolean, live: boolean): Shared {
+	const { userToken } = o;
+	if (typeof userToken === 'function' && !functions.has(userToken)) functions.set(userToken, ++numbered);
+	const who = typeof userToken === 'function' ? functions.get(userToken) : (userToken ?? '');
+	const place = JSON.stringify([o.url, o.board]);
+	const key = JSON.stringify([place, who, o.name]) + (any ? ' count' : '');
+	// A count is the same for everybody, and follows what is written through the client it shares.
+	let shared = any ? [...clients.values()].find((c) => c.place === place) : clients.get(key);
+	if (!shared) {
+		// Whoever was never here has nothing of their own on the page, so reading takes no
+		// session. For others it says which messages and reactions are theirs.
+		const known = userToken !== undefined || seen();
+		shared = { flux: createFlux({ ...o, publicRead: any || !(known || live) }), place, uses: 0 };
+		clients.set(key, shared);
+	}
+	shared.uses++;
+	clearTimeout(shared.end);
+	return shared;
+}
+
+function release(shared: Shared): void {
+	if (--shared.uses > 0) return;
+	shared.end = setTimeout(() => {
+		for (const [k, c] of clients) if (c === shared) clients.delete(k);
+		shared.flux.close();
+	}, KEEP_MS);
+}
+
+/** Whether the SDK made a seed for this visitor before. */
+function seen(): boolean {
+	try {
+		return localStorage.getItem('flux.seed') !== null;
+	} catch {
+		return false;
+	}
+}
+
+let sheet: CSSStyleSheet | null | undefined;
+/** Gives a shadow root its looks; what is returned goes into it. */
+function dress(root: ShadowRoot): Node[] {
+	if (sheet === undefined) {
+		try {
+			sheet = new CSSStyleSheet();
+			sheet.replaceSync(css);
+		} catch {
+			sheet = null;
+		}
+	}
+	// A sheet of its own needs no exception in the page's Content-Security-Policy.
+	if (sheet && 'adoptedStyleSheets' in root) {
+		root.adoptedStyleSheets = [sheet];
+		return [];
+	}
+	const style = document.createElement('style');
+	style.textContent = css;
+	return [style];
+}
+
+// Importing this where there is no DOM must not fail.
+const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement;
+
+/** What the elements have in common: where they connect, their language, and drawing. */
+export abstract class FluxElement extends Base {
+	/** @internal Those that make another client or room. The others only draw anew. */
+	static readonly sources: readonly string[] = ['url', 'board', 'room', 'user-token', 'name'];
+	static get observedAttributes(): string[] {
+		return [...this.sources, 'lang', 'theme', 'label', 'reactions', 'plain'];
+	}
+
+	readonly #body: HTMLElement;
+	#shared: Shared | null = null;
+	#stops: (() => void)[] = [];
+	#starting = false;
+	#drawing = false;
+	#userToken: FluxOptions['userToken'];
+	#strings: Partial<Strings> | undefined;
+	#after: (() => void)[] = [];
+
+	constructor() {
+		super();
+		const root = this.attachShadow({ mode: 'open' });
+		this.#body = document.createElement('div');
+		root.append(...dress(root), this.#body);
+	}
+
+	/** The site's signed token of the visitor, or a function that gets one, asked again whenever a session is renewed. */
+	get userToken(): FluxOptions['userToken'] {
+		return this.#userToken ?? this.getAttribute('user-token') ?? defaults.userToken;
+	}
+	set userToken(v: FluxOptions['userToken']) {
+		if (v === this.#userToken) return;
+		this.#userToken = v;
+		this.restart();
+	}
+
+	/** Texts in place of the built-in ones, some or all. */
+	get strings(): Partial<Strings> {
+		return this.#strings ?? {};
+	}
+	set strings(v: Partial<Strings>) {
+		this.#strings = v;
+		this.update();
+	}
+
+	/** The client this element uses, for what it does not do itself; null while it is not in a page or not set up. */
+	get flux(): Flux | null {
+		return this.#shared?.flux ?? null;
+	}
+
+	/** Asks for the token again: call it when the visitor signed in or out. */
+	async renew(): Promise<void> {
+		await this.flux?.renew();
+	}
+
+	/** @internal */
+	connectedCallback(): void {
+		all.add(this);
+		// What a script set before the element was defined hides the accessors.
+		for (const k of ['userToken', 'strings'] as const) {
+			if (!Object.hasOwn(this, k)) continue;
+			const v = this[k];
+			delete (this as Partial<FluxElement>)[k];
+			Object.assign(this, { [k]: v });
+		}
+		this.restart();
+	}
+
+	/** @internal */
+	disconnectedCallback(): void {
+		all.delete(this);
+		this.#stop();
+	}
+
+	/** @internal */
+	attributeChangedCallback(name: string, was: string | null, now: string | null): void {
+		if (was === now) return;
+		if ((this.constructor as typeof FluxElement).sources.includes(name)) this.restart();
+		else this.update();
+	}
+
+	/** @internal Begins anew once, for all that changed in one go. */
+	restart(): void {
+		if (this.#starting || !this.isConnected) return;
+		this.#starting = true;
+		this.wait(() => {
+			this.#starting = false;
+			this.#stop();
+			if (!this.isConnected) return;
+			const url = this.getAttribute('url') ?? defaults.url;
+			const board = this.getAttribute('board') ?? defaults.board;
+			if (url && board && this.getAttribute('room')) {
+				const { userToken } = this;
+				const name = this.getAttribute('name') ?? defaults.name;
+				try {
+					this.#shared = take({ url, board, ...(userToken ? { userToken } : {}), ...(name ? { name } : {}) }, this.shares, this.live);
+					this.start(this.#shared.flux);
+				} catch (error) {
+					console.error(error);
+					this.#stop();
+					this.tell('flux-error', { error });
+				}
+			} else {
+				console.warn(`<${this.localName}> needs the attributes url, board and room, or configure() for the first two`);
+			}
+			this.update();
+		});
+	}
+
+	#stop(): void {
+		for (const stop of this.#stops.splice(0)) stop();
+		if (this.#shared) release(this.#shared);
+		this.#shared = null;
+	}
+
+	/** @internal Whether any client of the board will do. */
+	protected get shares(): boolean {
+		return false;
+	}
+	/** @internal Whether a session is needed in any case. */
+	protected get live(): boolean {
+		return false;
+	}
+	/** @internal */
+	protected wait(fn: () => void): void {
+		queueMicrotask(fn);
+	}
+	/** @internal */
+	protected abstract start(flux: Flux): void;
+	/** @internal */
+	protected abstract view(): Child[];
+	/** @internal */
+	protected beforeDraw(): void {}
+	/** @internal */
+	protected drawn(): void {}
+
+	/** @internal Runs when the element leaves the page or begins anew. */
+	protected onStop(stop: () => void): void {
+		this.#stops.push(stop);
+	}
+
+	/** @internal Draws whenever the store changes, and gives it back. */
+	protected watch<T extends Store<unknown>>(store: T): T {
+		this.onStop(store.subscribe(() => this.update()));
+		return store;
+	}
+
+	/** @internal Draws once for all that changed in one go. */
+	update(): void {
+		if (this.#drawing) return;
+		this.#drawing = true;
+		queueMicrotask(() => {
+			this.#drawing = false;
+			if (!this.isConnected) return;
+			if (this.#shared) {
+				this.beforeDraw();
+				patch(this.#body, this.view());
+				this.drawn();
+			} else {
+				patch(this.#body, []);
+			}
+			for (const fn of this.#after.splice(0)) fn();
+		});
+	}
+
+	/** @internal Moves the focus to what has the id, once it is drawn. */
+	focusOn(id: string): void {
+		this.#after.push(() => this.byId(id)?.focus());
+		this.update();
+	}
+
+	/** @internal */
+	byId(id: string): HTMLElement | null {
+		return this.shadowRoot!.getElementById(id);
+	}
+
+	/** @internal The language that is asked for: here, around it, or on the page. */
+	get language(): string {
+		return this.closest('[lang]')?.getAttribute('lang') || navigator.language || 'en';
+	}
+
+	/** @internal */
+	t(key: keyof Strings, values?: Record<string, string | number>): string {
+		const base = /^ko\b/i.test(this.language) ? ko : en;
+		return fill(this.#strings?.[key] ?? defaults.strings?.[key] ?? base[key], values);
+	}
+
+	/** @internal */
+	many(one: 'commentsOne' | 'repliesOne', other: 'comments' | 'replies', n: number): string {
+		return n === 1 ? this.t(one) : this.t(other, { n: this.number(n) });
+	}
+
+	/** @internal */
+	number(n: number, style?: Intl.NumberFormatOptions): string {
+		return n.toLocaleString(this.#locale, style);
+	}
+
+	/** @internal */
+	when(ts: string, style: Intl.DateTimeFormatOptions): string {
+		return new Intl.DateTimeFormat(this.#locale, style).format(new Date(ts));
+	}
+
+	/** @internal "5 minutes ago", and a date for what is older than a week. */
+	ago(ts: string): string {
+		const s = Math.min(0, (Date.parse(ts) - Date.now()) / 1_000);
+		const f = new Intl.RelativeTimeFormat(this.#locale, { numeric: 'auto' });
+		if (s > -45) return f.format(0, 'second');
+		if (s > -45 * 60) return f.format(Math.min(-1, Math.round(s / 60)), 'minute');
+		if (s > -22 * 3600) return f.format(Math.min(-1, Math.round(s / 3600)), 'hour');
+		if (s > -7 * 86_400) return f.format(Math.min(-1, Math.round(s / 86_400)), 'day');
+		return this.when(ts, { dateStyle: 'medium' });
+	}
+
+	/** What is no language makes `Intl` throw. */
+	get #locale(): string | undefined {
+		try {
+			return Intl.getCanonicalLocales(this.language)[0];
+		} catch {
+			return undefined;
+		}
+	}
+
+	/** @internal Tells the page. It passes the borders of shadow trees. */
+	tell(type: string, detail: unknown): void {
+		this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+	}
+}

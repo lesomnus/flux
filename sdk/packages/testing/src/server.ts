@@ -587,8 +587,10 @@ export class FakeServer {
 		if (token !== undefined) session = this.#session(token);
 		else if (!(board.publicRead && req.method === 'GET')) throw unauthenticated('no session');
 		if (session && session.board.id !== board.id) throw forbidden('the session is for another board');
-		if (board.publicRead && req.method === 'GET' && !session) {
-			res.setHeader('Cache-Control', 'public, max-age=2');
+		if (req.method === 'GET') {
+			const shared = board.publicRead && !session && !url.pathname.endsWith('/held');
+			res.setHeader('Vary', 'Authorization');
+			res.setHeader('Cache-Control', shared ? 'public, max-age=2' : 'private, no-store');
 		}
 
 		const q = url.searchParams;
