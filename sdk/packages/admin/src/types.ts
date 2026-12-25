@@ -129,7 +129,15 @@ export interface AdminEvent {
 	readonly type: string;
 	readonly ts: string;
 	/** `staff` is the sender of what staff redact. */
-	readonly sender: { readonly id: string; readonly kind: 'anon' | 'user' | 'staff'; readonly name: string };
+	readonly sender: {
+		/** `voter` is anybody who votes in a poll that is not named. */
+		readonly id: string;
+		/** `system` is the site itself, under a name that it chose. */
+		readonly kind: 'anon' | 'user' | 'staff' | 'system';
+		readonly name: string;
+		/** Of the site's own alone. */
+		readonly avatar?: string;
+	};
 	/** Null when redacted. */
 	readonly body: string | null;
 	readonly content: Json;
@@ -149,6 +157,71 @@ export interface AdminEvent {
 	readonly reactions: Readonly<Record<string, number>>;
 	readonly replyCount: number;
 	readonly score: number;
+	/** The poll that a message is the question of. */
+	readonly poll?: AdminPoll;
+	/** What a vote is for, from 0. Absent where not everybody may see the results yet. */
+	readonly options?: readonly number[];
+	/** What is behind the links of a message. All of it is text by strangers. */
+	readonly previews?: readonly LinkPreview[];
+	/** The mentioned were not told. */
+	readonly silent?: boolean;
+	/** When the server redacts it. */
+	readonly expiresAt?: string;
+}
+
+/** A poll; staff see its votes whoever else may. */
+export interface AdminPoll {
+	readonly options: readonly string[];
+	readonly multiple: boolean;
+	readonly named: boolean;
+	readonly results: 'always' | 'voted' | 'closed';
+	readonly closesAt: string | null;
+	readonly closed: boolean;
+	/** By option. */
+	readonly votes: readonly number[] | null;
+	readonly voters: number;
+}
+
+export interface LinkPreview {
+	readonly url: string;
+	readonly title: string;
+	readonly description?: string;
+	readonly siteName?: string;
+	readonly image?: { readonly url: string; readonly width?: number; readonly height?: number };
+}
+
+/** An image with a name, for reactions and texts: `:name:`. */
+export interface Emoji {
+	readonly name: string;
+	/** Absent from the list of a tenant. */
+	readonly url?: string;
+	readonly type: string;
+	readonly size: number;
+	readonly width: number;
+	readonly height: number;
+	/** Whether all boards of the tenant have it. */
+	readonly shared: boolean;
+	readonly createdBy?: string;
+	readonly createdAt: string;
+}
+
+/** A message in the name of the site. */
+export interface PostInput {
+	/** A UUID. The same is written once. */
+	id?: string;
+	body?: string;
+	content?: Json;
+	thread?: string;
+	replyTo?: string;
+	/** Tells nobody who is mentioned. */
+	silent?: boolean;
+	/** Seconds until the server redacts it, 10 to 366 days' worth. */
+	expiresIn?: number;
+	/** `false` keeps its links from being looked at. */
+	previews?: false;
+	poll?: { options: readonly string[]; multiple?: boolean; named?: boolean; results?: 'always' | 'voted' | 'closed'; closesIn?: number };
+	/** Who it is from: `system` when left out. `id` is 1 to 32 of `a-z`, `0-9`, `_` and `-`. */
+	as?: { id?: string; name?: string; avatar?: string };
 }
 
 /** An event and where it is. */
@@ -287,6 +360,10 @@ export interface Counts {
 	readonly anonymousMessages: number;
 	readonly replies: number;
 	readonly reactions: number;
+	/** Among the messages. */
+	readonly polls: number;
+	/** As cast: one that is changed is two. */
+	readonly votes: number;
 	readonly files: number;
 	readonly fileBytes: number;
 	/** How many different users of the site wrote a message. */
@@ -390,7 +467,8 @@ export type LogEntry =
 	| Logged<'import', { readonly events: number }>
 	| Logged<'delete_room', { readonly headSeq: number }>
 	| Logged<'redact' | 'reject' | 'dismiss', { readonly reason: string }>
-	| Logged<'pin' | 'unpin' | 'approve' | 'export' | 'erase', null>
+	| Logged<'pin' | 'unpin' | 'approve' | 'export' | 'erase' | 'post' | 'remove_previews' | 'close_poll', null>
+	| Logged<'set_emoji' | 'delete_emoji', { readonly name: string }>
 	| Logged<'add_filter', { readonly patterns: readonly string[]; readonly action: FilterAction }>
 	| Logged<'delete_filter', { readonly pattern: string }>
 	| Logged<'add_webhook', { readonly id: number; readonly url: string; readonly kinds: readonly WebhookKind[] }>

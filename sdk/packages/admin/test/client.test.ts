@@ -89,6 +89,17 @@ describe('calls', () => {
 			[() => r.dismiss('e1'), `POST ${at}/events/e1/dismiss`, {}],
 			[() => r.pin('e1'), `POST ${at}/events/e1/pin`],
 			[() => r.unpin({ id: 'e1' }), `POST ${at}/events/e1/unpin`],
+			[() => r.removePreviews('e1'), `POST ${at}/events/e1/remove_previews`],
+			[() => r.closePoll({ id: 'e1' }), `POST ${at}/events/e1/close_poll`],
+			[
+				() => r.post({ id: 'x', body: 'Lunch?', replyTo: 'e1', poll: { options: ['a', 'b'], closesIn: 60 }, as: { name: 'Bot' } }),
+				`POST ${at}/messages`,
+				{ id: 'x', body: 'Lunch?', reply_to: 'e1', poll: { options: ['a', 'b'], closes_in: 60 }, as: { name: 'Bot' } },
+			],
+			[() => b.emoji(), 'GET /boards/blog/emoji'],
+			[() => b.deleteEmoji('party'), 'DELETE /boards/blog/emoji/party'],
+			[() => t.emoji(), `GET ${T}/emoji`],
+			[() => t.deleteEmoji('party'), `DELETE ${T}/emoji/party`],
 			[() => t.participantEvents({ user: 'a/b' }).page(), `GET ${T}/participants/user%3Aa%2Fb/events`],
 			[() => t.search({ q: 'a b', board: 'b', user: '4' }).page(), `GET ${T}/search?q=a+b&board=b&user=4`],
 			[() => b.filters(), 'GET /boards/blog/filters'],
@@ -249,6 +260,22 @@ describe('personal data', () => {
 		await room.import('{"kind":"end"}\n');
 		const type = 'application/x-ndjson';
 		expect(sent).toEqual([type, `${JSON.stringify(line)}\n${JSON.stringify(line)}`, type, '{"kind":"end"}\n']);
+	});
+
+	it('sends the image of an emoji as it is', async () => {
+		const sent: unknown[] = [];
+		const admin = createFluxAdmin({
+			url: 'https://flux.example.com',
+			token: 'x',
+			fetch: async (url, init) => {
+				sent.push(init!.method, new URL(String(url)).pathname, init!.body);
+				return Response.json({ name: 'party', created_at: 'now' });
+			},
+		});
+		const image = new Uint8Array([1, 2, 3]);
+		expect(await admin.tenant('t').setEmoji('party', image)).toEqual({ name: 'party', createdAt: 'now' });
+		await admin.board('b').setEmoji('party', image);
+		expect(sent).toEqual(['PUT', '/v1/admin/tenants/t/emoji/party', image, 'PUT', '/v1/admin/boards/b/emoji/party', image]);
 	});
 
 	it('is exported line by line, however it is cut up', async () => {
