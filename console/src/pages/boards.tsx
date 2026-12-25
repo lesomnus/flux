@@ -211,9 +211,8 @@ const options = (url: string, id: string, b: Board, indent: string) =>
 export function tagSnippet(url: string, id: string, b: Board): string {
 	const chat = b.preset === Preset.CHAT;
 	const tag = chat ? 'flux-chat' : 'flux-comments';
-	return `<script type="module">
-  import '@lesomnus/flux-elements';
-</script>
+	return `<!-- A copy of dist/flux-elements.js of @lesomnus/flux-elements, on your own site -->
+<script type="module" src="/flux-elements.js"></script>
 
 <${tag} url="${url}" board="${id}" room="${chat ? 'lobby' : 'post-42'}"></${tag}>
 `;

@@ -27,32 +27,37 @@ their convenience: the two servers refuse it in any case.
 
 | screen | what for |
 | --- | --- |
-| Boards | make one, change every setting of it, copy its id and the snippet that embeds it, delete it |
+| Getting started | comes up once when there is no board, and can be skipped: make a board, copy its snippet, add a key if you have users to sign in, send a message as a visitor would and see it arrive. A board's overview leads back to it |
+| Boards | make one, change every setting of it, files and search among them, copy its id and the snippet that embeds it (a tag, React or plain JavaScript), delete it |
 | Rooms of a board | look one up by the beginning of its name; set one up, for announcements or not, before anybody writes |
-| A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; its own rule for who writes, who reacts and what waits, with one button for announcements; its pinned messages; close, reopen, delete |
+| A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; pin and unpin; open the files of a message; its own rule for who writes, who reacts and what waits, with one button for announcements; close, reopen, delete |
 | Blocklist of a board | add words, many at once; say what each does; delete them |
 | Waiting messages | what waits for approval and why; approve or reject one or many |
 | Reports | the reported messages with their reasons; dismiss the reports or remove the message |
+| Search | find messages by pieces of words, on the boards that have search ([search.md](search.md)), by board, room and who wrote them |
 | Webhooks | add one and get its secret, shown once; turn it off and on, send a test, see the deliveries of the last day; how to check a signature |
 | Keys | issue one from a public key, or an HS256 secret that is shown once; rename, revoke; how to sign a user token |
-| Participants | find one by name, by participant id or by the site's own user id; what they wrote, their bans and roles |
+| Participants | find one by name, by participant id or by the site's own user id; what they wrote, their bans and roles. The page of a user id is there before they ever wrote. Export what there is about them, or erase it |
 | Bans and mutes | make one for all boards, a board or a room, with an end or without; lift it |
 | Roles | give or take away writer and moderator, by participant or by the site's own user id |
-| Usage | events, active participants and bytes a day, and totals by board |
+| Usage | events, active participants and bytes a day, and totals by board, those of files apart |
 | Staff log | who did what at the message server |
+| Data | export everything of the tenant |
 | Change history | who created, changed or deleted boards and keys, and which settings, from the control plane's trail |
 | Staff | the customer's people who have signed in here, and a link to roster, where people are managed |
 
 Beside Waiting messages and Reports is how many there are, up to `100+`, asked for once
 a minute.
 
-A moderator (`flux-moderator`) has no keys, no webhooks, no staff log, no change history
-and no way to change a
+A moderator (`flux-moderator`) has no keys, no webhooks, no staff log, no change history,
+no exports and no erasing, and no way to change a
 board or a room's rule, to delete a room or to give a role, though they see who has
-one. They read, approve, reject, remove, ban and mute, keep the blocklists, and close
+one. They read, search, approve, reject, remove, pin, ban and mute, keep the blocklists, and close
 and reopen rooms.
 
+![Getting started](console/start.png)
 ![A room](console/room.png)
+![Search](console/search.png)
 ![Waiting messages](console/held.png)
 ![Reports](console/reports.png)
 ![Usage](console/usage.png)
@@ -61,6 +66,23 @@ In Korean:
 
 ![보드 설정](console/ko-board-settings.png)
 ![승인 대기](console/ko-held.png)
+![메시지 검색](console/ko-search.png)
+![참여자](console/ko-participant.png)
+
+## Personal data, and leaving
+
+- **Export their data**, on a participant's page, saves what the message server has about one
+  person as lines of JSON. It is whole only if its last line has the `kind` `end`: the page
+  looks, says so when it is not, and puts `incomplete` in the name of that file.
+- **Erase this person** asks for their name to be typed and then calls the server until it is
+  done, showing how much went. Closing the dialog stops it, and it can be gone on with. The
+  dialog lists what stays, as the [protocol](protocol.md) has it: what others quoted, bans and
+  roles, the staff log, webhooks that were sent, and backups.
+- **Export everything**, under Data, is the same for the whole tenant. Boards and keys are not
+  in it, and files are links.
+- **Remove this tenant's messages** is the operator's, by typing the tenant's id. Closing a
+  tenant erases nothing and can be undone; this erases what the message server stores for good,
+  and leaves the boards and keys. Close the tenant first, or people go on writing.
 
 ## The operator
 
@@ -69,7 +91,7 @@ An operator is of the tenant `roster.operator` names (docs/control.md).
 | screen | what for |
 | --- | --- |
 | Tenants | every customer with what it stores and when it was last active |
-| A tenant | its usage; close and reopen it; replace the secret anonymous identities come from; and all of the screens above, for that tenant |
+| A tenant | its usage; close and reopen it; replace the secret anonymous identities come from; remove all of its messages; and all of the screens above, for that tenant |
 | Usage and servers | usage of the deployment, the figures of the message server that answered, and what the control plane was configured with |
 
 ![A tenant](console/tenant.png)
@@ -89,6 +111,7 @@ console:
   dir: ../console/dist
   message_server: https://msg.example.com
   roster: https://{tenant}.roster.example.com
+  files: [https://acme-files.s3.eu-central-1.amazonaws.com]
 ```
 
 | setting | environment | |
@@ -96,8 +119,9 @@ console:
 | `console.dir` | `FLUX_CONSOLE_DIR` | the built files. Empty: a page that says there is no console |
 | `console.message_server` | `FLUX_CONSOLE_MESSAGE_SERVER` | the message server as a **browser** reaches it. Empty: boards and keys only |
 | `console.roster` | `FLUX_CONSOLE_ROSTER` | where people are managed, `{tenant}` being the tenant's alias. Empty: no link there |
+| `console.files` | `FLUX_CONSOLE_FILES`, a JSON list | where images of messages come from, if not from the message server: the bucket as browsers reach it, and the host of `FLUX_FILES_URL` if that is its own. Images from elsewhere open by their link only |
 
-The page reads them from `/console.json`, which anybody can read and which holds no
+The page reads the ones that it needs from `/console.json`, which anybody can read and which holds no
 secret. The message server has to ask this control plane (`FLUX_DIRECTORY=remote`,
 docs/msg.md), or it does not know the passes.
 
@@ -111,7 +135,8 @@ docker run -e FLUX_CONSOLE_DIR=/usr/share/flux/console …
 Without `--build-context` the image has no console.
 
 The page comes with a `Content-Security-Policy` that lets it run its own scripts
-only and call its own origin and the message server's. It cannot be framed.
+only, call its own origin and the message server's, and show images of those and of
+`console.files`. It cannot be framed.
 
 ## Working on it
 
@@ -165,14 +190,20 @@ cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool 
 | lists | a page at a time, with a button for more. Waiting messages, reports and deliveries load again every 20 s while only the first page is shown and the tab is visible; nothing else refreshes by itself |
 | the numbers of waiting messages and reports | up to a minute behind, and `100+` for more than 100 |
 | deciding on many messages | 100 a call, one after the other. When one fails the rest are still decided on, and the page says how many were not |
-| pinned messages | read as a visitor would, so only of boards with public reading that allow the console's address |
+| images in messages | loaded when somebody presses Show, at full size, as flux makes no small ones |
+| exports | go through the browser, which has to hold them: for many gigabytes use `flux export` on the server. The page has to stay open |
+| erasing a person, removing a tenant's messages | go on while the dialog is open. Somebody who writes meanwhile makes it longer |
+| bans on a board with a new identity each session | an anonymous visitor is somebody else after a reload. The page says so where one bans |
+| search | what waits, was hidden or was removed is not found; a page may be short with more to come. The rest is in [search.md](search.md) |
+| the snippet of the tag | needs `flux-elements.js` copied to the site: there is no public address of it |
+| the test message | leaves a room `try-it`. It cannot be sent where the board does not allow the console's address or anonymous writing |
 | change history | which settings, not from what to what |
 | what waits on a deleted board | stays in the list until it is decided on or 30 days old |
 
 ## Not here
 
 - Making a tenant, inviting people, giving them their staff roles: at roster.
-- Writing a message. Staff take part through the site like anybody else.
+- Writing a message, but for the test of the first steps. Staff take part through the site like anybody else.
 - Changing the configuration of a server: it is shown and is changed in its file.
 - Graphs of a server over time.
 - Changing the address, the kinds or the secret of a webhook: add another and delete it.

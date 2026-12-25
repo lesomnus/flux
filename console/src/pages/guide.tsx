@@ -55,7 +55,7 @@ export function Guide() {
 						<ol className="steps">
 							<Step n={1} title={t.guide.board} done={!!board}>
 								{board ? (
-									<>
+									<div className="narrow">
 										<SelectField label={t.common.board} value={uuid(board.id)} onChange={(e) => setQ({ board: e.target.value })}>
 											{items.map((b) => (
 												<option key={uuid(b.id)} value={uuid(b.id)}>
@@ -66,7 +66,7 @@ export function Guide() {
 										<p>
 											<Link to={`${area.base}/boards/${uuid(board.id)}/settings`}>{t.guide.settings}</Link>
 										</p>
-									</>
+									</div>
 								) : (
 									<FirstBoard onMade={(id) => setQ({ board: id })} />
 								)}

@@ -528,13 +528,14 @@ describe('personal data', () => {
 });
 
 it('looks a user of the site up by their id, also before they wrote', async () => {
-	const { user } = open('/participants');
+	const { f, user } = open('/participants');
 	await user.selectOptions(await screen.findByLabelText('Search by'), 'user');
 	await user.type(screen.getByRole('searchbox'), 'user-42');
 	await user.click(screen.getByRole('button', { name: 'Search' }));
 	await screen.findByText('Nothing is known of this participant');
 	await user.click(screen.getByRole('button', { name: 'Ban or mute…' }));
-	expect(dialog().getByDisplayValue('user-42')).toBeTruthy();
+	await user.click(dialog().getByRole('button', { name: 'Ban' }));
+	await waitFor(() => expect(f.asked).toContain(`POST /tenants/${acme}/bans {"user":"user-42","kind":"ban"}`));
 });
 
 describe('search', () => {

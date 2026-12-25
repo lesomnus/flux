@@ -78,12 +78,13 @@ tenant's row is `NotFound`.
   | `write`, `react` | `WHO_ANYONE`, `WHO_USERS`, `WHO_WRITERS` | anyone |
   | `origins.items` | `https://host[:port]`; empty is any | empty |
   | `retention` | `max_age_seconds`, `max_events`, `max_bytes`; 0 is no bound | none |
-  | `features` | `typing`, `presence`, `room_list` | the first two on for chat and off for comments; `room_list` off |
+  | `features` | `typing`, `presence`, `room_list`, `files`, `search` | the first two on for chat and off for comments; the others off. `files` also takes a store at the message server ([files.md](files.md)); `search` about doubles what a message takes on disk ([search.md](search.md)) |
+  | `files` | `max_bytes` (5 GiB at most), `max_count` (20 at most), `types` (100 at most: `image/png`, `image/*` or `*/*`), `upload` (`WHO_USERS`, `_WRITERS`, `_ANYONE`) | 10 MiB, 10, images, audio, video, PDF and plain text, `WHO_USERS`: written into the board when left out |
   | `limits` | `participant`, `room`: rates such as `120/m:20`, or `off`; empty is the message server's default ([rates](msg.md#rates)) | empty |
   | `moderation` | `mode` (`MODERATION_MODE_NONE`, `_HOLD_ANONYMOUS`, `_HOLD_ALL`, `_HOLD_LINKS`), `reports` (`REPORTERS_ANYONE`, `_USERS`, `_OFF`), `hide_after`, `max_links` (0 is none), `repeat` (a rate or `off`); see [moderation.md](moderation.md) | nothing waits, anyone reports, `off` |
 
-  `Update` changes the fields it names. `origins`, `retention`, `features`, `limits`
-  and `moderation` are replaced whole, and one sent empty is emptied (`typing` and
+  `Update` changes the fields it names. `origins`, `retention`, `features`, `limits`,
+  `moderation` and `files` are replaced whole, and one sent empty is emptied (`typing` and
   `presence` left out follow the preset). With `date_updated` as it was read, a row written since is refused;
   without, the last write wins.
 - **OperatorKey** (`OperatorKeyService`: `Issue`, `Get`, `List`, `Rename`,
@@ -143,7 +144,8 @@ strings here, and not base64.
   "react": "anyone",
   "origins": ["https://www.example.com"],
   "retention": {"maxAgeSeconds": 0, "maxEvents": 0, "maxBytes": "0"},
-  "features": {"typing": false, "presence": false, "roomList": false},
+  "features": {"typing": false, "presence": false, "roomList": false, "files": false, "search": false},
+  "files": {"maxBytes": "10485760", "maxCount": 10, "types": ["image/*", "audio/*", "video/*", "application/pdf", "text/plain"], "upload": "users"},
   "limits": {"participant": "", "room": ""},
   "moderation": {"mode": "none", "reports": "anyone", "hideAfter": 0, "maxLinks": 0, "repeat": "off"},
   "anonymousSecret": "I+QY4+nlQy+vGLIi/8tKmXBOwlCqHZvn88xlyBn4GnQ=",
@@ -154,8 +156,9 @@ strings here, and not base64.
 `preset` is `comments` or `chat`; `anonymity` is `tenant`, `board`, `session` or
 `off`; `write` and `react` are `anyone`, `users` or `writers`. An empty rate in `limits`
 is for the message server's default; `repeat` is never empty. `mode` is `none`,
-`hold_anonymous`, `hold_all` or `hold_links`, and `reports` is `anyone`, `users` or `off`. **`maxBytes` is a
-string.** `anonymousSecret` is base64 of the bytes that key the HMAC.
+`hold_anonymous`, `hold_all` or `hold_links`, and `reports` is `anyone`, `users` or `off`. In `files`, 0, an empty
+list and an empty `upload` are the message server's defaults, as of a board from before there
+were files; `upload` is one of those of `write` otherwise. **`maxBytes` is a string.** `anonymousSecret` is base64 of the bytes that key the HMAC.
 
 **`GetTenant`** `{"id": "<tenant id>"}`
 
