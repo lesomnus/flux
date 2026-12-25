@@ -1,0 +1,50 @@
+== statements, by total time
+ calls  | total_ms | mean_ms | max_ms |  rows   |  hit  |       wal_bytes        | fpi |                                           query                                            
+--------+----------+---------+--------+---------+-------+------------------------+-----+--------------------------------------------------------------------------------------------
+ 214716 |   185056 |   0.862 |   16.3 |     2.0 |    53 |  1853.5147450585890199 |   0 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::integer, bytes = bytes + $3::big
+     22 |     4536 | 206.173 |  413.1 | 18440.4 | 18508 |    21.9090909090909091 |   0 | SELECT r.tenant, r.board, r.id, r.direct > $5, e.ts, e.type, e.thread IS NOT NULL, coalesc
+   4583 |     2654 |   0.579 |    5.9 |     1.0 |    30 |   992.8538075496399738 |   0 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::integer, bytes = bytes + $3::big
+   4816 |     1548 |   0.322 |   12.2 |     1.0 |    20 |   432.7026578073089701 |   0 | INSERT INTO read_markers (room_id, participant_id, seq) SELECT id, $2, head_seq - $3 FROM 
+   1209 |      412 |   0.341 |    5.6 |     1.0 |    15 |   436.0107526881720430 |   0 | INSERT INTO read_markers (room_id, participant_id, seq) SELECT id, $2, head_seq - $3 FROM 
+     22 |      290 |  13.193 |   24.3 |     0.1 |  1702 |     50584.500000000000 |   0 | WITH put AS ( INSERT INTO stats_writers AS w (tenant, board, day, participant_id, identifi
+    892 |      119 |   0.133 |    2.9 |     1.0 |     5 |     3.3251121076233184 |   0 | SELECT id, head_seq, floor_seq, coalesce(write_policy, $4), coalesce(react_policy, $5), co
+     14 |       71 |   5.060 |    9.0 |     1.0 |   461 |  5191.8571428571428571 |   0 | WITH fresh AS ( INSERT INTO usage_active (day, tenant, board, participant_id) SELECT $1::t
+     17 |       35 |   2.084 |    5.5 |     5.9 |    72 |  1517.7647058823529412 |   0 | INSERT INTO stats_cursors (room_id, seq) SELECT id, $2 FROM rooms WHERE id = ANY($1) ORDER
+     22 |       20 |   0.923 |    3.8 |     9.1 |    54 |   692.6363636363636364 |   0 | UPDATE stats_cursors c SET seq = w.upto FROM unnest($1::bigint[], $2::bigint[]) AS w (room
+    256 |       17 |   0.068 |    3.0 |     0.0 |     2 | 0.00000000000000000000 |   0 | SELECT g.id, g.participant_id, p.name, g.role, g.board, nullif(g.room, $3), g.created_by, 
+     22 |       17 |   0.763 |    3.3 |     9.1 |    38 |  1650.6363636363636364 |   0 | INSERT INTO stats_rooms AS s (tenant, board, day, room_id, messages, reactions) SELECT ten
+(12 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 3359146
+wal_fpi          | 4
+wal_bytes        | 415213868
+wal_buffers_full | 0
+wal_write        | 56333
+wal_sync         | 56333
+wal_write_time   | 2897.535
+wal_sync_time    | 61340.505
+stats_reset      | 2026-12-25 12:00:39.366808+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+   8280 LWLock|WALWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+   4272 || WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+   1191 IO|WalSync| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+    505 Client|ClientRead| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+    206 LWLock|WALWrite| INSERT INTO read_markers (room_id, participant_id, seq) SEL
+     99 LWLock|WALInsert| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+     94 || SELECT r.tenant, r.board, r.id, r.direct > 0, e.ts, e.type,
+     69 Lock|extend| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+     49 IO|WalWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+     43 || INSERT INTO read_markers (room_id, participant_id, seq) SEL
+     37 LWLock|BufferContent| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+     31 IO|DataFileExtend| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+     26 IO|WalSync| INSERT INTO read_markers (room_id, participant_id, seq) SEL
+     25 Timeout|SpinDelay| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+     17 Client|ClientRead| INSERT INTO read_markers (room_id, participant_id, seq) SEL
+     16 LWLock|XidGen| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+     16 LWLock|LockManager| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+     12 IPC|XactGroupUpdate| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i
+     11 LWLock|WALInsert| INSERT INTO read_markers (room_id, participant_id, seq) SEL
+     10 LWLock|XactSLRU| WITH head AS ( UPDATE rooms SET head_seq = head_seq + $2::i

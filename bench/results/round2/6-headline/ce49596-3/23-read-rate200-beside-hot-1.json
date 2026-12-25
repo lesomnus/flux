@@ -1,0 +1,67 @@
+{
+  "scenario": "read",
+  "label": "read-rate200-beside-hot",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "64",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-rooms": "1",
+    "hot-senders": "64",
+    "limit": "50",
+    "order": "new",
+    "page_bytes": 25095,
+    "payload": "120",
+    "prefill": "2000",
+    "rate": "200",
+    "rooms": "1",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18911",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T11:50:20.176505605Z",
+  "seconds": 10,
+  "rate": 200,
+  "ops": 2001,
+  "ops_per_second": 200.08,
+  "errors": {},
+  "latency_ms": {
+    "count": 2001,
+    "mean": 1.215,
+    "p50": 1.163,
+    "p90": 1.736,
+    "p99": 3.211,
+    "max": 8.037
+  },
+  "service_ms": {
+    "count": 2001,
+    "mean": 0.663,
+    "p50": 0.569,
+    "p90": 0.942,
+    "p99": 2.392,
+    "max": 7.739
+  },
+  "late_ms": {
+    "count": 2001,
+    "mean": 0.551,
+    "p50": 0.54,
+    "p90": 0.987,
+    "p99": 1.351,
+    "max": 2.855
+  },
+  "cpu_cores": {
+    "client": 0.38,
+    "server": 0.71,
+    "server_kernel": 0.17,
+    "postgres": 0.85,
+    "other": 0.51,
+    "idle": 5.5
+  },
+  "server_rss": 55001088
+}

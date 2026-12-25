@@ -1,0 +1,55 @@
+{
+  "scenario": "read",
+  "label": "read-messages",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "32",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-rooms": "1",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "page_bytes": 25108,
+    "payload": "120",
+    "prefill": "2000",
+    "rate": "0",
+    "rooms": "1",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18911",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T10:02:24.954071971Z",
+  "seconds": 10,
+  "rate": 0,
+  "ops": 52161,
+  "ops_per_second": 5214.85,
+  "errors": {},
+  "latency_ms": {
+    "count": 52161,
+    "mean": 6.13,
+    "p50": 4.587,
+    "p90": 13.172,
+    "p99": 26.345,
+    "max": 86.87
+  },
+  "cpu_cores": {
+    "client": 1.22,
+    "server": 0.72,
+    "server_kernel": 0.31,
+    "other": 5.43,
+    "idle": 0.54
+  },
+  "server_rss": 50610176,
+  "notes": [
+    "the machine had 0.5 of 8 cores idle: the load generator (1.2) and the server compete for it, so this is a floor of what the server can do",
+    "the load generator used more CPU (1.2) than what it measured (0.7)",
+    "other processes used 5.4 cores meanwhile"
+  ]
+}

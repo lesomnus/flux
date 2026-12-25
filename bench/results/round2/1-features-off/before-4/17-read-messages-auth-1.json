@@ -1,0 +1,55 @@
+{
+  "scenario": "read",
+  "label": "read-messages-auth",
+  "params": {
+    "auth": "true",
+    "board": "demo",
+    "concurrency": "32",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-rooms": "1",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "page_bytes": 25097,
+    "payload": "120",
+    "prefill": "2000",
+    "rate": "0",
+    "rooms": "1",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18911",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T10:11:13.98259782Z",
+  "seconds": 10,
+  "rate": 0,
+  "ops": 21004,
+  "ops_per_second": 2099.44,
+  "errors": {},
+  "latency_ms": {
+    "count": 21004,
+    "mean": 15.224,
+    "p50": 14.09,
+    "p90": 24.641,
+    "p99": 37.748,
+    "max": 68.096
+  },
+  "cpu_cores": {
+    "client": 0.59,
+    "server": 1.89,
+    "server_kernel": 0.39,
+    "postgres": 3.72,
+    "other": 1.44,
+    "idle": 0.29
+  },
+  "server_rss": 92184576,
+  "notes": [
+    "the machine had 0.3 of 8 cores idle: the load generator (0.6) and the server compete for it, so this is a floor of what the server can do",
+    "other processes used 1.4 cores meanwhile"
+  ]
+}

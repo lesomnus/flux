@@ -1,8 +1,8 @@
 # What the message server does, and where its time goes
 
-Measured on 2026-12-25 with [`bench/`](../bench/README.md). First [what was changed after
-the first measurements and what each change gave](#what-was-changed), then
-[what is left to do](#what-is-left-by-gain-for-the-effort), then the first measurements
+Measured on 2026-12-25 with [`bench/`](../bench/README.md). First [what it does now](#what-it-does-now),
+then [the second round](#the-second-round): what the features that came meanwhile cost who does not use them, and what was
+made faster. Then [the first round](#the-first-round), [what is left to do](#what-is-left-by-gain-for-the-effort), and the first measurements
 themselves, which tell why. Two sets of numbers are in those, with the raw results in
 `bench/results/`:
 
@@ -27,7 +27,122 @@ on), `shared_buffers=2GB`, `max_wal_size=8GB`, the rest default. flux:
 bytes. A closed loop has 32 workers unless it says otherwise. Runs with a rate count
 latency from when a send was due.
 
-## What was changed
+## What it does now
+
+The end of the first round (`ce49596`) and the end of the second, all optional features off, in turns, four runs each,
+medians and ranges. The neighbours took 0.4 to 1.9 of the 8 cores. Raw: `bench/results/round2/6-headline`.
+
+| | the first round | now |
+| --- | ---: | ---: |
+| sends, **one room**, 32 sockets | 2783/s (2723..2797), p99 16.0 ms | **4921/s** (4867..4988), p99 10.9 ms |
+| the same: CPU of PostgreSQL for a send | 289 µs | **140 µs** |
+| sends, 100 rooms, 32 sockets | 5106/s (4388..5138) | 4777/s (4218..4823), 10 % more CPU in flux for a send |
+| sends, 100 rooms, 128 sockets | 6712/s (5808..6765) | 7001/s (5942..7186), 17 % less CPU in PostgreSQL |
+| sends, one socket | 834/s (808..845) | 799/s (765..826) |
+| 1000 subscribers, 100 sends/s: delivery p50 / p99 | 7.4 / 17.5 ms | 8.6 / 38.8 ms (28.8..76.0; before 15.3..65.3) |
+| the same: CPU of flux for a delivery | 16.8 µs | 17.3 µs |
+| public page of 50 messages | 16,201/s (12,290..16,402) | 15,275/s (13,212..16,406) |
+| the same with a session | 2469/s (2088..2481) | 2182/s (2011..2330), 6 to 8 % more CPU |
+| page reads at 200/s beside one busy room, public / with a session: p50 | 1.2 / 3.3 ms | 1.2 / 3.6 ms, beside 1.8 times the sends |
+| page reads at 200/s with a session beside **100 busy rooms** | p50 15.7, p99 35.1 ms | **p50 7.8, p99 21.6 ms** |
+
+The p99 of deliveries looks worse here, and is not: in eight more runs of that alone, in turns, it was 45.9 ms (28 to 69) on `ce49596`, 29.1 (22 to 47) on
+`2098349` and 37.5 (18 to 541) now. It follows what the neighbours take, 541 ms being the run where that was 4.8 cores. The median is 8.3 to 8.9 ms in all of them.
+
+## The second round
+
+Between the two rounds came notifications, the guard against abuse, rooms for members, polls, previews, emoji, imports and the
+analytics. Two versions or more in turns ([`bench/compare.sh`](../bench/compare.sh)), so that all have the same neighbours. What is judged is first the CPU
+of one operation: it moves by some 2 % between runs on a quiet machine, and the rate by 5 to 40.
+
+### What all these features cost who has none of them on
+
+`ce49596` and `2098349`, six runs each, neighbours at 0.4 to 0.8 cores in the median run; the last three rows are from five other runs, with neighbours at 1.5 to 2.8.
+
+| | rate or p50, before | after | CPU of flux for one, µs | CPU of PostgreSQL for one, µs |
+| --- | ---: | ---: | ---: | ---: |
+| sends, one room, 32 sockets | 2772/s (2503..2800) | 2512/s (2222..2586) | 254 → 271 | 289 → 322 |
+| sends, 100 rooms, 32 sockets | 5143/s | 4984/s | 386 → 403 | 693 → 738 |
+| sends, 100 rooms, 128 sockets | 6713/s | 6335/s | 292 → 301 | 575 → 619 |
+| sends, one socket | 801/s | 798/s | 425 → 423 | 550 → 579 |
+| 1000 subscribers, 100 sends/s | p50 11.7 ms | p50 12.6 ms | 17.3 → 17.3 a delivery | |
+| public page of 50 messages | 14,643/s (5215..15,406) | 12,802/s (8226..13,699) | 125 → 128 | |
+| the same with a session | 1962/s | 1961/s | 902 → 979 | 1751 → 1865 |
+
+So a send is **5 to 12 % dearer for the database and 3 to 6 % for flux**, a page with a session 6 to 9 %, and the rest is as it was. In
+one busy room that is 5 to 9 % fewer sends, and not the 18 that two runs beside other work had shown.
+
+Which one it is, for one busy room, six runs of each commit in turns (neighbours at 0.3 to 0.7 cores):
+
+| version | sends/s | CPU of flux, µs | CPU of PostgreSQL, µs |
+| --- | ---: | ---: | ---: |
+| `ce49596`, before all | 2765 | 255 | 289 |
+| + notifications (`2c69c2e`) | 2735 | 256 | 292 |
+| + the guard (`afe8788`) | 2742 | 260 | 294 |
+| + analytics (`f6b5138`) | 2772 | 255 | 290 |
+| + rooms for members (`3246d7a`) | 2641 (2613..2701) | 259 | 307 (296..310) |
+| + polls, previews, emoji (`6690310`) | 2658 (2650..2685) | 263 | 305 (302..306) |
+| all (`2098349`) | 2617 (2515..2659) | 270 (267..274) | 310 (305..326) |
+
+- **No feature that is off asks the database anything for a send.** Settings of the guard, blocklists, webhooks and the way a room is entered come from memory, a room
+  that is open is not looked up for members, and nothing is written but the event, its room and the marker of a first message.
+  `pg_stat_statements` shows the insert and nothing else that grows with the sends.
+- **The insert itself** takes 325 µs on the schema of now and 309 on that of then (one connection, no wait for the disk, 16 turns of 3 s). Without the
+  index of votes and previews it is 318. So that index is 2 %, and the rest is that events and rooms have more columns. The
+  index of private rooms costs nothing (333 without it).
+- **In flux** it is spread: more fields to look for in the JSON of a frame, more columns to read for a page. No function stands out.
+- It stays as it is: what is left to take is a few µs, and the next change gives back many times that.
+- **The analytics cost later**: once a minute they read what came to the log, 12 µs of PostgreSQL for each event (4.9 s for 405,689 in
+  one turn). That is 2 % of a send, and it is in whichever run comes next: a run of 1000 subscribers had 0.25 cores of PostgreSQL in place of 0.1.
+
+### One insert for the events that are committed together
+
+`msg/store/write.go`. The sends of a room that wait were committed together before, but as one statement each. Now they are one
+statement for 64, 32, 16, 8, 4, 2 or 1 events; a batch of 13 is three of these. All sizes are made from one description, and
+a lone send is the size 1, so there is **one way to store an event**. What goes with an event (its mentions, the marker of its author, the preview that it
+carries) finds its seq by how far it is behind the head. Six runs each.
+
+| | before | after |
+| --- | ---: | ---: |
+| one room, 32 sockets | 2512/s (2222..2586), p99 23.5 ms | **4974/s** (4928..5067), p99 11.7 ms |
+| the same: CPU of PostgreSQL for a send | 322 µs | **139 µs** |
+| 100 rooms, 128 sockets | 6335/s (6261..6456) | **7266/s** (3987..7372; five of six over 7000) |
+| the same: CPU of PostgreSQL for a send | 619 µs | **495 µs** |
+| 100 rooms, 32 sockets | 4984/s | 4963/s, no difference |
+| one socket | 798/s, 579 µs | 793/s, 562 µs, no difference |
+
+PostgreSQL alone, µs for an event, 12 turns, on a busy machine (`2-insert/statement-alone.txt`):
+
+| events in a commit | 1 | 2 | 4 | 8 | 16 | 32 | 64 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| one by one | 1590 | 1054 | 580 | 678 | 424 | 373 | 336 |
+| together | 1481 | 977 | 399 | 388 | 212 | 170 | 131 |
+
+### Connections that are left to readers
+
+`msg/store/write.go`. A page beside 100 busy rooms took 17 ms. That was taken for the CPU of the machine, and most of it was the wait for one of
+the 20 connections, all of which the rooms had. Commits take three quarters of them now, and the sends that wait for one go in fewer and larger commits. Five runs each,
+after the change above.
+
+| commits take | all | **three quarters** | half |
+| --- | ---: | ---: | ---: |
+| page reads at 200/s with a session beside 100 busy rooms, p50 | 16.5 ms | **7.5 ms** | 6.2 ms |
+| sends, 100 rooms, 32 sockets | 5045/s (4831..5086) | 4746/s (4637..4864) | 4301/s |
+| sends, 100 rooms, 128 sockets | 7378/s (7253..7441) | 7166/s (6983..7231) | 6466/s |
+
+It costs 3 to 6 % of the sends of a server that does all it can in 100 rooms at once. Below that nobody waits for a connection either way.
+
+### Sockets
+
+10,000 idle ones with 3 rooms each, three runs: 43.8 KiB each (41.9 to 45.3) on `ce49596`, 42.8 (42.4 to 44.2) on `2098349` and 44.6 (42.3 to 44.8)
+after the changes above. Nothing grew.
+
+### Starting while NATS or the control plane is away
+
+Not about speed: a server starts and serves without NATS, and with `FLUX_DIRECTORY_KEEP` without the control plane
+([operations.md](operations.md)).
+
+## The first round
 
 Each table compares the version before a change with the one after it, in turns (one run of
 each, then again) so that both have the same neighbours. Medians. The neighbours took 0.6 to 4.3 of
@@ -173,29 +288,21 @@ Six runs each for sends and three for the page, 8 s long.
   for a send. Not built.
 - **Making PostgreSQL keep one plan for the pages.** In a database with one room it plans each page anew, which doubles the
   time; with 5000 rooms it does not, and the setting only costs a statement.
-- **A multi-row insert** for the sends that are committed together: faster, and left out all the same, next.
+- **A multi-row insert** was left out here, and is there [since the second round](#one-insert-for-the-events-that-are-committed-together).
 
 ## What is left, by gain for the effort
 
-1. **One insert for the events that are committed together** (`msg/store/append.go`, `write.go`).
-   They are single statements in one transaction now. With arrays, PostgreSQL alone did 4,000 events/s in place of
-   2,100 for 16 at a time, and 7,100 to 9,300 in place of 3,000 for 64, but a single one took 1.3 to 2.1 ms in
-   place of 1.0 (one noisy run). So there would be two ways to store an event, with `joined`, `mentions`, `files`,
-   search and the effects in both. A room is allowed 100 sends/s by default and does 2,600: worth it only for
-   somebody who raises that a lot. Effort: medium.
-2. **Several rooms in one commit.** In many rooms sends wait for the disk and for PostgreSQL's CPU as before; the first measurements
+1. **Several rooms in one commit.** In many rooms sends wait for the disk and for PostgreSQL's CPU as before; the first measurements
    below had 20,000 to 28,000 events/s with 16 rooms in a commit in place of 4,100 to 5,000. Then a
    mistake or a lock of one room holds up the others, and rooms have to be locked in one order on all servers.
    Effort: large. This is what limits a server with much traffic in many rooms.
-3. **Pages with a session.** Some 0.95 ms of flux and 1.2 to 1.9 of PostgreSQL. All readers of a room get the same but for
+2. **Pages with a session.** Some 0.95 ms of flux and 1.2 to 1.9 of PostgreSQL. All readers of a room get the same but for
    `my_reactions`, so the kept page could serve them with those read apart. Effort: medium.
-4. **Many busy rooms at once** still slow the others: a page beside 100 of them takes 17 ms. That is the
-   CPU of the machine and no lock. Rates hold it back, or a PostgreSQL with more cores.
-5. **`order=top` in a large thread** reads all replies to sort them: 25 ms with 20,000. An index by thread
+3. **`order=top` in a large thread** reads all replies to sort them: 25 ms with 20,000. An index by thread
    and score would do, at the price of another entry for each reply. Effort: small, once somebody has such threads.
-6. **Order across servers.** Two servers may still publish the events of a room in another order than their seqs.
+4. **Order across servers.** Two servers may still publish the events of a room in another order than their seqs.
    Clients wait for them. More takes a sequence for each room on the bus. Effort: large, for little.
-7. **Smaller sockets.** 44 KiB: two goroutines and the two 4 KiB buffers of `net/http`. Effort: large.
+5. **Smaller sockets.** 44 KiB: two goroutines and the two 4 KiB buffers of `net/http`. Effort: large.
 
 `synchronous_commit = off` is for the operator to choose and not for flux; what it gave and what it breaks
 is [below](#what-to-do-as-it-was-seen-then).
@@ -405,5 +512,10 @@ sets. The profiles of the suite on `5894acf`, which had no such port, were taken
 outside and show no time in the kernel. By hand:
 `go tool pprof 'http://127.0.0.1:16491/debug/pprof/profile?seconds=30'`.
 
-To compare two versions, run both in the same hour and look at `other` in the CPU
-column of `summary.md` first.
+To compare two versions, let them take turns, and judge by the CPU of one operation before the rate:
+
+```sh
+bench/compare.sh ../before . /tmp/compared send-ws-hot read-messages-auth   # six rounds
+```
+
+It ends with a table of medians and ranges, and says what others took of the machine meanwhile.

@@ -1,0 +1,50 @@
+{
+  "scenario": "send-ws",
+  "label": "send-ws-100-c128",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "128",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-rooms": "1",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "payload": "120",
+    "prefill": "200",
+    "rate": "0",
+    "rooms": "100",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18911",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T11:43:57.162630229Z",
+  "seconds": 10.02,
+  "rate": 0,
+  "ops": 71969,
+  "ops_per_second": 7186,
+  "errors": {},
+  "latency_ms": {
+    "count": 71969,
+    "mean": 17.776,
+    "p50": 19.136,
+    "p90": 26.476,
+    "p99": 40.37,
+    "max": 74.108
+  },
+  "cpu_cores": {
+    "client": 0.68,
+    "server": 2.16,
+    "server_kernel": 0.54,
+    "postgres": 3.38,
+    "other": 0.75,
+    "idle": 0.96
+  },
+  "server_rss": 52617216
+}

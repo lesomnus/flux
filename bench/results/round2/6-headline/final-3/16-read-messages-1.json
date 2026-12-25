@@ -1,0 +1,55 @@
+{
+  "scenario": "read",
+  "label": "read-messages",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "32",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-rooms": "1",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "page_bytes": 25106,
+    "payload": "120",
+    "prefill": "2000",
+    "rate": "0",
+    "rooms": "1",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18911",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T11:52:27.780268308Z",
+  "seconds": 10,
+  "rate": 0,
+  "ops": 132160,
+  "ops_per_second": 13211.85,
+  "errors": {},
+  "latency_ms": {
+    "count": 132160,
+    "mean": 2.42,
+    "p50": 1.843,
+    "p90": 5.144,
+    "p99": 8.781,
+    "max": 23.575
+  },
+  "cpu_cores": {
+    "client": 2.84,
+    "server": 1.71,
+    "server_kernel": 0.74,
+    "postgres": 0.03,
+    "other": 2.04,
+    "idle": 1.27
+  },
+  "server_rss": 55431168,
+  "notes": [
+    "the load generator used more CPU (2.8) than what it measured (1.7)",
+    "other processes used 2.0 cores meanwhile"
+  ]
+}

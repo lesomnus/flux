@@ -1,0 +1,84 @@
+{
+  "scenario": "fanout",
+  "label": "fanout-1000x100",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "32",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-rooms": "1",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "payload": "120",
+    "prefill": "200",
+    "rate": "100",
+    "rooms": "1",
+    "send-url": "",
+    "senders": "20",
+    "subs": "1",
+    "subscribers": "1000",
+    "url": "http://127.0.0.1:18911",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T10:12:20.245431232Z",
+  "seconds": 10,
+  "rate": 100,
+  "ops": 1000,
+  "ops_per_second": 100,
+  "errors": {},
+  "latency_ms": {
+    "count": 1000,
+    "mean": 7.132,
+    "p50": 4.554,
+    "p90": 15.138,
+    "p99": 39.845,
+    "max": 82.779
+  },
+  "late_ms": {
+    "count": 1000,
+    "mean": 1.058,
+    "p50": 0.337,
+    "p90": 2.981,
+    "p99": 8.716,
+    "max": 18.237
+  },
+  "delivery": {
+    "subscribers": 1000,
+    "per_second": 99737.1,
+    "mb_per_second": 59.97,
+    "latency_ms": {
+      "count": 1000000,
+      "mean": 12.811,
+      "p50": 10.354,
+      "p90": 22.544,
+      "p99": 53.477,
+      "max": 103.706
+    },
+    "expected": 1200000,
+    "undelivered": 0,
+    "out_of_order": 0,
+    "gaps": 0,
+    "fills": 0,
+    "filled": 0,
+    "fill_errors": 0,
+    "bye_slow": 0,
+    "dropped": 0
+  },
+  "cpu_cores": {
+    "client": 2.1,
+    "server": 1.72,
+    "server_kernel": 1,
+    "postgres": 0.11,
+    "other": 2.6,
+    "idle": 1.43
+  },
+  "server_rss": 101343232,
+  "notes": [
+    "the load generator used more CPU (2.1) than what it measured (1.8)",
+    "other processes used 2.6 cores meanwhile"
+  ]
+}

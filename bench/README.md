@@ -8,6 +8,7 @@ and shares no code with the server. What it found is in
 bench/run.sh                         # builds the server, starts a PostgreSQL, runs the suite
 REPEAT=1 bench/run.sh send fanout    # only runs with these words in their label
 SERVER_SRC=../other bench/run.sh     # the same against another checkout
+bench/compare.sh ../old . /tmp/out send-ws   # two checkouts in turns, and a table of both
 bench/batch.sh                       # what PostgreSQL alone does with the schema
 ```
 

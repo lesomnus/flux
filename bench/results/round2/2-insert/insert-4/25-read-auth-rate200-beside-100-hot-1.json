@@ -1,0 +1,70 @@
+{
+  "scenario": "read",
+  "label": "read-auth-rate200-beside-100-hot",
+  "params": {
+    "auth": "true",
+    "board": "demo",
+    "concurrency": "64",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-rooms": "100",
+    "hot-senders": "128",
+    "limit": "50",
+    "order": "new",
+    "page_bytes": 25095,
+    "payload": "120",
+    "prefill": "2000",
+    "rate": "200",
+    "rooms": "1",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18911",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T10:48:32.205382825Z",
+  "seconds": 10.02,
+  "rate": 200,
+  "ops": 2001,
+  "ops_per_second": 199.7,
+  "errors": {},
+  "latency_ms": {
+    "count": 2001,
+    "mean": 18.089,
+    "p50": 17.039,
+    "p90": 24.51,
+    "p99": 38.01,
+    "max": 47.976
+  },
+  "service_ms": {
+    "count": 2001,
+    "mean": 17.208,
+    "p50": 16.187,
+    "p90": 23.592,
+    "p99": 37.486,
+    "max": 47.426
+  },
+  "late_ms": {
+    "count": 2001,
+    "mean": 0.88,
+    "p50": 0.46,
+    "p90": 2.277,
+    "p99": 5.636,
+    "max": 15.107
+  },
+  "cpu_cores": {
+    "client": 0.68,
+    "server": 2.32,
+    "server_kernel": 0.51,
+    "postgres": 3.65,
+    "other": 0.64,
+    "idle": 0.61
+  },
+  "server_rss": 59326464,
+  "notes": [
+    "the machine had 0.6 of 8 cores idle: the load generator (0.7) and the server compete for it, so this is a floor of what the server can do"
+  ]
+}

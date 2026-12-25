@@ -1,0 +1,23 @@
+date: 2026-12-25T11:18:53Z
+server: 47784a5 20 connections when the URL does not say 
+machine: 8 x Cortex-A78AE, Linux 6.8.12-1029-tegra aarch64, 61 GiB
+go: go version go1.27.5 linux/arm64
+load before: 2.88 6.41 9.38
+repeat: 1, duration: 10s, pool_max_conns: 20
+commit_delay = 0
+effective_cache_size = 16GB
+fsync = on
+full_page_writes = on
+listen_addresses = 127.0.0.1
+max_connections = 200
+max_wal_size = 8GB
+port = 55911
+server_version = 17.12
+shared_buffers = 2GB
+shared_preload_libraries = pg_stat_statements
+synchronous_commit = on
+track_io_timing = on
+track_wal_io_timing = on
+wal_buffers = 16MB
+wal_sync_method = fdatasync
+load after: 2.40 6.13 9.23

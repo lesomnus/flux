@@ -105,12 +105,12 @@ magnitude, not for a promise, and measure yours with [`bench/`](../bench/README.
 
 | | measured there | so, to begin with |
 | --- | --- | --- |
-| sends in many rooms | 4,200 to 4,700 a second; PostgreSQL took 3.2 cores, flux 1.5 | the database is what ends first. Give it the cores and the fast disk |
-| sends in one room | about 800 a second from one sender, 2,600 from 32 | what waits is committed together. More servers do not add to it; the default rate of a room is 100 a second |
+| sends in many rooms | 4,800 to 7,000 a second; PostgreSQL took 3.3 cores, flux 2.0 | the database is what ends first. Give it the cores and the fast disk |
+| sends in one room | about 800 a second from one sender, 4,900 from 32 | what waits is committed together. More servers do not add to it; the default rate of a room is 100 a second |
 | messages reaching sockets | 100,000 a second for 1.7 cores | a room with 1,000 readers and 10 messages a second is a sixth of a core |
-| idle sockets | 43 to 45 KiB each | 1 GiB for 10,000, with room to spare |
+| idle sockets | 42 to 45 KiB each | 1 GiB for 10,000, with room to spare |
 | opening sockets | 2,500 a second | when a server with 10,000 ends, the others need seconds for them |
-| pages of 50 messages | 2,400 a second with a session, 16,000 of the first page without | 0.9 ms of flux and 1.7 ms of PostgreSQL each with a session. A CDN takes the public ones |
+| pages of 50 messages | 2,200 a second with a session, 15,000 of the first page without | 1.0 ms of flux and 1.8 ms of PostgreSQL each with a session. A CDN takes the public ones |
 
 - **Small**: a few sites, hundreds of readers at once. Two servers of 0.25 CPU and 256 MiB, a
   database of 2 cores and 4 GiB.
@@ -128,7 +128,8 @@ board has [search](search.md#what-it-costs). A million a day is half a GB a day,
 it). While a new server starts there is one more than replicas:
 `(replicas + 1) x pool_max_conns + what else connects < max_connections`. A pool that is too small shows in `flux_db_acquire_waits_total`; one that
 is large does not help, since PostgreSQL does the work with as many connections as it has cores.
-A busy room holds one of them on each server ([bench.md](bench.md)).
+A busy room holds one of them on each server, and all rooms together three quarters at most, so that
+readers find one ([bench.md](bench.md#connections-that-are-left-to-readers)).
 
 **PgBouncer** only with `pool_mode = session`, which gains little. flux takes turns by advisory
 locks that belong to a session, and caches prepared statements; transaction pooling breaks the

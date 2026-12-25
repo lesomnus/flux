@@ -1,0 +1,17 @@
+PASS
+sync=off n=1   one by one    564 µs (380..623)  together    555 µs (377..665)  x1.02
+sync=off n=2   one by one    298 µs (288..489)  together    236 µs (227..393)  x1.26
+sync=off n=4   one by one    318 µs (260..398)  together    161 µs (144..221)  x1.97
+sync=off n=8   one by one    374 µs (347..444)  together    181 µs (164..229)  x2.07
+sync=off n=16  one by one    291 µs (272..326)  together    104 µs (93..148)  x2.80
+sync=off n=31  one by one    293 µs (264..343)  together    139 µs (119..184)  x2.11
+sync=off n=32  one by one    333 µs (271..357)  together    119 µs (76..165)  x2.81
+sync=off n=64  one by one    362 µs (268..404)  together    170 µs (107..194)  x2.13
+sync=on  n=1   one by one   1590 µs (933..2633)  together   1481 µs (1019..2151)  x1.07
+sync=on  n=2   one by one   1054 µs (724..1259)  together    977 µs (635..1139)  x1.08
+sync=on  n=4   one by one    580 µs (493..642)  together    399 µs (337..481)  x1.45
+sync=on  n=8   one by one    678 µs (450..787)  together    388 µs (248..593)  x1.75
+sync=on  n=16  one by one    424 µs (367..613)  together    212 µs (147..327)  x1.99
+sync=on  n=31  one by one    358 µs (329..407)  together    177 µs (153..211)  x2.02
+sync=on  n=32  one by one    373 µs (347..429)  together    170 µs (156..198)  x2.20
+sync=on  n=64  one by one    336 µs (323..361)  together    131 µs (127..152)  x2.56

@@ -1,0 +1,54 @@
+{
+  "scenario": "send-ws",
+  "label": "send-ws-100",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "32",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-rooms": "1",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "payload": "120",
+    "prefill": "200",
+    "rate": "0",
+    "rooms": "100",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18911",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T10:10:12.749540657Z",
+  "seconds": 10.01,
+  "rate": 0,
+  "ops": 42714,
+  "ops_per_second": 4266.33,
+  "errors": {},
+  "latency_ms": {
+    "count": 42714,
+    "mean": 7.492,
+    "p50": 7.045,
+    "p90": 10.616,
+    "p99": 16.449,
+    "max": 44.339
+  },
+  "cpu_cores": {
+    "client": 0.46,
+    "server": 1.66,
+    "server_kernel": 0.48,
+    "postgres": 3.22,
+    "other": 1.88,
+    "idle": 0.68
+  },
+  "server_rss": 37146624,
+  "notes": [
+    "the machine had 0.7 of 8 cores idle: the load generator (0.5) and the server compete for it, so this is a floor of what the server can do",
+    "other processes used 1.9 cores meanwhile"
+  ]
+}
