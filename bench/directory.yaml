@@ -1,0 +1,9 @@
+# What the bench runs against: open to everybody, as a comments site is.
+tenants:
+  - id: bench
+    secret: only-for-the-bench-tenant-secret
+boards:
+  - id: demo
+    tenant: bench
+    preset: comments
+    public_read: true
