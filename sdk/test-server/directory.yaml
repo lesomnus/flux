@@ -98,6 +98,19 @@ boards:
     anonymity: tenant
     features: { typing: true, presence: true, notifications: true }
     notifications: { auto_follow: true, window: 1s, pause: 1m, snippet: true }
+  - id: rich
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    public_read: true
+    content: { format: markdown, images: true, previews: 3, polls: anyone, vote: anyone }
+  - id: picky
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    content: { polls: anyone, vote: users, reactions: ["👍", ":*:"] }
   - id: leaving
     tenant: leaving
     preset: chat

@@ -25,6 +25,10 @@ export interface TestTarget {
 	search: string;
 	/** Anybody writes, and may follow rooms and register browsers; writing follows. */
 	notified: string;
+	/** Markdown with images, 3 previews, polls by anyone, and any reaction. Reads need no token. */
+	rich: string;
+	/** The only reactions are 👍 and the board's own emoji; its polls are for users to vote in. */
+	picky: string;
 	/** Signs a user token the server accepts. */
 	userToken(sub: string, claims?: { name?: string; roles?: string[] }): string;
 	/** Credentials of the administration API; null for the fake, which has none. */
@@ -55,6 +59,8 @@ export async function startTarget(): Promise<TestTarget> {
 		files: 'files',
 		search: 'search',
 		notified: 'notified',
+		rich: 'rich',
+		picky: 'picky',
 	};
 	const userToken: TestTarget['userToken'] = (sub, claims = {}) =>
 		signUserToken(kid, secret, { sub, exp: Math.floor(Date.now() / 1000) + 600, ...claims });
@@ -75,6 +81,8 @@ export async function startTarget(): Promise<TestTarget> {
 			{ id: names.news, preset: 'comments', write: 'writers' },
 			{ id: names.search, preset: 'chat', search: true },
 			{ id: names.notified, preset: 'chat', notifications: { autoFollow: true } },
+			{ id: names.rich, preset: 'chat', publicRead: true, content: { format: 'markdown', images: true, previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
+			{ id: names.picky, preset: 'chat', content: { polls: { create: 'anyone', vote: 'users' }, reactions: ['👍', ':*:'] } },
 			{ id: names.held, preset: 'comments', moderation: { mode: 'hold_all' } },
 			{ id: names.strict, preset: 'chat', moderation: { mode: 'hold_links', hideAfter: 2, maxLinks: 2, repeat: 2 } },
 			{

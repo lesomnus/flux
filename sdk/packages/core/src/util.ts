@@ -37,3 +37,52 @@ export function checkRoom(name: string): FluxError | null {
 	}
 	return new FluxError('invalid', `${JSON.stringify(name)} cannot be the name of a room`);
 }
+
+const MAX_TIMEOUT = 2 ** 31 - 1;
+
+/** @internal Says of many things when their time has come, with one timer. */
+export class Due {
+	readonly #now: () => number;
+	readonly #fire: (id: string) => void;
+	readonly #at = new Map<string, number>();
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	#next = Infinity;
+
+	constructor(now: () => number, fire: (id: string) => void) {
+		this.#now = now;
+		this.#fire = fire;
+	}
+
+	add(id: string, at: number): void {
+		if (Number.isNaN(at) || this.#at.has(id) || at <= this.#now()) return;
+		this.#at.set(id, at);
+		if (at < this.#next) this.#wait();
+	}
+
+	delete(id: string): void {
+		if (this.#at.delete(id) && this.#at.size === 0) this.clear();
+	}
+
+	clear(): void {
+		this.#at.clear();
+		clearTimeout(this.#timer);
+		this.#next = Infinity;
+	}
+
+	#wait(): void {
+		clearTimeout(this.#timer);
+		this.#next = Math.min(...this.#at.values());
+		if (this.#next === Infinity) return;
+		this.#timer = setTimeout(() => this.#look(), Math.min(MAX_TIMEOUT, Math.max(0, this.#next - this.#now()) + 5));
+		// A server that renders a page is not kept for it.
+		(this.#timer as { unref?: () => void }).unref?.();
+	}
+
+	#look(): void {
+		const now = this.#now();
+		const over = [...this.#at].filter(([, at]) => at <= now);
+		for (const [id] of over) this.#at.delete(id);
+		this.#wait();
+		for (const [id] of over) this.#fire(id);
+	}
+}

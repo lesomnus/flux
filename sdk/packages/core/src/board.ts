@@ -178,7 +178,7 @@ export class BoardReads {
 		this.#tell({ at: Date.now(), room, event, by });
 
 		const me = this.#api.sessions.participant?.id;
-		if (me === undefined || !event.mentions.includes(me) || this.#told.has(event.id)) return;
+		if (me === undefined || event.silent || !event.mentions.includes(me) || this.#told.has(event.id)) return;
 		this.#told.add(event.id);
 		if (this.#told.size > KEEP) this.#told.delete(this.#told.values().next().value!);
 		const read = this.#recent.some((h) => h.room === room && 'read' in h && h.read >= event.seq);

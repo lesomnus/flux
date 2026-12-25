@@ -3,6 +3,7 @@ import type { SessionSnapshot } from './session.ts';
 import { Derived, type Store } from './store.ts';
 import {
 	allows,
+	type BoardContent,
 	type FluxEvent,
 	type Message,
 	type Policy,
@@ -29,6 +30,12 @@ export interface RoomSnapshot {
 	readonly canWrite: boolean;
 	readonly canReact: boolean;
 	readonly canPin: boolean;
+	/** Whether to offer to make a poll. */
+	readonly canPoll: boolean;
+	/** Whether the visitor may vote in polls that are open. */
+	readonly canVote: boolean;
+	/** What messages may have in them; null until a session is open or the room was read. */
+	readonly content: BoardContent | null;
 	/**
 	 * The pinned messages, the last pinned first; none until the room was read.
 	 * They follow pins, edits and redactions that this page hears of. Their
@@ -192,7 +199,7 @@ export class RoomState implements Store<RoomSnapshot> {
 				if (e.type === 'm.pin' && message && !message.redacted && !message.hidden) pins = [message, ...pins];
 			}
 		}
-		return pins;
+		return pins.filter((p) => !p.expiresAt || Date.parse(p.expiresAt) > this.#serverNow());
 	}
 
 	/** The server refused something. */
@@ -264,12 +271,17 @@ export class RoomState implements Store<RoomSnapshot> {
 			return me !== null && me.id === this.#as ? answer === true : allows(policy, me);
 		};
 		const canWrite = may(info?.write, info?.canWrite);
+		const canReact = may(info?.react, info?.canReact);
+		const content = session.board?.content ?? info?.content ?? null;
 		return {
 			info,
 			error: this.#error,
 			closed: info?.closed ?? false,
 			canWrite,
-			canReact: may(info?.react, info?.canReact),
+			canReact,
+			canPoll: canWrite && (content?.polls?.create ?? false),
+			canVote: canReact && (content?.polls?.vote ?? false),
+			content,
 			canPin: canWrite && may('writers', info?.canPin),
 			pins: info ? this.#pins(info) : none,
 			restriction,
@@ -287,6 +299,9 @@ export function stateOf(info: RoomInfo): RoomSnapshot {
 		canWrite: may(info.write),
 		canReact: may(info.react),
 		canPin: false,
+		canPoll: may(info.write) && (info.content.polls?.create ?? false),
+		canVote: may(info.react) && (info.content.polls?.vote ?? false),
+		content: info.content,
 		pins: info.pins,
 		restriction: null,
 	};

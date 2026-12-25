@@ -2,7 +2,8 @@ import { asFluxError, type FluxError } from './errors.ts';
 import type { InitialRoom } from './initial.ts';
 import { type Outgoing, outgoingView, weave } from './outbox.ts';
 import { Derived, type Store } from './store.ts';
-import { erased, type FluxEvent, type Message, type Order, type Participant } from './types.ts';
+import type { PollView } from './polls.ts';
+import { erased, type FluxEvent, type Message, type Order, type Participant, previewsIn } from './types.ts';
 
 /** Which messages a list holds. */
 export interface ListOptions {
@@ -243,6 +244,16 @@ export class MessageList implements Store<ListSnapshot> {
 		);
 	}
 
+	/** @internal Votes were cast, or it is known what the visitor voted. */
+	polled(id: string, { poll, myVote }: PollView): void {
+		this.#update(id, (m) => (m.poll ? { ...m, poll, myVote } : m));
+	}
+
+	/** @internal Its time is over. */
+	expired(id: string): void {
+		this.#update(id, (m) => (m.redacted ? m : gone(m)));
+	}
+
 	/** @internal */
 	find(id: string): Message | undefined {
 		return this.#find(id);
@@ -333,10 +344,15 @@ export class MessageList implements Store<ListSnapshot> {
 					change(e.target, (m) => (m.redacted ? m : { ...m, body: e.body ?? '', content: e.content, edited: true }));
 				}
 				return;
+			case 'm.preview': {
+				const previews = previewsIn(e);
+				if (e.target && previews) change(e.target, (m) => (m.redacted ? m : { ...m, previews }));
+				return;
+			}
 			case 'm.hold':
 				if (!e.target) return;
 				change(e.target, (m) =>
-					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null, files: [] }) },
+					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null, files: [], poll: null, myVote: null, previews: [] }) },
 				);
 				return;
 			case 'm.release':
@@ -354,19 +370,7 @@ export class MessageList implements Store<ListSnapshot> {
 				// A reaction this page never saw: the server says what it was on.
 				else if (e.relatesTo && e.key !== null) change(e.relatesTo, this.#reacted(e.key, -1, undefined));
 				else {
-					change(e.target, (m) => ({
-						...m,
-						...(erased(e, null) ? { sender: erased(e, m.sender), mine: false } : {}),
-						body: '',
-						content: null,
-						mentions: [],
-						files: [],
-						redacted: true,
-						hidden: false,
-						reactions: {},
-						myReactions: [],
-						score: 0,
-					}));
+					change(e.target, (m) => ({ ...gone(m), ...(erased(e, null) ? { sender: erased(e, m.sender), mine: false } : {}) }));
 				}
 		}
 	}
@@ -463,4 +467,12 @@ export class MessageList implements Store<ListSnapshot> {
 			waiting: this.#waiting.length,
 		};
 	}
+}
+
+/** @internal What is left of a message that was redacted. */
+export function gone(m: Message): Message {
+	return {
+		...m, body: '', content: null, mentions: [], files: [], redacted: true, hidden: false, reactions: {}, myReactions: [], score: 0,
+		poll: null, myVote: null, previews: [],
+	};
 }

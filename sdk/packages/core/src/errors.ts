@@ -26,7 +26,7 @@ export type FluxErrorCode =
 	| 'closed';
 
 /**
- * Why a message was refused for what it says or carries. A later server may have
+ * Why a message was refused for what it says or carries, or a reaction (`reaction_not_allowed`). A later server may have
  * more of these. The SDK makes `file_size`, `file_count` and `file_empty` itself.
  */
 export type RefusalReason =
@@ -38,6 +38,7 @@ export type RefusalReason =
 	| 'file_count'
 	| 'file_empty'
 	| 'not_uploaded'
+	| 'reaction_not_allowed'
 	| (string & {});
 
 /**

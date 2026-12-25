@@ -37,6 +37,14 @@ export interface FakeBoard {
 	};
 	/** What messages may carry; nothing without it. */
 	files?: { maxBytes?: number; maxCount?: number; types?: string[]; /** `users` by default. */ upload?: Policy };
+	/** What messages may have in them; plain text without it. `create` and `vote` are who may, and there are no polls without. */
+	content?: {
+		format?: 'plain' | 'markdown';
+		images?: boolean;
+		previews?: number;
+		polls?: { create: Policy; vote: Policy };
+		reactions?: string[];
+	};
 	/** The blocklist: parts of words, without `*`. */
 	filters?: { pattern: string; action: 'reject' | 'hold' | 'mask' }[];
 }
@@ -53,8 +61,9 @@ export interface FakeOptions {
 
 interface Participant {
 	id: string;
-	kind: 'anon' | 'user' | 'staff';
+	kind: 'anon' | 'user' | 'staff' | 'system';
 	name: string;
+	avatar?: string;
 	roles: string[];
 }
 
@@ -69,7 +78,7 @@ interface Event {
 	seq: number;
 	type: string;
 	ts: string;
-	sender: { id: string; kind: string; name: string };
+	sender: { id: string; kind: string; name: string; avatar?: string };
 	body: string | null;
 	content: unknown;
 	target: string | null;
@@ -85,6 +94,32 @@ interface Event {
 	reactions: Record<string, number>;
 	reply_count: number;
 	score: number;
+	/** Only for the server: `#show` makes of it what a reader gets. */
+	poll?: Ballot;
+	options?: number[];
+	previews?: object[];
+	silent?: true;
+	expires_at?: string;
+}
+
+/** A poll and all its votes. */
+interface Ballot {
+	options: string[];
+	multiple: boolean;
+	named: boolean;
+	results: 'always' | 'voted' | 'closed';
+	closes_at: string | null;
+	closed: boolean;
+	/** By participant, the last one last. */
+	votes: Record<string, { id: string; options: number[]; at: string; participant: { id: string; kind: string; name: string } }>;
+}
+
+export interface FakeEmoji {
+	id: string;
+	name: string;
+	type: string;
+	bytes: Buffer;
+	shared: boolean;
 }
 
 /** One file. How it is told has a link that is good now. */
@@ -176,7 +211,7 @@ const unauthenticated = (m: string) => new Refusal(401, 'unauthenticated', m);
 const forbidden = (m: string) => new Refusal(403, 'forbidden', m);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_SUBS = 50;
-const relations = new Set(['m.reaction', 'm.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release']);
+const relations = new Set(['m.reaction', 'm.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release', 'm.vote', 'm.poll_close', 'm.preview']);
 const staff: Participant = { id: 'staff', kind: 'staff', name: 'staff', roles: ['moderator'] };
 
 export class FakeServer {
@@ -211,6 +246,8 @@ export class FakeServer {
 	readonly #repeats = new Map<string, number>();
 
 	readonly #files = new Map<string, Stored>();
+	/** By board. */
+	readonly #emoji = new Map<string, FakeEmoji[]>();
 	/** By board and participant. */
 	readonly #levels = new Map<string, string>();
 	/** By board and participant, then by room: since when, or null for one they stopped following. */
@@ -476,6 +513,69 @@ export class FakeServer {
 		}
 	}
 
+	/** Has the site write a message, as `POST …/messages` of the administration does. */
+	sayAs(board: string, room: string, as: { id?: string; name: string; avatar?: string }, body: string, more: object = {}): void {
+		const participant: Participant = { id: as.id ? `system:${as.id}` : 'system', kind: 'system', name: as.name, roles: [], ...(as.avatar ? { avatar: as.avatar } : {}) };
+		this.#write({ board: this.#boards.get(board)!, participant, expires: Infinity }, room, { id: randomUUID(), type: 'm.message', body, ...more }, true);
+	}
+
+	/** Says what is behind the links of a message, as the server does a moment after it. The fake looks at none itself. */
+	preview(board: string, room: string, target: string, previews: object[]): void {
+		this.#byStaff(board, room, 'm.preview', target, { previews });
+	}
+
+	closePoll(board: string, room: string, target: string): void {
+		this.#byStaff(board, room, 'm.poll_close', target);
+	}
+
+	/** Redacts the messages whose time is over, which the server does some time after. */
+	sweep(): void {
+		for (const r of this.#rooms.values()) {
+			for (const e of [...r.log]) {
+				if (!e.redacted && e.expires_at && Date.parse(e.expires_at) <= Date.now() + this.clockAhead) {
+					this.#byStaff(r.board, r.name, 'm.redaction', e.id, { reason: 'expired' });
+				}
+			}
+		}
+	}
+
+	/** Gives a board an emoji. */
+	addEmoji(board: string, name: string, bytes: Buffer, type = 'image/png'): void {
+		const all = (this.#emoji.get(board) ?? []).filter((e) => e.name !== name);
+		this.#emoji.set(board, [...all, { id: randomUUID(), name, bytes, type, shared: false }].sort((x, y) => (x.name < y.name ? -1 : 1)));
+	}
+
+	#contentOf(board: FakeBoard, who: Participant | null, reader: boolean): object {
+		const { format = 'plain', images = false, previews = 0, polls, reactions } = board.content ?? {};
+		const may = (p: Policy) => (who || !reader ? allowed(p, who) : p === 'anyone');
+		return { format, images, previews, reactions: reactions?.length ? reactions : null, polls: polls ? { create: may(polls.create), vote: may(polls.vote) } : null };
+	}
+
+	#isClosed(p: Ballot): boolean {
+		return p.closed || (p.closes_at !== null && Date.parse(p.closes_at) <= Date.now() + this.clockAhead);
+	}
+
+	/** An event as a reader gets it, with `whole` what they voted as well. */
+	#show(room: string, e: Event, viewer: string | undefined, whole = false): object {
+		const { poll, options, ...rest } = e;
+		if (poll && !e.redacted) {
+			const { votes, ...rules } = poll;
+			const mine = viewer === undefined ? undefined : votes[viewer];
+			const closed = this.#isClosed(poll);
+			const shown = closed || poll.results === 'always' || (whole && poll.results === 'voted' && mine);
+			const all = Object.values(votes);
+			return {
+				...rest,
+				poll: { ...rules, closed, votes: shown ? poll.options.map((_, i) => all.filter((v) => v.options.includes(i)).length) : null, voters: all.length },
+				...(whole && mine ? { my_vote: { id: mine.id, options: mine.options } } : {}),
+			};
+		}
+		if (!options) return rest;
+		const of = this.#rooms.get(room)?.byId.get(e.type === 'm.vote' ? e.target! : e.relates_to!)?.poll;
+		if (!of || e.sender.id === viewer) return { ...rest, options };
+		return { ...rest, ...(of.named ? {} : { sender: { id: 'voter', kind: 'anon', name: 'voter' } }), ...(of.results === 'always' ? { options } : {}) };
+	}
+
 	redactByStaff(board: string, room: string, target: string): void {
 		this.#byStaff(board, room, 'm.redaction', target);
 	}
@@ -574,6 +674,12 @@ export class FakeServer {
 			}
 			const bytes = await readBody(req);
 			const file = /^\/v1\/boards\/([^/]+)\/files\/([^/]+)(\/[^/]+)?$/.exec(url.pathname);
+			const emoji = /^\/v1\/boards\/([^/]+)\/emoji\/([^/]+)$/.exec(url.pathname);
+			if (emoji) {
+				const e = this.#emoji.get(emoji[1]!)?.find((x) => x.id === emoji[2]);
+				if (!e) throw new Refusal(404, 'not_found', 'no such emoji');
+				return void res.writeHead(200, { 'Content-Type': e.type }).end(e.bytes);
+			}
 			if (file) return this.#serveFile(req, res, this.#files.get(file[2]!), url.searchParams, bytes);
 			const text = bytes.toString();
 			let body: Record<string, unknown> = {};
@@ -602,9 +708,10 @@ export class FakeServer {
 	#route(req: IncomingMessage, url: URL, body: Record<string, unknown>, res: ServerResponse): unknown {
 		if (req.method === 'POST' && url.pathname === '/v1/session') return this.#openSession(body);
 
-		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions|search|notifications|follows|push)$/.exec(url.pathname);
+		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions|search|notifications|follows|push|emoji)$/.exec(url.pathname);
 		const report = /^(.+\/events)\/([^/]+)\/report$/.exec(url.pathname);
-		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/follow|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? url.pathname);
+		const poll = /^(.+\/events)\/([^/]+)\/(poll|votes)$/.exec(url.pathname);
+		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/follow|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? poll?.[1] ?? url.pathname);
 		if (!m && !b) throw new Refusal(404, 'not_found', 'no such path');
 		const board = this.#boards.get(decodeURIComponent((m ?? b)![1]!));
 		if (!board) throw new Refusal(404, 'not_found', 'no such board');
@@ -630,6 +737,7 @@ export class FakeServer {
 		const name = decodeURIComponent(m[2]!);
 		if (m[3] === '/follow') return this.#notify(req.method!, 'follow', session, name, body, q);
 		if (report) return this.#report(session!, name, decodeURIComponent(report[2]!));
+		if (poll) return this.#readPoll(board, name, poll[2]!, poll[3]!, session?.participant?.id, q);
 		const file = /^\/files\/(.+)$/.exec(m[3] ?? '')?.[1];
 		if (file && req.method === 'GET') {
 			const f = this.#files.get(file);
@@ -657,6 +765,7 @@ export class FakeServer {
 					react,
 					moderation,
 					closed,
+					content: this.#contentOf(board, who, true),
 					...may,
 					can_pin: may.can_write && allowed('writers', who),
 					messages: r ? countOf(r) : 0,
@@ -664,6 +773,7 @@ export class FakeServer {
 					pins: (r?.pins ?? [])
 						.map((id) => r!.byId.get(id))
 						.filter((e) => e && !e.held)
+						.map((e) => this.#show(keyOf(board.id, name), e!, who?.id, true))
 						.reverse(),
 					refused: this.#refused(who, name),
 					read_seq: session?.participant ? (r?.read.get(session.participant.id) ?? 0) : null,
@@ -676,14 +786,14 @@ export class FakeServer {
 				const log = r?.log ?? [];
 				if ((q.get('view') ?? 'messages') === 'log') {
 					return {
-						events: conceal(readLog(log, q, limit).events, log, session?.participant?.id),
+						events: conceal(readLog(log, q, limit).events, log, session?.participant?.id, (e, v) => this.#show(keyOf(board.id, name), e, v)),
 						head_seq: r?.head ?? 0,
 						floor_seq: r?.floor ?? 1,
 						generation: r?.generation ?? null,
 					};
 				}
 				const page = readMessages(log, q, limit, session?.participant?.id);
-				const events = conceal(page.events, log, session?.participant?.id);
+				const events = conceal(page.events, log, session?.participant?.id, (e, v) => this.#show(keyOf(board.id, name), e, v, true));
 				return { ...page, events, head_seq: r?.head ?? 0, generation: r?.generation ?? null };
 			}
 			case 'POST /events':
@@ -693,7 +803,7 @@ export class FakeServer {
 				const me = session.participant?.id;
 				if (!me) throw forbidden('the session has no participant');
 				const mine = (this.#held.get(keyOf(board.id, name)) ?? []).filter((h) => h.event.sender.id === me);
-				return { events: mine.map((h) => h.event).sort((x, y) => (x.ts < y.ts ? 1 : -1)).slice(0, 50) };
+				return { events: mine.map((h) => this.#show(keyOf(board.id, name), h.event, me) as Event).sort((x, y) => (x.ts < y.ts ? 1 : -1)).slice(0, 50) };
 			}
 			case 'PUT /read': {
 				return { read_seq: this.#markRead(session!, name, Number(body['seq'])) };
@@ -749,6 +859,16 @@ export class FakeServer {
 			}
 		}
 		throw new Refusal(404, 'not_found', 'no such path');
+	}
+
+	#readPoll(board: FakeBoard, name: string, id: string, what: string, me: string | undefined, q: URLSearchParams): unknown {
+		const e = this.#rooms.get(keyOf(board.id, name))?.byId.get(id);
+		if (!e?.poll || e.redacted || e.held) throw new Refusal(404, 'not_found', 'no such poll in the room');
+		const { poll, my_vote } = this.#show(keyOf(board.id, name), e, me, true) as { poll: { votes: number[] | null }; my_vote?: object };
+		if (what === 'poll') return { poll, my_vote: my_vote ?? null };
+		if (!e.poll.named || !poll.votes) throw forbidden('the poll does not say who voted, or not yet');
+		const { page, next } = cut(Object.values(e.poll.votes).reverse(), q, (v) => v.id);
+		return { votes: page.map(({ id: _, ...v }) => v), next };
 	}
 
 	#mayAttach(board: FakeBoard, who: Participant | null): boolean {
@@ -839,6 +959,13 @@ export class FakeServer {
 				}),
 			};
 		}
+		if (what === 'emoji') {
+			return {
+				emoji: (this.#emoji.get(board.id) ?? []).map(({ id, bytes, ...e }) => ({
+					...e, url: `${this.url}/v1/boards/${board.id}/emoji/${id}`, size: bytes.length, width: 64, height: 64, created_at: new Date().toISOString(),
+				})),
+			};
+		}
 		if (what === 'search') return this.#search(board, rooms, session, q);
 		const mine = what === 'unread' || ['1', 'true'].includes(q.get('mine') ?? '');
 		if (what === 'rooms' && !mine && !board.roomList) throw forbidden('the board does not list its rooms');
@@ -854,7 +981,7 @@ export class FakeServer {
 				mentions: page.map(({ r, event }) => ({
 					room: r.name,
 					read: (r.read.get(me!) ?? 0) >= event.seq,
-					event: conceal([event], r.log, me)[0],
+					event: conceal([event], r.log, me, (e, v) => this.#show(keyOf(board.id, r.name), e, v))[0],
 				})),
 				next,
 			};
@@ -917,7 +1044,7 @@ export class FakeServer {
 			const matches: [number, number][] = [];
 			for (const w of words) for (let i = body.indexOf(w); i >= 0; i = body.indexOf(w, i + w.length)) matches.push([i, i + w.length]);
 			matches.sort((x, y) => x[0] - y[0]);
-			results.push({ room: r.name, matches: matches.slice(0, 20), event: conceal([event], r.log, session?.participant?.id)[0] });
+			results.push({ room: r.name, matches: matches.slice(0, 20), event: conceal([event], r.log, session?.participant?.id, (e, v) => this.#show(keyOf(board.id, r.name), e, v))[0] });
 		}
 		return { results, complete: this.searchComplete, ...(at < all.length ? { next: all[at - 1]!.event.id } : {}) };
 	}
@@ -995,6 +1122,7 @@ export class FakeServer {
 				files: this.#mayAttach(board, participant)
 					? { max_bytes: limitsOf(board).maxBytes, max_count: limitsOf(board).maxCount, types: limitsOf(board).types }
 					: null,
+				content: this.#contentOf(board, participant, false),
 			},
 		};
 	}
@@ -1068,7 +1196,7 @@ export class FakeServer {
 		name: string,
 		d: Record<string, unknown>,
 		decided = false,
-	): { event: Event; duplicate: boolean } {
+	): { event: object; duplicate: boolean } {
 		const { board, participant } = session;
 		if (!participant) throw forbidden('a reader cannot write');
 		if (Buffer.byteLength(name) > 200 || ['', '.', '..'].includes(name)) throw invalid('room');
@@ -1078,18 +1206,19 @@ export class FakeServer {
 		if (typeof type !== 'string' || !type.includes('.')) throw invalid('type');
 
 		const key = keyOf(board.id, name);
+		const answer = (e: Event, duplicate = false) => ({ event: clone(this.#show(key, e, participant.id)), duplicate });
 		const old = this.#rooms.get(key)?.byId.get(id);
 		if (old) {
 			if (old.sender.id !== participant.id) throw new Refusal(409, 'already', 'the id is taken');
-			return { event: clone(old), duplicate: true };
+			return answer(old, true);
 		}
 
 		const waits = this.#held.get(key)?.find((h) => h.event.id === id);
 		if (waits && !decided) {
 			if (waits.event.sender.id !== participant.id) throw new Refusal(409, 'already', 'the id is taken');
-			return { event: clone(waits.event), duplicate: true };
+			return answer(waits.event, true);
 		}
-		if (!decided && (type === 'm.hold' || type === 'm.release')) throw invalid('only the server writes this');
+		if (!decided && (type === 'm.hold' || type === 'm.release' || type === 'm.preview')) throw invalid('only the server writes this');
 
 		if (!decided && type !== 'm.redaction') this.#refuseRestricted(board);
 		if (this.#limit.left > 0) {
@@ -1103,7 +1232,7 @@ export class FakeServer {
 		const react = allowed(policy.react, participant);
 		const pins = type === 'm.pin' || type === 'm.unpin';
 		if (pins && participant.roles.length === 0) throw forbidden('only writers and moderators pin');
-		if (!decided && !(type === 'm.redaction' ? write || react : type === 'm.reaction' ? react : write)) {
+		if (!decided && !(type === 'm.redaction' ? write || react : type === 'm.reaction' || type === 'm.vote' ? react : write)) {
 			throw forbidden('the policy does not allow it');
 		}
 
@@ -1139,7 +1268,7 @@ export class FakeServer {
 			seq: 0,
 			type,
 			ts: new Date().toISOString(),
-			sender: { id: participant.id, kind: participant.kind, name: participant.name },
+			sender: { id: participant.id, kind: participant.kind, name: participant.name, ...(participant.avatar ? { avatar: participant.avatar } : {}) },
 			body,
 			content: d['content'] ?? null,
 			target: str('target'),
@@ -1159,12 +1288,20 @@ export class FakeServer {
 		const moderator = participant.roles.includes('moderator');
 		switch (type) {
 			case 'm.message':
+				this.#fill(e, d, session, decided);
 				if (e.thread && (thread?.type !== 'm.message' || thread.thread)) throw invalid('thread is not a top-level message');
 				break;
 			case 'm.reaction':
 				if (!target) throw new Refusal(404, 'not_found', 'target');
 				if (relations.has(target.type) || target.redacted) throw invalid('target');
 				if (!e.key || Buffer.byteLength(e.key) > 64) throw invalid('key');
+				{
+					const taken = board.content?.reactions;
+					const own = taken?.includes(':*:') && this.#emoji.get(board.id)?.some((x) => `:${x.name}:` === e.key);
+					if (taken?.length && !taken.includes(e.key) && !own) {
+						throw new Refusal(400, 'invalid', 'the board does not take this reaction', { reason: 'reaction_not_allowed' });
+					}
+				}
 				{
 					const mine = mineOn(room!.log, e.target!, participant.id)[e.key];
 					if (mine) throw new Refusal(409, 'already', 'this reaction is there already', { event_id: mine });
@@ -1174,7 +1311,31 @@ export class FakeServer {
 				if (!target) throw new Refusal(404, 'not_found', 'target');
 				if (target.type !== 'm.message' || target.redacted) throw invalid('target');
 				if (target.held) throw forbidden('it is hidden');
+				if (target.poll) throw invalid('a poll cannot be edited');
 				if (target.sender.id !== participant.id) throw forbidden('only the sender edits a message');
+				break;
+			case 'm.vote':
+			case 'm.poll_close': {
+				if (!target) throw new Refusal(404, 'not_found', 'target');
+				if (!target.poll || target.redacted) throw invalid('the target is not a poll');
+				const over = this.#isClosed(target.poll);
+				if (type === 'm.poll_close') {
+					if (target.sender.id !== participant.id && !participant.roles.includes('moderator')) throw forbidden('the poll is somebody else\'s');
+					if (over) throw new Refusal(409, 'already', 'the poll is closed');
+					break;
+				}
+				if (!allowed(board.content?.polls?.vote ?? 'users', participant)) throw forbidden('the board takes no votes from you');
+				const options = d['options'] as number[];
+				if (!options?.length || new Set(options).size !== options.length) throw invalid('options');
+				if (over) throw forbidden('the poll is closed');
+				if (options.length > 1 && !target.poll.multiple) throw invalid('the poll takes one option');
+				if (options.some((o) => !(o in target.poll!.options))) throw invalid('the poll has no such option');
+				const standing = target.poll.votes[participant.id];
+				if (standing) throw new Refusal(409, 'already', 'already voted; take that back first', { event_id: standing.id });
+				e.options = [...options].sort((x, y) => x - y);
+				break;
+			}
+			case 'm.preview':
 				break;
 			case 'm.pin':
 				if (!target) throw new Refusal(404, 'not_found', 'target');
@@ -1195,9 +1356,13 @@ export class FakeServer {
 					this.#removeFiles((f) => f.event === e.target);
 					return { event: e, duplicate: false };
 				}
-				if (['m.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release'].includes(target.type)) throw invalid('target cannot be redacted');
+				if (['m.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release', 'm.poll_close', 'm.preview'].includes(target.type)) throw invalid('target cannot be redacted');
 				if (target.sender.id !== participant.id && !moderator) throw forbidden('not yours');
 				if (target.redacted) throw new Refusal(409, 'already', 'it is redacted already');
+				if (target.type === 'm.vote' && participant.kind !== 'staff') {
+					const of = room!.byId.get(target.target!)?.poll;
+					if (of && this.#isClosed(of)) throw forbidden('the poll is closed');
+				}
 				break;
 		}
 
@@ -1207,7 +1372,7 @@ export class FakeServer {
 			const queue = this.#held.get(key) ?? [];
 			this.#held.set(key, queue);
 			queue.push({ session, draft: { ...d, body }, event: e });
-			return { event: clone(e), duplicate: false };
+			return answer(e);
 		}
 
 		if (!room) {
@@ -1223,6 +1388,13 @@ export class FakeServer {
 		if (type === 'm.message' && !room.read.has(participant.id)) room.read.set(participant.id, e.seq);
 
 		if (type === 'm.message' && thread) thread.reply_count++;
+		if (type === 'm.vote') target!.poll!.votes[participant.id] = { id, options: e.options!, at: e.ts, participant: e.sender };
+		if (type === 'm.poll_close') target!.poll!.closed = true;
+		if (type === 'm.preview') {
+			for (const x of room.log) if (x.type === 'm.preview' && x.target === e.target) x.content = null;
+			target!.previews = (e.content as { previews: object[] }).previews;
+			if (target!.previews.length === 0) delete target!.previews;
+		}
 		if (type === 'm.reaction') {
 			target!.reactions[e.key!] = (target!.reactions[e.key!] ?? 0) + 1;
 			target!.score++;
@@ -1235,7 +1407,11 @@ export class FakeServer {
 		if (type === 'm.redaction') {
 			const t = target!;
 			t.redacted = true;
-			if (t.type === 'm.reaction') {
+			if (t.type === 'm.vote') {
+				e.relates_to = t.target;
+				e.options = t.options!;
+				delete room.byId.get(t.target!)?.poll?.votes[t.sender.id];
+			} else if (t.type === 'm.reaction') {
 				e.relates_to = t.target;
 				e.key = t.key;
 				const on = room.byId.get(t.target!);
@@ -1246,6 +1422,8 @@ export class FakeServer {
 				}
 			} else {
 				t.body = null;
+				delete t.poll;
+				delete t.previews;
 				t.mentions = [];
 				delete t.files;
 				this.#removeFiles((f) => f.event === t.id);
@@ -1268,10 +1446,30 @@ export class FakeServer {
 			if (!follows.has(name)) follows.set(name, e.ts);
 		}
 		room.byId.set(id, e);
-		const sent = clone(e);
+		const sent = clone(this.#show(key, e, undefined));
 		this.#publish(room, { op: 'event', board: board.id, room: name, event: sent });
-		for (const p of mentions) this.#tellPerson(board.id, p, { op: 'mention', board: board.id, room: name, event: sent });
-		return { event: sent, duplicate: false };
+		if (!e.silent) for (const p of mentions) this.#tellPerson(board.id, p, { op: 'mention', board: board.id, room: name, event: sent });
+		return answer(e);
+	}
+
+	/** What a message may have besides its text. */
+	#fill(e: Event, d: Record<string, unknown>, { board, participant }: Session, decided: boolean): void {
+		const from = (seconds: unknown) => {
+			if (typeof seconds !== 'number' || seconds < 10) throw invalid('10 seconds at least');
+			return new Date(Date.now() + this.clockAhead + seconds * 1_000).toISOString();
+		};
+		if (d['silent']) e.silent = true;
+		if (d['expires_in']) e.expires_at = from(d['expires_in']);
+		const p = d['poll'] as (Partial<Ballot> & { closes_in?: number }) | undefined;
+		if (!p) return;
+		if (!decided && !(board.content?.polls && allowed(board.content.polls.create, participant))) throw forbidden('the board takes no polls from you');
+		if (!e.body?.trim()) throw invalid('the body of a poll is its question');
+		const options = (p.options ?? []).map((o) => o.trim());
+		if (options.length < 2 || options.length > 20 || new Set(options).size !== options.length || options.includes('')) throw invalid('options');
+		e.poll = {
+			options, multiple: p.multiple ?? false, named: p.named ?? false, results: p.results ?? 'always',
+			closes_at: p.closes_in ? from(p.closes_in) : null, closed: false, votes: {},
+		};
 	}
 
 	#markRead(session: Session, name: string, seq: number): number {
@@ -1488,11 +1686,12 @@ function cut<T>(all: T[], q: URLSearchParams, name: (x: T) => string): { page: T
 }
 
 /** Hides what only staff and the sender may read. */
-function conceal(events: Event[], log: Event[], viewer: string | undefined): unknown[] {
+function conceal(events: Event[], log: Event[], viewer: string | undefined, show: (e: Event, viewer: string | undefined) => object): unknown[] {
 	return events.map((e) => {
 		const held = e.held || (e.type === 'm.edit' && log.some((x) => x.id === e.target && x.held));
-		if (!held) return e;
-		return { ...e, held: true, ...(e.sender.id === viewer ? {} : { body: null, content: null, files: undefined }) };
+		const shown = show(e, viewer);
+		if (!held) return shown;
+		return { ...shown, held: true, ...(e.sender.id === viewer ? {} : { body: null, content: null, files: undefined, poll: undefined, my_vote: undefined, previews: undefined }) };
 	});
 }
 

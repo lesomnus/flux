@@ -1,3 +1,4 @@
+import { EmojiList } from './emoji.ts';
 import { type InitialCounts, isFresh } from './initial.ts';
 import { Api } from './api.ts';
 import { BoardReads, type MentionPage, type PageQuery, type RoomPage, type RoomsQuery } from './board.ts';
@@ -78,6 +79,9 @@ export class Flux {
 	/** How the socket is doing. */
 	readonly connection: Store<ConnectionSnapshot>;
 
+	/** The board's own emoji, for `:name:` in texts and reactions. Nothing is read before its `load()`. */
+	readonly emoji: EmojiList;
+
 	readonly #sessions: Sessions;
 	readonly #socket: Connection;
 	readonly #reads: BoardReads;
@@ -127,6 +131,7 @@ export class Flux {
 
 		this.board = options.board;
 		this.#http = http;
+		this.emoji = new EmojiList(api, options.board);
 		this.session = sessions.state;
 		this.connection = socket.state;
 		this.#sessions = sessions;

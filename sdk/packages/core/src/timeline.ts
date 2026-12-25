@@ -1,7 +1,7 @@
 import { asFluxError, FluxError } from './errors.ts';
 import { type Outgoing, outgoingView, weave } from './outbox.ts';
 import { Derived, type Store } from './store.ts';
-import { TimelineState } from './timeline-state.ts';
+import { type Known, TimelineState } from './timeline-state.ts';
 import type { FluxEvent, Message, Participant } from './types.ts';
 import { backoff, sleep } from './util.ts';
 
@@ -54,7 +54,7 @@ export interface LogPage {
 }
 
 /** @internal What a timeline needs of its room. */
-export interface TimelineHost {
+export interface TimelineHost extends Known {
 	read(q: { after?: number; before?: number; limit: number }): Promise<LogPage>;
 	closing: AbortSignal;
 	me(): Participant | null;
@@ -84,7 +84,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 	readonly #opts: Required<TimelineOptions>;
 	readonly #store: Derived<TimelineSnapshot>;
 
-	#state = new TimelineState();
+	#state: TimelineState;
 	#status: TimelineSnapshot['status'] = 'idle';
 	#error: FluxError | null = null;
 	/** Events in (lo, hi] are held. hi is null until the first page is in. */
@@ -111,6 +111,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 	/** @internal */
 	constructor(host: TimelineHost, opts: TimelineOptions) {
 		this.#host = host;
+		this.#state = new TimelineState(host);
 		this.#opts = { pageSize: 50, maxCatchUp: 2_000, maxEvents: 10_000, gapDelay: 150, ...opts };
 		this.#store = new Derived(() => this.#compute(), FRAME_MS);
 		this.getSnapshot = this.#store.getSnapshot;
@@ -172,6 +173,12 @@ export class Timeline implements Store<TimelineSnapshot> {
 
 	#reveal(events: FluxEvent[]): void {
 		for (const e of this.#state.blanks(events)) this.#host.reveal(e.id, e.seq);
+	}
+
+	/** @internal Something is known of a message that is not in the log. */
+	touch(id: string): void {
+		this.#state.touch(id);
+		this.#store.invalidate();
 	}
 
 	/** @internal A message as it was read again. */
@@ -369,7 +376,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 		this.#filling = false;
 		clearTimeout(this.#gapTimer);
 		this.#gapTimer = undefined;
-		this.#state = new TimelineState();
+		this.#state = new TimelineState(this.#host);
 		this.#lo = 0;
 		this.#hi = null;
 		this.#target = this.#due = 0;
@@ -518,7 +525,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 
 	#trim(): void {
 		const keep = this.#state.events.slice(-Math.ceil(this.#opts.maxEvents * 0.9));
-		this.#state = new TimelineState();
+		this.#state = new TimelineState(this.#host);
 		this.#state.add(keep, 'end');
 		this.#lo = keep[0]!.seq - 1;
 	}

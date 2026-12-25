@@ -1,7 +1,7 @@
 import { asFluxError, FluxError, isFluxError } from './errors.ts';
 import type { Http } from './http.ts';
 import { Value } from './store.ts';
-import type { Board, Participant, Restriction, WireSession } from './types.ts';
+import { type Board, contentOf, type Participant, type Restriction, type WireSession } from './types.ts';
 
 /** What `flux.session` holds. */
 export interface SessionSnapshot {
@@ -234,6 +234,7 @@ export class Sessions {
 					files: w.board.files
 						? { maxBytes: w.board.files.max_bytes, maxCount: w.board.files.max_count, types: w.board.files.types }
 						: null,
+					content: contentOf(w.board.content),
 				},
 				restriction,
 				error: null,

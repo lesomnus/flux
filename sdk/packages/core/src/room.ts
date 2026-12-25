@@ -3,16 +3,18 @@ import type { Answer, Api } from './api.ts';
 import { checkCount, isSource, type LocalFile, Upload, UploadList, type UploadOptions } from './files.ts';
 import { type Request, retrying } from './http.ts';
 import { type InitialRoom, isFresh } from './initial.ts';
-import { type ListHost, type ListOptions, MessageList, type Page } from './list.ts';
+import { type ListHost, type ListOptions, gone, MessageList, type Page } from './list.ts';
 import { type Attached, heldBack, type Outgoing, outgoingView } from './outbox.ts';
 import type { Notifications } from './notifications.ts';
 import type { SearchPage, SearchQuery } from './search.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
 import { type Store, Value } from './store.ts';
+import { Polls } from './polls.ts';
 import { type RoomSnapshot, RoomState, stateOf } from './room-state.ts';
 import { type LogPage, Timeline, type TimelineOptions } from './timeline.ts';
 import {
+	contentOf,
 	decodeEvent,
 	encodeDraft,
 	type EventDraft,
@@ -22,6 +24,7 @@ import {
 	type Message,
 	type MessageDraft,
 	type Moderation,
+	type MyVote,
 	type Order,
 	type Participant,
 	type Policy,
@@ -30,8 +33,11 @@ import {
 	type RoomCount,
 	type RoomInfo,
 	type Target,
+	type WireContent,
 	type WireEvent,
+	type WirePoll,
 } from './types.ts';
+import { Due } from './util.ts';
 import { uuidv7 } from './uuid.ts';
 
 interface WireRoom {
@@ -50,6 +56,7 @@ interface WireRoom {
 	pins?: WireEvent[];
 	read_seq?: number | null;
 	refused?: Restriction | null;
+	content?: WireContent | null;
 }
 
 interface WirePage {
@@ -85,6 +92,29 @@ export interface MessagePage {
 	 * nobody wrote to.
 	 */
 	readonly generation: string | null;
+}
+
+/** What a room's `votes()` takes. */
+export interface VotesQuery {
+	/** `next` of the page before. */
+	cursor?: string;
+	/** 50 by default, 200 at most. */
+	limit?: number;
+	signal?: AbortSignal;
+}
+
+/** Who voted for what. */
+export interface Vote {
+	readonly participant: Participant;
+	readonly options: readonly number[];
+	readonly at: string;
+}
+
+/** One page of votes, the latest first. */
+export interface VotePage {
+	readonly votes: readonly Vote[];
+	/** Pass it as `cursor` to read on; null on the last page. */
+	readonly next: string | null;
 }
 
 /** What a room's `log()` takes: `after` or `before`, not both. Either is exclusive. */
@@ -201,6 +231,8 @@ export class Room {
 	readonly #uploads = new Set<Upload>();
 	readonly #links = new Map<string, Promise<string | null>>();
 	#asking: ReturnType<typeof setTimeout> | true | undefined;
+	readonly #polls: Polls;
+	readonly #ending: Due;
 
 	/** @internal */
 	constructor(name: string, host: RoomHost) {
@@ -213,8 +245,27 @@ export class Room {
 			this.#find(id),
 		);
 		this.state = this.#state;
+		this.#polls = new Polls({
+			read: (id) => this.#pollOf(id),
+			me: () => host.sessions.participant,
+			isMe: (id) => host.sessions.isMe(id),
+			serverNow: host.sessions.serverNow,
+			changed: (id) => {
+				this.timeline.touch(id);
+				const view = this.#polls.view(id)!;
+				for (const list of this.#lists) list.polled(id, view);
+			},
+		});
+		this.#ending = new Due(host.sessions.serverNow, (id) => {
+			this.#polls.heard({ type: 'm.redaction', target: id } as FluxEvent);
+			this.timeline.touch(id);
+			for (const list of this.#lists) list.expired(id);
+			this.#state.invalidate();
+		});
 		this.timeline = new Timeline(
 			{
+				poll: (id) => this.#polls.view(id),
+				over: (e) => this.#isOver(e),
 				read: async (q) => {
 					const page = await this.#log(q, true);
 					page.events.sort((a, b) => a.seq - b.seq);
@@ -279,7 +330,7 @@ export class Room {
 		);
 		this.#heard(w.generation, w.head_seq, life, shared);
 		for (const e of w.events) for (const [key, id] of Object.entries(e.my_reactions ?? {})) this.#noteMine(id, e.id, key);
-		return this.#pageOf(w);
+		return this.#pageOf(w, !shared);
 	}
 
 	#infoOf(w: WireRoom): RoomInfo {
@@ -298,12 +349,16 @@ export class Room {
 			pins: (w.pins ?? []).map((e) => this.#message(decodeEvent(e))),
 			readSeq: w.read_seq ?? 0,
 			refused: w.refused ?? null,
+			content: contentOf(w.content),
 		};
 	}
 
-	#pageOf(w: WirePage): MessagePage {
+	/** With `whole` it says what the visitor has on the messages. */
+	#pageOf(w: WirePage, whole: boolean): MessagePage {
+		const events = w.events.map(decodeEvent);
+		for (const e of events) this.#seen(e, w.head_seq ?? e.seq, whole);
 		return {
-			messages: w.events.map((e) => this.#message(decodeEvent(e))),
+			messages: events.map((e) => this.#message(e)),
 			headSeq: w.head_seq ?? 0,
 			next: w.next || null,
 			generation: w.generation ?? null,
@@ -363,7 +418,7 @@ export class Room {
 		const page = (options.order ?? 'new') !== (thread === null ? initial.order : 'old') ? undefined : thread === null ? initial.page : initial.threads[thread];
 		if (!page) return new MessageList(host, options);
 		const fresh = this.#host.api.bare && isFresh(initial);
-		return new MessageList(host, options, { page: this.#pageOf(page as WirePage) as Page, fresh });
+		return new MessageList(host, options, { page: this.#pageOf(page as WirePage, false) as Page, fresh });
 	}
 
 	/**
@@ -517,6 +572,82 @@ export class Room {
 	/** Reacts when `message.myReactions` does not have `key`, and takes it back when it does. */
 	toggleReaction(message: Message, key: string): Promise<FluxEvent | null> {
 		return message.myReactions.includes(key) ? this.unreact(message, key) : this.react(message, key);
+	}
+
+	/**
+	 * Votes in a poll for one option, or for several where it is `multiple`; the first is 0.
+	 * Who voted already votes anew: the vote before is taken back, and is gone also when
+	 * the new one fails then. `forbidden` once the poll is closed.
+	 */
+	async vote(target: Target, options: number | readonly number[]): Promise<FluxEvent> {
+		const id = idOf(target);
+		const cast = () => this.#write({ type: 'm.vote', target: id, options: typeof options === 'number' ? [options] : options });
+		return this.#voting(id, async () => {
+			const before = this.#polls.view(id)?.myVote;
+			if (before) await this.#takeBack(before.id);
+			try {
+				return await cast();
+			} catch (e) {
+				// It was voted in another tab.
+				if (!isFluxError(e, 'already') || !e.eventId) throw e;
+				await this.#takeBack(e.eventId);
+				return cast();
+			}
+		});
+	}
+
+	/** Takes the vote back. Resolves to null when there is none. */
+	async unvote(target: Target): Promise<FluxEvent | null> {
+		const id = idOf(target);
+		return this.#voting(id, async () => {
+			const known = this.#polls.view(id)?.myVote;
+			const vote = known ?? (await this.#pollOf(id)).my_vote;
+			return vote ? this.#takeBack(vote.id) : null;
+		});
+	}
+
+	/** Closes a poll before its time: one's own, or anybody's for a moderator. Null when it is closed already. */
+	async closePoll(target: Target): Promise<FluxEvent | null> {
+		const id = idOf(target);
+		return this.#voting(id, async () => {
+			try {
+				return await this.#write({ type: 'm.poll_close', target: id });
+			} catch (e) {
+				if (!isFluxError(e, 'already')) throw e;
+				this.#polls.refresh(id);
+				return null;
+			}
+		});
+	}
+
+	/** Reads who voted for what, the latest first. Only of a `named` poll whose results show; `forbidden` elsewhere. */
+	async votes(target: Target, { signal, ...query }: VotesQuery = {}): Promise<VotePage> {
+		const path = `/events/${encodeURIComponent(idOf(target))}/votes`;
+		const { answer } = await this.#get<{ votes: Vote[] | null; next?: string }>(path, { ...query }, signal);
+		return { votes: answer.votes ?? [], next: answer.next || null };
+	}
+
+	async #pollOf(id: string): Promise<{ poll: WirePoll; my_vote: MyVote | null }> {
+		const path = `/events/${encodeURIComponent(id)}/poll`;
+		return (await this.#get<{ poll: WirePoll; my_vote: MyVote | null }>(path, {}, undefined, { fresh: true })).answer;
+	}
+
+	async #voting<T>(id: string, work: () => Promise<T>): Promise<T> {
+		try {
+			return await work();
+		} catch (e) {
+			this.#polls.refresh(id); // it may be closed, or somebody's vote not what it was taken for
+			throw e;
+		}
+	}
+
+	async #takeBack(vote: string): Promise<FluxEvent | null> {
+		try {
+			return await this.redact(vote);
+		} catch (e) {
+			if (isFluxError(e, 'already') || isFluxError(e, 'not_found')) return null;
+			throw e;
+		}
 	}
 
 	/**
@@ -725,6 +856,7 @@ export class Room {
 		}
 		this.#heldAt = 0;
 		if (this.#opened) this.#open();
+		this.#polls.viewerChanged();
 		this.timeline.viewerChanged();
 		for (const list of this.#lists) list.viewerChanged();
 		this.#state.viewerChanged();
@@ -753,6 +885,8 @@ export class Room {
 		this.#quiet();
 		for (const u of this.#uploads) u.cancel();
 		this.#state.dispose();
+		this.#polls.dispose();
+		this.#ending.clear();
 		if (this.#asking !== true) clearTimeout(this.#asking);
 	}
 
@@ -865,6 +999,8 @@ export class Room {
 		this.#gone++;
 		this.#read = 0;
 		this.#state.forget();
+		this.#polls.clear();
+		this.#ending.clear();
 		this.#reactions.clear();
 		for (const [id, o] of this.#outbox) if (o.event) this.#outbox.delete(id);
 	}
@@ -1084,7 +1220,10 @@ export class Room {
 		);
 		this.#heard(w.generation, w.head_seq, life, shared);
 		const events = w.events.map(decodeEvent);
-		for (const e of events) this.#note(e);
+		for (const e of events) {
+			this.#note(e);
+			this.#seen(e, w.head_seq ?? e.seq, false);
+		}
 		return { events, head: w.head_seq ?? null };
 	}
 
@@ -1101,6 +1240,8 @@ export class Room {
 
 	#spread(e: FluxEvent): void {
 		this.#note(e);
+		this.#seen(e, e.seq, false);
+		this.#polls.heard(e);
 		if (e.sender) this.#stopped(e.sender.id);
 		for (const list of this.#lists) list.receive(e, () => this.#message(e));
 		const waited = this.#outbox.get(e.id);
@@ -1112,6 +1253,17 @@ export class Room {
 		this.#state.heard(e);
 		this.#host.heard(this.name, e);
 		if (e.type === 'm.redaction' && e.target) this.#reactions.delete(e.target);
+	}
+
+	/** A message was read, or came: what of it changes without an event about it is kept apart. */
+	#seen(e: FluxEvent, asOf: number, whole: boolean): void {
+		if (e.type !== 'm.message' || e.redacted) return;
+		this.#polls.saw(e, asOf, whole);
+		if (e.expiresAt) this.#ending.add(e.id, Date.parse(e.expiresAt));
+	}
+
+	#isOver(e: FluxEvent): boolean {
+		return e.expiresAt !== null && Date.parse(e.expiresAt) <= this.#host.sessions.serverNow();
 	}
 
 	#find(id: string): Message | undefined {
@@ -1132,7 +1284,8 @@ export class Room {
 				if (r.target === e.id && r.sender === me.id) mine.push(r.key);
 			}
 		}
-		return {
+		const poll = this.#polls.view(e.id);
+		const m: Message = {
 			id: e.id,
 			seq: e.seq,
 			ts: e.ts,
@@ -1151,9 +1304,15 @@ export class Room {
 			myReactions: mine,
 			replyCount: e.replyCount,
 			score: e.score,
+			poll: e.poll && (poll?.poll ?? e.poll),
+			myVote: e.poll && (poll?.myVote ?? e.myVote),
+			previews: e.previews,
+			silent: e.silent,
+			expiresAt: e.expiresAt,
 			status: 'sent',
 			error: null,
 		};
+		return !m.redacted && this.#isOver(e) ? gone(m) : m;
 	}
 
 	async #findMine(target: Target, key: string): Promise<string | null> {
