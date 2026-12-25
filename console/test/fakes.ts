@@ -239,6 +239,11 @@ export function fakes(as: As = 'admin'): Fakes {
 		const url = new URL(String(input), 'http://console.test');
 		if (url.pathname === '/console.json') return json(200, { messageServer: 'https://msg.test', roster: 'https://{tenant}.id.test', version: 'v0', signIn: true, issuer: 'https://id.test', directory: true, billing: f.billing });
 		const path = decodeURIComponent(url.pathname.replace('/v1/admin', ''));
+		if (path.endsWith('/import')) {
+			const lines = String(init.body).split('\n');
+			f.asked.push(`${init.method} ${path} ${lines.length} lines`);
+			return json(200, { imported: lines.length - 1, duplicates: 1, dangling: 0, expiring: 2, head_seq: lines.length });
+		}
 		const body = init.body ? JSON.parse(String(init.body)) : undefined;
 		f.asked.push(`${init.method} ${path}${url.search}${body ? ` ${JSON.stringify(body)}` : ''}`);
 		const token = new Headers(init.headers).get('authorization')?.replace('Bearer ', '') ?? '';

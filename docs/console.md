@@ -33,6 +33,7 @@ their convenience: the two servers refuse it in any case.
 | Rooms of a board | look one up by the beginning of its name; set one up, for announcements or not, before anybody writes |
 | A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; pin and unpin; open the files of a message; its own rule for who writes, who reacts and what waits, with one button for announcements; close, reopen, delete |
 | Blocklist of a board | add words, many at once; say what each does; delete them |
+| Import | administrators only, from the rooms of a board or a room: takes one room of a file, an export of flux or [lines like it](protocol.md#moving-in), into a room, and says how much was imported, was there already, is about nothing in the room, or is older than the board keeps. The files of Disqus, WordPress and others are read by the [command](import.md) alone, which the page shows |
 | Waiting messages | what waits for approval and why; approve or reject one or many |
 | Reports | the reported messages with their reasons; dismiss the reports or remove the message |
 | Search | find messages by pieces of words, on the boards that have search ([search.md](search.md)), by board, room and who wrote them |
@@ -215,6 +216,7 @@ cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool 
 | the numbers of waiting messages and reports | up to a minute behind, and `100+` for more than 100 |
 | deciding on many messages | 100 a call, one after the other. When one fails the rest are still decided on, and the page says how many were not |
 | images in messages | loaded when somebody presses Show, at full size, as flux makes no small ones |
+| imports | one room at a time, in calls of up to 1000 lines or 4 MiB. The file is read in the browser, twice, and the page has to stay open; stopped or failed, the same file again goes on where it was. For a whole board use `flux import flux` |
 | exports | go through the browser, which has to hold them: for many gigabytes use `flux export` on the server. The page has to stay open |
 | erasing a person, removing a tenant's messages | go on while the dialog is open, and stop within a call when it is closed. Somebody who writes meanwhile makes it longer |
 | bans on a board with a new identity each session | an anonymous visitor is somebody else after a reload. The page says so where one bans |

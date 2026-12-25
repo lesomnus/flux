@@ -1,11 +1,14 @@
 import { create } from '@bufbuild/protobuf';
+import { gzipSync } from 'node:zlib';
 import { Code, ConnectError } from '@connectrpc/connect';
+import { FluxAdminError, type Imported } from '@lesomnus/flux-admin';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardSchema, Preset, Who } from '../gen/app/board_pb.js';
 import { covers, everything } from '../src/api/control.ts';
 import { csv, isWhole, keep } from '../src/api/export.ts';
+import { BadLine, importRoom, look } from '../src/api/import.ts';
 import { failure } from '../src/api/failure.ts';
 import { bytes, uuid } from '../src/api/ids.ts';
 import { messageServer } from '../src/api/messages.ts';
@@ -150,6 +153,50 @@ describe('a board as a form', () => {
 it('knows an export that was cut off', () => {
 	expect(isWhole('{"kind":"event"}\n{"kind":"end","events":1}\n')).toBe(true);
 	for (const v of ['', '{"kind":"event"}\n', '{"kind":"event"}\n{"kind":"en']) expect(isWhole(v)).toBe(false);
+});
+
+describe('an import', () => {
+	const user = (id: string) => ({ kind: 'participant', participant: { id, kind: 'user', user: `u-${id}` } });
+	const event = (room: string, n: number, more = {}) => ({ kind: 'event', board: 'b', room, event: { id: String(n), type: 'm.message', ts: new Date(1e12 + n * 1000).toISOString(), sender: { id: `p${n % 3}`, kind: 'user' }, body: 'x', ...more } });
+	const fileOf = (lines: unknown[]) => new Blob([lines.map((l) => `${JSON.stringify(l)}\n`).join('')]);
+	const key = JSON.stringify(['b', 'r1']);
+	const done: Imported = { imported: 1, duplicates: 0, dangling: 0, expiring: 0, headSeq: 1 };
+
+	it('finds the rooms of a file, packed or not, and says where it is no export', async () => {
+		const file = fileOf([{ kind: 'export' }, user('p0'), { kind: 'room', board: 'b', room: 'empty' }, event('r1', 1), event('r1', 2), event('방', 3), { kind: 'end' }]);
+		const want = { rooms: [{ key, board: 'b', room: 'r1', events: 2 }, { board: 'b', room: '방', events: 1 }], cut: false };
+		expect(await look(file)).toMatchObject(want);
+		expect(await look(new Blob([gzipSync(new Uint8Array(await file.arrayBuffer()))]))).toMatchObject(want);
+		expect((await look(fileOf([{ kind: 'export' }, event('r1', 1)]))).cut).toBe(true);
+		await expect(look(new Blob(['{"kind":"export"}\n\n<xml>\n']))).rejects.toEqual(new BadLine(3));
+	});
+	it('goes in calls that the server takes, each with the users in it', async () => {
+		const events = Array.from({ length: 2500 }, (_, i) => event(i % 5 ? 'r1' : 'r2', i));
+		const calls: string[][] = [];
+		const sent: number[] = [];
+		await importRoom(fileOf([{ kind: 'export' }, user('p0'), user('p1'), ...events, { kind: 'end' }]), key, async (v) => (calls.push(v.split('\n')), done), (n) => sent.push(n));
+		expect(sent.reduce((a, b) => a + b)).toBe(2000);
+		expect(calls.map((c) => c.length)).toEqual([1000, 1000, 6]);
+		for (const c of calls) expect(c.filter((l) => l.includes('"participant"'))).toHaveLength(2);
+		const big = Array.from({ length: 6 }, (_, i) => event('r1', i, { body: '가'.repeat(500_000) }));
+		calls.length = 0;
+		await importRoom(fileOf(big), key, async (v) => (calls.push([v]), done), () => {});
+		expect(calls).toHaveLength(3);
+		for (const [c] of calls) expect(new TextEncoder().encode(c).length).toBeLessThan(4 * 2 ** 20);
+	});
+	it('names the line of the file that was refused, and puts right a clock that went back in an export only', async () => {
+		const refused = importRoom(fileOf([{ kind: 'export' }, user('p1'), { kind: 'room' }, event('r1', 1), event('r1', 2)]), key, async () => { throw new FluxAdminError('invalid', 'line 3: no such type'); }, () => {});
+		await expect(refused).rejects.toMatchObject({ message: 'line 5: no such type' });
+		const times = async (first: object[]) => {
+			let got = '';
+			await importRoom(fileOf([...first, event('r1', 5), event('r1', 4)]), key, async (v) => ((got = v), done), () => {});
+			return got.split('\n').map((l) => JSON.parse(l).event.ts);
+		};
+		const [a, b] = await times([{ kind: 'export' }]);
+		expect(a).toBe(b);
+		const [c, d] = await times([]);
+		expect(c > d).toBe(true);
+	});
 });
 
 it('writes a file for spreadsheets, in which nothing is a formula', async () => {

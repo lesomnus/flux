@@ -8,11 +8,16 @@ import { count, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction, useLoad, usePages } from '../load.ts';
 import { navigate, useSearch } from '../router.tsx';
-import { Badge, Button, Card, Choices, Confirm, Dialog, Empty, Facts, Link, More, Note, Problem, Read, say, Segments, SelectField, Table, TextField, Time, Title } from '../ui/index.tsx';
+import { Badge, Button, Card, Choices, Confirm, Dialog, Empty, Facts, Link, LinkButton, More, Note, Problem, Read, say, Segments, SelectField, Table, TextField, Time, Title } from '../ui/index.tsx';
 import { Files } from '../ui/files.tsx';
 import { BanDialog, RedactDialog } from './moderate.tsx';
 
 export const roomPath = (base: string, board: string, room: string) => `${base}/boards/${board}/room?name=${encodeURIComponent(room)}`;
+
+export const importPath = (base: string, board: string, room = '') => `${base}/boards/${board}/import${room && `?name=${encodeURIComponent(room)}`}`;
+
+/** Whether the server takes no room of this name. */
+export const badRoom = (name: string) => !name || new TextEncoder().encode(name).length > 200 || name === '.' || name === '..';
 
 /** Who, in words, and whether that is the board's word or the room's own. */
 const whoOf = (effective: Who, own: Who | null) => (own ? t.who[effective] : t.who.followsBoard(t.who[effective]));
@@ -55,7 +60,14 @@ export function Rooms({ board }: { board: string }) {
 						/>
 					</form>
 				}
-				actions={can.administer && <Button onClick={() => setSetting(true)}>{t.rooms.setUp}</Button>}
+				actions={
+					can.administer && (
+						<>
+							<LinkButton to={importPath(base, board)}>{t.imports.title}</LinkButton>
+							<Button onClick={() => setSetting(true)}>{t.rooms.setUp}</Button>
+						</>
+					)
+				}
 			>
 				<Problem error={rooms.error} retry={rooms.reload} />
 				{rooms.items?.length === 0 ? (
@@ -110,7 +122,7 @@ function SetUp({ board, onClose }: { board: string; onClose: () => void }) {
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
-					const bad = !name || new TextEncoder().encode(name).length > 200 || name === '.' || name === '..' ? t.rooms.badName : '';
+					const bad = badRoom(name) ? t.rooms.badName : '';
 					setWrong(bad);
 					if (!bad) act.run();
 				}}
@@ -178,9 +190,10 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 								<Button onClick={() => setAsking('close')}>{t.rooms.closeAsk}</Button>
 							)}
 							{can.administer && (
-								<Button onClick={() => setAsking('delete')}>
-									{t.rooms.deleteAsk}
-								</Button>
+								<>
+									<LinkButton to={importPath(base, board, name)}>{t.imports.title}</LinkButton>
+									<Button onClick={() => setAsking('delete')}>{t.rooms.deleteAsk}</Button>
+								</>
 							)}
 						</>
 					)

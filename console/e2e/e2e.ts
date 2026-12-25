@@ -486,6 +486,30 @@ try {
 	await shot(alice, 'data', true);
 	console.log('ok: she exports what a participant wrote and erases them, and exports everything');
 
+	// One room of that goes into another, with who wrote it and when, and only once.
+	await alice.goto(`${at}/rooms`);
+	await alice.getByRole('link', { name: 'Import', exact: true }).click();
+	await alice.getByText(/This board keeps messages for 90 days/).waitFor();
+	for (const [imported, there] of [[true, false], [false, true]]) {
+		await alice.getByLabel('Room', { exact: true }).fill('moved');
+		await alice.getByLabel('File', { exact: true }).setInputFiles({ name: 'export.ndjson', mimeType: 'application/x-ndjson', buffer: readFileSync(await all.path()) });
+		const which = alice.getByLabel('Room in the file');
+		await which.selectOption({ label: await which.locator('option', { hasText: /^post-1: / }).first().innerText() });
+		await alice.getByRole('button', { name: 'Import into the room' }).click();
+		await alice.getByRole('heading', { name: 'The import is done' }).waitFor();
+		const stat = async (label: string) => Number(await alice.locator('.stat', { hasText: label }).locator('.value').innerText());
+		assert.equal((await stat('Imported')) > 5, imported);
+		assert.equal((await stat('Already there')) > 5, there);
+		assert.equal(await stat('Without their message'), 0);
+		if (imported) await shot(alice, 'import', true);
+		if (imported) await alice.reload();
+	}
+	await alice.getByRole('link', { name: 'Open the room moved' }).click();
+	await alice.getByRole('listitem').filter({ hasText: 'What a good read' }).filter({ hasText: 'Jo' }).first().waitFor();
+	await alice.getByRole('link', { name: 'Staff log' }).click();
+	await alice.getByRole('row', { name: /alice.*Imported history.*moved/ }).first().waitFor();
+	console.log('ok: she imports a room of the export into a new one, and once more without writing anything twice');
+
 	// The operator sees everybody, closes a tenant and reopens it.
 	const olga = await person(browser, 'ops', 'olga');
 	await olga.goto('https://ops.flux.localhost:18443/');
@@ -603,7 +627,7 @@ try {
 	const korean = await person(browser, 'acme', 'alice', 'ko-KR');
 	assert.equal(await korean.evaluate(() => document.documentElement.lang), 'ko');
 	await jo.send('post-3', { body: '좋은 글 잘 읽었습니다. 다음 편은 언제 올라오나요?' });
-	const pages: [string, string][] = [['ko-boards', '/boards'], ['ko-board', `/boards/${board}`], ['ko-board-settings', `/boards/${board}/settings`], ['ko-rooms', `/boards/${board}/rooms`], ['ko-blocklist', `/boards/${board}/blocklist`], ['ko-room', `/boards/${board}/room?name=post-1`], ['ko-keys', '/keys'], ['ko-held', '/held'], ['ko-reports', '/reports'], ['ko-participants', '/participants'], ['ko-bans', '/bans'], ['ko-roles', '/roles'], ['ko-analytics', '/analytics'], ['ko-board-analytics', `/boards/${board}/analytics`], ['ko-usage', '/usage'], ['ko-log', '/log'], ['ko-changes', '/changes'], ['ko-staff', '/staff'], ['ko-webhooks', '/webhooks'], ['ko-search', '/search?q=의자'], ['ko-data', '/data'], ['ko-start', `/start?board=${board}`], ['ko-participant', `/participants/${jo.id}`]];
+	const pages: [string, string][] = [['ko-boards', '/boards'], ['ko-board', `/boards/${board}`], ['ko-board-settings', `/boards/${board}/settings`], ['ko-rooms', `/boards/${board}/rooms`], ['ko-blocklist', `/boards/${board}/blocklist`], ['ko-room', `/boards/${board}/room?name=post-1`], ['ko-import', `/boards/${board}/import?name=post-1`], ['ko-keys', '/keys'], ['ko-held', '/held'], ['ko-reports', '/reports'], ['ko-participants', '/participants'], ['ko-bans', '/bans'], ['ko-roles', '/roles'], ['ko-analytics', '/analytics'], ['ko-board-analytics', `/boards/${board}/analytics`], ['ko-usage', '/usage'], ['ko-log', '/log'], ['ko-changes', '/changes'], ['ko-staff', '/staff'], ['ko-webhooks', '/webhooks'], ['ko-search', '/search?q=의자'], ['ko-data', '/data'], ['ko-start', `/start?board=${board}`], ['ko-participant', `/participants/${jo.id}`]];
 	for (const width of [1280, 390]) {
 		await korean.setViewportSize({ width, height: 860 });
 		for (const [name, path] of pages) {

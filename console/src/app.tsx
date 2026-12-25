@@ -11,6 +11,7 @@ import { BoardPages, Boards, NewBoard } from './pages/boards.tsx';
 import { Changes } from './pages/changes.tsx';
 import { Data } from './pages/data.tsx';
 import { Guide } from './pages/guide.tsx';
+import { ImportPage } from './pages/import.tsx';
 import { Search } from './pages/search.tsx';
 import { Keys } from './pages/keys.tsx';
 import { Deployment, TenantOverview, Tenants } from './pages/operator.tsx';
@@ -103,6 +104,7 @@ function Page({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 		if (page === 'boards' && id) {
 			const name = q.get('name');
 			if (tab === 'room' && name) return <RoomPage key={name} board={id} name={name} />;
+			if (tab === 'import' && can.administer) return <ImportPage key={id} board={id} name={name ?? ''} />;
 			if (tab === 'rooms' || tab === 'analytics' || tab === 'usage' || tab === 'blocklist') return <BoardPages key={id} id={id} tab={tab} />;
 		}
 		if (page === 'search') return <Search />;

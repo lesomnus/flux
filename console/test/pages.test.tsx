@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillingFeaturesSchema, BillingStatementSchema, BillingUseSchema } from '../gen/app/billing_pb.js';
-import { Anonymity, FeaturesSchema, OriginsSchema, Who } from '../gen/app/board_pb.js';
+import { Anonymity, FeaturesSchema, OriginsSchema, RetentionSchema, Who } from '../gen/app/board_pb.js';
 import { uuid } from '../src/api/ids.ts';
 import { Start } from '../src/start.tsx';
 import { acme, ann, type As, blog, type Fakes, fakes, message } from './fakes.ts';
@@ -232,6 +232,38 @@ describe('usage', () => {
 		await screen.findByRole('img', { name: /Events a day: 7 days, the highest 4/ });
 		await user.click(screen.getAllByRole('button', { name: 'Show table' })[0] as HTMLElement);
 		expect(within(screen.getByRole('region', { name: 'Events a day, as a table' })).getAllByRole('row')).toHaveLength(8);
+	});
+});
+
+describe('an import', () => {
+	const line = (room: string, id: string) => JSON.stringify({ kind: 'event', board: blog, room, event: { id, type: 'm.message', ts: '2019-05-01T10:00:00Z', sender: { kind: 'anon', id: 'x' }, body: 'hi' } });
+	it('takes one room of a file into a room, and says what came of it', async () => {
+		const { f, user } = open(`/boards/${blog}/rooms`, 'admin', (f) => {
+			if (f.boards[0]) f.boards[0].retention = create(RetentionSchema, { maxAgeSeconds: 86_400 });
+		});
+		await user.click(await screen.findByRole('link', { name: 'Import' }));
+		await screen.findByText('This board keeps messages for 1 day');
+		await user.type(screen.getByLabelText('Room'), 'post-1');
+		await user.tab();
+		await screen.findByText(/already has a history/);
+		await user.click(screen.getByRole('button', { name: 'Import into the room' }));
+		await screen.findByText('Choose a file');
+		await user.upload(screen.getByLabelText('File'), new File([[line('a', '1'), line('b', '2'), line('b', '3')].join('\n')], 'x.ndjson'));
+		await user.selectOptions(await screen.findByLabelText('Room in the file'), 'b: 2 events');
+		await user.click(screen.getByRole('button', { name: 'Import into the room' }));
+		await screen.findByRole('heading', { name: 'The import is done' });
+		expect(f.asked).toContain(`POST /boards/${blog}/rooms/post-1/import 2 lines`);
+		await screen.findByText(/gone within minutes/);
+		expect(screen.getByRole('link', { name: 'Open the room post-1' })).toBeTruthy();
+	});
+	it('is told that a file is another system’s', async () => {
+		const { user } = open(`/boards/${blog}/import`);
+		await user.upload(await screen.findByLabelText('File'), new File(['<?xml version="1.0"?>'], 'disqus.ndjson'));
+		await screen.findByText(/^Line 1 is not what an export has/);
+	});
+	it('is not for moderators', async () => {
+		open(`/boards/${blog}/import`, 'moderator');
+		await screen.findByText('There is no such page');
 	});
 });
 
