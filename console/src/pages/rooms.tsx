@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { Event, Room, Who } from '../api/admin.ts';
+import type { Event, Mode, Room, Who } from '../api/admin.ts';
+import { uuid } from '../api/ids.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
 import { count, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
@@ -192,13 +193,15 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 									[t.common.lastActive, <Time key="t" at={r.last_activity} />],
 									[t.boards.mayWrite, whoOf(r.effective.write, r.write)],
 									[t.boards.mayReact, whoOf(r.effective.react, r.react)],
+									[t.boards.moderation, r.moderation ? t.modes[r.effective.moderation] : t.who.followsBoard(t.modes[r.effective.moderation])],
 									[t.rooms.oldest, r.floor_seq > r.head_seq ? t.rooms.nothingKept : r.floor_seq === 1 ? t.rooms.fromStart : t.rooms.fromEvent(count(r.floor_seq))],
 								]}
 							/>
 							<p className="hint">{t.rooms.eventsHint}</p>
 							{r.closed && <Note tone="warn">{t.rooms.closedHint}</Note>}
 						</Card>
-						{can.administer && <Policy key={`${r.write} ${r.react}`} room={r} onSaved={room.set} />}
+						{can.administer && <Policy key={`${r.write} ${r.react} ${r.moderation}`} room={r} onSaved={room.set} />}
+						<Pins board={board} room={name} head={r.head_seq} />
 						<Events board={board} room={name} head={r.head_seq} onChange={room.reload} />
 					</>
 				)}
@@ -239,8 +242,9 @@ function Policy({ room, onSaved }: { room: Room; onSaved: (r: Room) => void }) {
 	const admin = useAdmin();
 	const [write, setWrite] = useState<Who | ''>(room.write ?? '');
 	const [react, setReact] = useState<Who | ''>(room.react ?? '');
-	const save = useAction(async (w: Who | '', r: Who | '') => {
-		onSaved(await admin.setRoom(room.board, room.room, { write: w || null, react: r || null }));
+	const [mode, setMode] = useState<Mode | ''>(room.moderation ?? '');
+	const save = useAction(async (w: Who | '', r: Who | '', m?: Mode | '') => {
+		onSaved(await admin.setRoom(room.board, room.room, { write: w || null, react: r || null, ...(m === undefined ? {} : { moderation: m || null }) }));
 		say(t.common.saved);
 	});
 	const isAnnouncement = room.write === 'writers' && room.react === 'anyone';
@@ -271,7 +275,7 @@ function Policy({ room, onSaved }: { room: Room; onSaved: (r: Room) => void }) {
 				className="filters"
 				onSubmit={(e) => {
 					e.preventDefault();
-					save.run(write, react);
+					save.run(write, react, mode);
 				}}
 			>
 				<SelectField label={t.boards.mayWrite} value={write} onChange={(e) => setWrite(e.target.value as Who | '')}>
@@ -280,7 +284,15 @@ function Policy({ room, onSaved }: { room: Room; onSaved: (r: Room) => void }) {
 				<SelectField label={t.boards.mayReact} value={react} onChange={(e) => setReact(e.target.value as Who | '')}>
 					{options}
 				</SelectField>
-				<Button type="submit" busy={save.busy} disabled={write === (room.write ?? '') && react === (room.react ?? '')}>
+				<SelectField label={t.boards.moderation} value={mode} onChange={(e) => setMode(e.target.value as Mode | '')}>
+					<option value="">{t.who.asBoard}</option>
+					{(['none', 'hold_links', 'hold_anonymous', 'hold_all'] as const).map((m) => (
+						<option key={m} value={m}>
+							{t.modes[m]}
+						</option>
+					))}
+				</SelectField>
+				<Button type="submit" busy={save.busy} disabled={write === (room.write ?? '') && react === (room.react ?? '') && mode === (room.moderation ?? '')}>
 					{t.common.save}
 				</Button>
 			</form>
@@ -288,6 +300,31 @@ function Policy({ room, onSaved }: { room: Room; onSaved: (r: Room) => void }) {
 			<p className="hint">
 				{t.rooms.policyHint}
 			</p>
+		</Card>
+	);
+}
+
+/** Read as a visitor would: the administration API does not have them. */
+function Pins({ board, room, head }: { board: string; room: string; head: number }) {
+	const admin = useAdmin();
+	const { boards } = useArea();
+	const open = boards.data?.items.find((b) => uuid(b.id) === board)?.publicRead;
+	const pins = useLoad(`pins ${board} ${room} ${head} ${open}`, async () => (open ? admin.pins(board, room) : []));
+	if (pins.data?.length === 0 && open !== false) return null;
+	return (
+		<Card flush title={t.rooms.pins}>
+			{open === false || pins.error?.code === 'forbidden' ? (
+				<p className="loading hint">{t.rooms.pinsUnseen}</p>
+			) : (
+				<>
+					<Problem error={pins.error} retry={pins.reload} />
+					<ol className="events">
+						{pins.data?.map((e) => (
+							<EventRow key={e.id} event={e} />
+						))}
+					</ol>
+				</>
+			)}
 		</Card>
 	);
 }
@@ -364,29 +401,32 @@ function Events({ board, room, head, onChange }: { board: string; room: string; 
 	);
 }
 
-export function EventRow({ event: e, raw, place, onThread, onAct }: { event: Event; raw?: boolean; place?: React.ReactNode; onThread?: () => void; onAct?: (what: Opened['what']) => void }) {
+export function EventRow({ event: e, raw, place, onThread, onAct, badges, actions, as: As = 'li', children }: { event: Event; as?: 'li' | 'div'; raw?: boolean; place?: React.ReactNode; badges?: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode; onThread?: () => void; onAct?: (what: Opened['what']) => void }) {
 	const { base } = useArea();
 	const reactions = Object.entries(e.reactions ?? {});
 	const custom = !e.type.startsWith('m.');
 	const removable = !e.redacted && e.type !== 'm.redaction' && e.type !== 'm.edit';
 	const person = e.sender.kind !== 'staff';
 	return (
-		<li>
+		<As className="event">
 			<div className="by">
 				{person ? <Link to={`${base}/participants/${e.sender.id}`}>{e.sender.name || e.sender.id}</Link> : <strong>{t.rooms.staff}</strong>}
 				{e.sender.kind === 'anon' && <Badge>{t.rooms.anonymous}</Badge>}
 				{(raw || e.type !== 'm.message') && <Badge tone={custom ? 'info' : 'plain'}>{e.type}</Badge>}
+				{badges}
+				{e.held && !badges && <Badge tone="warn">{t.reports.hidden}</Badge>}
 				<span className="hint">
 					<Time at={e.ts} />
 				</span>
-				{onAct && (
+				{(onAct || actions) && (
 					<span className="actions">
-						{removable && (
+						{actions}
+						{onAct && removable && (
 							<Button small look="quiet" onClick={() => onAct('redact')}>
 								{t.rooms.remove}
 							</Button>
 						)}
-						{person && (
+						{onAct && person && (
 							<>
 								<Button small look="quiet" onClick={() => onAct('mute')}>
 									{t.rooms.mute}
@@ -416,6 +456,7 @@ export function EventRow({ event: e, raw, place, onThread, onAct }: { event: Eve
 					</button>
 				)}
 			</div>
-		</li>
+			{children}
+		</As>
 	);
 }

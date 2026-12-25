@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Anonymity, type Board, Preset, Who } from '../../gen/app/board_pb.js';
+import { Anonymity, type Board, ModerationMode, Preset, Reporters, Who } from '../../gen/app/board_pb.js';
 import { byId, dateOf, mostRows } from '../api/control.ts';
 import { uuid } from '../api/ids.ts';
 import { useApp, useArea } from '../context.tsx';
@@ -7,9 +7,10 @@ import { ageUnits, byteUnits, type Draft, draftOf, type Mistakes, mistakes, newD
 import { count, duration, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction, useLoad } from '../load.ts';
-import { anonymities, labelOf, presets, rateText, whos } from '../options.ts';
+import { anonymities, labelOf, modes, presets, rateText, reporters, whos } from '../options.ts';
 import { navigate } from '../router.tsx';
 import { Badge, Button, Card, Check, Choices, Confirm, Empty, Facts, Id, Link, LinkButton, Note, Problem, Read, say, SelectField, Snippet, Table, Tabs, TextArea, TextField, Time, Title } from '../ui/index.tsx';
+import { Blocklist } from './review.tsx';
 import { Rooms } from './rooms.tsx';
 import { BoardUsage } from './usage.tsx';
 
@@ -94,11 +95,13 @@ export function BoardPages({ id, tab }: { id: string; tab: string }) {
 				tabs={[
 					{ to: at, label: t.boards.overview },
 					...(can.editBoard || can.eraseBoard ? [{ to: `${at}/settings`, label: t.boards.settings }] : []),
-					...(admin && can.moderate ? [{ to: `${at}/rooms`, label: t.common.rooms }, { to: `${at}/usage`, label: t.usage.title }] : []),
+					...(admin && can.moderate ? [{ to: `${at}/rooms`, label: t.common.rooms }, { to: `${at}/blocklist`, label: t.blocklist.title }, { to: `${at}/usage`, label: t.usage.title }] : []),
 				]}
 			/>
 			{tab === 'rooms' ? (
 				<Rooms board={id} />
+			) : tab === 'blocklist' ? (
+				<Blocklist board={id} />
 			) : tab === 'usage' ? (
 				<BoardUsage board={id} />
 			) : (
@@ -133,6 +136,7 @@ function Overview({ board: b }: { board: Board }) {
 						[t.boards.sites, b.origins?.items.length ? b.origins.items.join(', ') : t.common.any],
 						[t.boards.keeps, kept.length ? t.boards.keepsAbout(kept) : t.boards.keepsAll],
 						[t.boards.rates, t.boards.rateOf(rateText(b.limits?.participant), rateText(b.limits?.room))],
+						[t.boards.moderation, moderationText(b)],
 						[t.boards.features, [b.features?.typing && t.boards.typing, b.features?.presence && t.boards.presence, b.features?.roomList && t.boards.roomList].filter(Boolean).join(', ') || t.common.none],
 						[t.boards.changed, <Time key="t" at={dateOf(b.dateUpdated)} />],
 					]}
@@ -149,6 +153,17 @@ function Overview({ board: b }: { board: Board }) {
 			</Card>
 		</>
 	);
+}
+
+function moderationText({ moderation: m }: Board): string {
+	return [
+		labelOf(modes(), m?.mode || ModerationMode.NONE),
+		m?.reports === Reporters.OFF ? t.form.reportOff : m?.hideAfter ? t.boards.hidesAfter(count(m.hideAfter)) : '',
+		m?.maxLinks ? t.boards.linksAtMost(count(m.maxLinks)) : '',
+		m?.repeat && m.repeat !== 'off' ? t.boards.sameText(rateText(m.repeat)) : '',
+	]
+		.filter(Boolean)
+		.join(', ');
 }
 
 const options = (url: string, id: string, b: Board, indent: string) =>
@@ -272,7 +287,7 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 	const [d, setD] = useState(from);
 	const [wrong, setWrong] = useState<Mistakes>({});
 	const set = (v: Partial<Draft>) => setD({ ...d, ...v });
-	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate') => ({
+	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat') => ({
 		value: d[k],
 		error: wrong[k],
 		onChange: (e: { target: { value: string } }) => set({ [k]: e.target.value }),
@@ -339,6 +354,14 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 				</div>
 				<p className="hint">{t.form.sizeHint}</p>
 				{!fresh && tighter(from, d) && <Note tone="warn">{t.form.tighter}</Note>}
+			</Card>
+			<Card title={t.boards.moderation}>
+				<p className="hint">{t.form.moderationHint}</p>
+				<Choices legend={t.form.mode} options={modes()} value={d.mode} onChange={(mode) => set({ mode })} />
+				<TextField label={t.form.maxLinks} inputMode="numeric" placeholder={t.form.noLimit} hint={t.form.maxLinksHint} {...type('maxLinks')} />
+				<TextField label={t.form.repeat} placeholder={t.form.noLimit} hint={t.form.repeatHint} spellCheck={false} {...type('repeat')} />
+				<Choices legend={t.form.reports} options={reporters()} value={d.reports} onChange={(reports) => set({ reports })} />
+				<TextField label={t.form.hideAfter} inputMode="numeric" placeholder={t.form.neverHide} hint={t.form.hideAfterHint} disabled={d.reports === Reporters.OFF} {...type('hideAfter')} />
 			</Card>
 			<Card title={t.form.rates}>
 				<p className="hint">{t.form.ratesHint}</p>

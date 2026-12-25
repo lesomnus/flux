@@ -33,6 +33,7 @@ export function settingsOf(fields: number[]): string[] {
 		retention: () => t.boards.keeps,
 		features: () => t.boards.features,
 		limits: () => t.boards.rates,
+		moderation: () => t.boards.moderation,
 	};
 	return BoardSchema.fields.filter((f) => fields.includes(f.number) && names[f.localName]).map((f) => (names[f.localName] as () => string)());
 }
@@ -42,7 +43,8 @@ export function Changes() {
 	const { id, base, boards, boardName, gone } = useArea();
 	const staff = useStaff();
 	const [q, setQ] = useSearch();
-	const what = (Object.hasOwn(shown, q.get('show') ?? '') ? q.get('show') : '') as Shown;
+	const show = q.get('show') ?? '';
+	const what = (Object.hasOwn(shown, show) ? show : '') as Shown;
 	const list = usePages(`changes ${id} ${what}`, async (cursor) => {
 		const tenantId = bytes(id);
 		const v = await control.audit.list({ filters: shown[what].map((domain) => ({ tenantId, domain })), size: 50, after: cursor });

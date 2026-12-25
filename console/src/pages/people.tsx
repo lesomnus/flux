@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Ban, Grant } from '../api/admin.ts';
+import type { Ban, FilterAction, Grant, Mode } from '../api/admin.ts';
 import { byId, dateOf, everything } from '../api/control.ts';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
@@ -354,11 +354,13 @@ function detail(v: Record<string, unknown> | null): string {
 		if (typeof x === 'number') return count(x);
 		if (k.endsWith('_at')) return when(new Date(String(x)));
 		if ((k === 'write' || k === 'react') && (x === 'anyone' || x === 'users' || x === 'writers')) return t.who[x];
+		if (k === 'moderation') return t.modes[x as Mode] ?? String(x);
+		if (k === 'action') return t.blocklist.actions[x as FilterAction] ?? String(x);
 		if (Array.isArray(x)) return x.join(', ');
 		return typeof x === 'object' ? JSON.stringify(x) : String(x);
 	};
 	return Object.entries(v ?? {})
-		.filter(([k, x]) => x !== '' && (x !== null || k === 'write' || k === 'react'))
+		.filter(([k, x]) => x !== '' && (x !== null || ['write', 'react', 'moderation'].includes(k)))
 		.map(([k, x]) => `${t.log.fields[k] ?? k.replaceAll('_', ' ')}: ${x === null ? t.who.asBoard : value(k, x)}`)
 		.join(', ');
 }

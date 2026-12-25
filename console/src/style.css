@@ -178,13 +178,23 @@ dialog > h2 { font-size: 17px; margin-bottom: 14px; }
 
 /* Events of a room */
 .events { list-style: none; margin: 0; padding: 0; }
-.events > li { padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.events > li { border-bottom: 1px solid var(--line); }
+.events .event { padding: 12px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .events > li:last-child { border-bottom: 0; }
 .events .by { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .events .by > .actions { margin-left: auto; }
 .events .body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .events .meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--soft); }
 .events pre { margin: 0; font-size: 12px; overflow-x: auto; }
+
+.bulk { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--raised); }
+.bulk label { display: flex; gap: 10px; align-items: center; }
+.bulk input, .pick > input { margin: 0; }
+.pick { display: flex; }
+.pick > input { margin: 16px 0 0 20px; }
+.events .pick > .event { flex: 1; padding-left: 10px; }
+.reasons { margin: 6px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--line); list-style: none; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.side nav a .badge { float: right; }
 
 /* Numbers */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
