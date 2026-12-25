@@ -122,6 +122,7 @@ export class FakeServer {
 	#hold = 0;
 	#held: (() => void)[] = [];
 	#lose = 0;
+	#cross = { left: 0, behind: 0 };
 	#fail = { left: 0, status: 503, code: 'unavailable' };
 	#down = false;
 
@@ -164,6 +165,23 @@ export class FakeServer {
 	/** Holds the next `n` event deliveries and then makes them in reverse. */
 	reorderDeliveries(n: number): void {
 		this.#hold = n;
+	}
+
+	/**
+	 * Says unasked to every socket subscribed to a room where its head is, as a
+	 * server does that may have missed events. `head` makes it say another one.
+	 */
+	tellHead(board: string, room: string, head?: number): void {
+		const key = keyOf(board, room);
+		for (const c of this.#clients) if (c.subs.has(key)) say(c, this.#subFrame(board, room, head));
+	}
+
+	/**
+	 * Has the next `n` `sub`s overtaken by an unasked one. The answers were read
+	 * `behind` events earlier.
+	 */
+	crossSubs(n: number, behind = 0): void {
+		this.#cross = { left: n, behind };
 	}
 
 	/** Stores what the next `n` POSTs of events say and cuts the connection instead of answering. */
@@ -585,8 +603,13 @@ export class FakeServer {
 			case 'sub': {
 				if (!c.subs.has(key) && c.subs.size >= MAX_SUBS) throw invalid('too many subscriptions');
 				c.subs.add(key);
-				const r = this.#rooms.get(key);
-				say(c, { op: 'sub', ref: f['ref'], board: board.id, room: name, head_seq: r?.head ?? 0, floor_seq: r?.floor ?? 1 });
+				const frame = this.#subFrame(board.id, name);
+				if (this.#cross.left > 0) {
+					this.#cross.left--;
+					say(c, frame);
+					frame.head_seq = Math.max(0, frame.head_seq - this.#cross.behind);
+				}
+				say(c, { ...frame, ref: f['ref'] });
 				this.#presence(key);
 				return;
 			}
@@ -614,6 +637,11 @@ export class FakeServer {
 			default:
 				throw invalid(`unknown op ${f.op}`);
 		}
+	}
+
+	#subFrame(board: string, room: string, head?: number) {
+		const r = this.#rooms.get(keyOf(board, room));
+		return { op: 'sub', board, room, head_seq: head ?? r?.head ?? 0, floor_seq: r?.floor ?? 1 };
 	}
 
 	#presence(key: string): void {

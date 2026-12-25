@@ -48,6 +48,8 @@ export interface RoomSink {
 	onAsk(): void;
 	/** It was granted; the room's head was at `head`. */
 	onSub(head: number, floor: number): void;
+	/** The server says unasked where the room is now. It may come before `onSub`. */
+	onHead(head: number, floor: number): void;
 	onEvent(event: FluxEvent): void;
 	onTyping(participant: Participant, on: boolean): void;
 	onPresence(count: number): void;
@@ -240,8 +242,14 @@ export class Connection {
 				if (!this.#ready) this.#opened();
 				return;
 			case 'sub': {
+				const [head, floor] = [Number(f['head_seq']) || 0, Number(f['floor_seq']) || 0];
+				if (f['ref'] === undefined) {
+					// Unasked, so it answers nothing that is pending.
+					this.#sink(f)?.onHead(head, floor);
+					return;
+				}
 				const p = this.#take(f['ref']);
-				if (p) this.#rooms.get(p.room)?.onSub(Number(f['head_seq']) || 0, Number(f['floor_seq']) || 0);
+				if (p) this.#rooms.get(p.room)?.onSub(head, floor);
 				return;
 			}
 			case 'ack':

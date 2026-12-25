@@ -84,6 +84,8 @@ export class Timeline implements Store<TimelineSnapshot> {
 	#target = 0;
 	/** hi when the subscription was asked for. */
 	#asked = 0;
+	/** What the server said unasked before it answered the subscription. */
+	#early: { head: number; floor: number } | null = null;
 	/** Events past a gap. */
 	#ahead = new Map<number, FluxEvent>();
 	#live = false;
@@ -175,24 +177,49 @@ export class Timeline implements Store<TimelineSnapshot> {
 	/** @internal */
 	asking(): void {
 		this.#asked = this.#hi ?? 0;
+		this.#early = null;
 	}
 
 	/** @internal The subscription is on and the room's head was at `head`. */
 	subscribed(head: number, floor: number): void {
 		this.#live = true;
+		// The answer may have been read before what came ahead of it.
+		if (this.#early && this.#early.head > head) ({ head, floor } = this.#early);
+		this.#early = null;
 		this.#floor = floor;
 		if (this.#hi === null) {
 			void this.#load(head);
 		} else if (head < this.#asked) {
 			this.#restart(head);
 		} else if (head - this.#hi > this.#opts.maxCatchUp) {
-			this.#reset();
-			void this.#load(head);
+			this.#skipTo(head);
 		} else {
 			this.#target = Math.max(this.#target, head);
 			if (this.#hi >= this.#target) this.#set('live', null);
 			else void this.#fill();
 		}
+	}
+
+	/**
+	 * @internal The server said unasked that the room's head is at `head`, since
+	 * events may have been lost on their way to it.
+	 */
+	told(head: number, floor: number): void {
+		if (!this.#live) {
+			if (!this.#early || head > this.#early.head) this.#early = { head, floor };
+			return;
+		}
+		// The frame may be older than what is known here, so nothing goes back.
+		if (floor > this.#floor) {
+			this.#floor = floor;
+			this.#store.invalidate();
+		}
+		if (this.#hi !== null && head - this.#hi > this.#opts.maxCatchUp) {
+			this.#skipTo(head);
+			return;
+		}
+		this.#target = Math.max(this.#target, head);
+		this.#fillSoon();
 	}
 
 	/** @internal The socket is gone, or nobody is subscribed any more. */
@@ -222,12 +249,17 @@ export class Timeline implements Store<TimelineSnapshot> {
 		this.#ahead.set(e.seq, e);
 		this.#target = Math.max(this.#target, e.seq);
 		this.#drain();
-		if (this.#hi < this.#target && this.#live && !this.#filling && this.#gapTimer === undefined) {
-			this.#gapTimer = setTimeout(() => {
-				this.#gapTimer = undefined;
-				void this.#fill();
-			}, this.#opts.gapDelay);
-		}
+		this.#fillSoon();
+	}
+
+	/** Fills a gap, if there is one after giving late events some time. */
+	#fillSoon(): void {
+		if (this.#hi === null || this.#hi >= this.#target) return;
+		if (!this.#live || this.#filling || this.#gapTimer !== undefined) return;
+		this.#gapTimer = setTimeout(() => {
+			this.#gapTimer = undefined;
+			void this.#fill();
+		}, this.#opts.gapDelay);
 	}
 
 	#compute(): TimelineSnapshot {
@@ -270,6 +302,14 @@ export class Timeline implements Store<TimelineSnapshot> {
 		this.#store.invalidate();
 	}
 
+	/** Too much is missing: forgets what is held and starts from the newest page. */
+	#skipTo(head: number): void {
+		// Events past `head` may have come already, and go with the reset.
+		const to = Math.max(head, this.#target);
+		this.#reset();
+		void this.#load(to);
+	}
+
 	#restart(head: number): void {
 		this.#reset();
 		this.#host.restarted();
@@ -294,7 +334,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 				this.#hi = whole ? head : page[page.length - 1]!.seq;
 				if (page.length === 0) this.#floor = head + 1;
 				this.#state.add(page, 'end');
-				this.#target = Math.max(head, this.#hi, ...this.#ahead.keys());
+				this.#target = Math.max(head, this.#hi, this.#target, ...this.#ahead.keys());
 				this.#drain();
 				this.#store.invalidate();
 				if (this.#hi >= this.#target) this.#set('live', null);

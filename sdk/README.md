@@ -108,7 +108,9 @@ do not reject: they resolve to undefined and leave the reason in `error`.
 - A read position sent over the socket is not acknowledged and may be lost with it;
   the next `markRead` of a later seq makes up for it.
 - A subscribed timeline ends up with the log: in order, nothing twice, nothing
-  missing. Events that were lost arrive later, not never. The exceptions:
+  missing. Events that were lost arrive later, not never: with the room's next
+  event, or in a quiet room when the server says that it may have missed some, as
+  it does after servers lost sight of each other. The exceptions:
   - After missing more than 2000 events it starts over from the newest page
     (`timeline.maxCatchUp`), and `onEvent` skips what was between.
   - It holds 10000 events and then forgets the oldest tenth, to be paged in again
@@ -149,7 +151,8 @@ npm run build && npm run build:examples
 
 The tests run over real HTTP and WebSocket against a fake server
 (`packages/testing`). `npm run test:real` builds the message server of this
-checkout, runs it in Docker and points the same tests at it. For any other server
+checkout, runs two of it with NATS in Docker, points the same tests at one, and
+then stops and starts NATS between the two. For any other server
 set `FLUX_TEST_URL`; it needs the boards and the key of
 [`test-server/directory.yaml`](test-server/directory.yaml). `test/fake.test.ts`
 uses the fake in either case, since it needs a server that misbehaves when told.

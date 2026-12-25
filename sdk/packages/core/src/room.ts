@@ -414,6 +414,7 @@ export class Room {
 	readonly #sink: RoomSink = {
 		onAsk: () => this.timeline.asking(),
 		onSub: (head, floor) => this.timeline.subscribed(head, floor),
+		onHead: (head, floor) => this.timeline.told(head, floor),
 		onEvent: (e) => this.timeline.receive(e),
 		onTyping: (p, on) => {
 			if (this.#host.sessions.isMe(p.id)) return;
