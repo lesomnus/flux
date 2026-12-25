@@ -70,6 +70,7 @@ spec:
             - { name: FLUX_DIRECTORY_URL, value: {{ $v.directory.url | quote }} }
             - name: FLUX_DIRECTORY_TOKEN
               valueFrom: { secretKeyRef: { name: {{ $secret }}, key: directory-token } }
+            - { name: FLUX_DIRECTORY_KEEP, value: {{ $v.directory.keep | quote }} }
             {{- end }}
             {{- if $v.nats.enabled }}
             - name: NATS_PASSWORD

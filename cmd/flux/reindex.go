@@ -38,7 +38,7 @@ func refill(ctx context.Context, args []string, getenv func(string) string, out 
 		return err
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	dir, _, err := where.open(ctx, log, nil)
+	dir, _, err := where.open(ctx, log, nil, nil, nil)
 	if err != nil {
 		return fmt.Errorf("directory: %w", err)
 	}

@@ -6,11 +6,13 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/lesomnus/flux/msg/admin"
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/metrics"
+	"github.com/lesomnus/flux/msg/session"
 )
 
 // directoryConfig says where tenants, boards and staff are looked up.
@@ -21,6 +23,7 @@ type directoryConfig struct {
 	token string
 	every time.Duration
 	stale time.Duration
+	keep  bool
 }
 
 // flags registers what names a directory. A bad variable is an error of what it
@@ -49,6 +52,13 @@ func (c *directoryConfig) flags(fs *flag.FlagSet, getenv func(string) string) er
 	fs.StringVar(&c.token, "directory-token", "", "token of the control plane's directory ($FLUX_DIRECTORY_TOKEN)")
 	duration(&c.every, "directory-interval", "FLUX_DIRECTORY_INTERVAL", 5*time.Second, "how often the file is read again, or the control plane asked what changed")
 	duration(&c.stale, "directory-stale", "FLUX_DIRECTORY_STALE", directory.DefaultStale, "how long to go on with what is known while the control plane is away")
+	if v := getenv("FLUX_DIRECTORY_KEEP"); v != "" {
+		var err error
+		if c.keep, err = strconv.ParseBool(v); err != nil {
+			errs = append(errs, fmt.Errorf("FLUX_DIRECTORY_KEEP: %w", err))
+		}
+	}
+	fs.BoolVar(&c.keep, "directory-keep", c.keep, "keep what the control plane says in the database, encrypted, so that a server can start while it is away ($FLUX_DIRECTORY_KEEP)")
 	return errors.Join(errs...)
 }
 
@@ -77,8 +87,9 @@ func (c *directoryConfig) check(getenv func(string) string) error {
 	return errors.Join(errs...)
 }
 
-// open keeps the directory up to date until ctx ends.
-func (c *directoryConfig) open(ctx context.Context, log *slog.Logger, reg *metrics.Registry) (directory.Directory, admin.Authenticator, error) {
+// open keeps the directory up to date until ctx ends. What a control plane says goes into
+// answers, encrypted with the secrets of sessions, if that is asked for and they are given.
+func (c *directoryConfig) open(ctx context.Context, log *slog.Logger, reg *metrics.Registry, answers directory.Answers, secrets []session.Secret) (directory.Directory, admin.Authenticator, error) {
 	var file *directory.File
 	if c.file != "" {
 		var err error
@@ -92,7 +103,14 @@ func (c *directoryConfig) open(ctx context.Context, log *slog.Logger, reg *metri
 		return file, file, nil
 	}
 
-	r, err := directory.NewRemote(directory.RemoteOptions{URL: c.url, Token: c.token, Stale: c.stale, Log: log, Metrics: reg})
+	o := directory.RemoteOptions{URL: c.url, Token: c.token, Stale: c.stale, Log: log, Metrics: reg}
+	if c.keep && len(secrets) > 0 {
+		o.Answers = answers
+		for _, s := range secrets {
+			o.Secrets = append(o.Secrets, s.Key)
+		}
+	}
+	r, err := directory.NewRemote(o)
 	if err != nil {
 		return nil, nil, err
 	}

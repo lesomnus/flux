@@ -222,7 +222,12 @@ func serve(ctx context.Context, args []string) error {
 		return fmt.Errorf("FLUX_METRICS_LISTEN: %w", err)
 	}
 	defer stopMetrics()
-	dir, staff, err := c.directory.open(ctx, log, reg)
+	st, err := store.Open(ctx, c.databaseURL)
+	if err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	defer st.Close()
+	dir, staff, err := c.directory.open(ctx, log, reg, st, secrets)
 	if err != nil {
 		return fmt.Errorf("directory: %w", err)
 	}
@@ -230,11 +235,6 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	st, err := store.Open(ctx, c.databaseURL)
-	if err != nil {
-		return fmt.Errorf("store: %w", err)
-	}
-	defer st.Close()
 	var b bus.Bus = bus.NewLocal()
 	if c.bus == "nats" {
 		nb, err := natsbus.Connect(natsbus.Options{URL: c.natsURL, CredsFile: c.natsCreds, Log: log})

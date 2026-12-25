@@ -63,6 +63,10 @@ type RemoteOptions struct {
 	Metrics *metrics.Registry
 	// Client makes the calls. Nil is one of its own.
 	Client *http.Client
+	// Answers is where what is known of tenants, boards and keys is kept beyond the life of
+	// the process, encrypted with the first of Secrets. Nil is nowhere.
+	Answers Answers
+	Secrets [][]byte
 }
 
 // Remote is the [Directory] of a control plane, remembered. It is an
@@ -114,11 +118,18 @@ func NewRemote(o RemoteOptions) (*Remote, error) {
 	if o.Stale <= 0 {
 		o.Stale = DefaultStale
 	}
-	r.boards = newLookup(o.Stale, r.getBoard, func(b *Board) string { return b.Tenant })
-	r.tenants = newLookup(o.Stale, r.getTenant, func(t *Tenant) string { return t.ID })
-	r.keys = newLookup(o.Stale, r.getKey, func(k *Key) string { return k.Tenant })
+	r.boards = newLookup(o.Stale, r.asks("GetBoard", "id"), r.readBoard, func(b *Board) string { return b.Tenant })
+	r.tenants = newLookup(o.Stale, r.asks("GetTenant", "id"), r.readTenant, func(t *Tenant) string { return t.ID })
+	r.keys = newLookup(o.Stale, r.asks("GetKey", "kid"), r.readKey, func(k *Key) string { return k.Tenant })
+	if o.Answers != nil {
+		kept, err := newSealer(o.Answers, o.Secrets, r.log)
+		if err != nil {
+			return nil, err
+		}
+		r.boards.kept, r.tenants.kept, r.keys.kept = kept.of("board"), kept.of("tenant"), kept.of("key")
+	}
 	lookups := o.Metrics.Counter("flux_directory_lookups_total",
-		"Lookups by what answered: hit is memory, stale is memory that may be out of date, miss waited for the control plane.",
+		"Lookups by what answered: hit is memory, stale is memory that may be out of date, miss waited for the control plane, and kept is of those that the database answered then.",
 		"kind", "result")
 	r.boards.count = func(result string) { lookups.Inc("board", result) }
 	r.tenants.count = func(result string) { lookups.Inc("tenant", result) }
@@ -155,7 +166,10 @@ func (r *Remote) Key(ctx context.Context, kid string) (*Key, error) {
 func (r *Remote) call(ctx context.Context, method string, in, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	err := r.post(ctx, method, in, out)
+	raw, err := r.post(ctx, method, in)
+	if err == nil {
+		err = json.Unmarshal(raw, out)
+	}
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		r.calls.Inc(method, "failed")
 		return fmt.Errorf("%w: %s: %w", ErrUnavailable, method, err)
@@ -164,7 +178,16 @@ func (r *Remote) call(ctx context.Context, method string, in, out any) error {
 	return err
 }
 
-func (r *Remote) post(ctx context.Context, method string, in, out any) error {
+// asks is a lookup's question to the control plane.
+func (r *Remote) asks(method, by string) func(context.Context, string) ([]byte, error) {
+	return func(ctx context.Context, id string) ([]byte, error) {
+		var raw json.RawMessage
+		err := r.call(ctx, method, map[string]string{by: id}, &raw)
+		return raw, err
+	}
+}
+
+func (r *Remote) post(ctx context.Context, method string, in any) ([]byte, error) {
 	slots := r.slots
 	if method == "GetStaff" {
 		slots = r.passed
@@ -173,15 +196,15 @@ func (r *Remote) post(ctx context.Context, method string, in, out any) error {
 	case slots <- struct{}{}:
 		defer func() { <-slots }()
 	case <-ctx.Done():
-		return ctx.Err()
+		return nil, ctx.Err()
 	}
 	body, err := json.Marshal(in)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.base+method, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+r.token)
 	req.Header.Set("Content-Type", "application/json")
@@ -189,15 +212,15 @@ func (r *Remote) post(ctx context.Context, method string, in, out any) error {
 	req.Header.Set("Connect-Protocol-Version", "1")
 	res, err := r.client.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxReply))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if res.StatusCode == http.StatusOK {
-		return json.Unmarshal(raw, out)
+		return raw, nil
 	}
 
 	var e struct {
@@ -206,14 +229,14 @@ func (r *Remote) post(ctx context.Context, method string, in, out any) error {
 	_ = json.Unmarshal(raw, &e) // a proxy's page has no code
 	switch e.Code {
 	case "not_found":
-		return ErrNotFound
+		return nil, ErrNotFound
 	case "unauthenticated":
-		return errRefused
+		return nil, errRefused
 	}
-	return fmt.Errorf("status %d, code %q", res.StatusCode, e.Code)
+	return nil, fmt.Errorf("status %d, code %q", res.StatusCode, e.Code)
 }
 
-func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
+func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 	var a struct {
 		ID         string    `json:"id"`
 		Tenant     string    `json:"tenant"`
@@ -290,8 +313,8 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		// Absent from a control plane that has no plans, which is yes.
 		Webhooks *bool `json:"webhooks"`
 	}
-	if err := r.call(ctx, "GetBoard", map[string]string{"id": id}, &a); err != nil {
-		return nil, err
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return nil, r.odd("GetBoard", id, err)
 	}
 	b := &Board{
 		ID: a.ID, Tenant: a.Tenant, Preset: a.Preset, Anonymity: a.Anonymity, PublicRead: a.PublicRead,
@@ -331,14 +354,14 @@ func readRate(to *ratelimit.Rate, s string) error {
 	return to.UnmarshalText([]byte(s))
 }
 
-func (r *Remote) getTenant(ctx context.Context, id string) (*Tenant, error) {
+func (r *Remote) readTenant(id string, raw []byte) (*Tenant, error) {
 	var a struct {
 		ID              string `json:"id"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
 		Webhooks        *bool  `json:"webhooks"`
 	}
-	if err := r.call(ctx, "GetTenant", map[string]string{"id": id}, &a); err != nil {
-		return nil, err
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return nil, r.odd("GetTenant", id, err)
 	}
 	err := sameID(id, a.ID)
 	if err == nil && len(a.AnonymousSecret) == 0 {
@@ -350,7 +373,7 @@ func (r *Remote) getTenant(ctx context.Context, id string) (*Tenant, error) {
 	return &Tenant{ID: a.ID, Secret: a.AnonymousSecret, NoWebhooks: a.Webhooks != nil && !*a.Webhooks}, nil
 }
 
-func (r *Remote) getKey(ctx context.Context, kid string) (*Key, error) {
+func (r *Remote) readKey(kid string, raw []byte) (*Key, error) {
 	var a struct {
 		Kid       string `json:"kid"`
 		Tenant    string `json:"tenant"`
@@ -358,8 +381,8 @@ func (r *Remote) getKey(ctx context.Context, kid string) (*Key, error) {
 		PublicKey string `json:"publicKey"`
 		Secret    []byte `json:"secret"`
 	}
-	if err := r.call(ctx, "GetKey", map[string]string{"kid": kid}, &a); err != nil {
-		return nil, err
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return nil, r.odd("GetKey", kid, err)
 	}
 	k := &Key{ID: a.Kid, Tenant: a.Tenant, Alg: a.Alg}
 	var err error

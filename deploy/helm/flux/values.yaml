@@ -32,6 +32,9 @@ directory:
     key: directory.yaml
   # With remote: the control plane's directory listener, http://control:18081
   url: ""
+  # Keep what it says in the database, encrypted with the session secret, so that servers can
+  # start while the control plane is away. docs/msg.md says what speaks against it.
+  keep: false
 
 nats:
   # One small NATS for this release alone. While it restarts, the sockets of a server hear

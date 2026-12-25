@@ -211,10 +211,12 @@ back. Bans and closed rooms are noticed by other servers up to 30 s later.
 started, new staff passes, and any change. The consoles are down; static tokens of a
 `FLUX_DIRECTORY_FILE` work, which is a reason to have one.
 
-- **Do not restart servers**: a new one knows no boards, and everything is `unavailable` there.
-  That holds for an update and for the HPA as well.
+- **Do not restart servers, unless `FLUX_DIRECTORY_KEEP` is on** (`directory.keep` in the chart):
+  without it a new one knows no boards, and everything is `unavailable` there.
+  That holds for an update and for the HPA as well. With it a new server takes what any server was told in
+  the last 24 h from the database. It has to be on before the outage.
 - Bring it back. Servers ask every 5 s, and need nothing done.
-- When it will not be back within 24 h: raising `FLUX_DIRECTORY_STALE` takes a restart, which forgets.
+- When it will not be back within 24 h: raising `FLUX_DIRECTORY_STALE` takes a restart, which forgets without `FLUX_DIRECTORY_KEEP`.
   Write the boards that matter into a directory file, with **the same ids, tenants, and secrets**
   from a backup of its database, and run with `FLUX_DIRECTORY=file` until it is back.
 

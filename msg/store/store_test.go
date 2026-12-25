@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -388,5 +389,26 @@ func BenchmarkAppend(b *testing.B) {
 				}
 			})
 		})
+	}
+}
+
+func TestAnswers(t *testing.T) {
+	s, name := open(t), "board/"+uuid.NewString()
+	if got, _, err := s.Answer(t.Context(), name); got != nil || err != nil {
+		t.Error(got, err)
+	}
+	for _, v := range []string{"1", "2"} {
+		if err := s.KeepAnswer(t.Context(), name, []byte(v)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, at, err := s.Answer(t.Context(), name); string(got) != "2" || err != nil || time.Since(at).Abs() > time.Minute {
+		t.Error(got, at, err)
+	}
+	if err := s.DropAnswer(t.Context(), name); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := s.Answer(t.Context(), name); got != nil || err != nil {
+		t.Error(got, err)
 	}
 }

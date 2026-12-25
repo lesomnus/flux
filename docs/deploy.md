@@ -53,7 +53,8 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
   (`control replicas` in [control.md](control.md#limits)), it needs hostnames, an issuer and
   keys of roster's, and the message server does not need it to run. Point the chart at its
   directory listener: `directory: { mode: remote, url: "http://control:18081" }`, and
-  `directory-token` in the secret.
+  `directory-token` in the secret. `directory.keep: true` lets servers start
+  while it is away ([operations.md](operations.md#the-control-plane-is-away)).
 - **Secrets are by reference.** The chart takes the names of Secrets and no secret.
 - **On the first install servers may restart a few times**, until the database answers. They do not wait for NATS.
 - **The schema is updated by the servers**, at start, one at a time by an advisory lock, so

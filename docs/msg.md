@@ -40,6 +40,7 @@ variable, since flags show in the process list.
 | `FLUX_DIRECTORY_FILE` | `-directory-file` | with `file` | tenants, keys and boards, below |
 | `FLUX_DIRECTORY_URL` | `-directory-url` | with `remote` | the control plane's directory listener, `http://control:18081` |
 | `FLUX_DIRECTORY_TOKEN` | `-directory-token` | with `remote` | one of its `directory.tokens` |
+| `FLUX_DIRECTORY_KEEP` | `-directory-keep` | `false` | with `remote`: keep in the database what the control plane says, encrypted, for servers that start while it is away |
 | `FLUX_DIRECTORY_STALE` | `-directory-stale` | `24h` | how long to go on with what is known while the control plane is away |
 | `FLUX_SESSION_SECRETS` | `-session-secrets` | required | `kid:secret[,kid:secret...]`, 32 bytes or more each. Every server of a deployment has the same |
 | `FLUX_LISTEN` | `-listen` | `:8080` | |
@@ -221,6 +222,11 @@ FLUX_DIRECTORY=remote FLUX_DIRECTORY_URL=http://control:18081 FLUX_DIRECTORY_TOK
 A board's id is the UUID that the control plane shows. Each server remembers what it
 used and asks every `FLUX_DIRECTORY_INTERVAL` what changed, so requests do not wait for
 the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` without it.
+A server that starts meanwhile knows nothing, unless `FLUX_DIRECTORY_KEEP` is on: then every
+answer of the control plane goes into the table `directory_answers` too, and a server that gets none
+takes the one from there. Tenants' secrets are in them, so they are encrypted with
+a key made of the first of `FLUX_SESSION_SECRETS`. It is off by default because it puts these
+secrets into the backups of the message database, if only for who has that key.
 [limits.md](limits.md) has the details, in the rows that begin with "control plane".
 
 - A token that the control plane refuses keeps flux from starting. One that is away does

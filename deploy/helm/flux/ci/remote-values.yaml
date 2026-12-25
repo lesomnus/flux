@@ -1,7 +1,7 @@
 # A control plane, a NATS of one's own, a bucket, and all that is optional.
 image: { repository: registry.example.com/flux, tag: abc123 }
 existingSecret: flux
-directory: { mode: remote, url: "http://control:18081", file: { existingSecret: flux-staff } }
+directory: { mode: remote, url: "http://control:18081", keep: true, file: { existingSecret: flux-staff } }
 nats: { enabled: false, external: true }
 files:
   url: https://files.example.com

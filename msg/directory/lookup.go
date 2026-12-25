@@ -14,7 +14,9 @@ import (
 // lookup remembers one kind of thing that a remote directory has. For each id one
 // call at most is under way, and what is known is used when that call fails.
 type lookup[T any] struct {
-	fetch  func(ctx context.Context, id string) (*T, error)
+	fetch  func(ctx context.Context, id string) ([]byte, error)
+	read   func(id string, answer []byte) (*T, error)
+	kept   *keptOf // nil when nothing outlives the process
 	tenant func(*T) string
 	stale  time.Duration
 	max    int
@@ -43,9 +45,9 @@ type lookupCall[T any] struct {
 	err  error
 }
 
-func newLookup[T any](stale time.Duration, fetch func(context.Context, string) (*T, error), tenant func(*T) string) *lookup[T] {
+func newLookup[T any](stale time.Duration, fetch func(context.Context, string) ([]byte, error), read func(string, []byte) (*T, error), tenant func(*T) string) *lookup[T] {
 	return &lookup[T]{
-		fetch: fetch, tenant: tenant, stale: stale, max: maxHeld, count: func(string) {},
+		fetch: fetch, read: read, tenant: tenant, stale: stale, max: maxHeld, count: func(string) {},
 		held: map[string]*held[T]{}, gone: map[string]time.Time{}, calls: map[string]*lookupCall[T]{},
 	}
 }
@@ -123,7 +125,12 @@ func (l *lookup[T]) known(id string, now time.Time) (v *T, ok bool, err error) {
 
 func (l *lookup[T]) call(ctx context.Context, id string, c *lookupCall[T]) {
 	at := time.Now()
-	v, err := l.fetch(ctx, id)
+	answer, err := l.fetch(ctx, id)
+	var v *T
+	if err == nil {
+		v, err = l.read(id, answer)
+	}
+	before := l.before(id, answer, err)
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -140,6 +147,9 @@ func (l *lookup[T]) call(ctx context.Context, id string, c *lookupCall[T]) {
 		}
 		l.gone[id] = now.Add(goneFor)
 	default:
+		if before != nil && l.held[id] == nil {
+			l.store(id, before.v, before.at)
+		}
 		if e := l.held[id]; e != nil {
 			e.again, e.waiting = now.Add(retryAfter), true
 			if l.usable(e, now) {
@@ -148,6 +158,32 @@ func (l *lookup[T]) call(ctx context.Context, id string, c *lookupCall[T]) {
 		}
 	}
 	c.v, c.err = v, err
+}
+
+// before keeps an answer for another process, or finds what one of them was told, when
+// there is no answer and nothing is known here.
+func (l *lookup[T]) before(id string, answer []byte, err error) *held[T] {
+	switch {
+	case l.kept == nil:
+	case err == nil:
+		go l.kept.keep(id, answer)
+	case errors.Is(err, ErrNotFound):
+		go l.kept.drop(id)
+	default:
+		l.mu.RLock()
+		known := l.held[id] != nil
+		l.mu.RUnlock()
+		if known {
+			return nil
+		}
+		if answer, at := l.kept.find(id); answer != nil {
+			if v, err := l.read(id, answer); err == nil {
+				l.count("kept")
+				return &held[T]{v: v, at: at}
+			}
+		}
+	}
+	return nil
 }
 
 // put remembers what came along with something else.

@@ -370,7 +370,7 @@ func (s *Store) Tidy(ctx context.Context) error {
 		_, err := s.pool.Exec(ctx, sql)
 		errs = append(errs, err)
 	}
-	errs = append(errs, s.tidyNotices(ctx))
+	errs = append(errs, s.tidyNotices(ctx), s.dropOldAnswers(ctx))
 	return errors.Join(errs...)
 }
 
