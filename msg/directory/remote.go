@@ -1,0 +1,400 @@
+package directory
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/lesomnus/flux/msg/admin"
+)
+
+const (
+	// DefaultStale is for how long a control plane that does not answer is done
+	// without.
+	DefaultStale = 24 * time.Hour
+
+	// goodFor is after how long what was read is asked for again, should GetChanges
+	// have missed something.
+	goodFor = 5 * time.Minute
+	// goneFor is for how long there is no such thing.
+	goneFor = 30 * time.Second
+	// staffFor is for how long a pass is not asked about again, unless it ends before.
+	staffFor = time.Minute
+	// retryAfter is how long an entry is left alone after a call for it failed.
+	retryAfter = 5 * time.Second
+	// callTimeout is well under the ten seconds for which GetChanges repeats itself,
+	// so an answer that a change overtook is dropped by the next poll.
+	callTimeout = 3 * time.Second
+
+	maxHeld  = 100_000
+	maxGone  = 10_000
+	maxCalls = 64
+	maxReply = 4 << 20
+)
+
+// errRefused says that the directory does not know the token.
+var errRefused = errors.New("the directory refused the token")
+
+type RemoteOptions struct {
+	// URL is where the control plane serves the directory: http://control:18081
+	URL   string
+	Token string
+	// Stale is for how long an entry is used after it was last known to be right.
+	// Zero is [DefaultStale].
+	Stale time.Duration
+	Log   *slog.Logger
+	// Client makes the calls. Nil is one of its own.
+	Client *http.Client
+}
+
+// Remote is the [Directory] of a control plane, remembered. It is an
+// [admin.Authenticator] of the passes that the control plane gives its staff as well.
+//
+// What a request needs is answered from memory, also while the control plane is
+// away. [Remote.Watch] is what makes changes noticed soon.
+type Remote struct {
+	base   string
+	token  string
+	client *http.Client
+	log    *slog.Logger
+	slots  chan struct{} // of calls under way
+
+	boards  *lookup[Board]
+	tenants *lookup[Tenant]
+	keys    *lookup[Key]
+	staff   *passes
+
+	since string // the `next` of the last GetChanges; Watch's own
+}
+
+// NewRemote does not call the control plane; [Remote.Check] does.
+func NewRemote(o RemoteOptions) (*Remote, error) {
+	u, err := url.Parse(o.URL)
+	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return nil, fmt.Errorf("directory: %q is not an http or https URL", o.URL)
+	}
+	if o.Token == "" {
+		return nil, errors.New("directory: no token")
+	}
+	r := &Remote{
+		base: strings.TrimRight(o.URL, "/") + "/flux.DirectoryService/", token: o.Token,
+		client: o.Client, log: o.Log, slots: make(chan struct{}, maxCalls), staff: newPasses(),
+	}
+	if r.log == nil {
+		r.log = slog.Default()
+	}
+	if r.client == nil {
+		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.MaxIdleConnsPerHost = maxCalls
+		r.client = &http.Client{Transport: t}
+	}
+	if o.Stale <= 0 {
+		o.Stale = DefaultStale
+	}
+	r.boards = newLookup(o.Stale, r.getBoard, func(b *Board) string { return b.Tenant })
+	r.tenants = newLookup(o.Stale, r.getTenant, func(t *Tenant) string { return t.ID })
+	r.keys = newLookup(o.Stale, r.getKey, func(k *Key) string { return k.Tenant })
+	return r, nil
+}
+
+// The control plane's ids are UUIDs, written one way. Whatever else a client makes
+// up is not worth a call, and a second spelling of a board would be a second board.
+var remoteID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func remote[T any](ctx context.Context, l *lookup[T], id string) (*T, error) {
+	if !remoteID.MatchString(id) {
+		return nil, ErrNotFound
+	}
+	return l.get(ctx, id)
+}
+
+func (r *Remote) Board(ctx context.Context, id string) (*Board, error) {
+	return remote(ctx, r.boards, id)
+}
+
+func (r *Remote) Tenant(ctx context.Context, id string) (*Tenant, error) {
+	return remote(ctx, r.tenants, id)
+}
+
+func (r *Remote) Key(ctx context.Context, kid string) (*Key, error) {
+	return remote(ctx, r.keys, kid)
+}
+
+// call asks the directory. Errors match [ErrNotFound] or [ErrUnavailable], and only
+// the directory's own word makes the first.
+func (r *Remote) call(ctx context.Context, method string, in, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	err := r.post(ctx, method, in, out)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("%w: %s: %w", ErrUnavailable, method, err)
+	}
+	return err
+}
+
+func (r *Remote) post(ctx context.Context, method string, in, out any) error {
+	select {
+	case r.slots <- struct{}{}:
+		defer func() { <-r.slots }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	body, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.base+method, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+r.token)
+	req.Header.Set("Content-Type", "application/json")
+	// Without it the answer is a 404 that is not about what was asked for.
+	req.Header.Set("Connect-Protocol-Version", "1")
+	res, err := r.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, maxReply))
+	if err != nil {
+		return err
+	}
+	if res.StatusCode == http.StatusOK {
+		return json.Unmarshal(raw, out)
+	}
+
+	var e struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(raw, &e) // a proxy's page has no code
+	switch e.Code {
+	case "not_found":
+		return ErrNotFound
+	case "unauthenticated":
+		return errRefused
+	}
+	return fmt.Errorf("status %d, code %q", res.StatusCode, e.Code)
+}
+
+func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
+	var a struct {
+		ID         string    `json:"id"`
+		Tenant     string    `json:"tenant"`
+		Preset     Preset    `json:"preset"`
+		Anonymity  Anonymity `json:"anonymity"`
+		PublicRead bool      `json:"publicRead"`
+		Write      Access    `json:"write"`
+		React      Access    `json:"react"`
+		Origins    []string  `json:"origins"`
+		Retention  struct {
+			MaxAgeSeconds int64 `json:"maxAgeSeconds"`
+			MaxEvents     int64 `json:"maxEvents"`
+			MaxBytes      int64 `json:"maxBytes,string"`
+		} `json:"retention"`
+		Features struct {
+			Typing   bool `json:"typing"`
+			Presence bool `json:"presence"`
+		} `json:"features"`
+		AnonymousSecret []byte `json:"anonymousSecret"`
+	}
+	if err := r.call(ctx, "GetBoard", map[string]string{"id": id}, &a); err != nil {
+		return nil, err
+	}
+	b := &Board{
+		ID: a.ID, Tenant: a.Tenant, Preset: a.Preset, Anonymity: a.Anonymity, PublicRead: a.PublicRead,
+		Write: a.Write, React: a.React, Origins: a.Origins,
+		Retention: Retention{
+			MaxAge:    time.Duration(a.Retention.MaxAgeSeconds) * time.Second,
+			MaxEvents: a.Retention.MaxEvents, MaxBytes: a.Retention.MaxBytes,
+		},
+		// The control plane has no Limits, so they are the defaults.
+		Features: Features(a.Features),
+	}
+	if err := errors.Join(sameID(id, a.ID), b.Normalize()); err != nil {
+		return nil, r.odd("GetBoard", id, err)
+	}
+	if len(a.AnonymousSecret) > 0 {
+		// A session needs both, so this saves its second call.
+		r.tenants.put(b.Tenant, &Tenant{ID: b.Tenant, Secret: a.AnonymousSecret})
+	}
+	return b, nil
+}
+
+func (r *Remote) getTenant(ctx context.Context, id string) (*Tenant, error) {
+	var a struct {
+		ID              string `json:"id"`
+		AnonymousSecret []byte `json:"anonymousSecret"`
+	}
+	if err := r.call(ctx, "GetTenant", map[string]string{"id": id}, &a); err != nil {
+		return nil, err
+	}
+	err := sameID(id, a.ID)
+	if err == nil && len(a.AnonymousSecret) == 0 {
+		err = errors.New("no secret") // and everybody would be derived from nothing
+	}
+	if err != nil {
+		return nil, r.odd("GetTenant", id, err)
+	}
+	return &Tenant{ID: a.ID, Secret: a.AnonymousSecret}, nil
+}
+
+func (r *Remote) getKey(ctx context.Context, kid string) (*Key, error) {
+	var a struct {
+		Kid       string `json:"kid"`
+		Tenant    string `json:"tenant"`
+		Alg       string `json:"alg"`
+		PublicKey string `json:"publicKey"`
+		Secret    []byte `json:"secret"`
+	}
+	if err := r.call(ctx, "GetKey", map[string]string{"kid": kid}, &a); err != nil {
+		return nil, err
+	}
+	k := &Key{ID: a.Kid, Tenant: a.Tenant, Alg: a.Alg}
+	var err error
+	if a.Alg == "HS256" {
+		k.Public = a.Secret
+	} else {
+		k.Public, err = ParsePEM(a.PublicKey)
+	}
+	if err == nil {
+		err = errors.Join(sameID(kid, a.Kid), k.Validate())
+	}
+	if err != nil {
+		return nil, r.odd("GetKey", kid, err)
+	}
+	return k, nil
+}
+
+// odd is for an answer that makes no sense, which is not taken for a "no" either.
+func (r *Remote) odd(method, id string, err error) error {
+	r.log.Warn("the control plane answered something odd", "method", method, "id", id, "error", err)
+	return fmt.Errorf("%w: %s: %w", ErrUnavailable, method, err)
+}
+
+func sameID(asked, got string) error {
+	if asked != got {
+		return fmt.Errorf("asked for %q and got %q", asked, got)
+	}
+	return nil
+}
+
+// Check asks the control plane once. It fails when the token is refused, which no
+// waiting mends; a control plane that is away is only logged, since it may come back.
+func (r *Remote) Check(ctx context.Context) error {
+	err := r.Poll(ctx)
+	if errors.Is(err, errRefused) {
+		return err
+	}
+	if err != nil {
+		r.log.Warn("the control plane does not answer; boards are unavailable until it does", "error", err)
+	}
+	return nil
+}
+
+// Watch asks what changed at every interval until ctx ends.
+func (r *Remote) Watch(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for down := false; ; {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		err := r.Poll(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil && !down {
+			r.log.Error("the control plane does not answer; going on with what is known", "error", err)
+		} else if err == nil && down {
+			r.log.Info("the control plane answers again")
+		}
+		down = err != nil
+	}
+}
+
+// Poll asks what changed since the last time and has it read again when it is next
+// needed. It must not be called concurrently with itself.
+func (r *Remote) Poll(ctx context.Context) error {
+	at := time.Now()
+	in := map[string]string{}
+	if r.since != "" {
+		in["since"] = r.since
+	}
+	var a struct {
+		Boards  []string `json:"boards"`
+		Tenants []string `json:"tenants"`
+		Keys    []string `json:"keys"`
+		Next    string   `json:"next"`
+		All     bool     `json:"all"`
+	}
+	if err := r.call(ctx, "GetChanges", in, &a); err != nil {
+		return err
+	}
+	if a.Next == "" {
+		return fmt.Errorf("%w: GetChanges: no next", ErrUnavailable)
+	}
+	// The first answer says nothing of what was read before it.
+	all := a.All || r.since == ""
+	r.boards.changed(at, a.Boards, a.Tenants, all)
+	r.keys.changed(at, a.Keys, a.Tenants, all)
+	r.tenants.changed(at, a.Tenants, nil, all)
+	r.since = a.Next
+	return nil
+}
+
+// Authenticate finds whose a pass is. A credential that does not look like one is
+// not asked about.
+func (r *Remote) Authenticate(ctx context.Context, credential string) (*admin.Caller, error) {
+	if !strings.HasPrefix(credential, "fxp_") {
+		return nil, admin.ErrUnauthenticated
+	}
+	sum := sha256.Sum256([]byte(credential))
+	if c := r.staff.get(sum); c != nil {
+		return c, nil
+	}
+	var a struct {
+		Holder      string    `json:"holder"`
+		Tenant      string    `json:"tenant"`
+		Operator    bool      `json:"operator"`
+		Moderate    bool      `json:"moderate"`
+		Administer  bool      `json:"administer"`
+		DateExpired time.Time `json:"dateExpired"`
+	}
+	err := r.call(ctx, "GetStaff", map[string]string{"pass": credential}, &a)
+	if errors.Is(err, ErrNotFound) {
+		return nil, admin.ErrUnauthenticated
+	}
+	if err != nil {
+		return nil, err
+	}
+	c := &admin.Caller{ID: a.Holder, Operator: a.Operator}
+	switch {
+	case a.Administer:
+		c.Role = admin.RoleAdmin
+	case a.Moderate:
+		c.Role = admin.RoleModerator
+	default:
+		return nil, admin.ErrUnauthenticated
+	}
+	if !a.Operator {
+		if a.Tenant == "" {
+			return nil, r.odd("GetStaff", a.Holder, errors.New("staff of no tenant"))
+		}
+		c.Tenant = a.Tenant
+	}
+	r.staff.put(sum, c, a.DateExpired)
+	return c, nil
+}

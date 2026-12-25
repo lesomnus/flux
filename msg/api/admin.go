@@ -92,6 +92,7 @@ func (s *Server) staff(role admin.Role, h staffFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Any page may ask: it has to have the credential, and there are no cookies.
 		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Expose-Headers", "Retry-After")
 		w.Header().Set("Cache-Control", "no-store")
 
 		// A change is not cut short when the client leaves, so that it is told to
@@ -187,9 +188,9 @@ func operatorOnly(h staffFunc) staffFunc {
 }
 
 func (s *Server) adminMe(_ context.Context, c *staffCall) (any, error) {
-	out := map[string]any{"id": c.caller.ID, "operator": c.caller.Operator, "tenant": nil, "role": admin.RoleAdmin}
+	out := map[string]any{"id": c.caller.ID, "operator": c.caller.Operator, "tenant": nil, "role": c.caller.EffectiveRole()}
 	if !c.caller.Operator {
-		out["tenant"], out["role"] = c.caller.Tenant, c.caller.Role
+		out["tenant"] = c.caller.Tenant
 	}
 	return out, nil
 }

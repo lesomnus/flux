@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 	"unicode/utf8"
 
 	"github.com/lesomnus/flux/msg/directory"
@@ -111,6 +112,7 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 	reply(w, map[string]any{
 		"token":       token,
 		"expires_at":  sess.ExpiresAt,
+		"expires_in":  secondsLeft(sess.ExpiresAt),
 		"participant": sess.Participant,
 		"can_write":   sess.CanWrite,
 		"board": map[string]any{
@@ -119,6 +121,9 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 }
+
+// secondsLeft is for a client whose clock is not to be trusted.
+func secondsLeft(at time.Time) int64 { return max(0, int64(time.Until(at)/time.Second)) }
 
 func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 	q, err := s.open(w, r, true)
@@ -147,7 +152,7 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	canWrite, canReact := policy(q.board, &room)
 	reply(w, map[string]any{
-		"head_seq": room.HeadSeq, "floor_seq": room.FloorSeq,
+		"head_seq": room.HeadSeq, "floor_seq": room.FloorSeq, "generation": room.Generation(),
 		"write": canWrite, "react": canReact, "read_seq": read,
 		"closed": room.Closed, "can_write": mayWrite, "can_react": mayReact,
 	})
@@ -210,10 +215,11 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 			return nil, err
 		}
 		return struct {
-			Events   []*store.Event `json:"events"`
-			HeadSeq  int64          `json:"head_seq"`
-			FloorSeq int64          `json:"floor_seq"`
-		}{orEmpty(events), room.HeadSeq, room.FloorSeq}, nil
+			Events     []*store.Event `json:"events"`
+			HeadSeq    int64          `json:"head_seq"`
+			FloorSeq   int64          `json:"floor_seq"`
+			Generation *string        `json:"generation"`
+		}{orEmpty(events), room.HeadSeq, room.FloorSeq, room.Generation()}, nil
 
 	case "", "messages":
 		mq := store.MessagesQuery{Order: store.OrderNew, Cursor: v.Get("cursor"), Limit: limit}
@@ -229,14 +235,15 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		if p := q.participant(); p != nil {
 			mq.Reader = p.ID
 		}
-		events, next, err := s.Store.Messages(r.Context(), q.key, mq)
+		page, err := s.Store.Messages(r.Context(), q.key, mq)
 		if err != nil {
 			return nil, err
 		}
 		return struct {
-			Events []*store.Event `json:"events"`
-			Next   string         `json:"next,omitempty"`
-		}{orEmpty(events), next}, nil
+			Events  []*store.Event `json:"events"`
+			HeadSeq int64          `json:"head_seq"`
+			Next    string         `json:"next,omitempty"`
+		}{orEmpty(page.Events), page.HeadSeq, page.Next}, nil
 	}
 	return nil, refuse("invalid", "view is log or messages")
 }

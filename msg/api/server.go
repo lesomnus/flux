@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"time"
@@ -63,6 +64,7 @@ func New(c Config) *Server {
 	go s.hub.fillGaps(c.Store.Room)
 
 	const room = "/v1/boards/{board}/rooms/{room}"
+	s.mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) { reply(w, map[string]string{"status": "ok"}) })
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("POST /v1/session", s.openSession)
 	s.mux.HandleFunc("GET "+room, s.getRoom)
@@ -136,7 +138,7 @@ type apiError struct {
 	EventID string `json:"event_id,omitempty"`
 	// Until is when a ban or a mute ends, if it does.
 	Until *time.Time `json:"until,omitempty"`
-	// RetryAfter is in seconds, when Code is "rate_limited".
+	// RetryAfter is in seconds, when Code is "rate_limited" or "unavailable".
 	RetryAfter int `json:"retry_after,omitempty"`
 }
 
@@ -183,7 +185,8 @@ func (s *Server) explain(err error) *apiError {
 	default:
 		s.Log.Error("operation failed", "error", err)
 	}
-	return &apiError{Code: "unavailable", Message: "try again later"}
+	// Not the same for all, or they would all come back at once.
+	return &apiError{Code: "unavailable", Message: "try again later", RetryAfter: 1 + rand.IntN(3)}
 }
 
 func (s *Server) fail(w http.ResponseWriter, _ *http.Request, err error) {
@@ -220,6 +223,7 @@ func (s *Server) board(ctx context.Context, id, origin string) (*directory.Board
 // to read why.
 func allowOrigin(w http.ResponseWriter, r *http.Request, b *directory.Board) {
 	h := w.Header()
+	h.Set("Access-Control-Expose-Headers", "Retry-After")
 	if b != nil && len(b.Origins) == 0 {
 		h.Set("Access-Control-Allow-Origin", "*")
 		return

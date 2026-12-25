@@ -9,6 +9,15 @@ checked, by whom, and how far the real number can be from the stated one.
 | clocks of sites | 30 s | when a user token is verified | a token is good for 30 s after its `exp` |
 | strength of a seed | none | not checked | whoever guesses a seed is that participant; use 128 random bits |
 | directory file | read every 5 s | each server on its own | a change is in effect up to 5 s later; turning presence on or off waits until the room has no sockets on a server |
+| control plane: a change of a board, key or tenant | asked for every 5 s (`FLUX_DIRECTORY_INTERVAL`) | each server on its own | in effect at the first use after that, which waits for the new settings, 3 s at most. A change that the control plane took over 10 s to commit is not listed, and is in effect up to 5 min later and one call more |
+| control plane: something new | the same | the same | an id that was asked about before it existed is "not found" until the next poll, 30 s at most |
+| control plane: a tenant closed, a key erased | the same | the same | sessions already open are refused with `not_found` on their next call for a closed tenant, and go on until they end for an erased key. Sockets stay open and hear nothing new, as nobody can write |
+| control plane away | 24 h (`FLUX_DIRECTORY_STALE`) | each server | what a server has used before works as it was last known, that long after the last answer; a board, key or tenant it has not used, or all of them after a restart, are `unavailable`. A change made just before the outage may be missed until it is over. Every 5 s one call for each thing in use tries again, and whoever makes it may wait 3 s when it is known to have changed |
+| calls to the control plane | 64 at once, 3 s each | each server | more wait within their 3 s, and are `unavailable` then. Each id is asked about once at a time. Ids that are no UUIDs are not asked about |
+| what a server remembers of the control plane | 100,000 boards, tenants and keys each; 10,000 ids that do not exist | on insertion | past it one that was read long ago makes room; the ids that do not exist are all forgotten at once |
+| rates of boards of a control plane | the defaults, `120/m:20` and `6000/m:1000` | | it has no setting for them |
+| staff passes | remembered 1 min | each server | a pass ends by the control plane's clock, or up to 1 min later. What somebody may do is as it was when the pass was made, 5 min at most. With the control plane away a new pass is `unavailable`; static tokens work |
+| `GET /v1/admin/tenants` | | | only tenants with rooms. The control plane lists all |
 | room policy | remembered 10 s | each server, on sends and typing | an override made elsewhere is noticed up to 10 s later. A deleted room is noticed at the next send |
 | participant row | remembered 1 h | each server, on sends | `last_seen` is up to 1 h behind and more for who only reads, who has no row at all |
 | what a server remembers | 100,000 rooms and as many participants | on insertion | past it everything is forgotten at once, and the next sends each cost a lookup or two more |
@@ -48,6 +57,10 @@ checked, by whom, and how far the real number can be from the stated one.
 | staff log | | in the transaction of the change | kept for good, nothing removes old entries |
 | stats | | | of the one server that answers; behind a balancer each call may ask another |
 | `ref` of a frame | 256 B | each frame | exact |
+| `retry_after` of `unavailable` | 1 to 3 s | | a guess, by chance. Nothing is known of when it is over |
+| typing | repeat 3 s, idle 5 s, gone after 6 s | by the clients | somebody who vanished is shown as typing for 6 s, and so is a lost `on: false` |
+| `my_reactions` of a page | | | read a moment after the page: it may have a reaction that the counts and `head_seq` do not |
+| generation of a room | when it was created, in microseconds | | a room deleted and written again has the same only if the database's clock was set back to that very microsecond. A client that subscribed before the room existed does not know it until it asks |
 | events of a participant | 120 a minute, 20 at once, by board | each server, on sends, in memory | N servers allow N times as much. Counted per board, and somebody with a new seed, or any new session where anonymity is `session`, is a new participant: only the rates of the room and of the address hold them back. Resending the same id and sends refused later count too |
 | events of a room | 6000 a minute, 1000 at once, by board | the same | N times with N servers. Redactions are not counted. One flooder can use up a room's rate for everybody |
 | sessions opened | 300 a minute, 100 at once, per address | each server, in memory | N times with N servers. People behind one NAT share it; an IPv6 /64 is one address. Behind a proxy it is everybody together until `FLUX_CLIENT_IP_HEADER` is set |
