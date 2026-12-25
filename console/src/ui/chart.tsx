@@ -279,7 +279,7 @@ export function Bars({ label, bars, most }: { label: string; bars: { name: strin
 					<tr key={b.name}>
 						<th scope="row">{b.name}</th>
 						<td className="run" aria-hidden="true">
-							<div style={{ width: `${most > 0 ? (b.value / most) * 100 : 0}%` }} />
+							{b.value > 0 && <div style={{ width: `${(b.value / most) * 100}%` }} />}
 						</td>
 						<td className="num">
 							{compact(b.value)}

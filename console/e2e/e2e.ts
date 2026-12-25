@@ -284,6 +284,7 @@ try {
 	await alice.getByRole('link', { name: 'Staff log' }).click();
 	for (const row of [/Closed a poll/, /Wrote as the site/, /Added an emoji.*Name: party/]) await alice.getByRole('row', { name: row }).first().waitFor();
 	console.log('ok: she closes a poll, writes as the site and adds an emoji, and the log has it');
+	await alice.goto(`${at}/rooms`);
 
 	// A name with slashes in it survives a reload.
 	await alice.getByRole('link', { name: '2027/01/a-new-year' }).click();
@@ -345,9 +346,9 @@ try {
 	await mia.goto(`${at}/room?name=post-1`);
 	console.log('ok: mia finds it by a piece of a word');
 
-	await row.getByRole('button', { name: 'Remove' }).click();
+	await row.getByRole('button', { name: 'Remove', exact: true }).click();
 	await mia.getByLabel('Reason').fill('spam');
-	await mia.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+	await mia.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
 	await row.waitFor({ state: 'detached' });
 	await mia.getByRole('listitem').filter({ hasText: 'best-deals' }).getByRole('button', { name: 'Ban' }).click();
 	await mia.getByLabel(/This whole board/).check();
