@@ -62,6 +62,11 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
   On one node it changes nothing. With two of which one is full, the second server waits, `Pending`, and
   an update with it, while the old servers go on; `ScheduleAnyway` puts it beside the first instead.
   Nodes with a taint that servers do not tolerate, cordoned ones among them, do not count, and neither do pods of the version before.
+- **The CA of the database**, a private one, is mounted by `extraVolumes` and `extraVolumeMounts` and named in
+  `database-url`: `sslmode=verify-full&sslrootcert=/etc/db-ca/ca.crt`. `values.yaml` has the lines.
+- **A Prometheus that goes by annotations** takes `podAnnotations: { prometheus.io/scrape: "true", prometheus.io/port: "9464" }`.
+- **A NetworkPolicy** tells the pods apart by `app.kubernetes.io/component`, which is `server` or `nats`: only servers
+  need the database, and only they need the NATS. `app.kubernetes.io/name` is `flux` for both.
 - **On the first install servers may restart a few times**, until the database answers. They do not wait for NATS.
 - **The schema is updated by the servers**, at start, one at a time by an advisory lock, so
   replicas may start together. There is no job to run.

@@ -67,6 +67,15 @@ clientIPHeader: ""
 
 # Other settings of docs/msg.md, as FLUX_...: value
 env: {}
+# The same as Kubernetes has them, for valueFrom.
+extraEnv: []
+
+# Such as the private CA of the database:
+#   extraVolumes: [{ name: db-ca, configMap: { name: db-ca } }]
+#   extraVolumeMounts: [{ name: db-ca, mountPath: /etc/db-ca, readOnly: true }]
+# and in database-url: sslmode=verify-full&sslrootcert=/etc/db-ca/ca.crt
+extraVolumes: []
+extraVolumeMounts: []
 
 shutdown:
   # Seconds. First for the ingress to stop sending clients here, then for requests and
@@ -129,7 +138,11 @@ spread:
   # ScheduleAnyway only prefers it, and may put all on one node. Empty is no rule.
   whenUnsatisfiable: DoNotSchedule
 
+# Of the servers, not of the NATS. For a Prometheus that goes by annotations:
+#   { prometheus.io/scrape: "true", prometheus.io/port: "9464" }
 podAnnotations: {}
+# Servers have app.kubernetes.io/component: server already, and the NATS has `nats`, for a
+# NetworkPolicy to tell them apart.
 podLabels: {}
 nodeSelector: {}
 tolerations: []

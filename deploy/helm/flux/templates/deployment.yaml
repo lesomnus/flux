@@ -102,6 +102,7 @@ spec:
             {{- range $name, $value := $v.env }}
             - { name: {{ $name }}, value: {{ $value | quote }} }
             {{- end }}
+            {{- with $v.extraEnv }}{{ toYaml . | nindent 12 }}{{ end }}
           # It listens once the schema is up to date, which may take minutes in an update that
           # rewrites something. Killed before, it would begin again: so half an hour.
           startupProbe:
@@ -118,15 +119,21 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 6
           resources: {{- toYaml $v.resources | nindent 12 }}
-          {{- if $v.directory.file.existingSecret }}
+          {{- if or $v.directory.file.existingSecret $v.extraVolumeMounts }}
           volumeMounts:
+            {{- if $v.directory.file.existingSecret }}
             # The whole directory, as a subPath would not follow changes.
             - { name: directory, mountPath: /etc/flux, readOnly: true }
+            {{- end }}
+            {{- with $v.extraVolumeMounts }}{{ toYaml . | nindent 12 }}{{ end }}
           {{- end }}
-      {{- if $v.directory.file.existingSecret }}
+      {{- if or $v.directory.file.existingSecret $v.extraVolumes }}
       volumes:
+        {{- if $v.directory.file.existingSecret }}
         - name: directory
           secret: { secretName: {{ $v.directory.file.existingSecret }} }
+        {{- end }}
+        {{- with $v.extraVolumes }}{{ toYaml . | nindent 8 }}{{ end }}
       {{- end }}
       {{- with $v.spread.whenUnsatisfiable }}
       topologySpreadConstraints:
