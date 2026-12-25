@@ -52,6 +52,10 @@ type Board struct {
 	Notifications *control.Notifications `json:"notifications,omitempty"`
 	// Content holds the value of the "content" field.
 	Content *control.Content `json:"content,omitempty"`
+	// MemberRooms holds the value of the "member_rooms" field.
+	MemberRooms *control.MemberRooms `json:"member_rooms,omitempty"`
+	// Direct holds the value of the "direct" field.
+	Direct *control.Direct `json:"direct,omitempty"`
 	// DateUpdated holds the value of the "date_updated" field.
 	DateUpdated time.Time `json:"date_updated,omitempty"`
 	// DateErased holds the value of the "date_erased" field.
@@ -117,6 +121,10 @@ func (*Board) scanValues(columns []string) ([]any, error) {
 			values[i] = entboard.ValueScanner.Notifications.ScanValue()
 		case entboard.FieldContent:
 			values[i] = entboard.ValueScanner.Content.ScanValue()
+		case entboard.FieldMemberRooms:
+			values[i] = entboard.ValueScanner.MemberRooms.ScanValue()
+		case entboard.FieldDirect:
+			values[i] = entboard.ValueScanner.Direct.ScanValue()
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -234,6 +242,18 @@ func (_m *Board) assignValues(columns []string, values []any) error {
 			} else {
 				_m.Content = value
 			}
+		case entboard.FieldMemberRooms:
+			if value, err := entboard.ValueScanner.MemberRooms.FromValue(values[i]); err != nil {
+				return err
+			} else {
+				_m.MemberRooms = value
+			}
+		case entboard.FieldDirect:
+			if value, err := entboard.ValueScanner.Direct.FromValue(values[i]); err != nil {
+				return err
+			} else {
+				_m.Direct = value
+			}
 		case entboard.FieldDateUpdated:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field date_updated", values[i])
@@ -347,6 +367,12 @@ func (_m *Board) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("content=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Content))
+	builder.WriteString(", ")
+	builder.WriteString("member_rooms=")
+	builder.WriteString(fmt.Sprintf("%v", _m.MemberRooms))
+	builder.WriteString(", ")
+	builder.WriteString("direct=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Direct))
 	builder.WriteString(", ")
 	builder.WriteString("date_updated=")
 	builder.WriteString(_m.DateUpdated.Format(time.ANSIC))

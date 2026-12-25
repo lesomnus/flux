@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -213,6 +214,9 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		Files:           files(b.Files),
 		Notifications:   notifications(b.Notifications),
 		Content:         content(b.Content),
+		Access:          named(b.MemberRooms.GetAccess(), "ROOM_ACCESS_"),
+		MemberRooms:     memberRooms(b.MemberRooms),
+		Direct:          direct(b.Direct),
 		AnonymousSecret: secret,
 		Restricted:      restricted(g),
 		Webhooks:        g.Webhooks,
@@ -281,6 +285,27 @@ func content(v *app.Content) *app.DirectoryContent {
 	}
 
 	return o
+}
+
+// memberRooms are nothing for a board of before there were any, as files are.
+func memberRooms(v *app.MemberRooms) *app.DirectoryMemberRooms {
+	return app.DirectoryMemberRooms_builder{Create: named(v.GetCreate(), "ROOM_MAKERS_"), Max: v.GetMax()}.Build()
+}
+
+// direct is nothing for a board of before there was any, as files are.
+func direct(v *app.Direct) *app.DirectoryDirect {
+	return app.DirectoryDirect_builder{
+		From: named(v.GetFrom(), "DIRECT_FROM_"), Anonymous: v.GetAnonymous(), MaxPeople: v.GetMaxPeople(), Staff: named(v.GetStaff(), "DIRECT_STAFF_"),
+	}.Build()
+}
+
+// named is an enum value without its prefix as the message server spells it, and empty
+// for one that is not said.
+func named(v fmt.Stringer, prefix string) string {
+	if v, _ := strings.CutPrefix(v.String(), prefix); v != "UNSPECIFIED" {
+		return strings.ToLower(v)
+	}
+	return ""
 }
 
 // word is an enum value as the message server spells it: WHO_ANYONE is anyone.

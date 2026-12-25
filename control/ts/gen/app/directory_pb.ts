@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app/directory.proto.
  */
 export const file_app_directory: GenFile = /*@__PURE__*/
-  fileDesc("ChNhcHAvZGlyZWN0b3J5LnByb3RvEgRmbHV4IigKGERpcmVjdG9yeUdldFN0YWZmUmVxdWVzdBIMCgRwYXNzGAEgASgJIsUBCg5EaXJlY3RvcnlTdGFmZhIOCgZob2xkZXIYASABKAkSDgoGdGVuYW50GAIgASgJEhAKCG9wZXJhdG9yGAMgASgIEhAKCG1vZGVyYXRlGAQgASgIEhIKCmFkbWluaXN0ZXIYBSABKAgSMAoMZGF0ZV9leHBpcmVkGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxob2xkZXJfYWxpYXMYByABKAkSEwoLaG9sZGVyX25hbWUYCCABKAkiJgoYRGlyZWN0b3J5R2V0Qm9hcmRSZXF1ZXN0EgoKAmlkGAEgASgJIicKGURpcmVjdG9yeUdldFRlbmFudFJlcXVlc3QSCgoCaWQYASABKAkiJQoWRGlyZWN0b3J5R2V0S2V5UmVxdWVzdBILCgNraWQYASABKAkitgQKDkRpcmVjdG9yeUJvYXJkEgoKAmlkGAEgASgJEg4KBnRlbmFudBgCIAEoCRIOCgZwcmVzZXQYAyABKAkSEQoJYW5vbnltaXR5GAQgASgJEhMKC3B1YmxpY19yZWFkGAUgASgIEg0KBXdyaXRlGAYgASgJEg0KBXJlYWN0GAcgASgJEg8KB29yaWdpbnMYCCADKAkSKwoJcmV0ZW50aW9uGAkgASgLMhguZmx1eC5EaXJlY3RvcnlSZXRlbnRpb24SKQoIZmVhdHVyZXMYCiABKAsyFy5mbHV4LkRpcmVjdG9yeUZlYXR1cmVzEhgKEGFub255bW91c19zZWNyZXQYCyABKAwSMAoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIlCgZsaW1pdHMYDiABKAsyFS5mbHV4LkRpcmVjdG9yeUxpbWl0cxItCgptb2RlcmF0aW9uGA8gASgLMhkuZmx1eC5EaXJlY3RvcnlNb2RlcmF0aW9uEiMKBWZpbGVzGBAgASgLMhQuZmx1eC5EaXJlY3RvcnlGaWxlcxISCgpyZXN0cmljdGVkGBEgASgJEhAKCHdlYmhvb2tzGBIgASgIEjMKDW5vdGlmaWNhdGlvbnMYEyABKAsyHC5mbHV4LkRpcmVjdG9yeU5vdGlmaWNhdGlvbnMSJwoHY29udGVudBgUIAEoCzIWLmZsdXguRGlyZWN0b3J5Q29udGVudCKMAQoQRGlyZWN0b3J5Q29udGVudBIOCgZmb3JtYXQYASABKAkSDgoGaW1hZ2VzGAIgASgIEhAKCHByZXZpZXdzGAMgASgNEhYKDnByZXZpZXdfaW1hZ2VzGAQgASgJEg0KBXBvbGxzGAUgASgJEgwKBHZvdGUYBiABKAkSEQoJcmVhY3Rpb25zGAcgAygJIjQKD0RpcmVjdG9yeUxpbWl0cxITCgtwYXJ0aWNpcGFudBgBIAEoCRIMCgRyb29tGAIgASgJImsKE0RpcmVjdG9yeU1vZGVyYXRpb24SDAoEbW9kZRgBIAEoCRIPCgdyZXBvcnRzGAIgASgJEhIKCmhpZGVfYWZ0ZXIYAyABKA0SEQoJbWF4X2xpbmtzGAQgASgNEg4KBnJlcGVhdBgFIAEoCSJUChJEaXJlY3RvcnlSZXRlbnRpb24SFwoPbWF4X2FnZV9zZWNvbmRzGAEgASgNEhIKCm1heF9ldmVudHMYAiABKA0SEQoJbWF4X2J5dGVzGAMgASgDIn4KEURpcmVjdG9yeUZlYXR1cmVzEg4KBnR5cGluZxgBIAEoCBIQCghwcmVzZW5jZRgCIAEoCBIRCglyb29tX2xpc3QYAyABKAgSDQoFZmlsZXMYBCABKAgSDgoGc2VhcmNoGAUgASgIEhUKDW5vdGlmaWNhdGlvbnMYBiABKAgioAEKFkRpcmVjdG9yeU5vdGlmaWNhdGlvbnMSDQoFbGV2ZWwYASABKAkSEwoLYXV0b19mb2xsb3cYAiABKAgSFgoOd2luZG93X3NlY29uZHMYAyABKA0SFQoNcGF1c2Vfc2Vjb25kcxgEIAEoDRINCgVkYWlseRgFIAEoDRIPCgdzbmlwcGV0GAYgASgIEhMKC2RpZ2VzdF9ob3VyGAcgASgNIlUKDkRpcmVjdG9yeUZpbGVzEhEKCW1heF9ieXRlcxgBIAEoAxIRCgltYXhfY291bnQYAiABKA0SDQoFdHlwZXMYAyADKAkSDgoGdXBsb2FkGAQgASgJImwKD0RpcmVjdG9yeVRlbmFudBIKCgJpZBgBIAEoCRINCgVhbGlhcxgCIAEoCRIYChBhbm9ueW1vdXNfc2VjcmV0GAMgASgMEhIKCnJlc3RyaWN0ZWQYBCABKAkSEAoId2ViaG9va3MYBSABKAgiXAoMRGlyZWN0b3J5S2V5EgsKA2tpZBgBIAEoCRIOCgZ0ZW5hbnQYAiABKAkSCwoDYWxnGAMgASgJEhIKCnB1YmxpY19rZXkYBCABKAkSDgoGc2VjcmV0GAUgASgMIkcKGkRpcmVjdG9yeUdldENoYW5nZXNSZXF1ZXN0EikKBXNpbmNlGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ4ChBEaXJlY3RvcnlDaGFuZ2VzEg4KBmJvYXJkcxgBIAMoCRIPCgd0ZW5hbnRzGAIgAygJEgwKBGtleXMYAyADKAkSKAoEbmV4dBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCwoDYWxsGAUgASgIMt8CChBEaXJlY3RvcnlTZXJ2aWNlEkAKCEdldEJvYXJkEh4uZmx1eC5EaXJlY3RvcnlHZXRCb2FyZFJlcXVlc3QaFC5mbHV4LkRpcmVjdG9yeUJvYXJkEkMKCUdldFRlbmFudBIfLmZsdXguRGlyZWN0b3J5R2V0VGVuYW50UmVxdWVzdBoVLmZsdXguRGlyZWN0b3J5VGVuYW50EjoKBkdldEtleRIcLmZsdXguRGlyZWN0b3J5R2V0S2V5UmVxdWVzdBoSLmZsdXguRGlyZWN0b3J5S2V5EkYKCkdldENoYW5nZXMSIC5mbHV4LkRpcmVjdG9yeUdldENoYW5nZXNSZXF1ZXN0GhYuZmx1eC5EaXJlY3RvcnlDaGFuZ2VzEkAKCEdldFN0YWZmEh4uZmx1eC5EaXJlY3RvcnlHZXRTdGFmZlJlcXVlc3QaFC5mbHV4LkRpcmVjdG9yeVN0YWZmQidaIGdpdGh1Yi5jb20vbGVzb21udXMvZmx1eC9jb250cm9skgMCCAJiCGVkaXRpb25zcOgH", [file_google_protobuf_timestamp]);
+  fileDesc("ChNhcHAvZGlyZWN0b3J5LnByb3RvEgRmbHV4IigKGERpcmVjdG9yeUdldFN0YWZmUmVxdWVzdBIMCgRwYXNzGAEgASgJIsUBCg5EaXJlY3RvcnlTdGFmZhIOCgZob2xkZXIYASABKAkSDgoGdGVuYW50GAIgASgJEhAKCG9wZXJhdG9yGAMgASgIEhAKCG1vZGVyYXRlGAQgASgIEhIKCmFkbWluaXN0ZXIYBSABKAgSMAoMZGF0ZV9leHBpcmVkGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxob2xkZXJfYWxpYXMYByABKAkSEwoLaG9sZGVyX25hbWUYCCABKAkiJgoYRGlyZWN0b3J5R2V0Qm9hcmRSZXF1ZXN0EgoKAmlkGAEgASgJIicKGURpcmVjdG9yeUdldFRlbmFudFJlcXVlc3QSCgoCaWQYASABKAkiJQoWRGlyZWN0b3J5R2V0S2V5UmVxdWVzdBILCgNraWQYASABKAkinwUKDkRpcmVjdG9yeUJvYXJkEgoKAmlkGAEgASgJEg4KBnRlbmFudBgCIAEoCRIOCgZwcmVzZXQYAyABKAkSEQoJYW5vbnltaXR5GAQgASgJEhMKC3B1YmxpY19yZWFkGAUgASgIEg0KBXdyaXRlGAYgASgJEg0KBXJlYWN0GAcgASgJEg8KB29yaWdpbnMYCCADKAkSKwoJcmV0ZW50aW9uGAkgASgLMhguZmx1eC5EaXJlY3RvcnlSZXRlbnRpb24SKQoIZmVhdHVyZXMYCiABKAsyFy5mbHV4LkRpcmVjdG9yeUZlYXR1cmVzEhgKEGFub255bW91c19zZWNyZXQYCyABKAwSMAoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIlCgZsaW1pdHMYDiABKAsyFS5mbHV4LkRpcmVjdG9yeUxpbWl0cxItCgptb2RlcmF0aW9uGA8gASgLMhkuZmx1eC5EaXJlY3RvcnlNb2RlcmF0aW9uEiMKBWZpbGVzGBAgASgLMhQuZmx1eC5EaXJlY3RvcnlGaWxlcxISCgpyZXN0cmljdGVkGBEgASgJEhAKCHdlYmhvb2tzGBIgASgIEjMKDW5vdGlmaWNhdGlvbnMYEyABKAsyHC5mbHV4LkRpcmVjdG9yeU5vdGlmaWNhdGlvbnMSJwoHY29udGVudBgUIAEoCzIWLmZsdXguRGlyZWN0b3J5Q29udGVudBIOCgZhY2Nlc3MYFSABKAkSMAoMbWVtYmVyX3Jvb21zGBYgASgLMhouZmx1eC5EaXJlY3RvcnlNZW1iZXJSb29tcxIlCgZkaXJlY3QYFyABKAsyFS5mbHV4LkRpcmVjdG9yeURpcmVjdCKMAQoQRGlyZWN0b3J5Q29udGVudBIOCgZmb3JtYXQYASABKAkSDgoGaW1hZ2VzGAIgASgIEhAKCHByZXZpZXdzGAMgASgNEhYKDnByZXZpZXdfaW1hZ2VzGAQgASgJEg0KBXBvbGxzGAUgASgJEgwKBHZvdGUYBiABKAkSEQoJcmVhY3Rpb25zGAcgAygJIjQKD0RpcmVjdG9yeUxpbWl0cxITCgtwYXJ0aWNpcGFudBgBIAEoCRIMCgRyb29tGAIgASgJImsKE0RpcmVjdG9yeU1vZGVyYXRpb24SDAoEbW9kZRgBIAEoCRIPCgdyZXBvcnRzGAIgASgJEhIKCmhpZGVfYWZ0ZXIYAyABKA0SEQoJbWF4X2xpbmtzGAQgASgNEg4KBnJlcGVhdBgFIAEoCSJUChJEaXJlY3RvcnlSZXRlbnRpb24SFwoPbWF4X2FnZV9zZWNvbmRzGAEgASgNEhIKCm1heF9ldmVudHMYAiABKA0SEQoJbWF4X2J5dGVzGAMgASgDIn4KEURpcmVjdG9yeUZlYXR1cmVzEg4KBnR5cGluZxgBIAEoCBIQCghwcmVzZW5jZRgCIAEoCBIRCglyb29tX2xpc3QYAyABKAgSDQoFZmlsZXMYBCABKAgSDgoGc2VhcmNoGAUgASgIEhUKDW5vdGlmaWNhdGlvbnMYBiABKAgioAEKFkRpcmVjdG9yeU5vdGlmaWNhdGlvbnMSDQoFbGV2ZWwYASABKAkSEwoLYXV0b19mb2xsb3cYAiABKAgSFgoOd2luZG93X3NlY29uZHMYAyABKA0SFQoNcGF1c2Vfc2Vjb25kcxgEIAEoDRINCgVkYWlseRgFIAEoDRIPCgdzbmlwcGV0GAYgASgIEhMKC2RpZ2VzdF9ob3VyGAcgASgNIjMKFERpcmVjdG9yeU1lbWJlclJvb21zEg4KBmNyZWF0ZRgBIAEoCRILCgNtYXgYAiABKA0iVQoPRGlyZWN0b3J5RGlyZWN0EgwKBGZyb20YASABKAkSEQoJYW5vbnltb3VzGAIgASgIEhIKCm1heF9wZW9wbGUYAyABKA0SDQoFc3RhZmYYBCABKAkiVQoORGlyZWN0b3J5RmlsZXMSEQoJbWF4X2J5dGVzGAEgASgDEhEKCW1heF9jb3VudBgCIAEoDRINCgV0eXBlcxgDIAMoCRIOCgZ1cGxvYWQYBCABKAkibAoPRGlyZWN0b3J5VGVuYW50EgoKAmlkGAEgASgJEg0KBWFsaWFzGAIgASgJEhgKEGFub255bW91c19zZWNyZXQYAyABKAwSEgoKcmVzdHJpY3RlZBgEIAEoCRIQCgh3ZWJob29rcxgFIAEoCCJcCgxEaXJlY3RvcnlLZXkSCwoDa2lkGAEgASgJEg4KBnRlbmFudBgCIAEoCRILCgNhbGcYAyABKAkSEgoKcHVibGljX2tleRgEIAEoCRIOCgZzZWNyZXQYBSABKAwiRwoaRGlyZWN0b3J5R2V0Q2hhbmdlc1JlcXVlc3QSKQoFc2luY2UYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIngKEERpcmVjdG9yeUNoYW5nZXMSDgoGYm9hcmRzGAEgAygJEg8KB3RlbmFudHMYAiADKAkSDAoEa2V5cxgDIAMoCRIoCgRuZXh0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBILCgNhbGwYBSABKAgy3wIKEERpcmVjdG9yeVNlcnZpY2USQAoIR2V0Qm9hcmQSHi5mbHV4LkRpcmVjdG9yeUdldEJvYXJkUmVxdWVzdBoULmZsdXguRGlyZWN0b3J5Qm9hcmQSQwoJR2V0VGVuYW50Eh8uZmx1eC5EaXJlY3RvcnlHZXRUZW5hbnRSZXF1ZXN0GhUuZmx1eC5EaXJlY3RvcnlUZW5hbnQSOgoGR2V0S2V5EhwuZmx1eC5EaXJlY3RvcnlHZXRLZXlSZXF1ZXN0GhIuZmx1eC5EaXJlY3RvcnlLZXkSRgoKR2V0Q2hhbmdlcxIgLmZsdXguRGlyZWN0b3J5R2V0Q2hhbmdlc1JlcXVlc3QaFi5mbHV4LkRpcmVjdG9yeUNoYW5nZXMSQAoIR2V0U3RhZmYSHi5mbHV4LkRpcmVjdG9yeUdldFN0YWZmUmVxdWVzdBoULmZsdXguRGlyZWN0b3J5U3RhZmZCJ1ogZ2l0aHViLmNvbS9sZXNvbW51cy9mbHV4L2NvbnRyb2ySAwIIAmIIZWRpdGlvbnNw6Ac", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message flux.DirectoryGetStaffRequest
@@ -256,6 +256,24 @@ export type DirectoryBoard = Message<"flux.DirectoryBoard"> & {
    * @generated from field: flux.DirectoryContent content = 20;
    */
   content?: DirectoryContent | undefined;
+
+  /**
+   * Of rooms that do not say: open, members. Empty for a board of before there were any,
+   * which is open.
+   *
+   * @generated from field: string access = 21;
+   */
+  access: string;
+
+  /**
+   * @generated from field: flux.DirectoryMemberRooms member_rooms = 22;
+   */
+  memberRooms?: DirectoryMemberRooms | undefined;
+
+  /**
+   * @generated from field: flux.DirectoryDirect direct = 23;
+   */
+  direct?: DirectoryDirect | undefined;
 };
 
 /**
@@ -515,6 +533,70 @@ export const DirectoryNotificationsSchema: GenMessage<DirectoryNotifications> = 
   messageDesc(file_app_directory, 11);
 
 /**
+ * Rooms that participants make. 0 and empty are for the message server's defaults.
+ *
+ * @generated from message flux.DirectoryMemberRooms
+ */
+export type DirectoryMemberRooms = Message<"flux.DirectoryMemberRooms"> & {
+  /**
+   * off, anyone, users, writers
+   *
+   * @generated from field: string create = 1;
+   */
+  create: string;
+
+  /**
+   * @generated from field: uint32 max = 2;
+   */
+  max: number;
+};
+
+/**
+ * Describes the message flux.DirectoryMemberRooms.
+ * Use `create(DirectoryMemberRoomsSchema)` to create a new message.
+ */
+export const DirectoryMemberRoomsSchema: GenMessage<DirectoryMemberRooms> = /*@__PURE__*/
+  messageDesc(file_app_directory, 12);
+
+/**
+ * Conversations. 0 and empty are for the message server's defaults.
+ *
+ * @generated from message flux.DirectoryDirect
+ */
+export type DirectoryDirect = Message<"flux.DirectoryDirect"> & {
+  /**
+   * off, users, shared, staff
+   *
+   * @generated from field: string from = 1;
+   */
+  from: string;
+
+  /**
+   * @generated from field: bool anonymous = 2;
+   */
+  anonymous: boolean;
+
+  /**
+   * @generated from field: uint32 max_people = 3;
+   */
+  maxPeople: number;
+
+  /**
+   * reported, all
+   *
+   * @generated from field: string staff = 4;
+   */
+  staff: string;
+};
+
+/**
+ * Describes the message flux.DirectoryDirect.
+ * Use `create(DirectoryDirectSchema)` to create a new message.
+ */
+export const DirectoryDirectSchema: GenMessage<DirectoryDirect> = /*@__PURE__*/
+  messageDesc(file_app_directory, 13);
+
+/**
  * What messages may carry, where the feature is on. 0 and empty are for the message
  * server's defaults.
  *
@@ -549,7 +631,7 @@ export type DirectoryFiles = Message<"flux.DirectoryFiles"> & {
  * Use `create(DirectoryFilesSchema)` to create a new message.
  */
 export const DirectoryFilesSchema: GenMessage<DirectoryFiles> = /*@__PURE__*/
-  messageDesc(file_app_directory, 12);
+  messageDesc(file_app_directory, 14);
 
 /**
  * @generated from message flux.DirectoryTenant
@@ -592,7 +674,7 @@ export type DirectoryTenant = Message<"flux.DirectoryTenant"> & {
  * Use `create(DirectoryTenantSchema)` to create a new message.
  */
 export const DirectoryTenantSchema: GenMessage<DirectoryTenant> = /*@__PURE__*/
-  messageDesc(file_app_directory, 13);
+  messageDesc(file_app_directory, 15);
 
 /**
  * @generated from message flux.DirectoryKey
@@ -635,7 +717,7 @@ export type DirectoryKey = Message<"flux.DirectoryKey"> & {
  * Use `create(DirectoryKeySchema)` to create a new message.
  */
 export const DirectoryKeySchema: GenMessage<DirectoryKey> = /*@__PURE__*/
-  messageDesc(file_app_directory, 14);
+  messageDesc(file_app_directory, 16);
 
 /**
  * @generated from message flux.DirectoryGetChangesRequest
@@ -655,7 +737,7 @@ export type DirectoryGetChangesRequest = Message<"flux.DirectoryGetChangesReques
  * Use `create(DirectoryGetChangesRequestSchema)` to create a new message.
  */
 export const DirectoryGetChangesRequestSchema: GenMessage<DirectoryGetChangesRequest> = /*@__PURE__*/
-  messageDesc(file_app_directory, 15);
+  messageDesc(file_app_directory, 17);
 
 /**
  * @generated from message flux.DirectoryChanges
@@ -694,7 +776,7 @@ export type DirectoryChanges = Message<"flux.DirectoryChanges"> & {
  * Use `create(DirectoryChangesSchema)` to create a new message.
  */
 export const DirectoryChangesSchema: GenMessage<DirectoryChanges> = /*@__PURE__*/
-  messageDesc(file_app_directory, 16);
+  messageDesc(file_app_directory, 18);
 
 /**
  * DirectoryService is what the message server asks: boards, tenants and keys by

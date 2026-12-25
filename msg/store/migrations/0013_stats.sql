@@ -54,6 +54,7 @@ CREATE TABLE stats_days (
 CREATE INDEX stats_days_untrimmed ON stats_days (updated_at) WHERE NOT trimmed;
 CREATE INDEX stats_days_tenants ON stats_days (day) WHERE board = '';
 
+-- No conversations: they are in the totals only.
 CREATE TABLE stats_rooms (
     tenant    text   NOT NULL,
     board     text   NOT NULL,
@@ -73,6 +74,7 @@ CREATE TABLE stats_writers (
     day            date    NOT NULL,
     participant_id text    NOT NULL,
     identified     boolean NOT NULL,
+    -- Without those in conversations, so it may be 0.
     messages       bigint  NOT NULL,
     PRIMARY KEY (tenant, board, day, participant_id)
 );

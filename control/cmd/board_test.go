@@ -97,6 +97,13 @@ func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
 		"six previews":  {Alias: "a", Content: app.Content_builder{Previews: 6}.Build()},
 		"no key":        {Alias: "a", Content: app.Content_builder{Reactions: []string{"+", ""}}.Build()},
 		"a long key":    {Alias: "a", Content: app.Content_builder{Reactions: []string{strings.Repeat("x", 65)}}.Build()},
+		"no access":     {Alias: "a", MemberRooms: app.MemberRooms_builder{Access: 99}.Build()},
+		"no makers":     {Alias: "a", MemberRooms: app.MemberRooms_builder{Create: 99}.Build()},
+		"many rooms":    {Alias: "a", MemberRooms: app.MemberRooms_builder{Max: 10_001}.Build()},
+		"from nobody":   {Alias: "a", Direct: app.Direct_builder{From: 99}.Build()},
+		"one person":    {Alias: "a", Direct: app.Direct_builder{MaxPeople: 1}.Build()},
+		"21 people":     {Alias: "a", Direct: app.Direct_builder{MaxPeople: 21}.Build()},
+		"no staff":      {Alias: "a", Direct: app.Direct_builder{Staff: 99}.Build()},
 		"many keys":     {Alias: "a", Content: app.Content_builder{Reactions: make([]string, 101)}.Build()},
 		"negative max":  {Alias: "a", Retention: app.Retention_builder{MaxBytes: -1}.Build()},
 	} {

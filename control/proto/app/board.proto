@@ -75,6 +75,12 @@ message Board {
   // What messages may have in them. Replaced whole by an Update that names it.
   Content content = 23;
 
+  // Rooms that only their members read. Replaced whole by an Update that names it.
+  MemberRooms member_rooms = 24;
+
+  // Conversations between a few participants. Replaced whole by an Update that names it.
+  Direct direct = 25;
+
   google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
   google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
   google.protobuf.Timestamp date_created = 15 [(orm.field) = {
@@ -322,4 +328,64 @@ message Content {
   // The only keys that may be reacted with, 100 at most of 64 bytes, and `:*:` for all
   // emoji of the board. Empty is any.
   repeated string reactions = 7;
+}
+
+// Who gets to know anything of a room.
+enum RoomAccess {
+  ROOM_ACCESS_UNSPECIFIED = 0;
+  // Whoever reads the board.
+  ROOM_ACCESS_OPEN = 1;
+  // The members of the room, and staff.
+  ROOM_ACCESS_MEMBERS = 2;
+}
+
+// Which participants make rooms for members and look after them.
+enum RoomMakers {
+  ROOM_MAKERS_UNSPECIFIED = 0;
+  ROOM_MAKERS_OFF = 1;
+  ROOM_MAKERS_ANYONE = 2;
+  ROOM_MAKERS_USERS = 3;
+  ROOM_MAKERS_WRITERS = 4;
+}
+
+// MemberRooms is what docs/private-rooms.md says of a board. What is left out of it is
+// filled in.
+message MemberRooms {
+  // Of rooms that do not say. Unsaid is stored as `ROOM_ACCESS_OPEN`.
+  RoomAccess access = 1;
+  // Unsaid is stored as `ROOM_MAKERS_OFF`.
+  RoomMakers create = 2;
+  // How many one participant owns, 10000 at most. 0 is stored as 20.
+  uint32 max = 3;
+}
+
+// Who begins conversations.
+enum DirectFrom {
+  DIRECT_FROM_UNSPECIFIED = 0;
+  DIRECT_FROM_OFF = 1;
+  DIRECT_FROM_USERS = 2;
+  // Users, with whom they share a room for members.
+  DIRECT_FROM_SHARED = 3;
+  DIRECT_FROM_STAFF = 4;
+}
+
+// What staff read of conversations.
+enum DirectStaff {
+  DIRECT_STAFF_UNSPECIFIED = 0;
+  // Messages with open reports and those around them.
+  DIRECT_STAFF_REPORTED = 1;
+  DIRECT_STAFF_ALL = 2;
+}
+
+// Direct is of the conversations of a board. What is left out of it is filled in. They are
+// not end-to-end encrypted, whatever is set here.
+message Direct {
+  // Unsaid is stored as `DIRECT_FROM_OFF`.
+  DirectFrom from = 1;
+  // Whether participants that the site did not vouch for take part.
+  bool anonymous = 2;
+  // In one conversation, 2 to 20. 0 is stored as 8.
+  uint32 max_people = 3;
+  // Unsaid is stored as `DIRECT_STAFF_REPORTED`.
+  DirectStaff staff = 4;
 }

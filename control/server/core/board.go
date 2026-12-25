@@ -27,6 +27,11 @@ const (
 	maxPreviews    = 5
 	maxReactions   = 100
 	maxReactionKey = 64
+
+	// And msg/directory/private.go, which has no bound for the rooms.
+	maxOwnRooms     = 10_000
+	minDirectPeople = 2
+	maxDirectPeople = 20
 )
 
 var aliasPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -82,6 +87,12 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if req.GetContent() == nil {
 		req.SetContent(&app.Content{})
 	}
+	if req.GetMemberRooms() == nil {
+		req.SetMemberRooms(&app.MemberRooms{})
+	}
+	if req.GetDirect() == nil {
+		req.SetDirect(&app.Direct{})
+	}
 
 	if err := alias(req.GetAlias()); err != nil {
 		return nil, err
@@ -108,6 +119,12 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 		return nil, err
 	}
 	if err := content(req.GetContent()); err != nil {
+		return nil, err
+	}
+	if err := memberRooms(req.GetMemberRooms()); err != nil {
+		return nil, err
+	}
+	if err := direct(req.GetDirect()); err != nil {
 		return nil, err
 	}
 
@@ -208,6 +225,18 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 			return nil, err
 		}
 		p.SetContent(v)
+	}
+	if v := req.GetMemberRooms(); v != nil {
+		if err := memberRooms(v); err != nil {
+			return nil, err
+		}
+		p.SetMemberRooms(v)
+	}
+	if v := req.GetDirect(); v != nil {
+		if err := direct(v); err != nil {
+			return nil, err
+		}
+		p.SetDirect(v)
 	}
 	if v := req.GetFeatures(); v != nil {
 		if !v.HasTyping() || !v.HasPresence() {
@@ -387,6 +416,50 @@ func notifications(v *app.Notifications) error {
 		return invalid("notifications.digest_hour: from 0 to 23")
 	}
 
+	return nil
+}
+
+// memberRooms checks and fills in what was left out, as moderation does.
+func memberRooms(v *app.MemberRooms) error {
+	if v.GetAccess() == app.RoomAccess_ROOM_ACCESS_UNSPECIFIED {
+		v.SetAccess(app.RoomAccess_ROOM_ACCESS_OPEN)
+	}
+	if v.GetCreate() == app.RoomMakers_ROOM_MAKERS_UNSPECIFIED {
+		v.SetCreate(app.RoomMakers_ROOM_MAKERS_OFF)
+	}
+	if v.GetMax() == 0 {
+		v.SetMax(20)
+	}
+	switch {
+	case !named(app.RoomAccess_name, int32(v.GetAccess())):
+		return invalid("member_rooms.access: no such access")
+	case !named(app.RoomMakers_name, int32(v.GetCreate())):
+		return invalid("member_rooms.create: nobody such")
+	case v.GetMax() > maxOwnRooms:
+		return invalid("member_rooms.max: %d at most", maxOwnRooms)
+	}
+	return nil
+}
+
+// direct checks and fills in what was left out, as moderation does.
+func direct(v *app.Direct) error {
+	if v.GetFrom() == app.DirectFrom_DIRECT_FROM_UNSPECIFIED {
+		v.SetFrom(app.DirectFrom_DIRECT_FROM_OFF)
+	}
+	if v.GetMaxPeople() == 0 {
+		v.SetMaxPeople(8)
+	}
+	if v.GetStaff() == app.DirectStaff_DIRECT_STAFF_UNSPECIFIED {
+		v.SetStaff(app.DirectStaff_DIRECT_STAFF_REPORTED)
+	}
+	switch {
+	case !named(app.DirectFrom_name, int32(v.GetFrom())):
+		return invalid("direct.from: nobody such")
+	case v.GetMaxPeople() < minDirectPeople || v.GetMaxPeople() > maxDirectPeople:
+		return invalid("direct.max_people: from %d to %d", minDirectPeople, maxDirectPeople)
+	case !named(app.DirectStaff_name, int32(v.GetStaff())):
+		return invalid("direct.staff: no such choice")
+	}
 	return nil
 }
 

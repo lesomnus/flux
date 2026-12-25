@@ -141,6 +141,7 @@ type statsEvent struct {
 	room          int64
 	ts            time.Time
 	typ           string
+	direct        bool // in a conversation
 	reply, poll   bool
 	sender        string
 	kind          session.Kind
@@ -174,7 +175,10 @@ func (t *statsTally) add(e *statsEvent) {
 			if (e.kind == session.KindUser || e.kind == session.KindAnon) && e.sender != erased {
 				w := at(t.writers, statsWriterKey{k, e.sender})
 				w.identified = e.kind == session.KindUser
-				w.messages++
+				// Who only wrote in conversations is among the people, with no messages.
+				if !e.direct {
+					w.messages++
+				}
 			}
 		case TypeReaction:
 			d.Reactions++
@@ -190,7 +194,7 @@ func (t *statsTally) add(e *statsEvent) {
 			}
 		}
 	}
-	if e.typ == TypeMessage || e.typ == TypeReaction {
+	if !e.direct && (e.typ == TypeMessage || e.typ == TypeReaction) {
 		r := at(t.rooms, statsRoomKey{statsKey{e.tenant, e.board, day}, e.room})
 		if e.typ == TypeMessage {
 			r[0]++
@@ -237,7 +241,7 @@ func (s *Store) CountStats(ctx context.Context, ranges []StatsRange) error {
 		}
 
 		rows, err = tx.Query(ctx, `
-			SELECT r.tenant, r.board, r.id, e.ts, e.type, e.thread IS NOT NULL, coalesce(e.extra ? 'poll', false), e.sender_id, e.sender_kind,
+			SELECT r.tenant, r.board, r.id, r.direct > 0, e.ts, e.type, e.thread IS NOT NULL, coalesce(e.extra ? 'poll', false), e.sender_id, e.sender_kind,
 				e.relates_to IS NOT NULL OR coalesce(t.type = 'm.vote', false)
 					OR (e.type = 'm.redaction' AND e.sender_kind = 'staff' AND coalesce(e.content ->> 'reason' = 'expired', false)),
 				t.sender_id, coalesce(f.count, 0), coalesce(f.bytes, 0)
@@ -258,7 +262,7 @@ func (s *Store) CountStats(ctx context.Context, ranges []StatsRange) error {
 		}
 		var e statsEvent
 		if _, err := pgx.ForEachRow(rows, []any{
-			&e.tenant, &e.board, &e.room, &e.ts, &e.typ, &e.reply, &e.poll, &e.sender, &e.kind, &e.quiet, &e.target, &e.files, &e.bytes,
+			&e.tenant, &e.board, &e.room, &e.direct, &e.ts, &e.typ, &e.reply, &e.poll, &e.sender, &e.kind, &e.quiet, &e.target, &e.files, &e.bytes,
 		}, func() error {
 			t.add(&e)
 			return nil
@@ -476,7 +480,7 @@ func (s *Store) TrimStats(ctx context.Context) (more bool, err error) {
 				SELECT room_id FROM stats_rooms WHERE tenant = $1 AND board = $2 AND day = $3::text::date
 				ORDER BY messages DESC, reactions DESC, room_id LIMIT $4)`, k.tenant, k.board, k.day, StatsTop)
 			batch.Queue(`DELETE FROM stats_writers WHERE tenant = $1 AND board = $2 AND day = $3::text::date AND participant_id NOT IN (
-				SELECT participant_id FROM stats_writers WHERE tenant = $1 AND board = $2 AND day = $3::text::date AND identified
+				SELECT participant_id FROM stats_writers WHERE tenant = $1 AND board = $2 AND day = $3::text::date AND identified AND messages > 0
 				ORDER BY messages DESC, participant_id LIMIT $4)`, k.tenant, k.board, k.day, StatsTop)
 			batch.Queue(`UPDATE stats_days SET trimmed = true WHERE tenant = $1 AND board = $2 AND day = $3::text::date`, k.tenant, k.board, k.day)
 			return nil
@@ -626,7 +630,7 @@ func (s *Store) StatsRooms(ctx context.Context, tenant, board string, from, to t
 		SELECT r.board, r.key, v.messages, v.reactions FROM (
 			SELECT room_id, sum(messages)::bigint AS messages, sum(reactions)::bigint AS reactions FROM stats_rooms
 			WHERE tenant = $1 AND ($2 = '' OR board = $2) AND day BETWEEN $3::text::date AND $4::text::date GROUP BY room_id
-		) v JOIN rooms r ON r.id = v.room_id AND r.tenant = $1
+		) v JOIN rooms r ON r.id = v.room_id AND r.tenant = $1 AND r.direct = 0
 		ORDER BY v.messages DESC, v.reactions DESC, r.id LIMIT $5`,
 		tenant, board, from.Format(time.DateOnly), to.Format(time.DateOnly), limit)
 	if err != nil {
@@ -643,12 +647,12 @@ type StatsWriter struct {
 }
 
 // StatsWriters lists the users of a site who wrote the most. Who is anonymous is not in
-// it, nor who was erased.
+// it, nor who was erased, and what they wrote in conversations is not counted.
 func (s *Store) StatsWriters(ctx context.Context, tenant, board string, from, to time.Time, limit int) ([]StatsWriter, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT p.id, CASE WHEN p.kind = 'user' THEN p.subject END, p.name, v.messages FROM (
 			SELECT participant_id, sum(messages)::bigint AS messages FROM stats_writers
-			WHERE tenant = $1 AND board = $2 AND identified AND day BETWEEN $3::text::date AND $4::text::date GROUP BY participant_id
+			WHERE tenant = $1 AND board = $2 AND identified AND messages > 0 AND day BETWEEN $3::text::date AND $4::text::date GROUP BY participant_id
 		) v JOIN participants p ON p.tenant = $1 AND p.id = v.participant_id
 		ORDER BY v.messages DESC, p.id LIMIT $5`,
 		tenant, board, from.Format(time.DateOnly), to.Format(time.DateOnly), limit)

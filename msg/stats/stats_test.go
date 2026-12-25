@@ -450,21 +450,25 @@ func TestOneAtATimeAndInTurns(t *testing.T) {
 	for i := range 5 {
 		e.add(e.room("b", fmt.Sprint(i)), e.who(session.KindAnon, "a"), store.Draft{})
 	}
-	// Short turns get around as well, each from where the last one ended.
+	// Short turns get everywhere as well, each from where the last one ended. The rooms of
+	// other packages' tests are not to be gone around that way.
 	c := New(Config{Store: e.st, Interval: 30 * time.Millisecond, Rooms: 3, Batch: 2})
-	for range 5000 {
-		r, err := c.Tick(t.Context())
-		if err != nil {
+	if err := e.db.QueryRow(t.Context(), `SELECT min(id) - 1 FROM rooms WHERE tenant = $1`, e.tenant).Scan(&c.cursor); err != nil {
+		t.Fatal(err)
+	}
+	turns := 0
+	for ; turns < 1000 && e.sum("b").Messages < 5; turns++ {
+		if _, err := c.Tick(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if r.Round && e.sum("b").Messages == 5 {
-			if at, err := e.st.StatsAsOf(t.Context()); err != nil || at == nil {
-				t.Error(at, err)
-			}
-			return
-		}
 	}
-	t.Errorf("%+v", e.sum("b"))
+	if n := e.sum("b").Messages; n != 5 || turns < 2 {
+		t.Errorf("%d messages in %d turns", n, turns)
+	}
+	e.all()
+	if at, err := e.st.StatsAsOf(t.Context()); err != nil || at == nil {
+		t.Error(at, err)
+	}
 }
 
 func TestBatches(t *testing.T) {
@@ -478,6 +482,63 @@ func TestBatches(t *testing.T) {
 	if want := "1:0-3 | 2:0-10 | 2:10-20 | 2:20-25 3:0-4 | 4:0-9 | "; got != want {
 		t.Error(got)
 	}
+}
+
+// Conversations are in the totals and in no list, neither as rooms nor by who writes in
+// them. A room for members is like any.
+func TestConversations(t *testing.T) {
+	e := start(t)
+	ann, ben, cat := e.who(session.KindUser, "ann"), e.who(session.KindUser, "ben"), e.who(session.KindUser, "cat")
+	dm, club := e.room("b", "~dm-1"), e.room("b", "club")
+	if _, _, err := e.st.OpenDirect(t.Context(), dm, ann, []string{ann.ID, ben.ID}, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	private := directory.RoomMembers
+	if _, err := e.st.SetRoom(t.Context(), club, store.RoomPatch{Access: &private}, "staff"); err != nil {
+		t.Fatal(err)
+	}
+	id := e.add(dm, ann, store.Draft{})
+	like := "+1"
+	e.add(dm, ben, store.Draft{Type: store.TypeReaction, Target: &id, Key: &like})
+	e.add(dm, ben, store.Draft{})
+	e.add(club, ann, store.Draft{})
+	e.add(club, cat, store.Draft{})
+	e.add(club, cat, store.Draft{})
+	e.all()
+	from, to := today.AddDate(0, 0, -1), today.AddDate(0, 0, 1)
+	check := func(when string) {
+		t.Helper()
+		for _, board := range []string{"b", ""} {
+			if c := e.sum(board); c.Messages != 5 || c.Reactions != 1 || c.Users != 3 {
+				t.Errorf("%s, board %q: %+v", when, board, c)
+			}
+			rooms, err := e.st.StatsRooms(t.Context(), e.tenant, board, from, to, 10)
+			if err != nil || len(rooms) != 1 || rooms[0].Room != "club" || rooms[0].Messages != 3 {
+				t.Errorf("%s, board %q: %+v %v", when, board, rooms, err)
+			}
+			writers, err := e.st.StatsWriters(t.Context(), e.tenant, board, from, to, 10)
+			if err != nil || len(writers) != 2 || writers[0].Participant != cat.ID || writers[1].Participant != ann.ID || writers[1].Messages != 1 {
+				t.Errorf("%s, board %q: %+v %v", when, board, writers, err)
+			}
+		}
+	}
+	check("counted")
+	// Who wrote in one first and elsewhere later on the day is the same person.
+	e.add(club, ben, store.Draft{})
+	e.all()
+	if c := e.sum("b"); c.Users != 3 || c.Messages != 6 {
+		t.Errorf("%+v", c)
+	}
+	if n := len(must(e.st.StatsWriters(t.Context(), e.tenant, "b", from, to, 10))); n != 3 {
+		t.Errorf("%d writers", n)
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }
 
 // A million events in 20,000 rooms, to see what a backfill and a turn with nothing to do cost.

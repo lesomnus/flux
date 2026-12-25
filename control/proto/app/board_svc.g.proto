@@ -69,6 +69,8 @@ message BoardAddRequest {
   Files files = 21;
   Notifications notifications = 22;
   Content content = 23;
+  MemberRooms member_rooms = 24;
+  Direct direct = 25;
   google.protobuf.Timestamp date_created = 15;
 }
 
@@ -108,6 +110,8 @@ message BoardSelect {
   bool files = 21;
   bool notifications = 22;
   bool content = 23;
+  bool member_rooms = 24;
+  bool direct = 25;
   bool date_updated = 13;
   bool date_erased = 14;
   bool date_created = 15;
@@ -171,6 +175,18 @@ message BoardPatchRequest {
   // "leave it alone", so no value could have meant NULL. It wins
   // outright: setting both this and content clears.
   bool content_null = 47;
+  MemberRooms member_rooms = 48;
+  // Clear member_rooms instead of writing it.
+  // It takes a field of its own because an unset value already means
+  // "leave it alone", so no value could have meant NULL. It wins
+  // outright: setting both this and member_rooms clears.
+  bool member_rooms_null = 49;
+  Direct direct = 50;
+  // Clear direct instead of writing it.
+  // It takes a field of its own because an unset value already means
+  // "leave it alone", so no value could have meant NULL. It wins
+  // outright: setting both this and direct clears.
+  bool direct_null = 51;
   // The version this update requires the stored date_updated to be.
   // It is a precondition, not a write: the update applies only if the row
   // still holds this value, and the server stamps the new version itself.
@@ -325,4 +341,6 @@ message BoardUpdateRequest {
   Files files = 21;
   Notifications notifications = 22;
   Content content = 23;
+  MemberRooms member_rooms = 24;
+  Direct direct = 25;
 }

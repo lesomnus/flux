@@ -175,6 +175,8 @@ var (
 		{Name: "files", Type: field.TypeJson, Nullable: true},
 		{Name: "notifications", Type: field.TypeJson, Nullable: true},
 		{Name: "content", Type: field.TypeJson, Nullable: true},
+		{Name: "member_rooms", Type: field.TypeJson, Nullable: true},
+		{Name: "direct", Type: field.TypeJson, Nullable: true},
 		{Name: "date_updated", Type: field.TypeTime},
 		{Name: "date_erased", Type: field.TypeTime, Nullable: true},
 		{Name: "date_created", Type: field.TypeTime, Nullable: true},
@@ -188,7 +190,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "board_tenant_tenant",
-				Columns:    []*schema.Column{BoardColumns[20]},
+				Columns:    []*schema.Column{BoardColumns[22]},
 				RefColumns: []*schema.Column{TenantColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -197,17 +199,17 @@ var (
 			{
 				Name:    "board_tenant_page",
 				Unique:  false,
-				Columns: []*schema.Column{BoardColumns[20], BoardColumns[19], BoardColumns[0]},
+				Columns: []*schema.Column{BoardColumns[22], BoardColumns[21], BoardColumns[0]},
 			},
 			{
 				Name:    "board_page",
 				Unique:  false,
-				Columns: []*schema.Column{BoardColumns[19], BoardColumns[0]},
+				Columns: []*schema.Column{BoardColumns[21], BoardColumns[0]},
 			},
 			{
 				Name:    "board_slug",
 				Unique:  true,
-				Columns: []*schema.Column{BoardColumns[1], BoardColumns[20]},
+				Columns: []*schema.Column{BoardColumns[1], BoardColumns[22]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "date_erased IS NULL",
 				},

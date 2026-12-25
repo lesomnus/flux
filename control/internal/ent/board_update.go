@@ -266,6 +266,30 @@ func (_u *BoardUpdate) ClearContent() *BoardUpdate {
 	return _u
 }
 
+// SetMemberRooms sets the "member_rooms" field.
+func (_u *BoardUpdate) SetMemberRooms(v *control.MemberRooms) *BoardUpdate {
+	_u.mutation.SetMemberRooms(v)
+	return _u
+}
+
+// ClearMemberRooms clears the value of the "member_rooms" field.
+func (_u *BoardUpdate) ClearMemberRooms() *BoardUpdate {
+	_u.mutation.ClearMemberRooms()
+	return _u
+}
+
+// SetDirect sets the "direct" field.
+func (_u *BoardUpdate) SetDirect(v *control.Direct) *BoardUpdate {
+	_u.mutation.SetDirect(v)
+	return _u
+}
+
+// ClearDirect clears the value of the "direct" field.
+func (_u *BoardUpdate) ClearDirect() *BoardUpdate {
+	_u.mutation.ClearDirect()
+	return _u
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_u *BoardUpdate) SetDateUpdated(v time.Time) *BoardUpdate {
 	_u.mutation.SetDateUpdated(v)
@@ -546,6 +570,38 @@ func (_u *BoardUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.ContentCleared() {
 		_spec.ClearField(entboard.FieldContent, field.TypeJson)
 	}
+	if value, ok := _u.mutation.MemberRooms(); ok {
+		vv, err := entboard.ValueScanner.MemberRooms.Value(value)
+		if err != nil {
+			return 0, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return 0, err
+		}
+		_spec.SetField(entboard.FieldMemberRooms, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldMemberRooms); ok {
+		_spec.SetField(entboard.FieldMemberRooms, field.TypeJson, e)
+	}
+	if _u.mutation.MemberRoomsCleared() {
+		_spec.ClearField(entboard.FieldMemberRooms, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Direct(); ok {
+		vv, err := entboard.ValueScanner.Direct.Value(value)
+		if err != nil {
+			return 0, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return 0, err
+		}
+		_spec.SetField(entboard.FieldDirect, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldDirect); ok {
+		_spec.SetField(entboard.FieldDirect, field.TypeJson, e)
+	}
+	if _u.mutation.DirectCleared() {
+		_spec.ClearField(entboard.FieldDirect, field.TypeJson)
+	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)
 	}
@@ -819,6 +875,30 @@ func (_u *BoardUpdateOne) SetContent(v *control.Content) *BoardUpdateOne {
 // ClearContent clears the value of the "content" field.
 func (_u *BoardUpdateOne) ClearContent() *BoardUpdateOne {
 	_u.mutation.ClearContent()
+	return _u
+}
+
+// SetMemberRooms sets the "member_rooms" field.
+func (_u *BoardUpdateOne) SetMemberRooms(v *control.MemberRooms) *BoardUpdateOne {
+	_u.mutation.SetMemberRooms(v)
+	return _u
+}
+
+// ClearMemberRooms clears the value of the "member_rooms" field.
+func (_u *BoardUpdateOne) ClearMemberRooms() *BoardUpdateOne {
+	_u.mutation.ClearMemberRooms()
+	return _u
+}
+
+// SetDirect sets the "direct" field.
+func (_u *BoardUpdateOne) SetDirect(v *control.Direct) *BoardUpdateOne {
+	_u.mutation.SetDirect(v)
+	return _u
+}
+
+// ClearDirect clears the value of the "direct" field.
+func (_u *BoardUpdateOne) ClearDirect() *BoardUpdateOne {
+	_u.mutation.ClearDirect()
 	return _u
 }
 
@@ -1131,6 +1211,38 @@ func (_u *BoardUpdateOne) sqlSave(ctx context.Context) (_node *Board, err error)
 	}
 	if _u.mutation.ContentCleared() {
 		_spec.ClearField(entboard.FieldContent, field.TypeJson)
+	}
+	if value, ok := _u.mutation.MemberRooms(); ok {
+		vv, err := entboard.ValueScanner.MemberRooms.Value(value)
+		if err != nil {
+			return nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, err
+		}
+		_spec.SetField(entboard.FieldMemberRooms, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldMemberRooms); ok {
+		_spec.SetField(entboard.FieldMemberRooms, field.TypeJson, e)
+	}
+	if _u.mutation.MemberRoomsCleared() {
+		_spec.ClearField(entboard.FieldMemberRooms, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Direct(); ok {
+		vv, err := entboard.ValueScanner.Direct.Value(value)
+		if err != nil {
+			return nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, err
+		}
+		_spec.SetField(entboard.FieldDirect, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldDirect); ok {
+		_spec.SetField(entboard.FieldDirect, field.TypeJson, e)
+	}
+	if _u.mutation.DirectCleared() {
+		_spec.ClearField(entboard.FieldDirect, field.TypeJson)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

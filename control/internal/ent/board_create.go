@@ -121,6 +121,18 @@ func (_c *BoardCreate) SetContent(v *control.Content) *BoardCreate {
 	return _c
 }
 
+// SetMemberRooms sets the "member_rooms" field.
+func (_c *BoardCreate) SetMemberRooms(v *control.MemberRooms) *BoardCreate {
+	_c.mutation.SetMemberRooms(v)
+	return _c
+}
+
+// SetDirect sets the "direct" field.
+func (_c *BoardCreate) SetDirect(v *control.Direct) *BoardCreate {
+	_c.mutation.SetDirect(v)
+	return _c
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_c *BoardCreate) SetDateUpdated(v time.Time) *BoardCreate {
 	_c.mutation.SetDateUpdated(v)
@@ -415,6 +427,28 @@ func (_c *BoardCreate) createSpec() (*Board, *sqlgraph.CreateSpec, error) {
 		}
 		_spec.SetField(entboard.FieldContent, field.TypeJson, vv)
 		_node.Content = value
+	}
+	if value, ok := _c.mutation.MemberRooms(); ok {
+		vv, err := entboard.ValueScanner.MemberRooms.Value(value)
+		if err != nil {
+			return nil, nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, nil, err
+		}
+		_spec.SetField(entboard.FieldMemberRooms, field.TypeJson, vv)
+		_node.MemberRooms = value
+	}
+	if value, ok := _c.mutation.Direct(); ok {
+		vv, err := entboard.ValueScanner.Direct.Value(value)
+		if err != nil {
+			return nil, nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, nil, err
+		}
+		_spec.SetField(entboard.FieldDirect, field.TypeJson, vv)
+		_node.Direct = value
 	}
 	if value, ok := _c.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

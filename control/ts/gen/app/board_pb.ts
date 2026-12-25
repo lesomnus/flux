@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app/board.proto.
  */
 export const file_app_board: GenFile = /*@__PURE__*/
-  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgiiwcKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSJAoKbW9kZXJhdGlvbhgUIAEoCzIQLmZsdXguTW9kZXJhdGlvbhIaCgVmaWxlcxgVIAEoCzILLmZsdXguRmlsZXMSKgoNbm90aWZpY2F0aW9ucxgWIAEoCzITLmZsdXguTm90aWZpY2F0aW9ucxIeCgdjb250ZW50GBcgASgLMg0uZmx1eC5Db250ZW50EjkKDGRhdGVfdXBkYXRlZBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCB+qCFgOKAQASOAoLZGF0ZV9lcmFzZWQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgfqghYDkgEAEjsKDGRhdGVfY3JlYXRlZBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCCeqCFgVAAYIBADrIAcr8FYYBEgyCAQCKAQCSAQCaAQAaMxILdGVuYW50X3BhZ2UaCgoGdGVuYW50EAIaEAoMZGF0ZV9jcmVhdGVkEA8aBgoCaWQQARogEgRwYWdlGhAKDGRhdGVfY3JlYXRlZBAPGgYKAmlkEAEaHxIEc2x1ZxoJCgVhbGlhcxAEGgoKBnRlbmFudBACMAGKuxY5CAcyMwoSChAKDGRhdGVfY3JlYXRlZBAPCggKBgoCaWQQARoFCgNyZWYaCAoGdGVuYW50IBQoZDoAIhgKB09yaWdpbnMSDQoFaXRlbXMYASADKAkiSwoJUmV0ZW50aW9uEhcKD21heF9hZ2Vfc2Vjb25kcxgBIAEoDRISCgptYXhfZXZlbnRzGAIgASgNEhEKCW1heF9ieXRlcxgDIAEoAyKDAQoIRmVhdHVyZXMSFQoGdHlwaW5nGAEgASgIQgWqAQIIARIXCghwcmVzZW5jZRgCIAEoCEIFqgECCAESEQoJcm9vbV9saXN0GAMgASgIEg0KBWZpbGVzGAQgASgIEg4KBnNlYXJjaBgFIAEoCBIVCg1ub3RpZmljYXRpb25zGAYgASgIIisKBkxpbWl0cxITCgtwYXJ0aWNpcGFudBgBIAEoCRIMCgRyb29tGAIgASgJIokBCgpNb2RlcmF0aW9uEiIKBG1vZGUYASABKA4yFC5mbHV4Lk1vZGVyYXRpb25Nb2RlEiAKB3JlcG9ydHMYAiABKA4yDy5mbHV4LlJlcG9ydGVycxISCgpoaWRlX2FmdGVyGAMgASgNEhEKCW1heF9saW5rcxgEIAEoDRIOCgZyZXBlYXQYBSABKAkiVwoFRmlsZXMSEQoJbWF4X2J5dGVzGAEgASgDEhEKCW1heF9jb3VudBgCIAEoDRINCgV0eXBlcxgDIAMoCRIZCgZ1cGxvYWQYBCABKA4yCS5mbHV4LldobyKqAQoNTm90aWZpY2F0aW9ucxIgCgVsZXZlbBgBIAEoDjIRLmZsdXguTm90aWZ5TGV2ZWwSEwoLYXV0b19mb2xsb3cYAiABKAgSFgoOd2luZG93X3NlY29uZHMYAyABKA0SFQoNcGF1c2Vfc2Vjb25kcxgEIAEoDRINCgVkYWlseRgFIAEoDRIPCgdzbmlwcGV0GAYgASgIEhMKC2RpZ2VzdF9ob3VyGAcgASgNIsQBCgdDb250ZW50EiAKBmZvcm1hdBgBIAEoDjIQLmZsdXguQm9keUZvcm1hdBIOCgZpbWFnZXMYAiABKAgSEAoIcHJldmlld3MYAyABKA0SKwoOcHJldmlld19pbWFnZXMYBCABKA4yEy5mbHV4LlByZXZpZXdJbWFnZXMSHAoFcG9sbHMYBSABKA4yDS5mbHV4LlBvbGxlcnMSFwoEdm90ZRgGIAEoDjIJLmZsdXguV2hvEhEKCXJlYWN0aW9ucxgHIAMoCSpGCgZQcmVzZXQSFgoSUFJFU0VUX1VOU1BFQ0lGSUVEEAASEwoPUFJFU0VUX0NPTU1FTlRTEAESDwoLUFJFU0VUX0NIQVQQAip7CglBbm9ueW1pdHkSGQoVQU5PTllNSVRZX1VOU1BFQ0lGSUVEEAASFAoQQU5PTllNSVRZX1RFTkFOVBABEhMKD0FOT05ZTUlUWV9CT0FSRBACEhUKEUFOT05ZTUlUWV9TRVNTSU9OEAMSEQoNQU5PTllNSVRZX09GRhAEKkoKA1dobxITCg9XSE9fVU5TUEVDSUZJRUQQABIOCgpXSE9fQU5ZT05FEAESDQoJV0hPX1VTRVJTEAISDwoLV0hPX1dSSVRFUlMQAyqtAQoOTW9kZXJhdGlvbk1vZGUSHwobTU9ERVJBVElPTl9NT0RFX1VOU1BFQ0lGSUVEEAASGAoUTU9ERVJBVElPTl9NT0RFX05PTkUQARIiCh5NT0RFUkFUSU9OX01PREVfSE9MRF9BTk9OWU1PVVMQAhIcChhNT0RFUkFUSU9OX01PREVfSE9MRF9BTEwQAxIeChpNT0RFUkFUSU9OX01PREVfSE9MRF9MSU5LUxAEKmQKCVJlcG9ydGVycxIZChVSRVBPUlRFUlNfVU5TUEVDSUZJRUQQABIUChBSRVBPUlRFUlNfQU5ZT05FEAESEwoPUkVQT1JURVJTX1VTRVJTEAISEQoNUkVQT1JURVJTX09GRhADKnIKC05vdGlmeUxldmVsEhwKGE5PVElGWV9MRVZFTF9VTlNQRUNJRklFRBAAEhQKEE5PVElGWV9MRVZFTF9PRkYQARIZChVOT1RJRllfTEVWRUxfTUVOVElPTlMQAhIUChBOT1RJRllfTEVWRUxfQUxMEAMqWgoKQm9keUZvcm1hdBIbChdCT0RZX0ZPUk1BVF9VTlNQRUNJRklFRBAAEhUKEUJPRFlfRk9STUFUX1BMQUlOEAESGAoUQk9EWV9GT1JNQVRfTUFSS0RPV04QAip7Cg1QcmV2aWV3SW1hZ2VzEh4KGlBSRVZJRVdfSU1BR0VTX1VOU1BFQ0lGSUVEEAASFwoTUFJFVklFV19JTUFHRVNfTElOSxABEhgKFFBSRVZJRVdfSU1BR0VTX1BST1hZEAISFwoTUFJFVklFV19JTUFHRVNfTk9ORRADKm8KB1BvbGxlcnMSFwoTUE9MTEVSU19VTlNQRUNJRklFRBAAEg8KC1BPTExFUlNfT0ZGEAESEgoOUE9MTEVSU19BTllPTkUQAhIRCg1QT0xMRVJTX1VTRVJTEAMSEwoPUE9MTEVSU19XUklURVJTEARCJ1ogZ2l0aHViLmNvbS9sZXNvbW51cy9mbHV4L2NvbnRyb2ySAwIIAmIIZWRpdGlvbnNw6Ac", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
+  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgi0gcKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSJAoKbW9kZXJhdGlvbhgUIAEoCzIQLmZsdXguTW9kZXJhdGlvbhIaCgVmaWxlcxgVIAEoCzILLmZsdXguRmlsZXMSKgoNbm90aWZpY2F0aW9ucxgWIAEoCzITLmZsdXguTm90aWZpY2F0aW9ucxIeCgdjb250ZW50GBcgASgLMg0uZmx1eC5Db250ZW50EicKDG1lbWJlcl9yb29tcxgYIAEoCzIRLmZsdXguTWVtYmVyUm9vbXMSHAoGZGlyZWN0GBkgASgLMgwuZmx1eC5EaXJlY3QSOQoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA4oBABI4CgtkYXRlX2VyYXNlZBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCB+qCFgOSAQASOwoMZGF0ZV9jcmVhdGVkGA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIJ6oIWBUABggEAOsgByvwVhgESDIIBAIoBAJIBAJoBABozEgt0ZW5hbnRfcGFnZRoKCgZ0ZW5hbnQQAhoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABGiASBHBhZ2UaEAoMZGF0ZV9jcmVhdGVkEA8aBgoCaWQQARofEgRzbHVnGgkKBWFsaWFzEAQaCgoGdGVuYW50EAIwAYq7FjkIBzIzChIKEAoMZGF0ZV9jcmVhdGVkEA8KCAoGCgJpZBABGgUKA3JlZhoICgZ0ZW5hbnQgFChkOgAiGAoHT3JpZ2lucxINCgVpdGVtcxgBIAMoCSJLCglSZXRlbnRpb24SFwoPbWF4X2FnZV9zZWNvbmRzGAEgASgNEhIKCm1heF9ldmVudHMYAiABKA0SEQoJbWF4X2J5dGVzGAMgASgDIoMBCghGZWF0dXJlcxIVCgZ0eXBpbmcYASABKAhCBaoBAggBEhcKCHByZXNlbmNlGAIgASgIQgWqAQIIARIRCglyb29tX2xpc3QYAyABKAgSDQoFZmlsZXMYBCABKAgSDgoGc2VhcmNoGAUgASgIEhUKDW5vdGlmaWNhdGlvbnMYBiABKAgiKwoGTGltaXRzEhMKC3BhcnRpY2lwYW50GAEgASgJEgwKBHJvb20YAiABKAkiiQEKCk1vZGVyYXRpb24SIgoEbW9kZRgBIAEoDjIULmZsdXguTW9kZXJhdGlvbk1vZGUSIAoHcmVwb3J0cxgCIAEoDjIPLmZsdXguUmVwb3J0ZXJzEhIKCmhpZGVfYWZ0ZXIYAyABKA0SEQoJbWF4X2xpbmtzGAQgASgNEg4KBnJlcGVhdBgFIAEoCSJXCgVGaWxlcxIRCgltYXhfYnl0ZXMYASABKAMSEQoJbWF4X2NvdW50GAIgASgNEg0KBXR5cGVzGAMgAygJEhkKBnVwbG9hZBgEIAEoDjIJLmZsdXguV2hvIqoBCg1Ob3RpZmljYXRpb25zEiAKBWxldmVsGAEgASgOMhEuZmx1eC5Ob3RpZnlMZXZlbBITCgthdXRvX2ZvbGxvdxgCIAEoCBIWCg53aW5kb3dfc2Vjb25kcxgDIAEoDRIVCg1wYXVzZV9zZWNvbmRzGAQgASgNEg0KBWRhaWx5GAUgASgNEg8KB3NuaXBwZXQYBiABKAgSEwoLZGlnZXN0X2hvdXIYByABKA0ixAEKB0NvbnRlbnQSIAoGZm9ybWF0GAEgASgOMhAuZmx1eC5Cb2R5Rm9ybWF0Eg4KBmltYWdlcxgCIAEoCBIQCghwcmV2aWV3cxgDIAEoDRIrCg5wcmV2aWV3X2ltYWdlcxgEIAEoDjITLmZsdXguUHJldmlld0ltYWdlcxIcCgVwb2xscxgFIAEoDjINLmZsdXguUG9sbGVycxIXCgR2b3RlGAYgASgOMgkuZmx1eC5XaG8SEQoJcmVhY3Rpb25zGAcgAygJIl4KC01lbWJlclJvb21zEiAKBmFjY2VzcxgBIAEoDjIQLmZsdXguUm9vbUFjY2VzcxIgCgZjcmVhdGUYAiABKA4yEC5mbHV4LlJvb21NYWtlcnMSCwoDbWF4GAMgASgNInEKBkRpcmVjdBIeCgRmcm9tGAEgASgOMhAuZmx1eC5EaXJlY3RGcm9tEhEKCWFub255bW91cxgCIAEoCBISCgptYXhfcGVvcGxlGAMgASgNEiAKBXN0YWZmGAQgASgOMhEuZmx1eC5EaXJlY3RTdGFmZipGCgZQcmVzZXQSFgoSUFJFU0VUX1VOU1BFQ0lGSUVEEAASEwoPUFJFU0VUX0NPTU1FTlRTEAESDwoLUFJFU0VUX0NIQVQQAip7CglBbm9ueW1pdHkSGQoVQU5PTllNSVRZX1VOU1BFQ0lGSUVEEAASFAoQQU5PTllNSVRZX1RFTkFOVBABEhMKD0FOT05ZTUlUWV9CT0FSRBACEhUKEUFOT05ZTUlUWV9TRVNTSU9OEAMSEQoNQU5PTllNSVRZX09GRhAEKkoKA1dobxITCg9XSE9fVU5TUEVDSUZJRUQQABIOCgpXSE9fQU5ZT05FEAESDQoJV0hPX1VTRVJTEAISDwoLV0hPX1dSSVRFUlMQAyqtAQoOTW9kZXJhdGlvbk1vZGUSHwobTU9ERVJBVElPTl9NT0RFX1VOU1BFQ0lGSUVEEAASGAoUTU9ERVJBVElPTl9NT0RFX05PTkUQARIiCh5NT0RFUkFUSU9OX01PREVfSE9MRF9BTk9OWU1PVVMQAhIcChhNT0RFUkFUSU9OX01PREVfSE9MRF9BTEwQAxIeChpNT0RFUkFUSU9OX01PREVfSE9MRF9MSU5LUxAEKmQKCVJlcG9ydGVycxIZChVSRVBPUlRFUlNfVU5TUEVDSUZJRUQQABIUChBSRVBPUlRFUlNfQU5ZT05FEAESEwoPUkVQT1JURVJTX1VTRVJTEAISEQoNUkVQT1JURVJTX09GRhADKnIKC05vdGlmeUxldmVsEhwKGE5PVElGWV9MRVZFTF9VTlNQRUNJRklFRBAAEhQKEE5PVElGWV9MRVZFTF9PRkYQARIZChVOT1RJRllfTEVWRUxfTUVOVElPTlMQAhIUChBOT1RJRllfTEVWRUxfQUxMEAMqWgoKQm9keUZvcm1hdBIbChdCT0RZX0ZPUk1BVF9VTlNQRUNJRklFRBAAEhUKEUJPRFlfRk9STUFUX1BMQUlOEAESGAoUQk9EWV9GT1JNQVRfTUFSS0RPV04QAip7Cg1QcmV2aWV3SW1hZ2VzEh4KGlBSRVZJRVdfSU1BR0VTX1VOU1BFQ0lGSUVEEAASFwoTUFJFVklFV19JTUFHRVNfTElOSxABEhgKFFBSRVZJRVdfSU1BR0VTX1BST1hZEAISFwoTUFJFVklFV19JTUFHRVNfTk9ORRADKm8KB1BvbGxlcnMSFwoTUE9MTEVSU19VTlNQRUNJRklFRBAAEg8KC1BPTExFUlNfT0ZGEAESEgoOUE9MTEVSU19BTllPTkUQAhIRCg1QT0xMRVJTX1VTRVJTEAMSEwoPUE9MTEVSU19XUklURVJTEAQqWAoKUm9vbUFjY2VzcxIbChdST09NX0FDQ0VTU19VTlNQRUNJRklFRBAAEhQKEFJPT01fQUNDRVNTX09QRU4QARIXChNST09NX0FDQ0VTU19NRU1CRVJTEAIqhgEKClJvb21NYWtlcnMSGwoXUk9PTV9NQUtFUlNfVU5TUEVDSUZJRUQQABITCg9ST09NX01BS0VSU19PRkYQARIWChJST09NX01BS0VSU19BTllPTkUQAhIVChFST09NX01BS0VSU19VU0VSUxADEhcKE1JPT01fTUFLRVJTX1dSSVRFUlMQBCqEAQoKRGlyZWN0RnJvbRIbChdESVJFQ1RfRlJPTV9VTlNQRUNJRklFRBAAEhMKD0RJUkVDVF9GUk9NX09GRhABEhUKEURJUkVDVF9GUk9NX1VTRVJTEAISFgoSRElSRUNUX0ZST01fU0hBUkVEEAMSFQoRRElSRUNUX0ZST01fU1RBRkYQBCpcCgtEaXJlY3RTdGFmZhIcChhESVJFQ1RfU1RBRkZfVU5TUEVDSUZJRUQQABIZChVESVJFQ1RfU1RBRkZfUkVQT1JURUQQARIUChBESVJFQ1RfU1RBRkZfQUxMEAJCJ1ogZ2l0aHViLmNvbS9sZXNvbW51cy9mbHV4L2NvbnRyb2ySAwIIAmIIZWRpdGlvbnNw6Ac", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
 
 /**
  * Board is one place a customer embeds: a comment section, a chat. Its `id`,
@@ -153,6 +153,20 @@ export type Board = Message<"flux.Board"> & {
    * @generated from field: flux.Content content = 23;
    */
   content?: Content | undefined;
+
+  /**
+   * Rooms that only their members read. Replaced whole by an Update that names it.
+   *
+   * @generated from field: flux.MemberRooms member_rooms = 24;
+   */
+  memberRooms?: MemberRooms | undefined;
+
+  /**
+   * Conversations between a few participants. Replaced whole by an Update that names it.
+   *
+   * @generated from field: flux.Direct direct = 25;
+   */
+  direct?: Direct | undefined;
 
   /**
    * @generated from field: google.protobuf.Timestamp date_updated = 13;
@@ -533,6 +547,85 @@ export const ContentSchema: GenMessage<Content> = /*@__PURE__*/
   messageDesc(file_app_board, 8);
 
 /**
+ * MemberRooms is what docs/private-rooms.md says of a board. What is left out of it is
+ * filled in.
+ *
+ * @generated from message flux.MemberRooms
+ */
+export type MemberRooms = Message<"flux.MemberRooms"> & {
+  /**
+   * Of rooms that do not say. Unsaid is stored as `ROOM_ACCESS_OPEN`.
+   *
+   * @generated from field: flux.RoomAccess access = 1;
+   */
+  access: RoomAccess;
+
+  /**
+   * Unsaid is stored as `ROOM_MAKERS_OFF`.
+   *
+   * @generated from field: flux.RoomMakers create = 2;
+   */
+  create: RoomMakers;
+
+  /**
+   * How many one participant owns, 10000 at most. 0 is stored as 20.
+   *
+   * @generated from field: uint32 max = 3;
+   */
+  max: number;
+};
+
+/**
+ * Describes the message flux.MemberRooms.
+ * Use `create(MemberRoomsSchema)` to create a new message.
+ */
+export const MemberRoomsSchema: GenMessage<MemberRooms> = /*@__PURE__*/
+  messageDesc(file_app_board, 9);
+
+/**
+ * Direct is of the conversations of a board. What is left out of it is filled in. They are
+ * not end-to-end encrypted, whatever is set here.
+ *
+ * @generated from message flux.Direct
+ */
+export type Direct = Message<"flux.Direct"> & {
+  /**
+   * Unsaid is stored as `DIRECT_FROM_OFF`.
+   *
+   * @generated from field: flux.DirectFrom from = 1;
+   */
+  from: DirectFrom;
+
+  /**
+   * Whether participants that the site did not vouch for take part.
+   *
+   * @generated from field: bool anonymous = 2;
+   */
+  anonymous: boolean;
+
+  /**
+   * In one conversation, 2 to 20. 0 is stored as 8.
+   *
+   * @generated from field: uint32 max_people = 3;
+   */
+  maxPeople: number;
+
+  /**
+   * Unsaid is stored as `DIRECT_STAFF_REPORTED`.
+   *
+   * @generated from field: flux.DirectStaff staff = 4;
+   */
+  staff: DirectStaff;
+};
+
+/**
+ * Describes the message flux.Direct.
+ * Use `create(DirectSchema)` to create a new message.
+ */
+export const DirectSchema: GenMessage<Direct> = /*@__PURE__*/
+  messageDesc(file_app_board, 10);
+
+/**
  * @generated from enum flux.Preset
  */
 export enum Preset {
@@ -849,4 +942,144 @@ export enum Pollers {
  */
 export const PollersSchema: GenEnum<Pollers> = /*@__PURE__*/
   enumDesc(file_app_board, 8);
+
+/**
+ * Who gets to know anything of a room.
+ *
+ * @generated from enum flux.RoomAccess
+ */
+export enum RoomAccess {
+  /**
+   * @generated from enum value: ROOM_ACCESS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Whoever reads the board.
+   *
+   * @generated from enum value: ROOM_ACCESS_OPEN = 1;
+   */
+  OPEN = 1,
+
+  /**
+   * The members of the room, and staff.
+   *
+   * @generated from enum value: ROOM_ACCESS_MEMBERS = 2;
+   */
+  MEMBERS = 2,
+}
+
+/**
+ * Describes the enum flux.RoomAccess.
+ */
+export const RoomAccessSchema: GenEnum<RoomAccess> = /*@__PURE__*/
+  enumDesc(file_app_board, 9);
+
+/**
+ * Which participants make rooms for members and look after them.
+ *
+ * @generated from enum flux.RoomMakers
+ */
+export enum RoomMakers {
+  /**
+   * @generated from enum value: ROOM_MAKERS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ROOM_MAKERS_OFF = 1;
+   */
+  OFF = 1,
+
+  /**
+   * @generated from enum value: ROOM_MAKERS_ANYONE = 2;
+   */
+  ANYONE = 2,
+
+  /**
+   * @generated from enum value: ROOM_MAKERS_USERS = 3;
+   */
+  USERS = 3,
+
+  /**
+   * @generated from enum value: ROOM_MAKERS_WRITERS = 4;
+   */
+  WRITERS = 4,
+}
+
+/**
+ * Describes the enum flux.RoomMakers.
+ */
+export const RoomMakersSchema: GenEnum<RoomMakers> = /*@__PURE__*/
+  enumDesc(file_app_board, 10);
+
+/**
+ * Who begins conversations.
+ *
+ * @generated from enum flux.DirectFrom
+ */
+export enum DirectFrom {
+  /**
+   * @generated from enum value: DIRECT_FROM_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: DIRECT_FROM_OFF = 1;
+   */
+  OFF = 1,
+
+  /**
+   * @generated from enum value: DIRECT_FROM_USERS = 2;
+   */
+  USERS = 2,
+
+  /**
+   * Users, with whom they share a room for members.
+   *
+   * @generated from enum value: DIRECT_FROM_SHARED = 3;
+   */
+  SHARED = 3,
+
+  /**
+   * @generated from enum value: DIRECT_FROM_STAFF = 4;
+   */
+  STAFF = 4,
+}
+
+/**
+ * Describes the enum flux.DirectFrom.
+ */
+export const DirectFromSchema: GenEnum<DirectFrom> = /*@__PURE__*/
+  enumDesc(file_app_board, 11);
+
+/**
+ * What staff read of conversations.
+ *
+ * @generated from enum flux.DirectStaff
+ */
+export enum DirectStaff {
+  /**
+   * @generated from enum value: DIRECT_STAFF_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Messages with open reports and those around them.
+   *
+   * @generated from enum value: DIRECT_STAFF_REPORTED = 1;
+   */
+  REPORTED = 1,
+
+  /**
+   * @generated from enum value: DIRECT_STAFF_ALL = 2;
+   */
+  ALL = 2,
+}
+
+/**
+ * Describes the enum flux.DirectStaff.
+ */
+export const DirectStaffSchema: GenEnum<DirectStaff> = /*@__PURE__*/
+  enumDesc(file_app_board, 12);
 

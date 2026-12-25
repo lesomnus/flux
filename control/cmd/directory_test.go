@@ -94,6 +94,9 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(map[string]any{"maxBytes": "10485760", "maxCount": 10.0, "types": []any{"image/*", "audio/*", "video/*", "application/pdf", "text/plain"}, "upload": "users"}, v["files"])
 	u.Equal(map[string]any{"level": "all", "autoFollow": false, "windowSeconds": 60.0, "pauseSeconds": 600.0, "daily": 20.0, "snippet": false, "digestHour": 0.0}, v["notifications"])
 	u.Equal(map[string]any{"format": "plain", "images": false, "previews": 0.0, "previewImages": "link", "polls": "off", "vote": "users", "reactions": []any{}}, v["content"])
+	u.Equal("open", v["access"])
+	u.Equal(map[string]any{"create": "off", "max": 20.0}, v["memberRooms"])
+	u.Equal(map[string]any{"from": "off", "anonymous": false, "maxPeople": 8.0, "staff": "reported"}, v["direct"])
 	u.Equal(map[string]any{"participant": "10/s:3", "room": ""}, v["limits"])
 	secret, err := base64.StdEncoding.DecodeString(v["anonymousSecret"].(string))
 	u.NoError(err)
@@ -114,7 +117,7 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	_, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
 	u.Equal(v["moderation"], v2["moderation"])
 	// And so is a board of before there was moderation, whose column is null.
-	_, err = u.s.Db.Exec("UPDATE board SET moderation = NULL, limits = NULL, files = NULL, notifications = NULL, content = NULL")
+	_, err = u.s.Db.Exec("UPDATE board SET moderation = NULL, limits = NULL, files = NULL, notifications = NULL, content = NULL, member_rooms = NULL, direct = NULL")
 	u.NoError(err)
 	code, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
 	u.Equal(200, code)
@@ -123,11 +126,16 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(map[string]any{"maxBytes": "0", "maxCount": 0.0, "types": []any{}, "upload": ""}, v2["files"])
 	u.Equal(map[string]any{"level": "", "autoFollow": false, "windowSeconds": 0.0, "pauseSeconds": 0.0, "daily": 0.0, "snippet": false, "digestHour": 0.0}, v2["notifications"])
 	u.Equal(map[string]any{"format": "", "images": false, "previews": 0.0, "previewImages": "", "polls": "", "vote": "", "reactions": []any{}}, v2["content"])
+	u.Equal("", v2["access"])
+	u.Equal(map[string]any{"create": "", "max": 0.0}, v2["memberRooms"])
+	u.Equal(map[string]any{"from": "", "anonymous": false, "maxPeople": 0.0, "staff": ""}, v2["direct"])
 
 	_, err = u.app.Board().Update(as(t, "@acme/admin"), app.BoardUpdateRequest_builder{
 		Ref: by, Features: app.Features_builder{Files: true, Search: true, Notifications: true}.Build(),
 		Files:         app.Files_builder{MaxBytes: 5 << 30, MaxCount: 1, Types: []string{"Image/PNG", "*/*"}, Upload: app.Who_WHO_ANYONE}.Build(),
 		Notifications: app.Notifications_builder{Level: app.NotifyLevel_NOTIFY_LEVEL_MENTIONS, AutoFollow: true, WindowSeconds: 5, Snippet: true, DigestHour: 23}.Build(),
+		MemberRooms:   app.MemberRooms_builder{Access: app.RoomAccess_ROOM_ACCESS_MEMBERS, Create: app.RoomMakers_ROOM_MAKERS_WRITERS, Max: 3}.Build(),
+		Direct:        app.Direct_builder{From: app.DirectFrom_DIRECT_FROM_SHARED, Anonymous: true, MaxPeople: 2, Staff: app.DirectStaff_DIRECT_STAFF_ALL}.Build(),
 		Content: app.Content_builder{Format: app.BodyFormat_BODY_FORMAT_MARKDOWN, Images: true, Previews: 5, PreviewImages: app.PreviewImages_PREVIEW_IMAGES_PROXY,
 			Polls: app.Pollers_POLLERS_ANYONE, Vote: app.Who_WHO_WRITERS, Reactions: []string{"👍", ":*:"}}.Build(),
 	}.Build())
@@ -137,6 +145,9 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(map[string]any{"maxBytes": "5368709120", "maxCount": 1.0, "types": []any{"image/png", "*/*"}, "upload": "anyone"}, v2["files"])
 	u.Equal(map[string]any{"level": "mentions", "autoFollow": true, "windowSeconds": 5.0, "pauseSeconds": 600.0, "daily": 20.0, "snippet": true, "digestHour": 23.0}, v2["notifications"])
 	u.Equal(map[string]any{"format": "markdown", "images": true, "previews": 5.0, "previewImages": "proxy", "polls": "anyone", "vote": "writers", "reactions": []any{"👍", ":*:"}}, v2["content"])
+	u.Equal("members", v2["access"])
+	u.Equal(map[string]any{"create": "writers", "max": 3.0}, v2["memberRooms"])
+	u.Equal(map[string]any{"from": "shared", "anonymous": true, "maxPeople": 2.0, "staff": "all"}, v2["direct"])
 
 	_, tenant := d.get("GetTenant", `{"id":"`+u.acme.String()+`"}`)
 	u.Equal(v["anonymousSecret"], tenant["anonymousSecret"])

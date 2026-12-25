@@ -52,6 +52,16 @@ is counted the same way from their tables.
   a line of days, and never as a sum.
 - Searches are not counted by board. How many a server had is in `flux_searches_total`.
 
+## Private rooms and conversations
+
+- **A room for members** ([private-rooms.md](private-rooms.md)) is like any: it is in the totals and, by name, among the
+  busiest rooms. Staff can read it anyway.
+- **A conversation is in the totals only.** Its messages, reactions, files and people count, by board and by
+  tenant. It is never among the busiest rooms, and what somebody wrote in conversations does not
+  count in the list of who wrote the most: who writes nowhere else is not in it. This does not depend on `direct.staff`.
+- So the messages of the lists may add up to less than the total. On a board where nobody but two people writes, the
+  totals are theirs, and nothing here hides that.
+
 ## Whose names are in it
 
 The lists of who wrote the most have users of the site only, with the id that the site gave

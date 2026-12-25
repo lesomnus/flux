@@ -51,6 +51,12 @@ func (e *Board) Proto() *control.Board {
 	if e.Content != nil {
 		x.SetContent(e.Content)
 	}
+	if e.MemberRooms != nil {
+		x.SetMemberRooms(e.MemberRooms)
+	}
+	if e.Direct != nil {
+		x.SetDirect(e.Direct)
+	}
 	x.SetDateUpdated(timestamppb.New(e.DateUpdated))
 	if e.DateErased != nil {
 		x.SetDateErased(timestamppb.New(*e.DateErased))
