@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/webhook"
 )
@@ -162,6 +163,33 @@ func TestImportTellsNobody(t *testing.T) {
 	ev := e.want(200, "GET", roomPath("found", "old")+"/events", "", nil)["events"].([]any)[0].(obj)
 	if ev["mentions"].([]any)[0] != me {
 		t.Error(ev)
+	}
+}
+
+// Mentions, answers and followed rooms: none of it is news when it is history.
+func TestImportNotifiesNobody(t *testing.T) {
+	e := startNotify(t, func(n *directory.Notifications) { n.AutoFollow = true })
+	e.want(200, "POST", e.of(e.a, "/webhooks"), e.admin, obj{"url": "https://hooks.example/x", "kinds": []string{webhook.Notify, webhook.NotifyDigest}})
+	me, ann := e.whoami("chat", "ann")
+	e.subscribe("chat", ann)
+	mine := e.post("chat", "old", ann, "from before")
+	e.follow("chat", "old", ann, true)
+	a := obj{"kind": "anon", "id": "a", "name": "A"}
+	e.importTo(200, "chat", "new", ndjson(
+		old(1, "m.message", a, "body", "you there", "mentions", []string{me}),
+	))
+	answer := old(2, "m.message", a, "body", "an answer", "reply_to", mine, "mentions", []string{me})
+	answer["event"].(obj)["ts"] = time.Now() // what is before the room's last would be refused
+	e.importTo(200, "chat", "old", ndjson(answer))
+	e.quiet(0)
+	if n := e.scalar(`SELECT (SELECT count(*) FROM notices) + (SELECT count(*) FROM digests) + (SELECT count(*) FROM deliveries)
+		+ (SELECT count(*) FROM follows WHERE participant_id <> $1)`, me); n != 0 {
+		t.Error("something is to be told", n)
+	}
+	// And somebody who writes there is news.
+	e.post("chat", "old", e.user("chat", "ben"), "hello")
+	if got := e.next(1); got.Data["reason"] != "follow" {
+		t.Error(got)
 	}
 }
 

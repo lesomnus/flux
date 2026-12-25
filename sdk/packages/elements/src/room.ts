@@ -14,6 +14,7 @@ import {
 	type SessionSnapshot,
 } from '@lesomnus/flux';
 import { FluxElement } from './base.ts';
+import { Bell } from './bell.ts';
 import { Composer, picture } from './composer.ts';
 import { type Child, h, type VNode } from './dom.ts';
 import type { Strings } from './strings.ts';
@@ -55,6 +56,8 @@ export abstract class RoomElement extends FluxElement {
 	protected opened: string | null = null;
 	/** @internal Counts what a drawn message shows besides itself. */
 	protected version = 0;
+	/** @internal */
+	protected readonly bell = new Bell(this);
 	/** The one that is asked about before it is deleted. */
 	#sure: string | null = null;
 	#problem: FluxError | null = null;
@@ -98,6 +101,9 @@ export abstract class RoomElement extends FluxElement {
 			this.#hush = undefined;
 			this.#came = [];
 		});
+		this.bell.start(flux, room);
+		this.onStop(() => this.bell.stop());
+		void this.push; // so that a browser that was turned on before stays so
 		this.watch(room.state);
 		this.watch(flux.session);
 		this.fresh = this.initial !== null && room.prime(this.initial);
@@ -111,6 +117,7 @@ export abstract class RoomElement extends FluxElement {
 		if (!this.inRoom) return;
 		this.state = this.inRoom.state.getSnapshot();
 		this.session = this.flux?.session.getSnapshot() ?? this.session;
+		this.bell.look();
 	}
 
 	/** @internal */
@@ -147,7 +154,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal Does something, and shows the error when it fails. */
-	protected act(work: Promise<unknown> | undefined): void {
+	act(work: Promise<unknown> | undefined): void {
 		this.#problem = null;
 		this.version++;
 		work?.then(
@@ -163,7 +170,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal Has a screen reader say it. */
-	protected say(text: string): void {
+	say(text: string): void {
 		this.#said = { n: this.#said.n + 1, text };
 		this.update();
 	}

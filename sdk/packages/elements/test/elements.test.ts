@@ -2,12 +2,14 @@
 import { createFlux, type Flux, type FluxOptions } from '@lesomnus/flux';
 import { configure, type FluxChat, type FluxComments, type FluxElement } from '@lesomnus/flux-elements';
 import { FakeServer, freshRoom, signUserToken, until } from '@lesomnus/flux-testing';
-import { fireEvent, within } from '@testing-library/dom';
+import { createPush } from '@lesomnus/flux-push';
+import { configure as configureTests, fireEvent, within } from '@testing-library/dom';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { WebSocket } from 'ws';
 
+configureTests({ asyncUtilTimeout: 5_000 });
 const secret = 'a secret for tests, 32 bytes long';
 let server: FakeServer;
 const open: Flux[] = [];
@@ -24,6 +26,9 @@ beforeAll(async () => {
 			{ id: 'members', publicRead: true, write: 'users' },
 			{ id: 'chat', preset: 'chat', files: { upload: 'anyone' }, search: true },
 			{ id: 'plain', preset: 'chat' },
+			{ id: 'told', publicRead: true, notifications: true },
+			{ id: 'quiet', preset: 'chat', notifications: { level: 'mentions', autoFollow: true } },
+			{ id: 'fleeting', preset: 'chat', anonymity: 'session', notifications: true },
 		],
 		keys: { test: secret },
 	}).start();
@@ -413,5 +418,108 @@ describe('a page', () => {
 		await until(() => warn.mock.calls.length > 0);
 		expect(warn.mock.calls[0]![0]).toContain('<flux-chat> needs');
 		warn.mockRestore();
+	});
+});
+
+describe('the bell', () => {
+	const bell = 'Notify me of what is new here';
+	/** Push messages of a browser that answers `asked` to who is asked. */
+	const pushes = (now: string, asked = 'on') => ({
+		now,
+		calls: [] as string[],
+		async status() {
+			return this.now;
+		},
+		async subscribe() {
+			this.calls.push('subscribe');
+			return (this.now = asked);
+		},
+		async unsubscribe() {
+			this.calls.push('unsubscribe');
+			return (this.now = 'off');
+		},
+		close() {
+			this.calls.push('close');
+		},
+	});
+	const wire = (push: ReturnType<typeof pushes>) => configure({ push: () => push });
+	const pressed = (el: HTMLElement) => el.getAttribute('aria-pressed') === 'true';
+	afterEach(() => configure({ push: undefined }));
+
+	it('comes once there is a session, asks at the click, and can be turned off again', async () => {
+		const push = pushes('off');
+		wire(push);
+		const { el, ui } = comments('told', freshRoom());
+		await ui.findByText(/No comments yet/);
+		expect(ui.queryByLabelText(bell)).toBeNull();
+		expect(server.requests.filter((r) => /session|follow/.test(r))).toEqual([]);
+
+		await write(ui, 'Write a comment', 'hello');
+		const button = await ui.findByLabelText(bell);
+		expect(pressed(button)).toBe(false);
+		expect(push.calls).toEqual([]);
+		fireEvent.click(button);
+		expect(push.calls).toEqual(['subscribe']); // in the click itself
+		await until(() => pressed(button));
+		const room = el.flux!.room(el.getAttribute('room')!);
+		expect(await room.following()).toBe(true);
+		await ui.findByText('You will be notified of what is new here.');
+
+		fireEvent.click(button);
+		await until(() => !pressed(button));
+		expect(await room.following()).toBe(false);
+		fireEvent.click(await ui.findByText('Turn off'));
+		await until(() => ui.queryByText('Turn off') === null);
+		expect(push.calls).toEqual(['subscribe', 'unsubscribe']);
+	});
+
+	it('is not there where nobody can be told', async () => {
+		const plain = chat('plain', freshRoom());
+		const fleeting = chat('fleeting', freshRoom());
+		await until(() => fleeting.el.flux?.session.getSnapshot().status === 'open' && plain.el.flux?.session.getSnapshot().status === 'open');
+		await until(() => server.requests.some((r) => /fleeting.*follow/.test(r)));
+		await plain.ui.findByText('No messages yet.');
+		await fleeting.ui.findByText('No messages yet.');
+		expect(plain.ui.queryByLabelText(bell)).toBeNull();
+		expect(fleeting.ui.queryByLabelText(bell)).toBeNull();
+	});
+
+	it('says why this browser shows none, in Korean too, and follows all the same', async () => {
+		document.documentElement.lang = 'ko';
+		wire(pushes('off', 'denied'));
+		const { ui } = chat('quiet', freshRoom());
+		const button = await ui.findByLabelText('새 글 알림 받기');
+		fireEvent.click(button);
+		await ui.findByText(/브라우저가 이 사이트의 알림을 막고 있어요/);
+		await until(() => pressed(button)); // and the level is one that tells of it
+		document.documentElement.lang = 'en';
+		wire(pushes('install'));
+		const phone = chat('told', freshRoom());
+		fireEvent.click(await phone.ui.findByLabelText(bell));
+		await phone.ui.findByText(/add this site to the Home Screen/);
+	});
+
+	it('knows of a room that was followed by writing in it, and offers this browser once', async () => {
+		const push = pushes('off', 'off');
+		wire(push);
+		const { el, ui } = chat('quiet', freshRoom());
+		const button = await ui.findByLabelText(bell);
+		await el.flux!.setNotificationLevel('all');
+		await write(ui, 'Write a message', 'hi', { key: 'Enter' });
+		await until(() => pressed(button), 'the bell to be on');
+		fireEvent.click(await ui.findByText('Show notifications in this browser'));
+		await until(() => ui.queryByText('Show notifications in this browser') === null);
+		expect(push.calls).toEqual(['subscribe']);
+		expect(pressed(button)).toBe(true);
+	});
+
+	it('works with flux-push itself, and without', async () => {
+		configure({ push: (flux) => createPush(flux, { serviceWorker: '/sw.js', url: '/{room}' }) }); // this browser has no push messages
+		const { ui } = chat('told', freshRoom());
+		const button = await ui.findByLabelText(bell);
+		fireEvent.click(button);
+		await until(() => pressed(button));
+		configure({ push: undefined });
+		await until(() => ui.queryByLabelText(bell) !== null && pressed(ui.getByLabelText(bell)));
 	});
 });

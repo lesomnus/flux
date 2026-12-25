@@ -90,6 +90,7 @@ export class FluxChat extends RoomElement {
 		if (mine) {
 			this.#stuck = true;
 			this.#line = 0;
+			this.bell.wrote();
 		} else if (event.body) {
 			this.arrived(`${this.nameOf(event.sender)}: ${event.body}`, 'arrived');
 		}
@@ -291,6 +292,7 @@ export class FluxChat extends RoomElement {
 					h('span', { class: 'grow', part: 'title' }, this.#title()),
 					h('span', { key: 'here', class: 'muted small' }, !away && here !== null && this.t('here', { n: this.number(here) })),
 					h('span', { key: 'away', class: 'muted small', role: 'status' }, away && this.t('reconnecting')),
+					this.bell.button(),
 					finds &&
 						h(
 							'button',
@@ -307,6 +309,7 @@ export class FluxChat extends RoomElement {
 							icon(this.#search ? 'M6 6l12 12M18 6 6 18' : 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16.2 16.2 20.5 20.5'),
 						),
 				),
+				this.bell.line(),
 				this.#search ? this.#found(this.#search) : [this.#pins(), this.#stage()],
 				h('div', { key: 'typing', class: 'typing', part: 'typing' }, typing.length > 0 && line),
 				h('div', { key: 'foot', class: 'foot' }, this.notes(), this.form()),

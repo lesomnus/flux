@@ -137,6 +137,7 @@ export class FluxComments extends RoomElement {
 		this.#initial = null; // it lacks this
 		this.say(this.t(event.held ? 'postedHeld' : 'posted'));
 		this.tell('flux-message', { event, mine: true });
+		this.bell.wrote();
 	}
 
 	/** @internal */
@@ -212,6 +213,7 @@ export class FluxComments extends RoomElement {
 						{ id: 'title', class: 'grow', part: 'title' },
 						this.getAttribute('label') ?? (n === undefined ? this.t('comments', { n: '' }).trim() : this.many('commentsOne', 'comments', n)),
 					),
+					this.bell.button(),
 					h(
 						'select',
 						{
@@ -226,6 +228,7 @@ export class FluxComments extends RoomElement {
 						ORDERS.map((o) => h('option', { key: o, value: o }, this.t(o === 'new' ? 'sortNew' : o === 'old' ? 'sortOld' : 'sortTop'))),
 					),
 				),
+				this.bell.line(),
 				this.form(),
 				h('div', { key: 'notes' }, this.notes()),
 				list.error && this.#failure(() => void this.refresh()),

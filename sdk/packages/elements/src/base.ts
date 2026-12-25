@@ -1,4 +1,5 @@
 import { createFlux, type Flux, type FluxOptions, type Store } from '@lesomnus/flux';
+import type { PushLike } from './bell.ts';
 import { adopt, type Child, patch } from './dom.ts';
 import { en, fill, ko, type Strings } from './strings.ts';
 import { css } from './style.ts';
@@ -14,6 +15,12 @@ export interface Defaults {
 	name?: string;
 	/** Texts to use in place of the built-in ones. */
 	strings?: Partial<Strings>;
+	/**
+	 * Push messages for who presses the bell, made of `@lesomnus/flux-push`:
+	 * `(flux) => createPush(flux, { … })`. Without it the bell only follows the room, for boards
+	 * whose site is told by a webhook.
+	 */
+	push?: ((flux: Flux) => PushLike) | undefined;
 }
 
 // `<script src="…" data-url="…" data-board="…">` says it for the page. A module has no such script.
@@ -34,6 +41,7 @@ interface Shared {
 	flux: Flux;
 	place: string;
 	uses: number;
+	push?: { by: Defaults['push']; made: PushLike | null };
 	end?: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -68,6 +76,7 @@ function release(shared: Shared): void {
 	if (--shared.uses > 0) return;
 	shared.end = setTimeout(() => {
 		for (const [k, c] of clients) if (c === shared) clients.delete(k);
+		shared.push?.made?.close?.();
 		shared.flux.close();
 	}, KEEP_MS);
 }
@@ -180,6 +189,23 @@ export abstract class FluxElement extends Base {
 	/** The client this element uses, for what it does not do itself; null while it is not in a page or not set up. */
 	get flux(): Flux | null {
 		return this.#shared?.flux ?? null;
+	}
+
+	/** @internal One for each client, since it goes by who the visitor is. */
+	get push(): PushLike | null {
+		const shared = this.#shared;
+		const by = defaults.push;
+		if (!shared || !by) return null;
+		if (shared.push?.by !== by) {
+			shared.push?.made?.close?.();
+			shared.push = { by, made: null };
+			try {
+				shared.push.made = by(shared.flux);
+			} catch (error) {
+				console.error(error);
+			}
+		}
+		return shared.push.made;
 	}
 
 	/** Asks for the token again: call it when the visitor signed in or out. */

@@ -92,8 +92,28 @@ two customers on one site need two directories, since each customer has a key of
 
 [`sdk/examples/push`](../sdk/examples/push) is a whole page. For the follow button and the
 settings there are `room.follow()`, `flux.setNotificationLevel()`, and in React
-`useFollow(room)` and `useNotificationPrefs()`. The tags `<flux-comments>` and `<flux-chat>` have no
-button for it yet; put your own beside them.
+`useFollow(room)` and `useNotificationPrefs()`. The tags have a bell of their own:
+
+### The bell of `<flux-comments>` and `<flux-chat>`
+
+Where the board has the feature, a bell in the header follows the room, and stops. To have it turn push
+messages on too, hand the tags a `createPush`; they do not depend on the package otherwise:
+
+```ts
+import { configure } from '@lesomnus/flux-elements';
+import { createPush } from '@lesomnus/flux-push';
+
+configure({ push: (flux) => createPush(flux, { serviceWorker: '/flux-push/flux-push-sw.js', url: '/posts/{room}#{event}' }) });
+```
+
+- The browser asks the visitor at the first press, never before. What it answers is said below the title: that it blocks
+  them, or that an iPhone wants the site on the Home Screen first.
+- Pressing it sets the visitor's `level` to `all` when it was another, for the whole board, since following a room
+  tells of nothing otherwise. Pressing it again only stops following this room: replies and mentions still come, and
+  a button that shows then turns this browser off.
+- Without `push` it only follows. That is enough when your server is told by a webhook; if not, hide it with
+  `flux-comments::part(bell) { display: none }`, `flux-chat` likewise.
+- It shows once the visitor has a session. Somebody who never was on a page of comments gets one when they begin to write.
 
 ### Which browsers
 

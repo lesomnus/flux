@@ -37,7 +37,7 @@ install. They are ESM only.
 | ![live comments, with a button for two new ones](packages/elements/docs/comments-live-light.png) | ![a search in the chat](packages/elements/docs/search-en-light.png) |
 
 The script is `dist/flux-elements.iife.js` of `@lesomnus/flux-elements`, one file with the
-client in it, 41 kB with gzip. `dist/flux-elements.js` is the same as a module;
+client in it, 43 kB with gzip. `dist/flux-elements.js` is the same as a module;
 `import '@lesomnus/flux-elements'` in a bundler shares the client with the rest of the
 page's code. [`examples/embed`](examples/embed/index.html) is a page with all three.
 
@@ -352,6 +352,9 @@ function Settings() {
 Without React: `room.following()`, `room.follow()`, `room.unfollow()`, `flux.follows()`,
 `flux.notificationPrefs()` and `flux.setNotificationLevel()`. Two components that ask about the same room do not
 hear of each other, and with `autoFollow` the first message in a room follows it at the server: call `refresh()`.
+
+The tags have a bell in their header for it, which turns push messages on too with
+`configure({ push: (flux) => createPush(flux, { … }) })`: [docs/notifications.md](../docs/notifications.md#the-bell-of-flux-comments-and-flux-chat).
 
 ## Moderation
 
