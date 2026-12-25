@@ -169,16 +169,19 @@ type Member struct {
 	Name     *string       `json:"name"`
 	Role     string        `json:"role"`
 	JoinedAt time.Time     `json:"joined_at"`
+	// User is Subject on boards that show it, which is the site's own id of a user.
+	User    string `json:"user,omitempty"`
+	Subject string `json:"-"`
 }
 
 func scanMember(row pgx.CollectableRow) (v Member, err error) {
-	err = row.Scan(&v.ID, &v.Kind, &v.Name, &v.Role, &v.JoinedAt)
+	err = row.Scan(&v.ID, &v.Kind, &v.Name, &v.Subject, &v.Role, &v.JoinedAt)
 	v.JoinedAt = v.JoinedAt.UTC()
 	return v, err
 }
 
 const (
-	memberColumns = `m.participant_id, p.kind, p.name, m.role, m.joined_at`
+	memberColumns = `m.participant_id, p.kind, p.name, CASE WHEN p.kind = 'user' THEN p.subject ELSE '' END, m.role, m.joined_at`
 	fromMembers   = ` FROM room_members m LEFT JOIN participants p ON p.tenant = m.tenant AND p.id = m.participant_id `
 )
 
@@ -219,7 +222,7 @@ func (s *Store) PeopleOf(ctx context.Context, tenant string, rooms []int64) (map
 		room int64
 		m    Member
 	)
-	_, err = pgx.ForEachRow(rows, []any{&room, &m.ID, &m.Kind, &m.Name, &m.Role, &m.JoinedAt}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&room, &m.ID, &m.Kind, &m.Name, &m.Subject, &m.Role, &m.JoinedAt}, func() error {
 		v := m
 		v.JoinedAt = v.JoinedAt.UTC()
 		out[room] = append(out[room], v)

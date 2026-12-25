@@ -117,6 +117,7 @@ boards:
     limits: { participant: "off", room: "off" }
     anonymity: tenant
     features: { typing: true, presence: true, room_list: true, search: true }
+    user_ids: true
     member_rooms: { create: anyone, max: 2 }
     direct: { from: users, anonymous: true, max_people: 3, staff: all }
   - id: closed

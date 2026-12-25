@@ -22,6 +22,11 @@ export interface Participant {
 	readonly kind: 'anon' | 'user' | 'staff' | 'system';
 	/** Display name; empty when they have none. For somebody whose data was erased see {@link isErased}. */
 	readonly name: string;
+	/**
+	 * The site's own id of a `user`, the `sub` of their token, on boards with `user_ids`: it is how a page finds
+	 * its own profile of them. Absent on other boards and of everybody else.
+	 */
+	readonly user?: string;
 	/** The picture of a `system` one, an `https:` URL. */
 	readonly avatar?: string;
 	/** `writer`, `moderator`. Only filled for the session's own participant. */

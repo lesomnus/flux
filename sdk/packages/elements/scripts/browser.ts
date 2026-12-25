@@ -586,6 +586,39 @@ step('a chat of thousands');
 	script.change = (js) => js;
 }
 step('colours of an older browser');
+// Pictures of who writes, from the site: one that is there, one that is not, an element, and one that the policy refuses.
+{
+	for (const [sub, name] of [['ada', 'Ada'], ['ghost', 'Grace'], ['drawn', 'Linus'], ['away', 'Vint']] as const) await who('known', sub, name).flux.room('faces').send(`from ${name}`);
+	script.images = "'self'";
+	const page = await open('<flux-comments board="known" room="faces" sort="old"></flux-comments>');
+	const refused: string[] = [];
+	page.on('console', (m: any) => m.text().includes('img-src') && refused.push(m.text()));
+	await page.locator('flux-comments .avatar').nth(3).waitFor();
+	await page.evaluate(() => {
+		const star = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+		star.setAttribute('viewBox', '0 0 10 10');
+		star.append(document.createElementNS(star.namespaceURI, 'circle'));
+		(star.firstChild as Element).setAttribute('r', '9');
+		(window as any).FluxElements.configure({
+			avatarFor: async ({ user }: { user?: string }) => (user === 'drawn' ? star : user === 'away' ? 'http://127.0.0.1:9/a.png' : `/people/${user}.svg`),
+		});
+	});
+	await page.waitForFunction(() => {
+		const faces = [...document.querySelector('flux-comments')!.shadowRoot!.querySelectorAll('.avatar')];
+		return faces.map((a) => (a instanceof HTMLImageElement ? (a.naturalWidth > 0 ? 'picture' : 'wait') : (a.firstElementChild?.localName ?? a.textContent))).join() === 'picture,G,svg,V';
+	});
+	const sizes = await page.evaluate(() => [...document.querySelector('flux-comments')!.shadowRoot!.querySelectorAll('.avatar')].map((a) => `${a.getBoundingClientRect().width}x${a.getBoundingClientRect().height}`));
+	assert.deepEqual(new Set(sizes), new Set(['32x32']), 'a picture is as large as the letter');
+	await accessible(page, 'pictures of who writes');
+	await page.locator('flux-comments').screenshot({ path: `${more}/faces.png` });
+	await page.context().close();
+	script.images = '';
+	// The refusal is what this is about, and the only thing that was wrong.
+	const mine = problems.filter((p) => /127\.0\.0\.1:9\//.test(p));
+	assert.ok(mine.length + refused.length > 0, 'the policy refused one');
+	for (const p of mine) problems.splice(problems.indexOf(p), 1);
+}
+step('pictures of who writes');
 // What a page loads, and when.
 {
 	const names = () => loaded.splice(0).map((f) => f.replace(/^flux-elements\.|\.js$/g, '')).join(' ');

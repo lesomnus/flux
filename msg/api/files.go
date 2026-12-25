@@ -212,9 +212,11 @@ func fileNames(fs []store.File) string {
 	return strings.Join(names, "\n")
 }
 
-// link gives the files of events their URLs. It comes after [store.Event.Conceal]: who
-// still sees the files of a message that is held may have them.
+// link gives the files of events their URLs, and their senders what the board shows of
+// them. It comes after [store.Event.Conceal]: who still sees the files of a message that is
+// held may have them.
 func (s *Server) link(ctx context.Context, b *directory.Board, room string, es ...*store.Event) {
+	s.nameSenders(ctx, b, es...)
 	if s.Files == nil || !slices.ContainsFunc(es, func(e *store.Event) bool { return e != nil && len(e.Files) > 0 }) {
 		return
 	}

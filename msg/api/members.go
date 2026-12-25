@@ -130,7 +130,11 @@ func (s *Server) peopleOf(ctx context.Context, q *request, rooms []store.ListedR
 			ids = append(ids, rooms[i].ID)
 		}
 	}
-	return s.Store.PeopleOf(ctx, q.key.Tenant, ids)
+	people, err := s.Store.PeopleOf(ctx, q.key.Tenant, ids)
+	for _, ms := range people {
+		nameMembers(q.board, ms)
+	}
+	return people, err
 }
 
 // memberIn is what the caller is in a room of a list, which has only those it is let in to.
@@ -339,7 +343,7 @@ func (s *Server) listMembers(ctx context.Context, _ http.ResponseWriter, r *http
 		return nil, err
 	}
 	rows, next, err := s.Store.Members(ctx, q.key, r.URL.Query().Get("cursor"), limit)
-	return page("members", rows, next, err)
+	return page("members", nameMembers(q.board, rows), next, err)
 }
 
 func checkRole(role string) error {
@@ -482,7 +486,7 @@ func (s *Server) openDirect(ctx context.Context, w http.ResponseWriter, r *http.
 			return nil, refuse("forbidden", "staff begins the conversations of the board")
 		}
 	}
-	return s.beginDirect(ctx, q.key, me, people, rules.From == directory.AccessShared, "")
+	return s.beginDirect(ctx, q.board, q.key, me, people, rules.From == directory.AccessShared, "")
 }
 
 func (s *Server) checkDirect(b *directory.Board, people []string) error {
@@ -495,7 +499,7 @@ func (s *Server) checkDirect(b *directory.Board, people []string) error {
 	return nil
 }
 
-func (s *Server) beginDirect(ctx context.Context, k store.RoomKey, by *session.Participant, people []string, shared bool, actor string) (any, error) {
+func (s *Server) beginDirect(ctx context.Context, b *directory.Board, k store.RoomKey, by *session.Participant, people []string, shared bool, actor string) (any, error) {
 	created, joined, err := s.Store.OpenDirect(ctx, k, by, people, shared, actor)
 	if err != nil {
 		return nil, err
@@ -509,7 +513,7 @@ func (s *Server) beginDirect(ctx context.Context, k store.RoomKey, by *session.P
 		return nil, err
 	}
 	in, err := s.Store.PeopleOf(ctx, k.Tenant, []int64{room.ID})
-	return map[string]any{"room": k.Room, "created": created, "people": in[room.ID]}, err
+	return map[string]any{"room": k.Room, "created": created, "people": nameMembers(b, in[room.ID])}, err
 }
 
 func (s *Server) listBlocks(ctx context.Context, _ http.ResponseWriter, r *http.Request, q *request) (any, error) {
@@ -577,7 +581,7 @@ func (s *Server) adminMembers(ctx context.Context, c *staffCall) (any, error) {
 		return nil, err
 	}
 	rows, next, err := s.Store.Members(ctx, k, c.URL.Query().Get("cursor"), limit)
-	return page("members", rows, next, err)
+	return page("members", nameMembers(c.board, rows), next, err)
 }
 
 const (
@@ -650,7 +654,7 @@ func (s *Server) adminDirect(ctx context.Context, c *staffCall) (any, error) {
 		return nil, err
 	}
 	k := store.RoomKey{Tenant: c.tenant, Board: c.board.ID, Room: directRoom(c.board, people)}
-	return s.beginDirect(ctx, k, nil, people, false, c.caller.String())
+	return s.beginDirect(ctx, c.board, k, nil, people, false, c.caller.String())
 }
 
 // hidesDirect reports whether staff read of the room only what was reported.

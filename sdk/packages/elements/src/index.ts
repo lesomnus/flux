@@ -4,7 +4,7 @@ import { FluxComments } from './comments.ts';
 import { FluxCount } from './count.ts';
 import { FluxDirects } from './directs.ts';
 
-export { configure, type Defaults, FluxElement } from './base.ts';
+export { type Author, type Avatar, type AvatarFor, configure, type Defaults, FluxElement } from './base.ts';
 export type { PushLike } from './bell.ts';
 export { en, ko, type Strings } from './strings.ts';
 export { FluxChat, FluxComments, FluxCount, FluxDirects };

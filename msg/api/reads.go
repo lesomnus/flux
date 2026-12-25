@@ -168,6 +168,11 @@ func (s *Server) getMentions(r *http.Request, q *request) (any, error) {
 		return nil, refuse("forbidden", "the session has no participant")
 	}
 	found, next, err := s.Store.Mentions(r.Context(), q.key.Tenant, q.key.Board, store.ReaderOf(q.board, q.sess), r.URL.Query().Get("cursor"), limit)
+	es := make([]*store.Event, len(found))
+	for i, m := range found {
+		es[i] = m.Event
+	}
+	s.nameSenders(r.Context(), q.board, es...) // all with one query
 	for _, m := range found {
 		m.Event.Conceal(p.ID)
 		s.link(r.Context(), q.board, m.Room, m.Event)

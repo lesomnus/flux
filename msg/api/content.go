@@ -242,6 +242,11 @@ func (s *Server) getVotes(_ http.ResponseWriter, r *http.Request, q *request) (a
 	if rows == nil {
 		rows = []store.ListedVote{}
 	}
+	who := make([]*store.Sender, len(rows))
+	for i := range rows {
+		who[i] = &rows[i].Participant
+	}
+	s.nameUsers(r.Context(), q.board, who...)
 	return page("votes", rows, next, err)
 }
 

@@ -452,7 +452,7 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 	c.srv.hub.people.move(c, personOf(s))
 	c.stay(ctx, b, s)
 	c.timer.Reset(time.Until(s.ExpiresAt))
-	c.enqueue(encode(readyFrame{Op: "ready", Participant: s.Participant, ExpiresAt: s.ExpiresAt, ExpiresIn: secondsLeft(s.ExpiresAt)}))
+	c.enqueue(encode(readyFrame{Op: "ready", Participant: asSelf(b, s.Participant), ExpiresAt: s.ExpiresAt, ExpiresIn: secondsLeft(s.ExpiresAt)}))
 	return nil
 }
 
@@ -588,7 +588,7 @@ func (c *conn) typing(ctx context.Context, f *clientFrame, q *request) error {
 	if in, err := c.srv.admit(ctx, q); err != nil || in.shadowed || c.srv.proven(in, guard) != nil {
 		return nil
 	}
-	if err := c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On); err != nil {
+	if err := c.srv.hub.publishTyping(ctx, q.key, asSelf(q.board, q.participant()), f.On); err != nil {
 		c.srv.Log.Debug("typing not published", "error", err) // it may be lost
 	}
 	return nil

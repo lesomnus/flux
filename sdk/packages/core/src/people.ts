@@ -15,6 +15,8 @@ export interface Member {
 	/** Null, as is `name`, for somebody who was never here. */
 	readonly kind: Participant['kind'] | null;
 	readonly name: string | null;
+	/** The site's own id of a `user`, on boards with `user_ids`: see {@link Participant.user}. */
+	readonly user?: string;
 	readonly role: MemberRole;
 	readonly joinedAt: string;
 }
@@ -62,6 +64,7 @@ export interface WireMember {
 	id: string;
 	kind: Member['kind'];
 	name: string | null;
+	user?: string;
 	role: MemberRole;
 	joined_at: string;
 }

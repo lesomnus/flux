@@ -159,6 +159,7 @@ func (s *Server) hold(ctx context.Context, k store.RoomKey, from *session.Partic
 	}
 	if dup {
 		s.linkFiles(k.Board, false, h.Event)
+		s.nameSendersOn(ctx, k.Board, h.Event)
 		return h.Event, true, nil
 	}
 	s.tellHeld(ctx, k, h.Event, cause)
@@ -168,6 +169,7 @@ func (s *Server) hold(ctx context.Context, k store.RoomKey, from *session.Partic
 func (s *Server) tellHeld(ctx context.Context, k store.RoomKey, e *store.Event, cause string) {
 	s.metrics.held.Inc(cause)
 	s.linkFiles(k.Board, false, e)
+	s.nameSendersOn(ctx, k.Board, e)
 	s.notice(ctx, k, webhook.MessageHeld, map[string]any{"event": e, "cause": cause})
 }
 
@@ -181,6 +183,7 @@ func (s *Server) withdraw(ctx context.Context, q *request, d store.Draft, notFou
 	if e == nil {
 		return nil, false, notFound
 	}
+	s.nameSenders(ctx, q.board, e)
 	if e.Shadow { // to its sender it was in the log
 		s.tellOwn(ctx, q.key, e)
 		return e, false, nil

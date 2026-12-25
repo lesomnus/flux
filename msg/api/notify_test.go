@@ -54,7 +54,7 @@ func runNotify(a *adminEnv, change func(n *directory.Notifications), run bool, b
 		Store: e.api.Store, Directory: e.api.Directory, Log: e.api.Log, Contact: "mailto:ops@example.com",
 		Hosts: []string{"*"}, Private: true, Poll: 20 * time.Millisecond, Retries: []time.Duration{time.Millisecond, time.Millisecond},
 	})
-	e.api.Push.Use(push.Ways{Present: e.api.present.ask, Link: e.api.roomLinks(context.Background())})
+	e.api.Push.Use(push.Ways{Present: e.api.present.ask, Link: e.api.shown(context.Background())})
 	if run {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})

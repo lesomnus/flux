@@ -253,6 +253,7 @@ func (s *Server) eventsBy(ctx context.Context, c *staffCall, id, cursor string, 
 	for _, p := range rows {
 		p.Event.ShowResults()
 		s.linkFiles(p.Board, false, p.Event)
+		s.nameSendersOn(ctx, p.Board, p.Event)
 	}
 	return rows, next, err
 }

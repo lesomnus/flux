@@ -159,6 +159,7 @@ boards:
     preset: comments         # or chat
     anonymity: board         # tenant, board, session or off
     public_read: false       # reading without a session
+    user_ids: false          # whoever reads gets the `sub` of your users with what they write; see security.md
     write: anyone            # anyone, users or writers
     react: anyone
     pin: writers             # or moderators: who pins, of those who may write
@@ -365,7 +366,7 @@ secrets into the backups of the message database, if only for who has that key.
   sees every tenant. `boards` of such `staff` are ids of the control plane, UUIDs; a pass is always for
   the whole tenant.
 - What a control plane does not know of a board, one of an earlier version, is the default:
-  the rates above, no `room_list`, no `moderation`, and no [private rooms](private-rooms.md).
+  the rates above, no `room_list`, no `user_ids`, no `moderation`, and no [private rooms](private-rooms.md).
 - A board there has its `features`, `files` and `search` among them, and the rules for its
   files, `maxBytes`, `maxCount`, `types` and `upload`, where what is absent is the
   default. Files take a store here as well, `FLUX_FILES`.

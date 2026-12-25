@@ -90,7 +90,7 @@ robot, from the first letter typed. For a captcha give `configure()` a `captcha`
 one thing more: `container`, an empty element in your page, inside the tag, to put the widget into. It shows above the text,
 in the slot `captcha`.
 
-`userToken` and `strings` are properties of each element, too, as are `live` and `plain`
+`userToken`, `strings` and [`avatarFor`](#pictures-of-who-writes) are properties of each element, too, as are `live` and `plain`
 for frameworks that set those, and `flux` on it is its client. `flux-count`, with `{ count }`, says when the number changes. A
 `<a slot="sign-in" href="/login">` inside a tag takes the place of "Sign in to write here."
 
@@ -102,6 +102,57 @@ rest there are parts: `flux-chat::part(message)`, `mine`, `mentioned`, `author`,
 `files`, `file`, `image`, `reaction`, `button`, `submit`, `composer`, `input`, `uploads`, `people`, `notice`,
 `error`, `header`, `title`, `list`; of comments `comments`, `sort`, `replies`, `fresh`; of the chat `chat`, `log`, `pins`,
 `divider`, `jump`, `typing`, `found`; and `count`.
+
+### Pictures of who writes
+
+flux keeps no pictures: next to a name there is its first letter. Your site has them, and `avatarFor` finds them. It takes two things.
+
+1. **The board says who somebody is at your site**: `user_ids: true`, next to `public_read` in the
+   [directory file](../docs/msg.md#the-directory-file). A sender has `user` then, the `sub` of the token that your backend signed for them.
+   It is off by default, since **whoever reads the board reads these ids**. Leave it off where they are not for everybody, such as e-mail addresses.
+2. **The page turns it into a picture**, here with the profiles that the site has anyway:
+
+```js
+// on the site's backend, next to the route for tokens of "Who the visitor is", which has `sub: req.user.id`
+app.get('/api/people/:id', async (req, res) => {
+	if (!req.user) return res.sendStatus(401);
+	const person = await profiles.find(req.params.id);
+	if (!person) return res.sendStatus(404);
+	res.set('Cache-Control', 'private, max-age=300').json({ photo: person.photo }); // "/photos/42.jpg", or null
+});
+```
+
+```js
+// on the page
+FluxElements.configure({
+	userToken: async () => (await fetch('/api/flux-token')).text(),
+	avatarFor: async ({ user }) => {
+		if (!user) return null; // anonymous, staff or a bot
+		const res = await fetch(`/api/people/${encodeURIComponent(user)}`);
+		return res.ok ? (await res.json()).photo : null;
+	},
+});
+```
+
+Where the address follows from the id that is all of it: `` avatarFor: ({ user }) => user && `/photos/${encodeURIComponent(user)}.jpg` ``.
+
+- It gets `{ id, kind, name, user }` and returns the address of a picture, an element (or any node) to put there, nothing for what is there
+  without it, or a promise of one of these. The letter is there until the promise is kept.
+- It is a property of each element too: `document.querySelector('flux-chat').avatarFor = fn`. What the element has goes before `configure()`.
+  It is used for messages, for the members of a room and for conversations.
+- **Each person is asked about once** for each element, whatever came of it, for as long as the element is there. Another function
+  begins anew, so in a framework pass the same one each time, and not one made while drawing. For many people at once, collect the ids of
+  a moment in your function and fetch them together.
+- An error, a picture that does not load and an address that is not `http:`, `https:` or `data:image/` leave the letter. A relative
+  address is one of the page.
+- An element is copied for each message, without its listeners. It is in the shadow tree, so the styles of your page do not reach it: use its
+  `style`, or an element that brings its own. Screen readers pass over it, as the name is next to it, so put no link or button there.
+- The part is `avatar` in any case: `flux-comments::part(avatar) { border-radius: 4px }`.
+- A Content-Security-Policy needs the pictures' origin in `img-src` (`'self'` for the ones above, `data:` for such addresses), and
+  the profiles' in `connect-src`. What it refuses shows as the letter.
+- Pictures are asked for without a `Referer`. Who wrote and was erased is not asked about.
+
+With the client or the hooks and your own screens it is `message.sender.user`.
 
 ### Markup, polls and emoji
 

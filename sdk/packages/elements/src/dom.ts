@@ -32,7 +32,10 @@ export function patch(parent: Node, children: Child[]): void {
 			if (was !== c) {
 				drawn.set(el, c);
 				// A <select> takes its value once its options are there.
-				patch(el, c.children);
+				const { node: given } = c.props;
+				if (!given) patch(el, c.children);
+				// A copy, since the page gave it once and it may be in many places.
+				else if (given !== was?.props.node) el.replaceChildren(given.cloneNode(true));
 				dress(el, was?.props ?? {}, c.props);
 				if (!was || adopted.delete(el)) c.props.ref?.(el);
 			}
@@ -76,7 +79,7 @@ function named<T>(items: readonly T[], of: (x: T) => [string, string | undefined
 
 function dress(el: HTMLElement, was: Props, now: Props): void {
 	for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) {
-		if (k === 'key' || k === 'ref') continue;
+		if (k === 'key' || k === 'ref' || k === 'node') continue;
 		const v = now[k];
 		if (live.has(k)) {
 			// Compared with what is there, which the visitor may have changed.

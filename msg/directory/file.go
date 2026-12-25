@@ -129,6 +129,7 @@ type fileDoc struct {
 		Preset     Preset    `yaml:"preset"`
 		Anonymity  Anonymity `yaml:"anonymity"`
 		PublicRead bool      `yaml:"public_read"`
+		UserIDs    bool      `yaml:"user_ids"`
 		Write      Access    `yaml:"write"`
 		React      Access    `yaml:"react"`
 		Pin        Access    `yaml:"pin"`
@@ -234,7 +235,7 @@ func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
 	for _, d := range doc.Boards {
 		b := &Board{
 			ID: d.ID, Tenant: d.Tenant, Preset: d.Preset, Anonymity: d.Anonymity,
-			PublicRead: d.PublicRead, Write: d.Write, React: d.React, Pin: d.Pin, Origins: d.Origins,
+			PublicRead: d.PublicRead, UserIDs: d.UserIDs, Write: d.Write, React: d.React, Pin: d.Pin, Origins: d.Origins,
 			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation, Files: d.Files,
 			Access: d.Access, MemberRooms: d.MemberRooms, Direct: d.Direct,
 			Notifications: d.Notifications, Content: d.Content, Guard: d.Guard,

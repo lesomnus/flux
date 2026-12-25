@@ -18,6 +18,8 @@ export interface FakeBoard {
 	react?: Policy;
 	anonymity?: 'tenant' | 'board' | 'session' | 'off';
 	publicRead?: boolean;
+	/** Whether readers get the site's own ids of its users. */
+	userIds?: boolean;
 	typing?: boolean;
 	presence?: boolean;
 	/** Whether all of its rooms may be listed. */
@@ -84,6 +86,8 @@ interface Participant {
 	id: string;
 	kind: 'anon' | 'user' | 'staff' | 'system';
 	name: string;
+	/** The site's own id of a user. It leaves by `named` alone, which knows whether the board shows it. */
+	user?: string;
 	avatar?: string;
 	roles: string[];
 }
@@ -103,7 +107,7 @@ interface Event {
 	seq: number;
 	type: string;
 	ts: string;
-	sender: { id: string; kind: string; name: string; avatar?: string };
+	sender: { id: string; kind: string; name: string; user?: string; avatar?: string };
 	body: string | null;
 	content: unknown;
 	target: string | null;
@@ -136,7 +140,7 @@ interface Ballot {
 	closes_at: string | null;
 	closed: boolean;
 	/** By participant, the last one last. */
-	votes: Record<string, { id: string; options: number[]; at: string; participant: { id: string; kind: string; name: string } }>;
+	votes: Record<string, { id: string; options: number[]; at: string; participant: { id: string; kind: string; name: string; user?: string } }>;
 }
 
 export interface FakeEmoji {
@@ -589,10 +593,13 @@ export class FakeServer {
 		}
 	}
 
-	#peopleOf(key: string): object[] {
+	#peopleOf(board: FakeBoard, key: string): object[] {
 		return [...(this.#members.get(key) ?? [])]
 			.sort(([x], [y]) => (x < y ? -1 : 1))
-			.map(([id, m]) => ({ id, kind: this.#known.get(id)?.kind ?? null, name: this.#known.get(id)?.name ?? null, role: m.role, joined_at: m.since }));
+			.map(([id, m]) => {
+				const { kind = null, name = null, user } = this.#known.get(id) ?? {};
+				return named(board, { id, kind, name, ...(user === undefined ? {} : { user }), role: m.role, joined_at: m.since });
+			});
 	}
 
 	/** What a room says about who is in it. */
@@ -603,7 +610,7 @@ export class FakeServer {
 		return {
 			access: inside ? 'members' : 'open', history, title,
 			role: inside ? this.#enter(session, board, name)!.role : null,
-			direct: direct ? { people: this.#peopleOf(key) } : null,
+			direct: direct ? { people: this.#peopleOf(board, key) } : null,
 		};
 	}
 
@@ -634,7 +641,7 @@ export class FakeServer {
 			this.#overrides.set(key, { access: 'members', history: 'since_join', direct: people.length });
 		}
 		this.#change(board.id, name, created || people.length === 2 || !by ? people : [by.id], []);
-		return { room: name, created, people: this.#peopleOf(key) };
+		return { room: name, created, people: this.#peopleOf(board, key) };
 	}
 
 	/** Rooms that participants make, conversations and blocks. */
@@ -714,7 +721,7 @@ export class FakeServer {
 		}
 		if (!role) throw forbidden('the room is not one of members');
 		if (method === 'GET') {
-			const { page, next } = cut(this.#peopleOf(key) as { id: string }[], q, (m) => m.id);
+			const { page, next } = cut(this.#peopleOf(board, key) as { id: string }[], q, (m) => m.id);
 			return { members: page, next };
 		}
 		const direct = this.#overrides.get(key)?.direct;
@@ -797,7 +804,8 @@ export class FakeServer {
 				if (!e.redacted && (!relations.has(e.type) || e.type === 'm.reaction')) {
 					this.#byStaff(r.board, r.name, 'm.redaction', e.id, { reason: 'erased' });
 				}
-				e.sender = { ...e.sender, id: 'erased', name: 'erased' };
+				const { user: _, ...sender } = e.sender;
+				e.sender = { ...sender, id: 'erased', name: 'erased' };
 			}
 		}
 	}
@@ -805,7 +813,7 @@ export class FakeServer {
 	/** Has people write messages, without the way over the network. Whoever is there hears them. */
 	say(board: string, room: string, messages: { name: string; body: string }[]): void {
 		for (const { name, body } of messages) {
-			const participant: Participant = { id: this.#pid('user', name), kind: 'user', name, roles: [] };
+			const participant: Participant = { id: this.#pid('user', name), kind: 'user', name, user: name, roles: [] };
 			const session = { board: this.#boards.get(board)!, participant, expires: Infinity };
 			this.#write(session, room, { id: randomUUID(), type: 'm.message', body }, true);
 		}
@@ -855,7 +863,8 @@ export class FakeServer {
 
 	/** An event as a reader gets it, with `whole` what they voted as well. */
 	#show(room: string, e: Event, viewer: string | undefined, whole = false): object {
-		const { poll, options, ...rest } = e;
+		const { poll, options, ...found } = e;
+		const rest = { ...found, sender: named(this.#boards.get(JSON.parse(room)[0])!, e.sender) };
 		if (poll && !e.redacted) {
 			const { votes, ...rules } = poll;
 			const mine = viewer === undefined ? undefined : votes[viewer];
@@ -1199,7 +1208,7 @@ export class FakeServer {
 		if (what === 'poll') return { poll, my_vote: my_vote ?? null };
 		if (!e.poll.named || !poll.votes) throw forbidden('the poll does not say who voted, or not yet');
 		const { page, next } = cut(Object.values(e.poll.votes).reverse(), q, (v) => v.id);
-		return { votes: page.map(({ id: _, ...v }) => v), next };
+		return { votes: page.map(({ id: _, participant, ...v }) => ({ ...v, participant: named(board, participant) })), next };
 	}
 
 	#mayAttach(board: FakeBoard, who: Participant | null): boolean {
@@ -1469,6 +1478,7 @@ export class FakeServer {
 				id: this.#pid('user', c.sub),
 				kind: 'user',
 				name: c.name ?? `user-${c.sub.slice(0, 4)}`,
+				user: c.sub,
 				roles: (c.roles ?? []).filter((r) => r === 'writer' || r === 'moderator'),
 			};
 		} else if (anonymity === 'session') {
@@ -1497,7 +1507,7 @@ export class FakeServer {
 			token,
 			expires_at: new Date(expires + this.clockAhead).toISOString(),
 			expires_in: secondsLeft(expires),
-			participant,
+			participant: participant && named(board, participant),
 			can_write: allowed(board.write ?? 'anyone', participant) && !this.#restricted.has(board.id),
 			challenge: this.#challenge(session),
 			board: {
@@ -1698,7 +1708,7 @@ export class FakeServer {
 			seq: 0,
 			type,
 			ts: new Date().toISOString(),
-			sender: { id: participant.id, kind: participant.kind, name: participant.name, ...(participant.avatar ? { avatar: participant.avatar } : {}) },
+			sender: { id: participant.id, kind: participant.kind, name: participant.name, ...(participant.user === undefined ? {} : { user: participant.user }), ...(participant.avatar ? { avatar: participant.avatar } : {}) },
 			body,
 			content: d['content'] ?? null,
 			target: str('target'),
@@ -1979,7 +1989,7 @@ export class FakeServer {
 			c.timer = setTimeout(() => this.#bye(c, 'expired'), s.expires - Date.now());
 			return say(c, {
 				op: 'ready',
-				participant: s.participant,
+				participant: s.participant && named(s.board, s.participant),
 				expires_at: new Date(s.expires + this.clockAhead).toISOString(),
 				expires_in: secondsLeft(s.expires),
 			});
@@ -2021,7 +2031,7 @@ export class FakeServer {
 				const { roles: _, ...who } = participant;
 				for (const o of this.#clients) {
 					if (o.session?.participant?.id !== participant.id && o.subs.has(key)) {
-						say(o, { op: 'typing', board: board.id, room: name, participant: who, on: f['on'] === true });
+						say(o, { op: 'typing', board: board.id, room: name, participant: named(board, who), on: f['on'] === true });
 					}
 				}
 				return;
@@ -2055,6 +2065,12 @@ export class FakeServer {
 
 function say(c: Client, frame: unknown): void {
 	if (c.ws.readyState === 1) c.ws.send(JSON.stringify(frame));
+}
+
+/** Somebody as readers of the board are told of them. */
+function named<T extends { user?: string }>(board: FakeBoard, who: T): T {
+	const { user, ...rest } = who;
+	return board.userIds && user !== undefined ? who : (rest as T);
 }
 
 function keyOf(board: string, room: string): string {

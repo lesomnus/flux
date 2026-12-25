@@ -37,6 +37,8 @@ type Participant struct {
 	Kind  Kind     `json:"kind"`
 	Name  string   `json:"name"`
 	Roles []string `json:"roles"`
+	// User is Subject where a participant is told of itself, on boards that show it.
+	User string `json:"user,omitempty"`
 
 	// Subject is what the id is derived from: the user id of the site for
 	// [KindUser], and an opaque digest for [KindAnon].

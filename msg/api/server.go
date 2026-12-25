@@ -102,7 +102,7 @@ func New(c Config) *Server {
 	s.captchas = make(chan struct{}, maxCaptchas)
 	s.outbox = newOutbox(s.publishStored)
 	s.present = newPresent(s.hub)
-	c.Push.Use(push.Ways{Present: s.present.ask, Link: s.roomLinks(context.Background())})
+	c.Push.Use(push.Ways{Present: s.present.ask, Link: s.shown(context.Background())})
 	c.Store.OnStored(s.stored)
 	s.observe(c.Metrics)
 	c.Bus.OnGap(func(subject string) {

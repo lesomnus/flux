@@ -243,6 +243,7 @@ func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 		Preset     Preset    `json:"preset"`
 		Anonymity  Anonymity `json:"anonymity"`
 		PublicRead bool      `json:"publicRead"`
+		UserIDs    bool      `json:"userIds"`
 		Write      Access    `json:"write"`
 		React      Access    `json:"react"`
 		Pin        Access    `json:"pin"` // absent from a control plane that has none
@@ -318,7 +319,7 @@ func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 		return nil, r.odd("GetBoard", id, err)
 	}
 	b := &Board{
-		ID: a.ID, Tenant: a.Tenant, Preset: a.Preset, Anonymity: a.Anonymity, PublicRead: a.PublicRead,
+		ID: a.ID, Tenant: a.Tenant, Preset: a.Preset, Anonymity: a.Anonymity, PublicRead: a.PublicRead, UserIDs: a.UserIDs,
 		Write: a.Write, React: a.React, Pin: a.Pin, Origins: a.Origins,
 		Retention: Retention{
 			MaxAge:    time.Duration(a.Retention.MaxAgeSeconds) * time.Second,

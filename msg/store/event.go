@@ -27,6 +27,9 @@ type Sender struct {
 	ID   string       `json:"id"`
 	Kind session.Kind `json:"kind"`
 	Name string       `json:"name"`
+	// User is the site's own id of a user, for boards that show it. Nothing that is read
+	// here has it: see [Store.Users].
+	User string `json:"user,omitempty"`
 	// Avatar is the URL of a picture, of senders that the site's backend made up.
 	Avatar string `json:"avatar,omitempty"`
 }

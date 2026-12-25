@@ -103,6 +103,7 @@ func (s *Server) publishStored(k store.RoomKey, e *store.Event) {
 	if len(e.Files) > 0 {
 		s.linkFiles(k.Board, s.isPublic(ctx, k), e)
 	}
+	s.nameSendersOn(ctx, k.Board, e)
 	if err := s.hub.publishEvent(ctx, k, e); err != nil {
 		// It is stored, so it was sent. Subscribers find it by the gap.
 		s.Log.Warn("event not published", "error", err)

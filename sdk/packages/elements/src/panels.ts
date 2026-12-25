@@ -1,5 +1,5 @@
 import { type FluxEvent, highlight, type Member, type MemberList, type SearchList, type SearchResult } from '@lesomnus/flux';
-import { type Child, h, letter, type VNode } from './node.ts';
+import { type Child, h, type VNode } from './node.ts';
 import type { RoomElement } from './room.ts';
 
 /** Who is in a room. */
@@ -41,7 +41,7 @@ export class People {
 		return h(
 			'li',
 			{ key: m.id, class: 'row' },
-			letter(m.id, name),
+			this.#host.picture(m, name),
 			h('span', { class: 'name', dir: 'auto' }, name),
 			me && h('span', { class: 'badge', part: 'badge' }, this.#host.t('you')),
 			m.role === 'owner' && h('span', { class: 'badge', part: 'badge' }, this.#host.t('owner')),

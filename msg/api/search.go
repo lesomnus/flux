@@ -63,6 +63,11 @@ func (s *Server) searchBoard(r *http.Request, q *request, room string) (any, err
 		Event   *store.Event `json:"event"`
 		Matches [][2]int     `json:"matches"`
 	}
+	es := make([]*store.Event, len(page.Results))
+	for i, f := range page.Results {
+		es[i] = f.Event
+	}
+	s.nameSenders(r.Context(), q.board, es...) // all with one query
 	out := make([]found, len(page.Results))
 	for i, f := range page.Results {
 		s.link(r.Context(), q.board, f.Room, f.Event)
@@ -140,6 +145,7 @@ func (s *Server) adminSearch(ctx context.Context, c *staffCall) (any, error) {
 	}
 	for _, f := range page.Results {
 		s.linkFiles(f.Board, false, f.Event)
+		s.nameSendersOn(ctx, f.Board, f.Event)
 	}
 	return searched(page.Results, page), nil
 }

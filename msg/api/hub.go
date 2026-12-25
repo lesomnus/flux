@@ -127,7 +127,7 @@ func (h *hub) publishEvent(ctx context.Context, k store.RoomKey, e *store.Event)
 func (h *hub) publishTyping(ctx context.Context, k store.RoomKey, p *session.Participant, on bool) error {
 	frame, err := json.Marshal(typingFrame{
 		Op: "typing", Board: k.Board, Room: k.Room, On: on,
-		Participant: store.Sender{ID: p.ID, Kind: p.Kind, Name: p.Name},
+		Participant: store.Sender{ID: p.ID, Kind: p.Kind, Name: p.Name, User: p.User},
 	})
 	if err != nil {
 		return err

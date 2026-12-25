@@ -67,6 +67,8 @@ export interface RoomMember {
 	/** Null, as `name` is, for who was never here. */
 	readonly kind: 'user' | 'anon' | null;
 	readonly name: string | null;
+	/** The site's own id of a user, on boards with `user_ids`. */
+	readonly user?: string;
 	readonly role: MemberRole;
 	readonly joinedAt: string;
 }
@@ -199,6 +201,8 @@ export interface AdminEvent {
 		/** `system` is the site itself, under a name that it chose. */
 		readonly kind: 'anon' | 'user' | 'staff' | 'system';
 		readonly name: string;
+		/** The site's own id of a user, on boards with `user_ids`. */
+		readonly user?: string;
 		/** Of the site's own alone. */
 		readonly avatar?: string;
 	};
