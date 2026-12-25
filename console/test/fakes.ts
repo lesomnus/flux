@@ -11,7 +11,7 @@ import { OperatorKeyService } from '../gen/app/operator_key_svc_pb.js';
 import { StaffMeResponseSchema, StaffPassResponseSchema, StaffService } from '../gen/app/staff_pb.js';
 import { TenantSecretSchema } from '../gen/app/tenant_secret_pb.js';
 import { TenantSecretService } from '../gen/app/tenant_secret_svc_pb.js';
-import { type Plan, PlanSchema, Standing, type TenantPlan, TenantPlanSchema } from '../gen/app/plan_pb.js';
+import { type Plan, PlanSchema, Standing, TenantPlanSchema } from '../gen/app/plan_pb.js';
 import { PlanService, TenantPlanService } from '../gen/app/plan_svc_pb.js';
 import { type TenantUsage, TenantUsageSchema, UsageExportResponseSchema, UsageService } from '../gen/app/usage_pb.js';
 import { AuditSchema } from '../gen/flux/payday/audit_pb.js';
@@ -42,8 +42,7 @@ export interface Fakes {
 	keys: OperatorKey[];
 	tenants: Tenant[];
 	plans: Plan[];
-	/** The row of the only tenant, and what it uses. */
-	planned?: TenantPlan;
+	/** The plan of the only tenant, and what it uses. */
 	usage: TenantUsage;
 	rooms: Room[];
 	events: Event[];
@@ -219,14 +218,11 @@ export function fakes(as: As = 'admin'): Fakes {
 			},
 		});
 		service(TenantPlanService, {
-			get: () => {
-				if (!f.planned) throw new ConnectError('no such row', Code.NotFound);
-				return f.planned;
-			},
 			assign: (r) => {
 				f.did.push(['assign', r]);
-				f.planned = create(TenantPlanSchema, { id: fresh(), plan: f.plans.find((p) => uuid(p.id) === idOf(r.plan)), overrides: r.overrides, exempt: r.exempt });
-				return f.planned;
+				const plan = f.plans.find((p) => uuid(p.id) === idOf(r.plan));
+				Object.assign(f.usage, { plan: plan?.id, planName: plan?.name, overrides: r.overrides, exempt: r.exempt });
+				return create(TenantPlanSchema, { id: fresh(), plan });
 			},
 		});
 		service(UsageService, {

@@ -108,7 +108,7 @@ func (s usage) show(now time.Time, id []byte, alias, name string, a *account) *a
 		FileBytes:   app.UsedOf_builder{Used: a.Used.FileBytes, Quota: a.Quotas.GetFileBytes(), Standing: a.Files}.Build(),
 		Boards:      app.UsedOf_builder{Used: a.Used.Boards, Quota: a.Quotas.GetBoards(), Standing: a.Boards}.Build(),
 		Features:    plan.Features(a.Plan), Standing: a.Standing, Restricted: a.Restricted, Exempt: a.Exempt,
-		Month: month, IntervalSeconds: uint32(s.interval / time.Second),
+		Overrides: a.Overrides, Month: month, IntervalSeconds: uint32(s.interval / time.Second),
 	}.Build()
 	if p := a.Plan; p != nil {
 		o.SetPlan(p.GetId())

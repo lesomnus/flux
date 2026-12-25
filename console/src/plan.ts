@@ -1,7 +1,8 @@
 // A plan as its form holds it, and what a tenant uses of one.
 
+import { isFieldSet } from '@bufbuild/protobuf';
 import type { Retention } from '../gen/app/board_pb.js';
-import { type Plan, type Quotas, Standing } from '../gen/app/plan_pb.js';
+import { type Plan, type Quotas, QuotasSchema, Standing } from '../gen/app/plan_pb.js';
 import type { TenantUsage, UsageExportResponse, UsedOf } from '../gen/app/usage_pb.js';
 import { uuid } from './api/ids.ts';
 import { ageUnits, byteUnits, inUnits } from './draft.ts';
@@ -48,12 +49,12 @@ const bytesOf = (v: number, zero = ''): Bytes => {
 
 export function quotaDraft(q?: Quotas, own = false): QuotaDraft {
 	// Of a tenant's own, 0 is said: it is no quota where the plan has one.
-	const zero = (v?: bigint) => (own && v !== undefined ? '0' : '');
+	const zero = (field: keyof typeof QuotasSchema.field) => (own && q && isFieldSet(q, QuotasSchema.field[field]) ? '0' : '');
 	return {
-		events: q?.monthEvents ? String(q.monthEvents) : zero(q?.monthEvents),
-		stored: bytesOf(Number(q?.storedBytes ?? 0n), zero(q?.storedBytes)),
-		files: bytesOf(Number(q?.fileBytes ?? 0n), zero(q?.fileBytes)),
-		boards: q?.boards ? String(q.boards) : zero(q?.boards),
+		events: q?.monthEvents ? String(q.monthEvents) : zero('monthEvents'),
+		stored: bytesOf(Number(q?.storedBytes ?? 0n), zero('storedBytes')),
+		files: bytesOf(Number(q?.fileBytes ?? 0n), zero('fileBytes')),
+		boards: q?.boards ? String(q.boards) : zero('boards'),
 	};
 }
 

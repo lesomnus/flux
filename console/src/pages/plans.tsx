@@ -5,7 +5,6 @@ import { type ReactNode, useState } from 'react';
 import { type Plan, Standing } from '../../gen/app/plan_pb.js';
 import type { TenantUsage } from '../../gen/app/usage_pb.js';
 import { byId, dateOf, everything } from '../api/control.ts';
-import { failure } from '../api/failure.ts';
 import { uuid } from '../api/ids.ts';
 import { useApp, useArea } from '../context.tsx';
 import { ageUnits, byteUnits } from '../draft.ts';
@@ -454,13 +453,8 @@ function PlanForm({ from, act, busy, onSubmit, children }: { from: PlanDraft; ac
 
 /** Which plan a tenant has, on the operator's page of it. */
 export function TenantPlanCard() {
-	const { control } = useApp();
-	const { id, plan } = useArea();
+	const { plan } = useArea();
 	const plans = usePlans();
-	const row = useLoad(`plan of ${id}`, async () => {
-		const [v] = (await control.tenantPlan.get({ ref: { key: { case: 'of', value: { tenant: byId(id) } } }, select: { all: true, plan: { all: true } } }).then((v) => [v], (e) => (absent(e) ? [] : Promise.reject(e))));
-		return { plan: v?.plan?.id.length ? uuid(v.plan.id) : '', overrides: v?.overrides, exempt: v?.exempt ?? false };
-	});
 	return (
 		<Card title={t.plans.title}>
 			{plan.data && (
@@ -482,18 +476,17 @@ export function TenantPlanCard() {
 							{t.plans.emptyHint} <Link to="/plans/new">{t.plans.add}</Link>
 						</p>
 					) : (
-						<Read of={row}>
-							{(r) => (
-								<Assign
-									key={JSON.stringify([r.plan, r.exempt, quotaDraft(r.overrides, true)])}
-									was={r}
-									plans={items}
-									onDone={() => {
-										row.reload();
-										plan.reload();
-									}}
-								/>
-							)}
+						<Read of={plan}>
+							{(u) =>
+								u && (
+									<Assign
+										key={JSON.stringify([uuid(u.plan), u.exempt, quotaDraft(u.overrides, true)])}
+										was={{ plan: u.plan.length ? uuid(u.plan) : '', overrides: u.overrides, exempt: u.exempt }}
+										plans={items}
+										onDone={plan.reload}
+									/>
+								)
+							}
 						</Read>
 					)
 				}
@@ -501,8 +494,6 @@ export function TenantPlanCard() {
 		</Card>
 	);
 }
-
-const absent = (e: unknown) => failure(e).code === 'not_found';
 
 function Assign({ was, plans, onDone }: { was: { plan: string; overrides?: Parameters<typeof quotaDraft>[0]; exempt: boolean }; plans: Plan[]; onDone: () => void }) {
 	const { control } = useApp();
@@ -542,7 +533,7 @@ function Assign({ was, plans, onDone }: { was: { plan: string; overrides?: Param
 				))}
 			</SelectField>
 			<Check label={t.plans.exemptAsk} hint={t.plans.exemptAskHint} checked={exempt} onChange={(e) => setExempt(e.target.checked)} />
-			<details open={Object.values(was.overrides ?? {}).some((v) => typeof v === 'bigint')}>
+			<details open={[own.events, own.stored.n, own.files.n, own.boards].some(Boolean) || undefined}>
 				<summary>{t.plans.own}</summary>
 				<div className="prose">
 					<p className="hint">{t.plans.ownHint}</p>

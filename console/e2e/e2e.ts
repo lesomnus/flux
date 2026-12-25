@@ -526,7 +526,11 @@ try {
 	assert.deepEqual([stop.error.code, stop.error.reason], ['restricted', 'quota']);
 	await corners.getByLabel('Write a comment').fill('Can I write?');
 	await corners.getByRole('button', { name: 'Post', exact: true }).click();
-	await alice.getByRole('alert').getByText('Read-only for now').waitFor();
+	await alice.getByRole('alert').getByText('Read-only for now', { exact: true }).waitFor();
+	// The browser says as well that the post was refused, which is what was wanted.
+	const said = complaints.findIndex((c) => c.startsWith('alice') && c.includes('403'));
+	assert.ok(said >= 0);
+	complaints.splice(said, 1);
 	await corners.getByText('You can read here, but not write.').waitFor();
 	await shot(alice, 'plan-refused', true);
 	assert.ok((await max.read('talk')).length > 0, 'a restricted board is not read');

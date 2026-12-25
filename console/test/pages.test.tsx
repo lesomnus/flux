@@ -717,6 +717,9 @@ describe('plans', () => {
 		const [what, req] = f.did[0] as [string, { overrides: { boards?: bigint; monthEvents?: bigint } }];
 		expect([what, req.overrides.boards]).toEqual(['assign', 0n]);
 		expect(Object.hasOwn(req.overrides, 'monthEvents')).toBe(false);
+		// And it is read back so: what is the plan's is empty, and not 0.
+		await waitFor(() => expect((screen.getByLabelText('Boards') as HTMLInputElement).value).toBe('0'));
+		expect((screen.getByLabelText('Events this month') as HTMLInputElement).value).toBe('');
 	});
 	it('go to a spreadsheet without becoming a formula', () => {
 		const v = create(UsageExportResponseSchema, { month: '2026-12', rows: [{ tenant: bytes(acme) as Uint8Array, tenantName: '=1+1, "Acme"', events: 7n }] });

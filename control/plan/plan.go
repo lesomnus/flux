@@ -23,8 +23,10 @@ type Used struct {
 type Account struct {
 	Plan   *app.Plan // nil is none
 	Quotas *app.Quotas
-	Exempt bool
-	Used   Used
+	// Overrides are those of Quotas that are the tenant's own; never nil.
+	Overrides *app.Quotas
+	Exempt    bool
+	Used      Used
 
 	Events, Stored, Files, Boards app.Standing
 	// Standing is the worst of them.
@@ -37,7 +39,10 @@ type Account struct {
 
 // Of is where a tenant stands. A nil row is a tenant without a plan.
 func Of(row *app.TenantPlan, used Used) Account {
-	a := Account{Exempt: row.GetExempt(), Used: used}
+	a := Account{Exempt: row.GetExempt(), Used: used, Overrides: row.GetOverrides()}
+	if a.Overrides == nil {
+		a.Overrides = &app.Quotas{}
+	}
 	if row.GetPlan() != nil {
 		a.Plan = row.GetPlan()
 	}

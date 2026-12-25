@@ -66,6 +66,9 @@ message TenantUsage {
 
   // The oldest first. A day on which nothing was heard is not there. Not in a List.
   repeated UsagePoint days = 22;
+
+  // The quotas that are the tenant's alone; what is unsaid in them is the plan's.
+  Quotas overrides = 23;
 }
 
 message UsedOf {

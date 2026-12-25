@@ -334,6 +334,8 @@ func TestATenantFarOverIsReadOnlyUntilItIsNot(t *testing.T) {
 	u.Empty(restricted())
 	u.True(changed())
 	u.Equal(app.Standing_STANDING_FAR_OVER, stands().GetStanding())
+	u.True(stands().GetOverrides().HasMonthEvents())
+	u.False(stands().GetOverrides().HasBoards(), "what is the plan's is not said to be the tenant's")
 
 	list, err := usage.List(ctx, &app.UsageListRequest{})
 	u.NoError(err)

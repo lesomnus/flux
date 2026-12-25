@@ -121,6 +121,7 @@ type TenantUsage struct {
 	xxx_hidden_DateSampled      *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=date_sampled,json=dateSampled"`
 	xxx_hidden_IntervalSeconds  uint32                 `protobuf:"varint,21,opt,name=interval_seconds,json=intervalSeconds"`
 	xxx_hidden_Days             *[]*UsagePoint         `protobuf:"bytes,22,rep,name=days"`
+	xxx_hidden_Overrides        *Quotas                `protobuf:"bytes,23,opt,name=overrides"`
 	unknownFields               protoimpl.UnknownFields
 	sizeCache                   protoimpl.SizeCache
 }
@@ -306,6 +307,13 @@ func (x *TenantUsage) GetDays() []*UsagePoint {
 	return nil
 }
 
+func (x *TenantUsage) GetOverrides() *Quotas {
+	if x != nil {
+		return x.xxx_hidden_Overrides
+	}
+	return nil
+}
+
 func (x *TenantUsage) SetTenant(v []byte) {
 	if v == nil {
 		v = []byte{}
@@ -400,6 +408,10 @@ func (x *TenantUsage) SetDays(v []*UsagePoint) {
 	x.xxx_hidden_Days = &v
 }
 
+func (x *TenantUsage) SetOverrides(v *Quotas) {
+	x.xxx_hidden_Overrides = v
+}
+
 func (x *TenantUsage) HasMonthEvents() bool {
 	if x == nil {
 		return false
@@ -456,6 +468,13 @@ func (x *TenantUsage) HasDateSampled() bool {
 	return x.xxx_hidden_DateSampled != nil
 }
 
+func (x *TenantUsage) HasOverrides() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Overrides != nil
+}
+
 func (x *TenantUsage) ClearMonthEvents() {
 	x.xxx_hidden_MonthEvents = nil
 }
@@ -486,6 +505,10 @@ func (x *TenantUsage) ClearRetentionMax() {
 
 func (x *TenantUsage) ClearDateSampled() {
 	x.xxx_hidden_DateSampled = nil
+}
+
+func (x *TenantUsage) ClearOverrides() {
+	x.xxx_hidden_Overrides = nil
 }
 
 type TenantUsage_builder struct {
@@ -521,6 +544,8 @@ type TenantUsage_builder struct {
 	IntervalSeconds uint32
 	// The oldest first. A day on which nothing was heard is not there. Not in a List.
 	Days []*UsagePoint
+	// The quotas that are the tenant's alone; what is unsaid in them is the plan's.
+	Overrides *Quotas
 }
 
 func (b0 TenantUsage_builder) Build() *TenantUsage {
@@ -549,6 +574,7 @@ func (b0 TenantUsage_builder) Build() *TenantUsage {
 	x.xxx_hidden_DateSampled = b.DateSampled
 	x.xxx_hidden_IntervalSeconds = b.IntervalSeconds
 	x.xxx_hidden_Days = &b.Days
+	x.xxx_hidden_Overrides = b.Overrides
 	return m0
 }
 
@@ -1240,7 +1266,7 @@ const file_app_usage_proto_rawDesc = "" +
 	"\x0fapp/usage.proto\x12\x04flux\x1a\x0fapp/board.proto\x1a\x0eapp/plan.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"=\n" +
 	"\x0fUsageGetRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\fR\x06tenant\x12\x12\n" +
-	"\x04days\x18\x02 \x01(\rR\x04days\"\xd9\x06\n" +
+	"\x04days\x18\x02 \x01(\rR\x04days\"\x85\a\n" +
 	"\vTenantUsage\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\fR\x06tenant\x12!\n" +
 	"\ftenant_alias\x18\x02 \x01(\tR\vtenantAlias\x12\x1f\n" +
@@ -1268,7 +1294,8 @@ const file_app_usage_proto_rawDesc = "" +
 	"\x05month\x18\x13 \x01(\tR\x05month\x12=\n" +
 	"\fdate_sampled\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampR\vdateSampled\x12)\n" +
 	"\x10interval_seconds\x18\x15 \x01(\rR\x0fintervalSeconds\x12$\n" +
-	"\x04days\x18\x16 \x03(\v2\x10.flux.UsagePointR\x04days\"^\n" +
+	"\x04days\x18\x16 \x03(\v2\x10.flux.UsagePointR\x04days\x12*\n" +
+	"\toverrides\x18\x17 \x01(\v2\f.flux.QuotasR\toverrides\"^\n" +
 	"\x06UsedOf\x12\x12\n" +
 	"\x04used\x18\x01 \x01(\x03R\x04used\x12\x14\n" +
 	"\x05quota\x18\x02 \x01(\x03R\x05quota\x12*\n" +
@@ -1328,6 +1355,7 @@ var file_app_usage_proto_goTypes = []any{
 	(*Retention)(nil),             // 10: flux.Retention
 	(Standing)(0),                 // 11: flux.Standing
 	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
+	(*Quotas)(nil),                // 13: flux.Quotas
 }
 var file_app_usage_proto_depIdxs = []int32{
 	2,  // 0: flux.TenantUsage.month_events:type_name -> flux.UsedOf
@@ -1340,20 +1368,21 @@ var file_app_usage_proto_depIdxs = []int32{
 	11, // 7: flux.TenantUsage.standing:type_name -> flux.Standing
 	12, // 8: flux.TenantUsage.date_sampled:type_name -> google.protobuf.Timestamp
 	3,  // 9: flux.TenantUsage.days:type_name -> flux.UsagePoint
-	11, // 10: flux.UsedOf.standing:type_name -> flux.Standing
-	1,  // 11: flux.UsageListResponse.items:type_name -> flux.TenantUsage
-	8,  // 12: flux.UsageExportResponse.rows:type_name -> flux.UsageExportRow
-	0,  // 13: flux.UsageService.Get:input_type -> flux.UsageGetRequest
-	4,  // 14: flux.UsageService.List:input_type -> flux.UsageListRequest
-	6,  // 15: flux.UsageService.Export:input_type -> flux.UsageExportRequest
-	1,  // 16: flux.UsageService.Get:output_type -> flux.TenantUsage
-	5,  // 17: flux.UsageService.List:output_type -> flux.UsageListResponse
-	7,  // 18: flux.UsageService.Export:output_type -> flux.UsageExportResponse
-	16, // [16:19] is the sub-list for method output_type
-	13, // [13:16] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	13, // 10: flux.TenantUsage.overrides:type_name -> flux.Quotas
+	11, // 11: flux.UsedOf.standing:type_name -> flux.Standing
+	1,  // 12: flux.UsageListResponse.items:type_name -> flux.TenantUsage
+	8,  // 13: flux.UsageExportResponse.rows:type_name -> flux.UsageExportRow
+	0,  // 14: flux.UsageService.Get:input_type -> flux.UsageGetRequest
+	4,  // 15: flux.UsageService.List:input_type -> flux.UsageListRequest
+	6,  // 16: flux.UsageService.Export:input_type -> flux.UsageExportRequest
+	1,  // 17: flux.UsageService.Get:output_type -> flux.TenantUsage
+	5,  // 18: flux.UsageService.List:output_type -> flux.UsageListResponse
+	7,  // 19: flux.UsageService.Export:output_type -> flux.UsageExportResponse
+	17, // [17:20] is the sub-list for method output_type
+	14, // [14:17] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_app_usage_proto_init() }

@@ -174,7 +174,8 @@ already does not stand in the way of other changes, and the directory answers it
 smaller plan is in effect without a board being written, and a bigger one gives it all back.
 Two are different:
 
-- `holds`: a board that holds messages goes on holding them, or what waits would be published.
+- `holds`: a board that holds messages goes on holding them, or what waits would be published. The
+  rule of a single room and a blocklist that holds are the message server's, and no plan looks at them.
 - `webhooks` are the message server's. It refuses to add them, and delivers nothing to those there are.
 
 **`retention_max` deletes.** A tenant that gets a plan with a shorter one loses what is older at
