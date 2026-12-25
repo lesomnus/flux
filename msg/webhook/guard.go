@@ -17,6 +17,7 @@ var inside = func() (ps []netip.Prefix) {
 	for _, s := range []string{
 		"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15",
 		"198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
+		"168.63.129.16/32", // what a machine at Azure asks about itself
 		"2001::/23", "2001:db8::/32", "2002::/16",
 	} {
 		ps = append(ps, netip.MustParsePrefix(s))
