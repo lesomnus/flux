@@ -33,6 +33,14 @@ export interface TestTarget {
 	circle: string;
 	/** Rooms are for members unless they say otherwise. Users begin conversations with whom they share a room. */
 	closed: string;
+	/** Anonymous visitors do proof of work of 10 bits. They attach files. */
+	pow: string;
+	/** Anonymous visitors solve a captcha of `turnstile` with the site key `site`, whose service nobody can reach on a real server. */
+	captcha: string;
+	/** Slow mode of 2 seconds, and 3 messages a day. */
+	slow: string;
+	/** Anonymous visitors post no links, and a text of theirs waits when the second one sends it. */
+	guarded: string;
 	/** Signs a user token the server accepts. */
 	userToken(sub: string, claims?: { name?: string; roles?: string[]; rooms?: string[] }): string;
 	/** Credentials of the administration API; null for the fake, which has none. */
@@ -67,6 +75,10 @@ export async function startTarget(): Promise<TestTarget> {
 		picky: 'picky',
 		circle: 'circle',
 		closed: 'closed',
+		pow: 'pow',
+		captcha: 'captcha',
+		slow: 'slow',
+		guarded: 'guarded',
 	};
 	const userToken: TestTarget['userToken'] = (sub, claims = {}) =>
 		signUserToken(kid, secret, { sub, exp: Math.floor(Date.now() / 1000) + 600, ...claims });
@@ -91,6 +103,10 @@ export async function startTarget(): Promise<TestTarget> {
 			{ id: names.picky, preset: 'chat', content: { polls: { create: 'anyone', vote: 'users' }, reactions: ['👍', ':*:'] } },
 			{ id: names.circle, preset: 'chat', roomList: true, search: true, memberRooms: { create: 'anyone', max: 2 }, direct: { from: 'users', anonymous: true, maxPeople: 3, staff: 'all' } },
 			{ id: names.closed, preset: 'chat', publicRead: true, access: 'members', direct: { from: 'shared' } },
+			{ id: names.pow, preset: 'chat', files: { upload: 'anyone' }, guard: { challenge: { kind: 'pow', difficulty: 10 } } },
+			{ id: names.captcha, preset: 'chat', guard: { challenge: { kind: 'captcha', provider: 'turnstile', siteKey: 'site' } } },
+			{ id: names.slow, preset: 'chat', guard: { slowMode: 2, dailyMessages: 3 } },
+			{ id: names.guarded, preset: 'chat', guard: { newcomers: { anonymous: true, links: 'reject' }, flood: 2 } },
 			{ id: names.held, preset: 'comments', moderation: { mode: 'hold_all' } },
 			{ id: names.strict, preset: 'chat', moderation: { mode: 'hold_links', hideAfter: 2, maxLinks: 2, repeat: 2 } },
 			{

@@ -1,4 +1,4 @@
-import { createECDH, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createECDH, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { type WebSocket, WebSocketServer } from 'ws';
@@ -53,6 +53,21 @@ export interface FakeBoard {
 	direct?: { from: 'users' | 'shared' | 'staff'; anonymous?: boolean; maxPeople?: number; staff?: 'reported' | 'all' };
 	/** The blocklist: parts of words, without `*`. */
 	filters?: { pattern: string; action: 'reject' | 'hold' | 'mask' }[];
+	/** Against abuse. Shadow bans are not among it: a client is never told of one. */
+	guard?: FakeGuard;
+}
+
+export interface FakeGuard {
+	/** Seconds. */
+	slowMode?: number;
+	dailyMessages?: number;
+	/** With `anonymous` all who did not sign in are new, and whoever did not write yet otherwise. */
+	newcomers?: { anonymous?: boolean; links?: 'reject' | 'hold' | 'allow'; messages?: 'hold' | 'allow' };
+	/** Holds a text of 10 letters or more once so many sent it. */
+	flood?: number;
+	/** A captcha takes the token `good` once, for as often as it is given; `down` has the service away. */
+	challenge?: { kind: 'pow'; difficulty: number; ttl?: number } | { kind: 'captcha'; provider: string; siteKey: string; good?: string; down?: boolean } | undefined;
+	hook?: (body: string) => { action: 'allow' | 'hold' } | { action: 'reject'; reason: string } | { action: 'replace'; body: string };
 }
 
 export interface FakeOptions {
@@ -79,6 +94,8 @@ interface Session {
 	expires: number;
 	/** What the site's token let it in to. */
 	rooms?: string[];
+	/** It did what the board asks of anonymous participants. */
+	proven?: boolean;
 }
 
 interface Event {
@@ -159,6 +176,7 @@ interface Overrides {
 	write?: Policy | null;
 	react?: Policy | null;
 	closed?: boolean;
+	slow_mode?: number | null;
 	moderation?: Moderation | null;
 	access?: 'open' | 'members' | null;
 	history?: 'all' | 'since_join';
@@ -176,6 +194,7 @@ interface Joined {
 
 /** What waits for staff, or was rejected. */
 interface Held {
+	cause: string;
 	session: Session;
 	draft: Record<string, unknown>;
 	event: Event;
@@ -270,6 +289,14 @@ export class FakeServer {
 	/** By room, the oldest first. */
 	readonly #held = new Map<string, Held[]>();
 	readonly #repeats = new Map<string, number>();
+	/** By room and participant, when they may write again. */
+	readonly #slow = new Map<string, number>();
+	/** By board and participant, how many messages they wrote. */
+	readonly #daily = new Map<string, number>();
+	/** By room and text, who sent it. */
+	readonly #texts = new Map<string, Set<string>>();
+	/** Puzzles given out: whose they are, and until when. */
+	readonly #puzzles = new Map<string, { participant: string; until: number }>();
 
 	readonly #files = new Map<string, Stored>();
 	/** By board. */
@@ -856,6 +883,22 @@ export class FakeServer {
 		this.#write(session, room, { id: randomUUID(), type, target, content }, true);
 	}
 
+	/** Why something waits, as staff are told. */
+	causeOf(board: string, room: string, id: string): string | undefined {
+		return this.#held.get(keyOf(board, room))?.find((h) => h.event.id === id)?.cause;
+	}
+
+	/** Changes what a board does against abuse. Sessions that are open are asked for a new challenge as well. */
+	setGuard(board: string, guard: FakeGuard): void {
+		const b = this.#boards.get(board)!;
+		b.guard = { ...b.guard, ...guard };
+	}
+
+	/** Has every puzzle given out expire. */
+	expirePuzzles(): void {
+		this.#puzzles.clear();
+	}
+
 	/** The ids of what waits in a room, the oldest first. */
 	waiting(board: string, room: string): string[] {
 		return (this.#held.get(keyOf(board, room)) ?? []).filter((h) => !h.event.redacted).map((h) => h.event.id);
@@ -891,19 +934,20 @@ export class FakeServer {
 
 	/** Tells the sockets on a room what became of it. */
 	tellRoom(board: string, room: string, deleted: boolean): void {
-		const { write, react, closed } = this.#policy(this.#boards.get(board)!, room);
+		const { write, react, closed, slow_mode } = this.#policy(this.#boards.get(board)!, room);
 		for (const c of this.#clients) {
-			if (c.subs.has(keyOf(board, room))) say(c, { op: 'room', board, room, write, react, closed, deleted });
+			if (c.subs.has(keyOf(board, room))) say(c, { op: 'room', board, room, write, react, closed, slow_mode, deleted });
 		}
 	}
 
-	#policy(board: FakeBoard, room: string): { write: Policy; react: Policy; closed: boolean; moderation: Moderation } {
+	#policy(board: FakeBoard, room: string): { write: Policy; react: Policy; closed: boolean; moderation: Moderation; slow_mode: number } {
 		const o = this.#overrides.get(keyOf(board.id, room)) ?? {};
 		return {
 			write: o.write ?? board.write ?? 'anyone',
 			react: o.react ?? board.react ?? 'anyone',
 			closed: o.closed ?? false,
 			moderation: o.moderation ?? board.moderation?.mode ?? 'none',
+			slow_mode: o.slow_mode ?? board.guard?.slowMode ?? 0,
 		};
 	}
 
@@ -978,6 +1022,11 @@ export class FakeServer {
 
 	#route(req: IncomingMessage, url: URL, body: Record<string, unknown>, res: ServerResponse): unknown {
 		if (req.method === 'POST' && url.pathname === '/v1/session') return this.#openSession(body);
+		if (req.method === 'POST' && (url.pathname === '/v1/session/challenge' || url.pathname === '/v1/session/proof')) {
+			const token = req.headers.authorization?.slice(7) ?? '';
+			const s = this.#session(token);
+			return url.pathname.endsWith('proof') ? this.#prove(token, s, body) : { challenge: this.#challenge(s) };
+		}
 
 		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions|search|notifications|follows|push|emoji|direct|blocks)(?:\/([^/]+))?$/.exec(url.pathname);
 		const report = /^(.+\/events)\/([^/]+)\/report$/.exec(url.pathname);
@@ -1033,7 +1082,7 @@ export class FakeServer {
 				return this.#askFile(session!, name, body);
 			case 'GET ': {
 				const r = this.#rooms.get(keyOf(board.id, name));
-				const { write, react, closed, moderation } = this.#policy(board, name);
+				const { write, react, closed, moderation, slow_mode } = this.#policy(board, name);
 				const who = session?.participant ?? null;
 				const may = this.#may(board, name, who);
 				return {
@@ -1056,6 +1105,8 @@ export class FakeServer {
 						.map((e) => this.#show(keyOf(board.id, name), e!, who?.id, true))
 						.reverse(),
 					refused: this.#refused(who, name),
+					slow_mode,
+					slow_wait: session ? this.#slowWait(session, name) : 0,
 					read_seq: session?.participant ? (r?.read.get(session.participant.id) ?? 0) : null,
 				};
 			}
@@ -1158,6 +1209,7 @@ export class FakeServer {
 	#askFile(session: Session, name: string, d: Record<string, unknown>): unknown {
 		const { board, participant } = session;
 		if (!participant) throw forbidden('a reader cannot write');
+		this.#unproven(session);
 		this.#refuseRestricted(board);
 		this.#admit(participant, name, true);
 		if (!this.#may(board, name, participant).can_write) throw forbidden('the policy of the room does not allow it');
@@ -1343,6 +1395,7 @@ export class FakeServer {
 		const room = this.#rooms.get(keyOf(board.id, name));
 		const e = room?.byId.get(id);
 		if (!room || !e) throw new Refusal(404, 'not_found', 'no such event');
+		this.#unproven(session);
 		if (relations.has(e.type) || e.redacted || e.sender.id === participant.id) throw invalid('it cannot be reported');
 		const by = room.reports.get(id) ?? new Set();
 		if (by.has(participant.id)) throw new Refusal(409, 'already', 'you reported it');
@@ -1362,6 +1415,41 @@ export class FakeServer {
 	}
 
 	// Sessions.
+
+	/** What the session has to prove still. */
+	#challenge({ board, participant, proven }: Session): object | null {
+		const c = board.guard?.challenge;
+		if (!c || proven || participant?.kind !== 'anon' || participant.roles.length > 0) return null;
+		if (c.kind === 'captcha') return { kind: c.kind, provider: c.provider, site_key: c.siteKey };
+		const ttl = c.ttl ?? 600;
+		const puzzle = `v1.${Math.floor(Date.now() / 1000) + ttl}.${c.difficulty}.${randomBytes(16).toString('base64url')}`;
+		this.#puzzles.set(puzzle, { participant: participant.id, until: Date.now() + ttl * 1_000 });
+		return { kind: c.kind, puzzle, difficulty: c.difficulty, expires_in: ttl };
+	}
+
+	#unproven(session: Session): void {
+		if (this.#challenge(session)) throw new Refusal(403, 'forbidden', 'prove that you are no robot first', { reason: 'challenge' });
+	}
+
+	#prove(token: string, session: Session, body: Record<string, unknown>): unknown {
+		const c = session.board.guard?.challenge;
+		if (!c || !this.#challenge(session)) return this.#sessionAnswer(token, session);
+		const wrong = (m: string) => new Refusal(400, 'invalid', m, { reason: 'proof' });
+		if (c.kind === 'captcha') {
+			if (c.down) throw new Refusal(503, 'unavailable', 'the captcha service does not answer', { retry_after: 1 });
+			if (body['captcha'] !== (c.good ?? 'good')) throw wrong('the captcha was not solved');
+		} else {
+			const { puzzle, solution } = body as { puzzle: string; solution: string };
+			const p = this.#puzzles.get(puzzle);
+			if (!p || p.until < Date.now() || p.participant !== session.participant!.id) throw wrong('no such puzzle');
+			const sum = createHash('sha256').update(`${puzzle}.${solution}`).digest();
+			if (Math.clz32(sum.readUInt32BE(0)) < c.difficulty) throw wrong('that is no solution');
+		}
+		const next = randomBytes(24).toString('base64url');
+		const s = { ...session, proven: true };
+		this.#sessions.set(next, s);
+		return this.#sessionAnswer(next, s);
+	}
 
 	#openSession(body: Record<string, unknown>): unknown {
 		const board = this.#boards.get(String(body['board']));
@@ -1393,13 +1481,22 @@ export class FakeServer {
 
 		const token = randomBytes(24).toString('base64url');
 		const expires = Date.now() + this.sessionTtl;
-		this.#sessions.set(token, { board, participant, expires, rooms });
+		const before = this.#sessions.get(String(body['session']));
+		const proven = !!before?.proven && before.expires > Date.now() && before.board === board && before.participant?.id === participant?.id;
+		const session = { board, participant, expires, rooms, proven };
+		this.#sessions.set(token, session);
+		return this.#sessionAnswer(token, session);
+	}
+
+	#sessionAnswer(token: string, session: Session): unknown {
+		const { board, participant, expires } = session;
 		return {
 			token,
 			expires_at: new Date(expires + this.clockAhead).toISOString(),
 			expires_in: secondsLeft(expires),
 			participant,
 			can_write: allowed(board.write ?? 'anyone', participant) && !this.#restricted.has(board.id),
+			challenge: this.#challenge(session),
 			board: {
 				id: board.id,
 				preset: board.preset ?? 'comments',
@@ -1447,18 +1544,24 @@ export class FakeServer {
 
 	// Writing.
 
+	/** Seconds until the next message, for who has to wait. */
+	#slowWait({ board, participant }: Session, name: string): number {
+		if (!participant || participant.roles.length > 0 || !this.#policy(board, name).slow_mode) return 0;
+		return Math.max(0, Math.ceil(((this.#slow.get(JSON.stringify([keyOf(board.id, name), participant.id])) ?? 0) - Date.now()) / 1_000));
+	}
+
 	/** What a filter, a rule or the room's mode does to a text. */
-	#review(session: Session, name: string, d: Record<string, unknown>): { body: string; held: boolean } {
+	#review(session: Session, name: string, d: Record<string, unknown>): { body: string; held: string | null } {
 		const { board, participant } = session;
 		let body = typeof d['body'] === 'string' ? d['body'] : '';
 		const refuse = (reason: string) => new Refusal(400, 'invalid', 'the message is not welcome here', { reason });
-		if (d['type'] === 'm.redaction' || participant!.roles.length > 0) return { body, held: false };
+		if (d['type'] === 'm.redaction' || participant!.roles.length > 0) return { body, held: null };
 		const has = (text: unknown, p: string) => String(text ?? '').toLowerCase().includes(p.toLowerCase());
 		const { mode: _, ...rules } = board.moderation ?? {};
 		const filters = board.filters ?? [];
 		if (relations.has(String(d['type'])) && d['type'] !== 'm.edit') {
 			if (d['type'] === 'm.reaction' && filters.some((f) => has(d['key'], f.pattern))) throw refuse('blocked_word');
-			return { body, held: false };
+			return { body, held: null };
 		}
 		const links = body.match(/https?:\/\//g)?.length ?? 0;
 		if (rules.maxLinks && links > rules.maxLinks) throw refuse('too_many_links');
@@ -1474,11 +1577,28 @@ export class FakeServer {
 			if (f.action === 'mask') body = body.replaceAll(new RegExp(f.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (w) => '*'.repeat(w.length));
 		}
 		const { moderation } = this.#policy(board, name);
-		const held =
-			found.some((f) => f.action === 'hold') ||
-			moderation === 'hold_all' ||
-			(moderation === 'hold_anonymous' && participant!.kind === 'anon') ||
-			(moderation === 'hold_links' && links > 0);
+		const { newcomers: n, flood = 0, hook } = board.guard ?? {};
+		const isNew = n && (n.anonymous ? participant!.kind === 'anon' : !this.#known.has(participant!.id));
+		const action = isNew ? (links > 0 && n.links !== 'allow' ? (n.links ?? 'reject') : (n.messages ?? 'allow')) : 'allow';
+		if (action === 'reject') throw refuse('newcomer_link');
+		const text = JSON.stringify([board.id, name, body]);
+		const by = (this.#texts.get(text) ?? new Set()).add(participant!.id);
+		if (body.length >= 10) this.#texts.set(text, by);
+		let held = found.some((f) => f.action === 'hold')
+			? 'filter'
+			: moderation === 'hold_all' || (moderation === 'hold_anonymous' && participant!.kind === 'anon')
+				? 'policy'
+				: moderation === 'hold_links' && links > 0
+					? 'links'
+					: action === 'hold'
+						? 'newcomer'
+						: flood > 0 && by.size >= flood
+							? 'flood'
+							: null;
+		const said = held ? undefined : hook?.(body);
+		if (said?.action === 'reject') throw new Refusal(400, 'invalid', said.reason, { reason: 'rejected' });
+		if (said?.action === 'replace') body = said.body;
+		if (said?.action === 'hold') held = 'hook';
 		return { body, held };
 	}
 
@@ -1530,8 +1650,21 @@ export class FakeServer {
 			throw forbidden('the policy does not allow it');
 		}
 
+		if (!decided && type !== 'm.redaction') this.#unproven(session);
+		const paced = !decided && type === 'm.message' && participant.roles.length === 0;
+		const { dailyMessages = 0 } = board.guard ?? {};
+		const slowKey = JSON.stringify([key, participant.id]);
+		const dayKey = JSON.stringify([board.id, participant.id]);
+		if (paced) {
+			const wait = this.#slowWait(session, name);
+			if (wait > 0) throw new Refusal(429, 'rate_limited', 'the room is in slow mode', { reason: 'slow_mode', retry_after: wait });
+			if (dailyMessages > 0 && (this.#daily.get(dayKey) ?? 0) >= dailyMessages) {
+				throw new Refusal(429, 'rate_limited', 'you sent as many messages as you may today', { reason: 'daily', retry_after: 86_400 - (Math.floor(Date.now() / 1000) % 86_400) });
+			}
+		}
+
 		const str = (k: string): string | null => (typeof d[k] === 'string' ? (d[k] as string) : null);
-		const { body, held } = decided ? { body: str('body') ?? '', held: false } : this.#review(session, name, d);
+		const { body, held } = decided ? { body: str('body') ?? '', held: null } : this.#review(session, name, d);
 		if (Buffer.byteLength(body) > 16 * 1024) throw new Refusal(413, 'too_large', 'body');
 		if (d['content'] !== undefined && Buffer.byteLength(JSON.stringify(d['content'])) > 64 * 1024) {
 			throw new Refusal(413, 'too_large', 'content');
@@ -1660,12 +1793,16 @@ export class FakeServer {
 				break;
 		}
 
+		if (paced) {
+			if (policy.slow_mode) this.#slow.set(slowKey, Date.now() + policy.slow_mode * 1_000);
+			this.#daily.set(dayKey, (this.#daily.get(dayKey) ?? 0) + 1);
+		}
 		for (const f of files) f.event = id;
 		if (held) {
 			e.held = true;
 			const queue = this.#held.get(key) ?? [];
 			this.#held.set(key, queue);
-			queue.push({ session, draft: { ...d, body }, event: e });
+			queue.push({ cause: held, session, draft: { ...d, body }, event: e });
 			return answer(e);
 		}
 
@@ -1876,7 +2013,7 @@ export class FakeServer {
 				return say(c, { op: 'ack', ref: f['ref'], ...answer });
 			}
 			case 'typing': {
-				if (!participant || board.typing === false || !c.subs.has(key)) return;
+				if (!participant || this.#challenge(c.session) || board.typing === false || !c.subs.has(key)) return;
 				if (!allowed(this.#policy(board, name).write, participant)) return;
 				const { roles: _, ...who } = participant;
 				for (const o of this.#clients) {

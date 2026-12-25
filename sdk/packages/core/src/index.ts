@@ -2,7 +2,7 @@ export type { MentionPage, PageQuery, RoomPage, RoomsQuery, UnreadQuery } from '
 export { createFlux, type Flux, type FluxOptions } from './client.ts';
 export type { CountList, CountListSnapshot } from './counts.ts';
 export type { Emoji, EmojiList, EmojiSnapshot } from './emoji.ts';
-export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason, type RestrictedReason } from './errors.ts';
+export { FluxError, type FluxErrorCode, isFluxError, type ProofReason, type RefusalReason, type RestrictedReason, type WaitReason } from './errors.ts';
 export {
 	checkFile,
 	type LocalFile,
@@ -31,9 +31,10 @@ export type {
 	PersonRef,
 	RoomDraft,
 } from './people.ts';
+export type { CaptchaParams, ProofSnapshot } from './proof.ts';
 export type { LogQuery, MessagePage, MessagesQuery, Room, Subscription, Vote, VotePage, VotesQuery } from './room.ts';
 export type { RoomList, RoomListOptions, RoomListSnapshot } from './room-list.ts';
-export type { RoomSnapshot } from './room-state.ts';
+export type { RoomSnapshot, RoomWait } from './room-state.ts';
 export {
 	highlight,
 	type SearchList,

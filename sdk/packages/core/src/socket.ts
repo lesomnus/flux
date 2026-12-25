@@ -352,6 +352,7 @@ export class Connection {
 					write: f['write'] as RoomChange['write'],
 					react: f['react'] as RoomChange['react'],
 					closed: f['closed'] === true,
+					slowMode: Number(f['slow_mode']) || 0,
 					deleted: f['deleted'] === true,
 				});
 				return;

@@ -1,5 +1,6 @@
 import { asFluxError, FluxError, isFluxError } from './errors.ts';
-import type { Http } from './http.ts';
+import { type Http, retrying } from './http.ts';
+import { type CaptchaParams, type Challenge, challengeOf, type ProofSnapshot, type WireChallenge } from './proof.ts';
 import { Value } from './store.ts';
 import { type Board, contentOf, type Participant, type Restriction, type WireSession } from './types.ts';
 
@@ -44,10 +45,14 @@ export interface Identity {
 	keeper?: SessionKeeper | undefined;
 	userToken?: (() => string | null | undefined | Promise<string | null | undefined>) | undefined;
 	name?: string | undefined;
+	captcha?: ((params: CaptchaParams) => string | Promise<string>) | undefined;
+	proofWorker?: string | false | undefined;
 }
 
 /** A kept session with less than this left is not worth taking up, in ms. */
 const KEPT_MIN_MS = 60_000;
+
+const unasked: ProofSnapshot = { status: 'none', kind: null, progress: 0, error: null };
 
 /** @internal Holds the board's session token and gets a new one when it is time. */
 export class Sessions {
@@ -81,6 +86,11 @@ export class Sessions {
 	/** By how much the server's clock is ahead of the one here. */
 	#ahead = 0;
 	#ban: ReturnType<typeof setTimeout> | undefined;
+
+	/** What the visitor has to prove before they write. */
+	readonly proof = new Value<ProofSnapshot>(unasked);
+	#challenge: Challenge | null = null;
+	#proving: { done: Promise<void>; abort: AbortController; waiting: number } | null = null;
 
 	constructor(http: Http, board: string, identity: Identity) {
 		this.#http = http;
@@ -168,6 +178,124 @@ export class Sessions {
 		this.#closed = true;
 		clearTimeout(this.#ban);
 		this.#current = null;
+		this.#proving?.abort.abort();
+	}
+
+	/**
+	 * Proves what the board asks of the visitor, if it asks for anything: once, for however many wait
+	 * for it. When all of them have gone by their signals it stops. With `refused`, for want of a proof,
+	 * the server is asked what it wants when nothing here knows of it.
+	 */
+	async prove(signal?: AbortSignal, refused = false): Promise<void> {
+		const s = await this.get();
+		if (signal?.aborted) throw new FluxError('aborted', 'aborted');
+		if (!this.#challenge) {
+			if (!refused) return;
+			const { challenge } = await this.#ask(s);
+			if (!challenge) return;
+			this.#asked(challengeOf(challenge));
+		}
+		const { p, leave } = this.#join();
+		if (!signal) return p.done;
+		return new Promise((resolve, reject) => {
+			const gone = () => {
+				leave();
+				reject(new FluxError('aborted', 'aborted'));
+			};
+			signal.addEventListener('abort', gone, { once: true });
+			p.done.then(resolve, reject).finally(() => signal.removeEventListener('abort', gone));
+		});
+	}
+
+	#join() {
+		let p = this.#proving;
+		if (!p) {
+			const abort = new AbortController();
+			p = this.#proving = { done: this.#prove(abort.signal).finally(() => (this.#proving = null)), abort, waiting: 0 };
+			p.done.catch(() => {}); // those who wait hear of it
+		}
+		const mine = p;
+		mine.waiting++;
+		return { p: mine, leave: () => --mine.waiting === 0 && mine.abort.abort() };
+	}
+
+	#ask(s: Session): Promise<{ challenge: WireChallenge | null }> {
+		return this.#http.once({ method: 'POST', path: '/v1/session/challenge', token: s.token, idle: true });
+	}
+
+	#asked(c: Challenge | null): void {
+		this.#challenge = c;
+		if (this.#proving) return;
+		this.proof.set(c ? { status: 'needed', kind: c.kind, progress: 0, error: null } : unasked);
+	}
+
+	async #prove(signal: AbortSignal): Promise<void> {
+		await null; // whoever began it is told first
+		let wrong = 0;
+		try {
+			for (let c = this.#challenge; c; c = this.#challenge) {
+				const { kind } = c;
+				// The time that sending it takes is taken off.
+				if (c.kind === 'pow' && c.expires - Date.now() < 10_000) {
+					this.#challenge = challengeOf((await this.#ask(await this.get())).challenge);
+					continue;
+				}
+				this.proof.set({ status: 'working', kind, progress: 0, error: null });
+				const given = c.kind === 'pow' ? { puzzle: c.puzzle, solution: await this.#solve(c, signal) } : { captcha: await this.#captcha(c, signal) };
+				if (signal.aborted) throw new FluxError('aborted', 'aborted');
+				// It may have been renewed meanwhile, or be of somebody else now.
+				const s = await this.get();
+				if (this.#challenge?.kind !== kind) continue;
+				try {
+					const w = await this.#hand(s, given, c.kind === 'pow');
+					if (this.#beenAs !== null) this.#keep(w);
+					this.#adopt(w);
+				} catch (e) {
+					// The board may ask for something else by now.
+					if (c.kind !== 'pow' || !isFluxError(e, 'invalid') || wrong++ > 0) throw e;
+					this.#challenge = challengeOf((await this.#ask(s)).challenge);
+				}
+			}
+			this.proof.set(unasked);
+		} catch (e) {
+			const error = this.#closed ? new FluxError('closed', 'the client is closed') : asFluxError(e);
+			const kind = this.#challenge?.kind ?? null;
+			if (!kind) return this.proof.set(unasked); // somebody else is here, who need not
+			this.proof.set({ status: error.code === 'aborted' ? 'needed' : 'failed', kind, progress: 0, error: error.code === 'aborted' ? null : error });
+			throw error;
+		}
+	}
+
+	/** A solution can be given twice, a captcha's token not. */
+	#hand(s: Session, given: object, again: boolean): Promise<WireSession> {
+		return retrying(again ? 3 : 1, 500, undefined, this.#http.closing, () =>
+			this.#http.once<WireSession>({ method: 'POST', path: '/v1/session/proof', body: given, token: s.token, idle: true }),
+		);
+	}
+
+	async #solve(c: Challenge & { kind: 'pow' }, signal: AbortSignal): Promise<string> {
+		const { solve } = await import('./pow.ts');
+		return solve(c, {
+			signal,
+			worker: this.#identity.proofWorker,
+			onProgress: (tried) => {
+				// How likely it was to be found by now.
+				if (!signal.aborted) this.proof.set({ status: 'working', kind: 'pow', progress: 1 - Math.exp(-tried / 2 ** c.difficulty), error: null });
+			},
+		});
+	}
+
+	async #captcha({ provider, siteKey }: Challenge & { kind: 'captcha' }, signal: AbortSignal): Promise<string> {
+		const { captcha } = this.#identity;
+		const none = (why: string, cause?: unknown) => new FluxError('forbidden', why, { reason: 'challenge', cause });
+		if (!captcha) throw none(`the board asks for a captcha of ${provider}, and the client was given no \`captcha\``);
+		// A widget that nobody answers does not hold who left.
+		const token = await new Promise<string>((resolve, reject) => {
+			signal.addEventListener('abort', () => reject(new FluxError('aborted', 'aborted')), { once: true });
+			(async () => captcha({ provider, siteKey, signal }))().then(resolve, (e: unknown) => reject(none('the captcha failed', e)));
+		});
+		if (!token) throw none('the captcha gave no token');
+		return token;
 	}
 
 	async #open(mayKeep: boolean): Promise<Session> {
@@ -183,6 +311,8 @@ export class Sessions {
 			const seed = user ? null : await this.#identity.seed();
 			if (user) body['user_token'] = user;
 			else if (seed) body['seed'] = seed;
+			// What was proven with the one before stays proven, for the same participant.
+			if (!user && this.#current) body['session'] = this.#current.token;
 			if (this.#identity.name) body['name'] = this.#identity.name;
 
 			const open = (body: object) => this.#http.once<WireSession>({ method: 'POST', path: '/v1/session', body, idle: true });
@@ -201,55 +331,62 @@ export class Sessions {
 			// A site's user may be another one at the next start, and a ban may be over.
 			if (!kept && !user) this.#keep(seed && !restriction ? w : null);
 
-			const now = Date.now();
-			this.#ahead = Date.parse(w.expires_at) - w.expires_in * 1_000 - now || 0;
-			// Never less than a second, or a session that is all but over would be
-			// renewed without a pause.
-			const s: Session = { token: w.token, expires: now, renew: Infinity };
-			this.#current = s;
-			this.left(w.token, w.expires_in);
-			// A second more, since the server tells whole ones.
-			const until = Date.parse((restriction as Restriction | null)?.until ?? '') - this.#ahead + 1_000;
-			if (until < s.renew) s.renew = Math.max(until, now + 1_000);
-			clearTimeout(this.#ban);
-			// Nothing else may ask for a session while the page shows no form.
-			if (until) this.#ban = setTimeout(() => void this.renew(s.token).catch(() => {}), s.renew - now);
 			if (user || seed !== this.#beenAs) this.#been.clear();
 			this.#beenAs = seed;
-			if (w.participant) this.#been.add(w.participant.id);
-			const { member_rooms, direct, ...board } = w.board;
-			this.state.set({
-				status: 'open',
-				participant: w.participant ?? null,
-				canWrite: w.can_write,
-				board: {
-					...board,
-					features: {
-						typing: w.board.features?.typing ?? false,
-						presence: w.board.features?.presence ?? false,
-						search: w.board.features?.search ?? false,
-						roomList: w.board.features?.room_list ?? false,
-						files: w.board.features?.files ?? false,
-						notifications: w.board.features?.notifications ?? false,
-					},
-					files: w.board.files
-						? { maxBytes: w.board.files.max_bytes, maxCount: w.board.files.max_count, types: w.board.files.types }
-						: null,
-					content: contentOf(w.board.content),
-					access: w.board.access ?? 'open',
-					memberRooms: member_rooms ?? null,
-					direct: direct ? { from: direct.from, maxPeople: direct.max_people, staff: direct.staff } : null,
-				},
-				restriction,
-				error: null,
-			});
-			return s;
+			return this.#adopt(w, restriction);
 		} catch (e) {
 			const error = asFluxError(e);
 			if (error.code === 'rate_limited') this.#notBefore = Date.now() + (error.retryAfter ?? 0);
 			this.state.set({ ...this.state.getSnapshot(), status: 'error', error });
 			throw error;
 		}
+	}
+
+	#adopt(w: WireSession, restriction: Restriction | null = null): Session {
+		const now = Date.now();
+		this.#ahead = Date.parse(w.expires_at) - w.expires_in * 1_000 - now || 0;
+		// Never less than a second, or a session that is all but over would be
+		// renewed without a pause.
+		const s: Session = { token: w.token, expires: now, renew: Infinity };
+		this.#current = s;
+		this.left(w.token, w.expires_in);
+		// A second more, since the server tells whole ones.
+		const until = Date.parse(restriction?.until ?? '') - this.#ahead + 1_000;
+		if (until < s.renew) s.renew = Math.max(until, now + 1_000);
+		clearTimeout(this.#ban);
+		this.#asked(challengeOf(w.challenge));
+		// They signed in, say.
+		if (!this.#challenge) this.#proving?.abort.abort();
+		// Nothing else may ask for a session while the page shows no form.
+		if (until) this.#ban = setTimeout(() => void this.renew(s.token).catch(() => {}), s.renew - now);
+		if (w.participant) this.#been.add(w.participant.id);
+		const { member_rooms, direct, ...board } = w.board;
+		this.state.set({
+			status: 'open',
+			participant: w.participant ?? null,
+			canWrite: w.can_write,
+			board: {
+				...board,
+				features: {
+					typing: w.board.features?.typing ?? false,
+					presence: w.board.features?.presence ?? false,
+					search: w.board.features?.search ?? false,
+					roomList: w.board.features?.room_list ?? false,
+					files: w.board.features?.files ?? false,
+					notifications: w.board.features?.notifications ?? false,
+				},
+				files: w.board.files
+					? { maxBytes: w.board.files.max_bytes, maxCount: w.board.files.max_count, types: w.board.files.types }
+					: null,
+				content: contentOf(w.board.content),
+				access: w.board.access ?? 'open',
+				memberRooms: member_rooms ?? null,
+				direct: direct ? { from: direct.from, maxPeople: direct.max_people, staff: direct.staff } : null,
+			},
+			restriction,
+			error: null,
+		});
+		return s;
 	}
 
 	async #userToken(): Promise<string | null> {

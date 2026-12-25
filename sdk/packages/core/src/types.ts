@@ -1,3 +1,4 @@
+import type { WireChallenge } from './proof.ts';
 import { memberOf } from './people.ts';
 
 /** Any JSON value. */
@@ -310,6 +311,10 @@ export interface RoomInfo extends RoomFacts {
 	readonly readSeq: number;
 	/** That it is muted or banned here, and until when. */
 	readonly refused: Restriction | null;
+	/** Seconds between two messages of one participant; 0 for none. */
+	readonly slowMode: number;
+	/** How many of them this participant still had to wait when it was read; 0 for who is exempt. */
+	readonly slowWait: number;
 	/** That of the board; for a reader its `polls` are what an anonymous visitor may do. */
 	readonly content: BoardContent;
 }
@@ -419,6 +424,8 @@ export interface RoomChange {
 	write: Policy;
 	react: Policy;
 	closed: boolean;
+	/** Seconds between two messages of one participant; 0 for none. */
+	slowMode: number;
 	deleted: boolean;
 }
 
@@ -494,6 +501,7 @@ export interface WireSession {
 	expires_in: number;
 	participant: Participant | null;
 	can_write: boolean;
+	challenge?: WireChallenge | null;
 	board: Omit<Board, 'features' | 'files' | 'content' | 'access' | 'memberRooms' | 'direct'> & {
 		features?: { typing?: boolean; presence?: boolean; room_list?: boolean; files?: boolean; search?: boolean; notifications?: boolean };
 		files?: { max_bytes: number; max_count: number; types: string[] } | null;

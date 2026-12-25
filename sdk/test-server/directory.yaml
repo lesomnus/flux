@@ -127,6 +127,33 @@ boards:
     public_read: true
     access: members
     direct: { from: shared }
+  - id: pow
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    features: { typing: true, presence: true, files: true }
+    files: { upload: anyone }
+    guard: { challenge: { kind: pow, difficulty: 10 } }
+  - id: captcha
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    # The address answers nobody: what is tested is what comes of that.
+    guard: { challenge: { kind: captcha, provider: turnstile, site_key: site, secret: only-for-tests, verify_url: "http://127.0.0.1:9/" } }
+  - id: slow
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    guard: { slow_mode: 2, daily_messages: 3 }
+  - id: guarded
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    guard: { newcomers: { anonymous: true, links: reject }, flood: { writers: 2, seconds: 60 } }
   - id: leaving
     tenant: leaving
     preset: chat

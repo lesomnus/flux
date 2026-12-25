@@ -30,7 +30,8 @@ export type FluxErrorCode =
 
 /**
  * Why a message was refused for what it says or carries, or a reaction (`reaction_not_allowed`). A later server may have
- * more of these. The SDK makes `file_size`, `file_count` and `file_empty` itself.
+ * more of these. `newcomer_link`: who wrote for the first time a moment ago may not post links yet. `rejected`: the
+ * site's own check took it not, and the error's `message` is what the site says about it, for the visitor to read. The SDK makes `file_size`, `file_count` and `file_empty` itself.
  */
 export type RefusalReason =
 	| 'blocked_word'
@@ -42,6 +43,8 @@ export type RefusalReason =
 	| 'file_empty'
 	| 'not_uploaded'
 	| 'reaction_not_allowed'
+	| 'newcomer_link'
+	| 'rejected'
 	| (string & {});
 
 /**
@@ -50,12 +53,25 @@ export type RefusalReason =
  */
 export type RestrictedReason = 'billing' | (string & {});
 
+/**
+ * Why somebody has to wait, with the code `rate_limited`: `slow_mode` is the time between two messages of
+ * one participant, `daily` how many they may write in 24 hours. `retryAfter` says how long. Without a
+ * reason it is that too much came at once, and the SDK tried again before it said so.
+ */
+export type WaitReason = 'slow_mode' | 'daily';
+
+/**
+ * What an anonymous visitor did not prove, with the code `forbidden`: `challenge` when nothing was given,
+ * since the client has no `captcha` or it failed; `proof`, with the code `invalid`, when it was wrong.
+ */
+export type ProofReason = 'challenge' | 'proof';
+
 interface FluxErrorDetails {
 	status?: number;
 	retryAfter?: number;
 	eventId?: string;
 	until?: string;
-	reason?: RefusalReason | RestrictedReason;
+	reason?: RefusalReason | RestrictedReason | WaitReason | ProofReason;
 }
 
 /** Every error the SDK rejects with. Tell them apart by `code`. */
@@ -70,8 +86,8 @@ export class FluxError extends Error {
 	readonly until: string | undefined;
 	/** With `already`, the id of the reaction that is there. */
 	readonly eventId: string | undefined;
-	/** With `invalid`, that a message was refused for what it says or carries, and why; with `too_large`, what of a file was; with `restricted`, a {@link RestrictedReason}. */
-	readonly reason: RefusalReason | RestrictedReason | undefined;
+	/** With `invalid`, that a message was refused for what it says or carries, and why; with `too_large`, what of a file was; with `restricted`, a {@link RestrictedReason}; with `rate_limited`, a {@link WaitReason}; with `forbidden`, a {@link ProofReason}. */
+	readonly reason: RefusalReason | RestrictedReason | WaitReason | ProofReason | undefined;
 
 	constructor(
 		code: FluxErrorCode,
@@ -92,6 +108,9 @@ export class FluxError extends Error {
 		return this.code === 'network' || this.code === 'unavailable' || this.code === 'rate_limited';
 	}
 }
+
+/** @internal A pause that is the visitor's own, to be counted down and not waited out in silence. */
+export const isPaced = (e: FluxError): boolean => e.code === 'rate_limited' && (e.reason === 'slow_mode' || e.reason === 'daily');
 
 /** Whether `e` is a {@link FluxError}, and one of `code` when that is given. */
 export function isFluxError(e: unknown, code?: FluxErrorCode): e is FluxError {
