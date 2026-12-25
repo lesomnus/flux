@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Puts the chart on a Kubernetes of its own (kind), uses it, replaces its servers and its
-# NATS while clients chat, and takes it all down.
+# NATS while clients chat, and the servers while there is no NATS, and takes it all down.
 #
 #   deploy/kind/check.sh        KEEP=1 leaves the cluster, SECONDS_OF_LOAD=60
 #
@@ -80,4 +80,19 @@ sleep 10
 kubectl delete pod -l app.kubernetes.io/component=nats --wait=false
 wait $watch
 scripts/smoke.sh "http://localhost:$port" >/dev/null
+
+say "every server replaced under load while there is no NATS, which then comes back"
+nats=deployment/flux-nats
+servers=deployment/flux
+node deploy/kind/watch.mjs "http://localhost:$port" 150 30 20 & watch=$!
+sleep 5
+kubectl scale "$nats" --replicas 0
+kubectl wait --for=delete pod -l app.kubernetes.io/component=nats --timeout 60s
+time { kubectl rollout restart "$servers"; kubectl rollout status "$servers" --timeout 120s; }
+curl -fsS "http://localhost:$port/healthz" | tee /dev/stderr | grep -q '"bus":"away"'
+scripts/smoke.sh "http://localhost:$port" | grep WARN
+kubectl scale "$nats" --replicas 1
+kubectl rollout status "$nats" --timeout 60s
+wait $watch
+! curl -fsS "http://localhost:$port/healthz" | grep '"bus"' || { echo "NATS is back and a server does not see it" >&2; exit 1; }
 say "it works"

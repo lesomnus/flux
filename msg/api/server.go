@@ -194,7 +194,13 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	reply(w, map[string]string{"status": "ok"})
+	out := map[string]string{"status": "ok"}
+	// It serves without the others, and they are likely away as well: to say that it is not
+	// ready would end what still works.
+	if b, ok := s.Bus.(interface{ Connected() bool }); ok && !b.Connected() {
+		out["bus"] = "away"
+	}
+	reply(w, out)
 }
 
 // apiError is a refusal in the words of the protocol.

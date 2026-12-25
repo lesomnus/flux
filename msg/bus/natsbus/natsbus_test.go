@@ -182,11 +182,54 @@ func TestSlowSubscriber(t *testing.T) {
 	want(t, atY, "y")
 }
 
-func TestConnectFails(t *testing.T) {
+// A process that begins while NATS is away works alone, and joins the others when NATS is
+// there: they learn that they missed what it said.
+func TestStartWithoutNATS(t *testing.T) {
 	s := serve(t, -1)
-	url := s.ClientURL()
+	port := s.Addr().(*net.TCPAddr).Port
+	b := connect(t, s)
+	gapB := gaps(b)
 	s.Shutdown()
-	if _, err := Connect(Options{URL: url}); err == nil {
+	for b.nc.IsConnected() {
+		time.Sleep(time.Millisecond)
+	}
+
+	a := connect(t, s)
+	gapA := gaps(a)
+	x := bus.Subject("t", "b", "x")
+	atA, _ := listen(t, a, x)
+	atB, _ := listen(t, b, x)
+	if a.Connected() {
 		t.Error("connected to nothing")
+	}
+	if err := a.Publish(t.Context(), x, []byte("alone")); err == nil {
+		t.Error("published to nobody and nothing is wrong")
+	}
+	want(t, atA, "alone")
+
+	serve(t, port)
+	want(t, gapA, "")
+	want(t, gapB, "")
+	if !a.Connected() {
+		t.Error("not connected")
+	}
+	b.Publish(t.Context(), x, []byte("over"))
+	want(t, atA, "over")
+	want(t, atB, "over")
+}
+
+// Nobody has to read all heads anew because a server is started.
+func TestStartIsNoGap(t *testing.T) {
+	s := serve(t, -1)
+	a := connect(t, s)
+	gapA := gaps(a)
+	b := connect(t, s)
+	gapB := gaps(b)
+	x := bus.Subject("t", "b", "x")
+	atA, _ := listen(t, a, x)
+	b.Publish(t.Context(), x, []byte("1"))
+	want(t, atA, "1")
+	if len(gapA)+len(gapB) != 0 {
+		t.Error("told of a gap")
 	}
 }

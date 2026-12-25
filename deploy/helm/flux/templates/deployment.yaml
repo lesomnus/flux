@@ -107,7 +107,7 @@ spec:
             httpGet: { path: /livez, port: http }
             periodSeconds: 2
             failureThreshold: 900
-          readinessProbe: # the database answers, and the server is not on its way out
+          readinessProbe: # the database answers, and the server is not on its way out. NATS does not count
             httpGet: { path: /healthz, port: http }
             periodSeconds: 5
             timeoutSeconds: 3

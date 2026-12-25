@@ -35,7 +35,7 @@ directory:
 
 nats:
   # One small NATS for this release alone. While it restarts, the sockets of a server hear
-  # only what that server takes in, and catch up after.
+  # only what that server takes in, and catch up after. Servers start without it.
   enabled: true
   # Or yours, by nats-url in existingSecret. Give each deployment an account of its own.
   external: false

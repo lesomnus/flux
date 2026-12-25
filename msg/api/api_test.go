@@ -59,6 +59,11 @@ func (b *flakyBus) Publish(ctx context.Context, subject string, p []byte) error 
 	return b.Bus.Publish(ctx, subject, p)
 }
 
+func (b *flakyBus) Connected() bool {
+	c, ok := b.Bus.(interface{ Connected() bool })
+	return !ok || c.Connected()
+}
+
 // start serves boards of a tenant that no other test has. Two servers given the
 // same bus and tenant are two processes of one deployment.
 func start(t *testing.T, ttl time.Duration) *env {

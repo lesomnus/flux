@@ -46,6 +46,7 @@ path() { python3 -c 'import sys, urllib.parse as u; print(u.quote(sys.argv[1], s
 bearer=
 call GET /livez; expect 200 livez; ok "livez"
 call GET /healthz; expect 200 healthz; ok "healthz: the database answers"
+[ "$(field bus)" != away ] || echo "WARN a server has no connection to NATS: others do not hear what it takes in"
 for p in /metrics /debug/pprof/; do
 	call GET $p
 	[ "$status" != 200 ] || fail "$p is open to whoever reaches $url"

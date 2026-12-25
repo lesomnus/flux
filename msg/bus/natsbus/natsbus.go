@@ -53,12 +53,16 @@ type Bus struct {
 	local *bus.Local
 	log   *slog.Logger
 	gap   atomic.Pointer[func(string)]
+
+	// away is why NATS was not reached the last time, and empty while it is there. It is
+	// of the goroutine that calls the handlers of the connection.
+	away string
 }
 
 var _ bus.Bus = (*Bus)(nil)
 
-// Connect fails when NATS cannot be reached now. Once connected, it reconnects for
-// as long as it takes.
+// Connect fails for options that cannot be right. When NATS is not there, or does not let
+// it in, that is logged and tried again for as long as it takes, now as later on.
 func Connect(o Options) (*Bus, error) {
 	if o.URL == "" {
 		return nil, errors.New("natsbus: no URL")
@@ -70,6 +74,7 @@ func Connect(o Options) (*Bus, error) {
 	opts := []nats.Option{
 		nats.Name("flux"),
 		nats.NoEcho(),
+		nats.RetryOnFailedConnect(true),
 		nats.MaxReconnects(-1),
 		nats.IgnoreAuthErrorAbort(),
 		nats.ReconnectWait(time.Second),
@@ -82,6 +87,17 @@ func Connect(o Options) (*Bus, error) {
 		nats.FlusherTimeout(writeTimeout),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
 			b.log.Warn("NATS connection lost", "error", err)
+		}),
+		nats.ConnectHandler(func(nc *nats.Conn) {
+			if b.away != "" { // others spoke meanwhile, and so did this one
+				b.reconnected(nc)
+			}
+		}),
+		nats.ReconnectErrHandler(func(_ *nats.Conn, err error) {
+			if err != nil && err.Error() != b.away {
+				b.away = err.Error()
+				b.log.Warn("NATS is not reached, trying again; other servers do not hear this one", "error", err)
+			}
 		}),
 		nats.ReconnectHandler(b.reconnected),
 		nats.ErrorHandler(b.failed),
@@ -112,6 +128,7 @@ func (b *Bus) missed(subject string) {
 }
 
 func (b *Bus) reconnected(nc *nats.Conn) {
+	b.away = ""
 	b.log.Info("NATS connection is back", "server", nc.ConnectedUrlRedacted())
 	// The subscriptions were sent again just now. What is published before the server
 	// has them is missed, so it is the state after that which has to be looked up.

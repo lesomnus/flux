@@ -113,6 +113,41 @@ func TestNATSReconnect(t *testing.T) {
 	b.hears("again")
 }
 
+// A server that starts while NATS is away serves, and says that it is alone. Once NATS is
+// there its sockets learn what they missed.
+func TestStartWithoutNATS(t *testing.T) {
+	ns := serveNATS(t, -1)
+	tenant := "nats-" + uuid.NewString()
+	one := startOnNATS(t, tenant, ns)
+	a := one.join(one.anon("chat", "a"), "chat", "r")
+	port := ns.Addr().(*net.TCPAddr).Port
+	ns.Shutdown()
+	ns.WaitForShutdown()
+
+	b, err := natsbus.Connect(natsbus.Options{URL: ns.ClientURL()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.Close() })
+	two := startWith(t, 0, tenant, &flakyBus{Bus: b})
+	if h := two.want(200, "GET", "/healthz", "", nil); h["status"] != "ok" || h["bus"] != "away" {
+		t.Errorf("%v", h)
+	}
+	near, late := two.join(two.anon("chat", "n"), "chat", "r"), two.join(two.anon("chat", "l"), "chat", "r")
+	near.say("alone")
+	late.hears("alone")
+
+	serveNATS(t, port)
+	if at := a.next("sub"); at["head_seq"] != 1.0 || at["ref"] != nil {
+		t.Errorf("%v", at)
+	}
+	a.say("together")
+	late.hears("together")
+	if h := two.want(200, "GET", "/healthz", "", nil); h["bus"] != nil {
+		t.Errorf("%v", h)
+	}
+}
+
 // What a shadow banned participant sends reaches its own sockets on every server, and no
 // others.
 func TestShadowOverNATS(t *testing.T) {

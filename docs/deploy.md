@@ -55,7 +55,7 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
   directory listener: `directory: { mode: remote, url: "http://control:18081" }`, and
   `directory-token` in the secret.
 - **Secrets are by reference.** The chart takes the names of Secrets and no secret.
-- **On the first install servers may restart a few times**, until the database and NATS answer.
+- **On the first install servers may restart a few times**, until the database answers. They do not wait for NATS.
 - **The schema is updated by the servers**, at start, one at a time by an advisory lock, so
   replicas may start together. There is no job to run.
 - **Retention is the servers' as well.** They take turns by a lock. A CronJob with `flux sweep`

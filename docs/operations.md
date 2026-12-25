@@ -33,7 +33,7 @@ certificate.
 
 | alert | what is happening | what to do |
 | --- | --- | --- |
-| `FluxDown` | no server answers Prometheus | the log of one that ended: it does not start without the database, NATS and a readable directory file. If they run, it is Prometheus that does not reach them |
+| `FluxDown` | no server answers Prometheus | the log of one that ended: it does not start without the database and a readable directory file. If they run, it is Prometheus that does not reach them |
 | `FluxServerDown`, `FluxRestarts` | one does not | its clients are with the others. `OOMKilled` is too little memory for its sockets |
 | `FluxSendsFail`, `FluxErrors` | `unavailable`, or errors | [the database](#the-database-is-slow-or-away), or [the control plane](#the-control-plane-is-away) for boards that are not in memory |
 | `FluxSlow`, `FluxPoolFull` | sends and pages wait | [a hot room](#a-hot-room) first, then [the database](#the-database-is-slow-or-away) |
@@ -194,13 +194,15 @@ columns are not replicated, so set them before you go over.
 took them in. Sockets of others hear nothing until the next event that does come, or NATS is
 back. Bans and closed rooms are noticed by other servers up to 30 s later.
 
-- **Do not restart servers, and do not update**: flux does not start without NATS. An HPA that
-  wants more servers gets none either.
+- Servers may be restarted and updated, and an HPA gets its servers: flux starts without NATS and
+  serves. `/healthz` is 200 with `"bus": "away"`, since a server without NATS is better than
+  none. But a restart moves clients to other servers, and the more servers the fewer hear each other.
+- **After changing the address or the password of NATS look at `flux_bus_connected`**: a rollout with a wrong
+  one goes through, and the log says "NATS is not reached" with the reason. `scripts/smoke.sh` warns.
 - Bring NATS back; there is nothing to restore in it. Within some 2 s every server is back,
   and tells its sockets where their rooms are, and clients read what they missed. Expect a rush of
   reads.
-- If it takes long and servers have to be restarted: one server alone with `FLUX_BUS=local`. Several
-  with `local` work as well, but their clients see each other's messages late, once something shows the gap.
+- If it takes long: one server alone, if it can carry all, hears everything.
 
 ### The control plane is away
 

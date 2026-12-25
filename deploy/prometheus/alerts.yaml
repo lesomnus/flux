@@ -14,7 +14,7 @@ groups:
         labels: { severity: page }
         annotations:
           summary: No message server answers Prometheus
-          do: See whether the servers run and why the last one ended; they do not start without the database, NATS and a readable directory file.
+          do: See whether the servers run and why the last one ended; they do not start without the database and a readable directory file.
 
       - alert: FluxServerDown
         expr: up{job="flux"} == 0
@@ -77,7 +77,7 @@ groups:
         labels: { severity: page }
         annotations:
           summary: "{{ $labels.instance }} has no connection to NATS"
-          do: Bring NATS back, and do not restart servers meanwhile, as they would not start. Messages are stored; clients of other servers see them late.
+          do: Bring NATS back; the log says why it is not reached. Servers may be restarted meanwhile. Messages are stored; clients of other servers see them late.
 
       - alert: FluxBusGaps
         expr: increase(flux_bus_gaps_total{job="flux"}[30m]) > 10

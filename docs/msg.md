@@ -78,8 +78,9 @@ drop the old one after a session's life.
 
 `GET /healthz` answers 200 while the database does, so it is a readiness check:
 restarting flux does not bring a database back. `GET /livez` answers 200 while the
-process does, and asks nobody: use that one for restarts. Neither looks at NATS or
-the control plane.
+process does, and asks nobody: use that one for restarts. Without NATS `/healthz` still
+answers 200, with `"bus": "away"` in it: such a server does most of its work, and likely none
+of the others has NATS either. Neither looks at the control plane.
 
 On SIGTERM a server first goes on for `FLUX_SHUTDOWN_DELAY`, saying 503 on `/healthz` alone.
 Then it takes nothing new, finishes the requests under way, tells each socket
@@ -106,9 +107,10 @@ Whoever may publish on those subjects can put anything before the readers and cl
 sockets, and names are not told apart by deployment, so give each deployment a NATS account or
 server of its own.
 
-NATS must be there when flux starts. Later flux goes on without it: events are
-stored, listed, and delivered to the sockets of the server that took them in. A server
-that gets its connection back says so on `flux.gap`, and every server then tells its
+flux starts and goes on without NATS: events are
+stored, listed, and delivered to the sockets of the server that took them in. A NATS that
+refuses the password is one that is not there: the log says why, and `flux_bus_connected`
+is 0. A server that gets its connection, or gets it back, says so on `flux.gap`, and every server then tells its
 sockets where their rooms are (the `sub` without a `ref` in the protocol), so that
 clients read what they missed.
 
