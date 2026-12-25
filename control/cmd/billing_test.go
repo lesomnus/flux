@@ -110,7 +110,7 @@ func (b *biller) GetUsage(_ context.Context, r *levyanv1.GetUsageRequest) (*levy
 	}
 
 	return levyanv1.GetUsageResponse_builder{Usage: levyanv1.Usage_builder{
-		Currency: "KRW", Total: 1200, Period: levyanv1.Period_builder{Zone: "Asia/Seoul"}.Build(),
+		Plan: levyanv1.Plan_builder{Alias: "pro"}.Build(), Currency: "KRW", Total: 1200, Period: levyanv1.Period_builder{Zone: "Asia/Seoul"}.Build(),
 		Lines: []*levyanv1.Line{levyanv1.Line_builder{Meter: billing.MeterEvents, Usage: "12", Amount: "1200"}.Build()},
 	}.Build()}.Build(), nil
 }
@@ -451,6 +451,7 @@ func TestABillIsReadByWhoeverItIsOf(t *testing.T) {
 	u.NoError(err)
 	u.True(v.GetEnabled())
 	u.True(v.GetReachable())
+	u.Equal("pro", v.GetPlanName(), "its alias, for want of a name")
 	u.EqualValues(85, v.GetStanding().GetMonthEvents().GetUsed())
 	u.EqualValues(100, v.GetStanding().GetMonthEvents().GetQuota())
 	u.False(v.GetStanding().GetBoards().HasQuota())

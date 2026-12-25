@@ -476,7 +476,7 @@ try {
 	const me = Buffer.from((await call(alice, 'StaffService/Me', {})).tenant as string, 'base64').toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
 	const standing = async () => (await call(alice, 'BillingService/Get', {})).standing;
 	await eventually('nothing was read', async () => Number((await standing()).monthEvents?.used ?? 0) > 10);
-	levyan('plan', 'assign', '--workspace', me, '--plan', 'free', '--yes', 'flux');
+	levyan('plan', 'assign', '--workspace', me, '--yes', 'flux', 'free');
 	await eventually('the plan is not in effect', async () => !(await standing()).features.files);
 	await call(alice, 'BoardService/Add', { alias: 'corner', name: 'The corner', publicRead: true });
 	const corner = Buffer.from((await call(alice, 'BoardService/List', {})).items.find((b: { alias: string }) => b.alias === 'corner').id as string, 'base64').toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
@@ -528,7 +528,7 @@ try {
 		await page.context().close();
 	}
 	for (const line of levyan('grant', 'ls', '--workspace', me, 'flux').split('\n')) if (/flux\.(readonly|quota\.events)\b/.test(line)) levyan('grant', 'end', '--yes', line.split(/\s/)[0] as string);
-	levyan('plan', 'assign', '--workspace', me, '--plan', 'pro', '--yes', 'flux');
+	levyan('plan', 'assign', '--workspace', me, '--yes', 'flux', 'pro');
 	await eventually('it is still read-only', async () => (await max.send('talk', { body: 'And on' })).status === 200);
 	await alice.goto(`${origin}/start?board=${corner}`);
 	await corners.getByLabel('Write a comment').fill('Now I can');

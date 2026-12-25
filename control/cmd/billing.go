@@ -102,7 +102,8 @@ func (l *Levyan) fill(ctx context.Context, workspace string, o *app.TenantBillin
 		return err
 	}
 	usage := u.GetUsage()
-	// PLAN
+	o.SetPlanName(cmp.Or(usage.GetPlan().GetName(), usage.GetPlan().GetAlias()))
+	o.SetPlanDesc(usage.GetPlan().GetDesc())
 	o.SetCurrent(statement("", usage.GetPeriod(), usage.GetCurrency(), usage.GetTotal(), usage.GetLines()))
 
 	ss, err := l.bills.ListStatements(ctx, levyanv1.ListStatementsRequest_builder{Workspace: workspace, PageSize: shownStatements}.Build())

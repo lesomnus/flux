@@ -42,7 +42,7 @@ rm -f "$jar"
 # acme has all there is, and is given less at the end.
 acme=$(dc exec -T postgres psql -U roster -d flux -tAc "select id from tenant where alias = 'acme'")
 for _ in $(seq 60); do
-	dc exec -T levyan-admin levyan-admin plan assign --workspace "$acme" --plan pro --yes flux && break
+	dc exec -T levyan-admin levyan-admin plan assign --workspace "$acme" --yes flux pro && break
 	sleep 1
 done
 export LEVYAN_ADMIN="docker compose -p flux-console-e2e -f $PWD/deploy/compose.full.yaml -f $PWD/deploy/compose.levyan.yaml exec -T levyan-admin levyan-admin"

@@ -83,6 +83,8 @@ visitor=$(msg POST /v1/session "" "{\"board\":\"$board\",\"seed\":\"visitor\"}" 
 for _ in $(seq 12); do is 200 POST "$room" "$visitor" "$(event)"; done
 # 10 are for nothing, and the 2 more are 5 won each.
 until_ok 60 "the events are not at levyan" has '.current.lines[] | select(.meter == "flux.events") | .usage == "12" and .amount == "10"'
+# What is stored is read less often: every 12 rounds.
+until_ok 120 "the boards are not at levyan" has '.current.lines[] | select(.meter == "flux.boards") | .usage == "1"'
 bill | jq -c '.current | {total, currency, lines: [.lines[] | {meter, usage, amount}]}'
 
 step "a grant turns webhooks on"
@@ -99,7 +101,7 @@ echo "after about $((SECONDS - start)) s"
 step "a bigger plan has files"
 files="{\"ref\":{\"id\":\"$(olga BoardService/List "{\"filters\":[{\"tenant\":{\"id\":\"$ref\"}}]}" | jq -r '.items[0].id')\"},\"features\":{\"files\":true}}"
 if olga BoardService/Update "$files" 2>/dev/null; then die "the plan has no files, and the board has"; fi
-levyan plan assign --workspace "$tenant" --plan pro --yes flux
+levyan plan assign --workspace "$tenant" --yes flux pro
 until_ok 30 "the plan is not in effect" olga BoardService/Update "$files"
 has '.planName == "Pro"'
 

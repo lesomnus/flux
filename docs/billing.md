@@ -84,7 +84,32 @@ tenants go off.
 
 At levyan, as its operator:
 
-LEVYAN_COMMANDS
+```sh
+levyan-admin product add --name Flux --yes flux
+levyan-admin product configure --zone Asia/Seoul --channel mor --currency KRW --yes flux
+
+# What you bill by, and its price: 100,000 events a month for nothing, then 5 won for each 1,000.
+levyan-admin meter add --unit '{event}' --kind flow --aggregation sum --name Events --yes flux flux.events
+levyan-admin price add --channel mor --currency KRW --included 100000 --unit-price 5 --per 1000 --yes flux flux.events
+
+# The plans, and first the one that every tenant has that is assigned none.
+levyan-admin plan add --name Free --initial --on flux.search --limit flux.quota.events=100000 --yes flux free
+levyan-admin plan add --name Pro --on flux.files --on flux.search --on flux.webhooks --on flux.holds --yes flux pro
+
+levyan-admin key issue --alias flux --yes flux      # lvk_…, said once
+```
+
+`deploy/control/levyan.sh` does the same with all four meters. Afterwards, for a tenant by its id:
+
+```sh
+levyan-admin plan assign --workspace TENANT --yes flux pro
+levyan-admin payer set --workspace TENANT --billing-account ACCOUNT --yes flux
+levyan-admin grant add --workspace TENANT --limit 500000 --yes flux flux.quota.events   # wins over the plan's
+```
+
+**Plans and payers of a tenant take a levyan with these two changes**, which are not in its `main` yet:
+[LEVYAN_PR1](LEVYAN_PR1) and [LEVYAN_PR2](LEVYAN_PR2). `control/go.mod` and
+`deploy/compose.levyan.yaml` name the commit of the second.
 
 At flux:
 

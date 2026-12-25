@@ -9,9 +9,9 @@
 # levyan charges nobody here: no merchant and no bank is configured. The first build
 # compiles it and takes some minutes.
 x-levyan: &levyan
-  image: flux-levyan:LEVYAN_SHORT
+  image: flux-levyan:3014bad5e5a3
   build:
-    context: https://github.com/lesomnus/levyan.git#LEVYAN_COMMIT
+    context: https://github.com/lesomnus/levyan.git#3014bad5e5a314a6a11adf8bedc4bcd1ddb46d9e
   environment: &levyan-env
     LEVYAN_DB_DRIVER: pgx
     LEVYAN_DB_DSN: postgres://roster:roster@postgres:5432/levyan?sslmode=disable

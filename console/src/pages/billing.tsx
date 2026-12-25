@@ -286,7 +286,7 @@ function commands(tenant?: string): string {
 	const w = tenant ?? 'TENANT_ID';
 	return [
 		...(tenant ? [] : ['levyan-admin plan ls flux', 'levyan-admin price ls flux']),
-		`levyan-admin plan assign --workspace ${w} --plan PLAN --yes flux`,
+		`levyan-admin plan assign --workspace ${w} --yes flux PLAN`,
 		`levyan-admin grant ls --workspace ${w} flux`,
 		`levyan-admin payer set --workspace ${w} --billing-account ID --yes flux`,
 	].join('\n');
