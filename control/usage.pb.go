@@ -7,6 +7,8 @@
 package control
 
 import (
+	_ "github.com/lesomnus/payday/pdpb"
+	_ "github.com/protobuf-orm/protobuf-orm/ormpb"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -21,114 +23,30 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type UsageGetRequest struct {
-	state             protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Tenant []byte                 `protobuf:"bytes,1,opt,name=tenant"`
-	xxx_hidden_Days   uint32                 `protobuf:"varint,2,opt,name=days"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
-}
-
-func (x *UsageGetRequest) Reset() {
-	*x = UsageGetRequest{}
-	mi := &file_app_usage_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UsageGetRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UsageGetRequest) ProtoMessage() {}
-
-func (x *UsageGetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_usage_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *UsageGetRequest) GetTenant() []byte {
-	if x != nil {
-		return x.xxx_hidden_Tenant
-	}
-	return nil
-}
-
-func (x *UsageGetRequest) GetDays() uint32 {
-	if x != nil {
-		return x.xxx_hidden_Days
-	}
-	return 0
-}
-
-func (x *UsageGetRequest) SetTenant(v []byte) {
-	if v == nil {
-		v = []byte{}
-	}
-	x.xxx_hidden_Tenant = v
-}
-
-func (x *UsageGetRequest) SetDays(v uint32) {
-	x.xxx_hidden_Days = v
-}
-
-type UsageGetRequest_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	// The id of the tenant; the caller's own when empty.
-	Tenant []byte
-	// How many days of `days`, up to today: 90 when 0, and 400 at most.
-	Days uint32
-}
-
-func (b0 UsageGetRequest_builder) Build() *UsageGetRequest {
-	m0 := &UsageGetRequest{}
-	b, x := &b0, m0
-	_, _ = b, x
-	x.xxx_hidden_Tenant = b.Tenant
-	x.xxx_hidden_Days = b.Days
-	return m0
-}
-
+// TenantUsage is what a tenant uses, as the message server said when it was last
+// asked: what the console holds against a quota, and what is reported of the tenant to
+// the billing service. One row a tenant, written over every few minutes, past the
+// trail; no call reads it as it is.
 type TenantUsage struct {
-	state                       protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Tenant           []byte                 `protobuf:"bytes,1,opt,name=tenant"`
-	xxx_hidden_TenantAlias      string                 `protobuf:"bytes,2,opt,name=tenant_alias,json=tenantAlias"`
-	xxx_hidden_TenantName       string                 `protobuf:"bytes,3,opt,name=tenant_name,json=tenantName"`
-	xxx_hidden_Plan             []byte                 `protobuf:"bytes,4,opt,name=plan"`
-	xxx_hidden_PlanName         string                 `protobuf:"bytes,5,opt,name=plan_name,json=planName"`
-	xxx_hidden_PlanDesc         string                 `protobuf:"bytes,6,opt,name=plan_desc,json=planDesc"`
-	xxx_hidden_MonthEvents      *UsedOf                `protobuf:"bytes,7,opt,name=month_events,json=monthEvents"`
-	xxx_hidden_StoredBytes      *UsedOf                `protobuf:"bytes,8,opt,name=stored_bytes,json=storedBytes"`
-	xxx_hidden_FileBytes        *UsedOf                `protobuf:"bytes,9,opt,name=file_bytes,json=fileBytes"`
-	xxx_hidden_Boards           *UsedOf                `protobuf:"bytes,10,opt,name=boards"`
-	xxx_hidden_Features         *PlanFeatures          `protobuf:"bytes,11,opt,name=features"`
-	xxx_hidden_RetentionDefault *Retention             `protobuf:"bytes,12,opt,name=retention_default,json=retentionDefault"`
-	xxx_hidden_RetentionMax     *Retention             `protobuf:"bytes,13,opt,name=retention_max,json=retentionMax"`
-	xxx_hidden_Standing         Standing               `protobuf:"varint,14,opt,name=standing,enum=flux.Standing"`
-	xxx_hidden_Restricted       bool                   `protobuf:"varint,15,opt,name=restricted"`
-	xxx_hidden_Enforce          bool                   `protobuf:"varint,16,opt,name=enforce"`
-	xxx_hidden_GracePercent     uint32                 `protobuf:"varint,17,opt,name=grace_percent,json=gracePercent"`
-	xxx_hidden_Exempt           bool                   `protobuf:"varint,18,opt,name=exempt"`
-	xxx_hidden_Month            string                 `protobuf:"bytes,19,opt,name=month"`
-	xxx_hidden_DateSampled      *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=date_sampled,json=dateSampled"`
-	xxx_hidden_IntervalSeconds  uint32                 `protobuf:"varint,21,opt,name=interval_seconds,json=intervalSeconds"`
-	xxx_hidden_Days             *[]*UsagePoint         `protobuf:"bytes,22,rep,name=days"`
-	xxx_hidden_Overrides        *Quotas                `protobuf:"bytes,23,opt,name=overrides"`
-	unknownFields               protoimpl.UnknownFields
-	sizeCache                   protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          []byte                 `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Tenant      *Tenant                `protobuf:"bytes,2,opt,name=tenant"`
+	xxx_hidden_Month       string                 `protobuf:"bytes,8,opt,name=month"`
+	xxx_hidden_MonthEvents int64                  `protobuf:"varint,9,opt,name=month_events,json=monthEvents"`
+	xxx_hidden_EventBytes  int64                  `protobuf:"varint,10,opt,name=event_bytes,json=eventBytes"`
+	xxx_hidden_FileBytes   int64                  `protobuf:"varint,11,opt,name=file_bytes,json=fileBytes"`
+	xxx_hidden_DateArrived *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=date_arrived,json=dateArrived"`
+	xxx_hidden_ToldClosed  bool                   `protobuf:"varint,17,opt,name=told_closed,json=toldClosed"`
+	xxx_hidden_DateRead    *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=date_read,json=dateRead"`
+	xxx_hidden_DateUpdated *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=date_updated,json=dateUpdated"`
+	xxx_hidden_DateCreated *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *TenantUsage) Reset() {
 	*x = TenantUsage{}
-	mi := &file_app_usage_proto_msgTypes[1]
+	mi := &file_app_usage_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -140,7 +58,7 @@ func (x *TenantUsage) String() string {
 func (*TenantUsage) ProtoMessage() {}
 
 func (x *TenantUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_app_usage_proto_msgTypes[1]
+	mi := &file_app_usage_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -151,130 +69,18 @@ func (x *TenantUsage) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *TenantUsage) GetTenant() []byte {
+func (x *TenantUsage) GetId() []byte {
+	if x != nil {
+		return x.xxx_hidden_Id
+	}
+	return nil
+}
+
+func (x *TenantUsage) GetTenant() *Tenant {
 	if x != nil {
 		return x.xxx_hidden_Tenant
 	}
 	return nil
-}
-
-func (x *TenantUsage) GetTenantAlias() string {
-	if x != nil {
-		return x.xxx_hidden_TenantAlias
-	}
-	return ""
-}
-
-func (x *TenantUsage) GetTenantName() string {
-	if x != nil {
-		return x.xxx_hidden_TenantName
-	}
-	return ""
-}
-
-func (x *TenantUsage) GetPlan() []byte {
-	if x != nil {
-		return x.xxx_hidden_Plan
-	}
-	return nil
-}
-
-func (x *TenantUsage) GetPlanName() string {
-	if x != nil {
-		return x.xxx_hidden_PlanName
-	}
-	return ""
-}
-
-func (x *TenantUsage) GetPlanDesc() string {
-	if x != nil {
-		return x.xxx_hidden_PlanDesc
-	}
-	return ""
-}
-
-func (x *TenantUsage) GetMonthEvents() *UsedOf {
-	if x != nil {
-		return x.xxx_hidden_MonthEvents
-	}
-	return nil
-}
-
-func (x *TenantUsage) GetStoredBytes() *UsedOf {
-	if x != nil {
-		return x.xxx_hidden_StoredBytes
-	}
-	return nil
-}
-
-func (x *TenantUsage) GetFileBytes() *UsedOf {
-	if x != nil {
-		return x.xxx_hidden_FileBytes
-	}
-	return nil
-}
-
-func (x *TenantUsage) GetBoards() *UsedOf {
-	if x != nil {
-		return x.xxx_hidden_Boards
-	}
-	return nil
-}
-
-func (x *TenantUsage) GetFeatures() *PlanFeatures {
-	if x != nil {
-		return x.xxx_hidden_Features
-	}
-	return nil
-}
-
-func (x *TenantUsage) GetRetentionDefault() *Retention {
-	if x != nil {
-		return x.xxx_hidden_RetentionDefault
-	}
-	return nil
-}
-
-func (x *TenantUsage) GetRetentionMax() *Retention {
-	if x != nil {
-		return x.xxx_hidden_RetentionMax
-	}
-	return nil
-}
-
-func (x *TenantUsage) GetStanding() Standing {
-	if x != nil {
-		return x.xxx_hidden_Standing
-	}
-	return Standing_STANDING_UNSPECIFIED
-}
-
-func (x *TenantUsage) GetRestricted() bool {
-	if x != nil {
-		return x.xxx_hidden_Restricted
-	}
-	return false
-}
-
-func (x *TenantUsage) GetEnforce() bool {
-	if x != nil {
-		return x.xxx_hidden_Enforce
-	}
-	return false
-}
-
-func (x *TenantUsage) GetGracePercent() uint32 {
-	if x != nil {
-		return x.xxx_hidden_GracePercent
-	}
-	return 0
-}
-
-func (x *TenantUsage) GetExempt() bool {
-	if x != nil {
-		return x.xxx_hidden_Exempt
-	}
-	return false
 }
 
 func (x *TenantUsage) GetMonth() string {
@@ -284,978 +90,201 @@ func (x *TenantUsage) GetMonth() string {
 	return ""
 }
 
-func (x *TenantUsage) GetDateSampled() *timestamppb.Timestamp {
+func (x *TenantUsage) GetMonthEvents() int64 {
 	if x != nil {
-		return x.xxx_hidden_DateSampled
-	}
-	return nil
-}
-
-func (x *TenantUsage) GetIntervalSeconds() uint32 {
-	if x != nil {
-		return x.xxx_hidden_IntervalSeconds
+		return x.xxx_hidden_MonthEvents
 	}
 	return 0
 }
 
-func (x *TenantUsage) GetDays() []*UsagePoint {
+func (x *TenantUsage) GetEventBytes() int64 {
 	if x != nil {
-		if x.xxx_hidden_Days != nil {
-			return *x.xxx_hidden_Days
-		}
-	}
-	return nil
-}
-
-func (x *TenantUsage) GetOverrides() *Quotas {
-	if x != nil {
-		return x.xxx_hidden_Overrides
-	}
-	return nil
-}
-
-func (x *TenantUsage) SetTenant(v []byte) {
-	if v == nil {
-		v = []byte{}
-	}
-	x.xxx_hidden_Tenant = v
-}
-
-func (x *TenantUsage) SetTenantAlias(v string) {
-	x.xxx_hidden_TenantAlias = v
-}
-
-func (x *TenantUsage) SetTenantName(v string) {
-	x.xxx_hidden_TenantName = v
-}
-
-func (x *TenantUsage) SetPlan(v []byte) {
-	if v == nil {
-		v = []byte{}
-	}
-	x.xxx_hidden_Plan = v
-}
-
-func (x *TenantUsage) SetPlanName(v string) {
-	x.xxx_hidden_PlanName = v
-}
-
-func (x *TenantUsage) SetPlanDesc(v string) {
-	x.xxx_hidden_PlanDesc = v
-}
-
-func (x *TenantUsage) SetMonthEvents(v *UsedOf) {
-	x.xxx_hidden_MonthEvents = v
-}
-
-func (x *TenantUsage) SetStoredBytes(v *UsedOf) {
-	x.xxx_hidden_StoredBytes = v
-}
-
-func (x *TenantUsage) SetFileBytes(v *UsedOf) {
-	x.xxx_hidden_FileBytes = v
-}
-
-func (x *TenantUsage) SetBoards(v *UsedOf) {
-	x.xxx_hidden_Boards = v
-}
-
-func (x *TenantUsage) SetFeatures(v *PlanFeatures) {
-	x.xxx_hidden_Features = v
-}
-
-func (x *TenantUsage) SetRetentionDefault(v *Retention) {
-	x.xxx_hidden_RetentionDefault = v
-}
-
-func (x *TenantUsage) SetRetentionMax(v *Retention) {
-	x.xxx_hidden_RetentionMax = v
-}
-
-func (x *TenantUsage) SetStanding(v Standing) {
-	x.xxx_hidden_Standing = v
-}
-
-func (x *TenantUsage) SetRestricted(v bool) {
-	x.xxx_hidden_Restricted = v
-}
-
-func (x *TenantUsage) SetEnforce(v bool) {
-	x.xxx_hidden_Enforce = v
-}
-
-func (x *TenantUsage) SetGracePercent(v uint32) {
-	x.xxx_hidden_GracePercent = v
-}
-
-func (x *TenantUsage) SetExempt(v bool) {
-	x.xxx_hidden_Exempt = v
-}
-
-func (x *TenantUsage) SetMonth(v string) {
-	x.xxx_hidden_Month = v
-}
-
-func (x *TenantUsage) SetDateSampled(v *timestamppb.Timestamp) {
-	x.xxx_hidden_DateSampled = v
-}
-
-func (x *TenantUsage) SetIntervalSeconds(v uint32) {
-	x.xxx_hidden_IntervalSeconds = v
-}
-
-func (x *TenantUsage) SetDays(v []*UsagePoint) {
-	x.xxx_hidden_Days = &v
-}
-
-func (x *TenantUsage) SetOverrides(v *Quotas) {
-	x.xxx_hidden_Overrides = v
-}
-
-func (x *TenantUsage) HasMonthEvents() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_MonthEvents != nil
-}
-
-func (x *TenantUsage) HasStoredBytes() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_StoredBytes != nil
-}
-
-func (x *TenantUsage) HasFileBytes() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_FileBytes != nil
-}
-
-func (x *TenantUsage) HasBoards() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_Boards != nil
-}
-
-func (x *TenantUsage) HasFeatures() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_Features != nil
-}
-
-func (x *TenantUsage) HasRetentionDefault() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_RetentionDefault != nil
-}
-
-func (x *TenantUsage) HasRetentionMax() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_RetentionMax != nil
-}
-
-func (x *TenantUsage) HasDateSampled() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_DateSampled != nil
-}
-
-func (x *TenantUsage) HasOverrides() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_Overrides != nil
-}
-
-func (x *TenantUsage) ClearMonthEvents() {
-	x.xxx_hidden_MonthEvents = nil
-}
-
-func (x *TenantUsage) ClearStoredBytes() {
-	x.xxx_hidden_StoredBytes = nil
-}
-
-func (x *TenantUsage) ClearFileBytes() {
-	x.xxx_hidden_FileBytes = nil
-}
-
-func (x *TenantUsage) ClearBoards() {
-	x.xxx_hidden_Boards = nil
-}
-
-func (x *TenantUsage) ClearFeatures() {
-	x.xxx_hidden_Features = nil
-}
-
-func (x *TenantUsage) ClearRetentionDefault() {
-	x.xxx_hidden_RetentionDefault = nil
-}
-
-func (x *TenantUsage) ClearRetentionMax() {
-	x.xxx_hidden_RetentionMax = nil
-}
-
-func (x *TenantUsage) ClearDateSampled() {
-	x.xxx_hidden_DateSampled = nil
-}
-
-func (x *TenantUsage) ClearOverrides() {
-	x.xxx_hidden_Overrides = nil
-}
-
-type TenantUsage_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	Tenant      []byte
-	TenantAlias string
-	TenantName  string
-	// Empty without a plan.
-	Plan     []byte
-	PlanName string
-	PlanDesc string
-	// Those in effect: the plan's, or the tenant's own instead. 0 is none.
-	MonthEvents *UsedOf
-	StoredBytes *UsedOf
-	FileBytes   *UsedOf
-	Boards      *UsedOf
-	// Every one of them without a plan.
-	Features         *PlanFeatures
-	RetentionDefault *Retention
-	RetentionMax     *Retention
-	Standing         Standing
-	// Whether nothing can be written at the message server.
-	Restricted   bool
-	Enforce      bool
-	GracePercent uint32
-	Exempt       bool
-	// The month that `month_events` is of, `2026-12`.
-	Month string
-	// When the message server was last asked. Unset is never.
-	DateSampled *timestamppb.Timestamp
-	// How often it is asked; 0 is never.
-	IntervalSeconds uint32
-	// The oldest first. A day on which nothing was heard is not there. Not in a List.
-	Days []*UsagePoint
-	// The quotas that are the tenant's alone; what is unsaid in them is the plan's.
-	Overrides *Quotas
-}
-
-func (b0 TenantUsage_builder) Build() *TenantUsage {
-	m0 := &TenantUsage{}
-	b, x := &b0, m0
-	_, _ = b, x
-	x.xxx_hidden_Tenant = b.Tenant
-	x.xxx_hidden_TenantAlias = b.TenantAlias
-	x.xxx_hidden_TenantName = b.TenantName
-	x.xxx_hidden_Plan = b.Plan
-	x.xxx_hidden_PlanName = b.PlanName
-	x.xxx_hidden_PlanDesc = b.PlanDesc
-	x.xxx_hidden_MonthEvents = b.MonthEvents
-	x.xxx_hidden_StoredBytes = b.StoredBytes
-	x.xxx_hidden_FileBytes = b.FileBytes
-	x.xxx_hidden_Boards = b.Boards
-	x.xxx_hidden_Features = b.Features
-	x.xxx_hidden_RetentionDefault = b.RetentionDefault
-	x.xxx_hidden_RetentionMax = b.RetentionMax
-	x.xxx_hidden_Standing = b.Standing
-	x.xxx_hidden_Restricted = b.Restricted
-	x.xxx_hidden_Enforce = b.Enforce
-	x.xxx_hidden_GracePercent = b.GracePercent
-	x.xxx_hidden_Exempt = b.Exempt
-	x.xxx_hidden_Month = b.Month
-	x.xxx_hidden_DateSampled = b.DateSampled
-	x.xxx_hidden_IntervalSeconds = b.IntervalSeconds
-	x.xxx_hidden_Days = &b.Days
-	x.xxx_hidden_Overrides = b.Overrides
-	return m0
-}
-
-type UsedOf struct {
-	state               protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Used     int64                  `protobuf:"varint,1,opt,name=used"`
-	xxx_hidden_Quota    int64                  `protobuf:"varint,2,opt,name=quota"`
-	xxx_hidden_Standing Standing               `protobuf:"varint,3,opt,name=standing,enum=flux.Standing"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
-}
-
-func (x *UsedOf) Reset() {
-	*x = UsedOf{}
-	mi := &file_app_usage_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UsedOf) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UsedOf) ProtoMessage() {}
-
-func (x *UsedOf) ProtoReflect() protoreflect.Message {
-	mi := &file_app_usage_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *UsedOf) GetUsed() int64 {
-	if x != nil {
-		return x.xxx_hidden_Used
+		return x.xxx_hidden_EventBytes
 	}
 	return 0
 }
 
-func (x *UsedOf) GetQuota() int64 {
-	if x != nil {
-		return x.xxx_hidden_Quota
-	}
-	return 0
-}
-
-func (x *UsedOf) GetStanding() Standing {
-	if x != nil {
-		return x.xxx_hidden_Standing
-	}
-	return Standing_STANDING_UNSPECIFIED
-}
-
-func (x *UsedOf) SetUsed(v int64) {
-	x.xxx_hidden_Used = v
-}
-
-func (x *UsedOf) SetQuota(v int64) {
-	x.xxx_hidden_Quota = v
-}
-
-func (x *UsedOf) SetStanding(v Standing) {
-	x.xxx_hidden_Standing = v
-}
-
-type UsedOf_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	Used int64
-	// 0 is no quota.
-	Quota    int64
-	Standing Standing
-}
-
-func (b0 UsedOf_builder) Build() *UsedOf {
-	m0 := &UsedOf{}
-	b, x := &b0, m0
-	_, _ = b, x
-	x.xxx_hidden_Used = b.Used
-	x.xxx_hidden_Quota = b.Quota
-	x.xxx_hidden_Standing = b.Standing
-	return m0
-}
-
-type UsagePoint struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Day         string                 `protobuf:"bytes,1,opt,name=day"`
-	xxx_hidden_Events      int64                  `protobuf:"varint,2,opt,name=events"`
-	xxx_hidden_Bytes       int64                  `protobuf:"varint,3,opt,name=bytes"`
-	xxx_hidden_Active      int64                  `protobuf:"varint,4,opt,name=active"`
-	xxx_hidden_StoredBytes int64                  `protobuf:"varint,5,opt,name=stored_bytes,json=storedBytes"`
-	xxx_hidden_FileBytes   int64                  `protobuf:"varint,6,opt,name=file_bytes,json=fileBytes"`
-	xxx_hidden_Sampled     bool                   `protobuf:"varint,7,opt,name=sampled"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
-}
-
-func (x *UsagePoint) Reset() {
-	*x = UsagePoint{}
-	mi := &file_app_usage_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UsagePoint) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UsagePoint) ProtoMessage() {}
-
-func (x *UsagePoint) ProtoReflect() protoreflect.Message {
-	mi := &file_app_usage_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *UsagePoint) GetDay() string {
-	if x != nil {
-		return x.xxx_hidden_Day
-	}
-	return ""
-}
-
-func (x *UsagePoint) GetEvents() int64 {
-	if x != nil {
-		return x.xxx_hidden_Events
-	}
-	return 0
-}
-
-func (x *UsagePoint) GetBytes() int64 {
-	if x != nil {
-		return x.xxx_hidden_Bytes
-	}
-	return 0
-}
-
-func (x *UsagePoint) GetActive() int64 {
-	if x != nil {
-		return x.xxx_hidden_Active
-	}
-	return 0
-}
-
-func (x *UsagePoint) GetStoredBytes() int64 {
-	if x != nil {
-		return x.xxx_hidden_StoredBytes
-	}
-	return 0
-}
-
-func (x *UsagePoint) GetFileBytes() int64 {
+func (x *TenantUsage) GetFileBytes() int64 {
 	if x != nil {
 		return x.xxx_hidden_FileBytes
 	}
 	return 0
 }
 
-func (x *UsagePoint) GetSampled() bool {
+func (x *TenantUsage) GetDateArrived() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_Sampled
+		return x.xxx_hidden_DateArrived
+	}
+	return nil
+}
+
+func (x *TenantUsage) GetToldClosed() bool {
+	if x != nil {
+		return x.xxx_hidden_ToldClosed
 	}
 	return false
 }
 
-func (x *UsagePoint) SetDay(v string) {
-	x.xxx_hidden_Day = v
-}
-
-func (x *UsagePoint) SetEvents(v int64) {
-	x.xxx_hidden_Events = v
-}
-
-func (x *UsagePoint) SetBytes(v int64) {
-	x.xxx_hidden_Bytes = v
-}
-
-func (x *UsagePoint) SetActive(v int64) {
-	x.xxx_hidden_Active = v
-}
-
-func (x *UsagePoint) SetStoredBytes(v int64) {
-	x.xxx_hidden_StoredBytes = v
-}
-
-func (x *UsagePoint) SetFileBytes(v int64) {
-	x.xxx_hidden_FileBytes = v
-}
-
-func (x *UsagePoint) SetSampled(v bool) {
-	x.xxx_hidden_Sampled = v
-}
-
-type UsagePoint_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	Day         string
-	Events      int64
-	Bytes       int64
-	Active      int64
-	StoredBytes int64
-	FileBytes   int64
-	// Whether the two above are known of the day.
-	Sampled bool
-}
-
-func (b0 UsagePoint_builder) Build() *UsagePoint {
-	m0 := &UsagePoint{}
-	b, x := &b0, m0
-	_, _ = b, x
-	x.xxx_hidden_Day = b.Day
-	x.xxx_hidden_Events = b.Events
-	x.xxx_hidden_Bytes = b.Bytes
-	x.xxx_hidden_Active = b.Active
-	x.xxx_hidden_StoredBytes = b.StoredBytes
-	x.xxx_hidden_FileBytes = b.FileBytes
-	x.xxx_hidden_Sampled = b.Sampled
-	return m0
-}
-
-type UsageListRequest struct {
-	state            protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Limit uint32                 `protobuf:"varint,1,opt,name=limit"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *UsageListRequest) Reset() {
-	*x = UsageListRequest{}
-	mi := &file_app_usage_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UsageListRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UsageListRequest) ProtoMessage() {}
-
-func (x *UsageListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_usage_proto_msgTypes[4]
+func (x *TenantUsage) GetDateRead() *timestamppb.Timestamp {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *UsageListRequest) GetLimit() uint32 {
-	if x != nil {
-		return x.xxx_hidden_Limit
-	}
-	return 0
-}
-
-func (x *UsageListRequest) SetLimit(v uint32) {
-	x.xxx_hidden_Limit = v
-}
-
-type UsageListRequest_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	// 100 when 0, and 1000 at most.
-	Limit uint32
-}
-
-func (b0 UsageListRequest_builder) Build() *UsageListRequest {
-	m0 := &UsageListRequest{}
-	b, x := &b0, m0
-	_, _ = b, x
-	x.xxx_hidden_Limit = b.Limit
-	return m0
-}
-
-type UsageListResponse struct {
-	state            protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Items *[]*TenantUsage        `protobuf:"bytes,1,rep,name=items"`
-	xxx_hidden_Total uint32                 `protobuf:"varint,2,opt,name=total"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *UsageListResponse) Reset() {
-	*x = UsageListResponse{}
-	mi := &file_app_usage_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UsageListResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UsageListResponse) ProtoMessage() {}
-
-func (x *UsageListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_usage_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *UsageListResponse) GetItems() []*TenantUsage {
-	if x != nil {
-		if x.xxx_hidden_Items != nil {
-			return *x.xxx_hidden_Items
-		}
+		return x.xxx_hidden_DateRead
 	}
 	return nil
 }
 
-func (x *UsageListResponse) GetTotal() uint32 {
+func (x *TenantUsage) GetDateUpdated() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_Total
-	}
-	return 0
-}
-
-func (x *UsageListResponse) SetItems(v []*TenantUsage) {
-	x.xxx_hidden_Items = &v
-}
-
-func (x *UsageListResponse) SetTotal(v uint32) {
-	x.xxx_hidden_Total = v
-}
-
-type UsageListResponse_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	Items []*TenantUsage
-	// How many tenants there are.
-	Total uint32
-}
-
-func (b0 UsageListResponse_builder) Build() *UsageListResponse {
-	m0 := &UsageListResponse{}
-	b, x := &b0, m0
-	_, _ = b, x
-	x.xxx_hidden_Items = &b.Items
-	x.xxx_hidden_Total = b.Total
-	return m0
-}
-
-type UsageExportRequest struct {
-	state            protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Month string                 `protobuf:"bytes,1,opt,name=month"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *UsageExportRequest) Reset() {
-	*x = UsageExportRequest{}
-	mi := &file_app_usage_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UsageExportRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UsageExportRequest) ProtoMessage() {}
-
-func (x *UsageExportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_usage_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *UsageExportRequest) GetMonth() string {
-	if x != nil {
-		return x.xxx_hidden_Month
-	}
-	return ""
-}
-
-func (x *UsageExportRequest) SetMonth(v string) {
-	x.xxx_hidden_Month = v
-}
-
-type UsageExportRequest_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	// `2026-12`; the month before this one when empty.
-	Month string
-}
-
-func (b0 UsageExportRequest_builder) Build() *UsageExportRequest {
-	m0 := &UsageExportRequest{}
-	b, x := &b0, m0
-	_, _ = b, x
-	x.xxx_hidden_Month = b.Month
-	return m0
-}
-
-type UsageExportResponse struct {
-	state            protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Month string                 `protobuf:"bytes,1,opt,name=month"`
-	xxx_hidden_Rows  *[]*UsageExportRow     `protobuf:"bytes,2,rep,name=rows"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *UsageExportResponse) Reset() {
-	*x = UsageExportResponse{}
-	mi := &file_app_usage_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UsageExportResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UsageExportResponse) ProtoMessage() {}
-
-func (x *UsageExportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_app_usage_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *UsageExportResponse) GetMonth() string {
-	if x != nil {
-		return x.xxx_hidden_Month
-	}
-	return ""
-}
-
-func (x *UsageExportResponse) GetRows() []*UsageExportRow {
-	if x != nil {
-		if x.xxx_hidden_Rows != nil {
-			return *x.xxx_hidden_Rows
-		}
+		return x.xxx_hidden_DateUpdated
 	}
 	return nil
 }
 
-func (x *UsageExportResponse) SetMonth(v string) {
-	x.xxx_hidden_Month = v
-}
-
-func (x *UsageExportResponse) SetRows(v []*UsageExportRow) {
-	x.xxx_hidden_Rows = &v
-}
-
-type UsageExportResponse_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	Month string
-	Rows  []*UsageExportRow
-}
-
-func (b0 UsageExportResponse_builder) Build() *UsageExportResponse {
-	m0 := &UsageExportResponse{}
-	b, x := &b0, m0
-	_, _ = b, x
-	x.xxx_hidden_Month = b.Month
-	x.xxx_hidden_Rows = &b.Rows
-	return m0
-}
-
-type UsageExportRow struct {
-	state                      protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Tenant          []byte                 `protobuf:"bytes,1,opt,name=tenant"`
-	xxx_hidden_TenantAlias     string                 `protobuf:"bytes,2,opt,name=tenant_alias,json=tenantAlias"`
-	xxx_hidden_TenantName      string                 `protobuf:"bytes,3,opt,name=tenant_name,json=tenantName"`
-	xxx_hidden_PlanAlias       string                 `protobuf:"bytes,4,opt,name=plan_alias,json=planAlias"`
-	xxx_hidden_Events          int64                  `protobuf:"varint,5,opt,name=events"`
-	xxx_hidden_Bytes           int64                  `protobuf:"varint,6,opt,name=bytes"`
-	xxx_hidden_StoredBytesPeak int64                  `protobuf:"varint,7,opt,name=stored_bytes_peak,json=storedBytesPeak"`
-	xxx_hidden_FileBytesPeak   int64                  `protobuf:"varint,8,opt,name=file_bytes_peak,json=fileBytesPeak"`
-	xxx_hidden_BoardsPeak      int64                  `protobuf:"varint,9,opt,name=boards_peak,json=boardsPeak"`
-	xxx_hidden_DaysSampled     uint32                 `protobuf:"varint,10,opt,name=days_sampled,json=daysSampled"`
-	unknownFields              protoimpl.UnknownFields
-	sizeCache                  protoimpl.SizeCache
-}
-
-func (x *UsageExportRow) Reset() {
-	*x = UsageExportRow{}
-	mi := &file_app_usage_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *UsageExportRow) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*UsageExportRow) ProtoMessage() {}
-
-func (x *UsageExportRow) ProtoReflect() protoreflect.Message {
-	mi := &file_app_usage_proto_msgTypes[8]
+func (x *TenantUsage) GetDateCreated() *timestamppb.Timestamp {
 	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *UsageExportRow) GetTenant() []byte {
-	if x != nil {
-		return x.xxx_hidden_Tenant
+		return x.xxx_hidden_DateCreated
 	}
 	return nil
 }
 
-func (x *UsageExportRow) GetTenantAlias() string {
-	if x != nil {
-		return x.xxx_hidden_TenantAlias
-	}
-	return ""
-}
-
-func (x *UsageExportRow) GetTenantName() string {
-	if x != nil {
-		return x.xxx_hidden_TenantName
-	}
-	return ""
-}
-
-func (x *UsageExportRow) GetPlanAlias() string {
-	if x != nil {
-		return x.xxx_hidden_PlanAlias
-	}
-	return ""
-}
-
-func (x *UsageExportRow) GetEvents() int64 {
-	if x != nil {
-		return x.xxx_hidden_Events
-	}
-	return 0
-}
-
-func (x *UsageExportRow) GetBytes() int64 {
-	if x != nil {
-		return x.xxx_hidden_Bytes
-	}
-	return 0
-}
-
-func (x *UsageExportRow) GetStoredBytesPeak() int64 {
-	if x != nil {
-		return x.xxx_hidden_StoredBytesPeak
-	}
-	return 0
-}
-
-func (x *UsageExportRow) GetFileBytesPeak() int64 {
-	if x != nil {
-		return x.xxx_hidden_FileBytesPeak
-	}
-	return 0
-}
-
-func (x *UsageExportRow) GetBoardsPeak() int64 {
-	if x != nil {
-		return x.xxx_hidden_BoardsPeak
-	}
-	return 0
-}
-
-func (x *UsageExportRow) GetDaysSampled() uint32 {
-	if x != nil {
-		return x.xxx_hidden_DaysSampled
-	}
-	return 0
-}
-
-func (x *UsageExportRow) SetTenant(v []byte) {
+func (x *TenantUsage) SetId(v []byte) {
 	if v == nil {
 		v = []byte{}
 	}
+	x.xxx_hidden_Id = v
+}
+
+func (x *TenantUsage) SetTenant(v *Tenant) {
 	x.xxx_hidden_Tenant = v
 }
 
-func (x *UsageExportRow) SetTenantAlias(v string) {
-	x.xxx_hidden_TenantAlias = v
+func (x *TenantUsage) SetMonth(v string) {
+	x.xxx_hidden_Month = v
 }
 
-func (x *UsageExportRow) SetTenantName(v string) {
-	x.xxx_hidden_TenantName = v
+func (x *TenantUsage) SetMonthEvents(v int64) {
+	x.xxx_hidden_MonthEvents = v
 }
 
-func (x *UsageExportRow) SetPlanAlias(v string) {
-	x.xxx_hidden_PlanAlias = v
+func (x *TenantUsage) SetEventBytes(v int64) {
+	x.xxx_hidden_EventBytes = v
 }
 
-func (x *UsageExportRow) SetEvents(v int64) {
-	x.xxx_hidden_Events = v
+func (x *TenantUsage) SetFileBytes(v int64) {
+	x.xxx_hidden_FileBytes = v
 }
 
-func (x *UsageExportRow) SetBytes(v int64) {
-	x.xxx_hidden_Bytes = v
+func (x *TenantUsage) SetDateArrived(v *timestamppb.Timestamp) {
+	x.xxx_hidden_DateArrived = v
 }
 
-func (x *UsageExportRow) SetStoredBytesPeak(v int64) {
-	x.xxx_hidden_StoredBytesPeak = v
+func (x *TenantUsage) SetToldClosed(v bool) {
+	x.xxx_hidden_ToldClosed = v
 }
 
-func (x *UsageExportRow) SetFileBytesPeak(v int64) {
-	x.xxx_hidden_FileBytesPeak = v
+func (x *TenantUsage) SetDateRead(v *timestamppb.Timestamp) {
+	x.xxx_hidden_DateRead = v
 }
 
-func (x *UsageExportRow) SetBoardsPeak(v int64) {
-	x.xxx_hidden_BoardsPeak = v
+func (x *TenantUsage) SetDateUpdated(v *timestamppb.Timestamp) {
+	x.xxx_hidden_DateUpdated = v
 }
 
-func (x *UsageExportRow) SetDaysSampled(v uint32) {
-	x.xxx_hidden_DaysSampled = v
+func (x *TenantUsage) SetDateCreated(v *timestamppb.Timestamp) {
+	x.xxx_hidden_DateCreated = v
 }
 
-type UsageExportRow_builder struct {
+func (x *TenantUsage) HasTenant() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Tenant != nil
+}
+
+func (x *TenantUsage) HasDateArrived() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_DateArrived != nil
+}
+
+func (x *TenantUsage) HasDateRead() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_DateRead != nil
+}
+
+func (x *TenantUsage) HasDateUpdated() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_DateUpdated != nil
+}
+
+func (x *TenantUsage) HasDateCreated() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_DateCreated != nil
+}
+
+func (x *TenantUsage) ClearTenant() {
+	x.xxx_hidden_Tenant = nil
+}
+
+func (x *TenantUsage) ClearDateArrived() {
+	x.xxx_hidden_DateArrived = nil
+}
+
+func (x *TenantUsage) ClearDateRead() {
+	x.xxx_hidden_DateRead = nil
+}
+
+func (x *TenantUsage) ClearDateUpdated() {
+	x.xxx_hidden_DateUpdated = nil
+}
+
+func (x *TenantUsage) ClearDateCreated() {
+	x.xxx_hidden_DateCreated = nil
+}
+
+type TenantUsage_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	Tenant      []byte
-	TenantAlias string
-	TenantName  string
-	// The plan that the tenant has now, and not the one it had then.
-	PlanAlias string
-	// Written in the month.
-	Events int64
-	Bytes  int64
-	// The most that was stored on a day of it.
-	StoredBytesPeak int64
-	FileBytesPeak   int64
-	BoardsPeak      int64
-	// How many days of the month the peaks are known of.
-	DaysSampled uint32
+	Id     []byte
+	Tenant *Tenant
+	// The month of UTC that `month_events` are of: `2026-12`.
+	Month string
+	// Messages, reactions, edits and removals alike.
+	MonthEvents int64
+	// Stored when it was asked.
+	EventBytes int64
+	FileBytes  int64
+	// What the billing service was told of the tenant: that it is there, after which its
+	// grants decide what the tenant may do, and that it was closed.
+	DateArrived *timestamppb.Timestamp
+	ToldClosed  bool
+	// When the message server answered. Unset when it has not yet.
+	DateRead    *timestamppb.Timestamp
+	DateUpdated *timestamppb.Timestamp
+	DateCreated *timestamppb.Timestamp
 }
 
-func (b0 UsageExportRow_builder) Build() *UsageExportRow {
-	m0 := &UsageExportRow{}
+func (b0 TenantUsage_builder) Build() *TenantUsage {
+	m0 := &TenantUsage{}
 	b, x := &b0, m0
 	_, _ = b, x
+	x.xxx_hidden_Id = b.Id
 	x.xxx_hidden_Tenant = b.Tenant
-	x.xxx_hidden_TenantAlias = b.TenantAlias
-	x.xxx_hidden_TenantName = b.TenantName
-	x.xxx_hidden_PlanAlias = b.PlanAlias
-	x.xxx_hidden_Events = b.Events
-	x.xxx_hidden_Bytes = b.Bytes
-	x.xxx_hidden_StoredBytesPeak = b.StoredBytesPeak
-	x.xxx_hidden_FileBytesPeak = b.FileBytesPeak
-	x.xxx_hidden_BoardsPeak = b.BoardsPeak
-	x.xxx_hidden_DaysSampled = b.DaysSampled
+	x.xxx_hidden_Month = b.Month
+	x.xxx_hidden_MonthEvents = b.MonthEvents
+	x.xxx_hidden_EventBytes = b.EventBytes
+	x.xxx_hidden_FileBytes = b.FileBytes
+	x.xxx_hidden_DateArrived = b.DateArrived
+	x.xxx_hidden_ToldClosed = b.ToldClosed
+	x.xxx_hidden_DateRead = b.DateRead
+	x.xxx_hidden_DateUpdated = b.DateUpdated
+	x.xxx_hidden_DateCreated = b.DateCreated
 	return m0
 }
 
@@ -1263,126 +292,46 @@ var File_app_usage_proto protoreflect.FileDescriptor
 
 const file_app_usage_proto_rawDesc = "" +
 	"\n" +
-	"\x0fapp/usage.proto\x12\x04flux\x1a\x0fapp/board.proto\x1a\x0eapp/plan.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"=\n" +
-	"\x0fUsageGetRequest\x12\x16\n" +
-	"\x06tenant\x18\x01 \x01(\fR\x06tenant\x12\x12\n" +
-	"\x04days\x18\x02 \x01(\rR\x04days\"\x85\a\n" +
-	"\vTenantUsage\x12\x16\n" +
-	"\x06tenant\x18\x01 \x01(\fR\x06tenant\x12!\n" +
-	"\ftenant_alias\x18\x02 \x01(\tR\vtenantAlias\x12\x1f\n" +
-	"\vtenant_name\x18\x03 \x01(\tR\n" +
-	"tenantName\x12\x12\n" +
-	"\x04plan\x18\x04 \x01(\fR\x04plan\x12\x1b\n" +
-	"\tplan_name\x18\x05 \x01(\tR\bplanName\x12\x1b\n" +
-	"\tplan_desc\x18\x06 \x01(\tR\bplanDesc\x12/\n" +
-	"\fmonth_events\x18\a \x01(\v2\f.flux.UsedOfR\vmonthEvents\x12/\n" +
-	"\fstored_bytes\x18\b \x01(\v2\f.flux.UsedOfR\vstoredBytes\x12+\n" +
+	"\x0fapp/usage.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\x9b\x05\n" +
+	"\vTenantUsage\x12\x1b\n" +
+	"\x02id\x18\x01 \x01(\fB\v\xea\x82\x16\a\x10@(\x01\x82\x01\x00R\x02id\x12,\n" +
+	"\x06tenant\x18\x02 \x01(\v2\f.flux.TenantB\x06\xf2\x82\x16\x02@\x01R\x06tenant\x12\x14\n" +
+	"\x05month\x18\b \x01(\tR\x05month\x12!\n" +
+	"\fmonth_events\x18\t \x01(\x03R\vmonthEvents\x12\x1f\n" +
+	"\vevent_bytes\x18\n" +
+	" \x01(\x03R\n" +
+	"eventBytes\x12\x1d\n" +
 	"\n" +
-	"file_bytes\x18\t \x01(\v2\f.flux.UsedOfR\tfileBytes\x12$\n" +
-	"\x06boards\x18\n" +
-	" \x01(\v2\f.flux.UsedOfR\x06boards\x12.\n" +
-	"\bfeatures\x18\v \x01(\v2\x12.flux.PlanFeaturesR\bfeatures\x12<\n" +
-	"\x11retention_default\x18\f \x01(\v2\x0f.flux.RetentionR\x10retentionDefault\x124\n" +
-	"\rretention_max\x18\r \x01(\v2\x0f.flux.RetentionR\fretentionMax\x12*\n" +
-	"\bstanding\x18\x0e \x01(\x0e2\x0e.flux.StandingR\bstanding\x12\x1e\n" +
+	"file_bytes\x18\v \x01(\x03R\tfileBytes\x12E\n" +
+	"\fdate_arrived\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xea\x82\x16\x028\x01R\vdateArrived\x12\x1f\n" +
+	"\vtold_closed\x18\x11 \x01(\bR\n" +
+	"toldClosed\x12?\n" +
+	"\tdate_read\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xea\x82\x16\x028\x01R\bdateRead\x12F\n" +
+	"\fdate_updated\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x8a\x01\x00R\vdateUpdated\x12H\n" +
+	"\fdate_created\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampB\t\xea\x82\x16\x05@\x01\x82\x01\x00R\vdateCreated:\x8c\x01\xca\xfc\x15\x16\x12\x00\x1a\x12\x12\x02of\x1a\n" +
 	"\n" +
-	"restricted\x18\x0f \x01(\bR\n" +
-	"restricted\x12\x18\n" +
-	"\aenforce\x18\x10 \x01(\bR\aenforce\x12#\n" +
-	"\rgrace_percent\x18\x11 \x01(\rR\fgracePercent\x12\x16\n" +
-	"\x06exempt\x18\x12 \x01(\bR\x06exempt\x12\x14\n" +
-	"\x05month\x18\x13 \x01(\tR\x05month\x12=\n" +
-	"\fdate_sampled\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampR\vdateSampled\x12)\n" +
-	"\x10interval_seconds\x18\x15 \x01(\rR\x0fintervalSeconds\x12$\n" +
-	"\x04days\x18\x16 \x03(\v2\x10.flux.UsagePointR\x04days\x12*\n" +
-	"\toverrides\x18\x17 \x01(\v2\f.flux.QuotasR\toverrides\"^\n" +
-	"\x06UsedOf\x12\x12\n" +
-	"\x04used\x18\x01 \x01(\x03R\x04used\x12\x14\n" +
-	"\x05quota\x18\x02 \x01(\x03R\x05quota\x12*\n" +
-	"\bstanding\x18\x03 \x01(\x0e2\x0e.flux.StandingR\bstanding\"\xc0\x01\n" +
-	"\n" +
-	"UsagePoint\x12\x10\n" +
-	"\x03day\x18\x01 \x01(\tR\x03day\x12\x16\n" +
-	"\x06events\x18\x02 \x01(\x03R\x06events\x12\x14\n" +
-	"\x05bytes\x18\x03 \x01(\x03R\x05bytes\x12\x16\n" +
-	"\x06active\x18\x04 \x01(\x03R\x06active\x12!\n" +
-	"\fstored_bytes\x18\x05 \x01(\x03R\vstoredBytes\x12\x1d\n" +
-	"\n" +
-	"file_bytes\x18\x06 \x01(\x03R\tfileBytes\x12\x18\n" +
-	"\asampled\x18\a \x01(\bR\asampled\"(\n" +
-	"\x10UsageListRequest\x12\x14\n" +
-	"\x05limit\x18\x01 \x01(\rR\x05limit\"R\n" +
-	"\x11UsageListResponse\x12'\n" +
-	"\x05items\x18\x01 \x03(\v2\x11.flux.TenantUsageR\x05items\x12\x14\n" +
-	"\x05total\x18\x02 \x01(\rR\x05total\"*\n" +
-	"\x12UsageExportRequest\x12\x14\n" +
-	"\x05month\x18\x01 \x01(\tR\x05month\"U\n" +
-	"\x13UsageExportResponse\x12\x14\n" +
-	"\x05month\x18\x01 \x01(\tR\x05month\x12(\n" +
-	"\x04rows\x18\x02 \x03(\v2\x14.flux.UsageExportRowR\x04rows\"\xd1\x02\n" +
-	"\x0eUsageExportRow\x12\x16\n" +
-	"\x06tenant\x18\x01 \x01(\fR\x06tenant\x12!\n" +
-	"\ftenant_alias\x18\x02 \x01(\tR\vtenantAlias\x12\x1f\n" +
-	"\vtenant_name\x18\x03 \x01(\tR\n" +
-	"tenantName\x12\x1d\n" +
-	"\n" +
-	"plan_alias\x18\x04 \x01(\tR\tplanAlias\x12\x16\n" +
-	"\x06events\x18\x05 \x01(\x03R\x06events\x12\x14\n" +
-	"\x05bytes\x18\x06 \x01(\x03R\x05bytes\x12*\n" +
-	"\x11stored_bytes_peak\x18\a \x01(\x03R\x0fstoredBytesPeak\x12&\n" +
-	"\x0ffile_bytes_peak\x18\b \x01(\x03R\rfileBytesPeak\x12\x1f\n" +
-	"\vboards_peak\x18\t \x01(\x03R\n" +
-	"boardsPeak\x12!\n" +
-	"\fdays_sampled\x18\n" +
-	" \x01(\rR\vdaysSampled2\xb7\x01\n" +
-	"\fUsageService\x12/\n" +
-	"\x03Get\x12\x15.flux.UsageGetRequest\x1a\x11.flux.TenantUsage\x127\n" +
-	"\x04List\x12\x16.flux.UsageListRequest\x1a\x17.flux.UsageListResponse\x12=\n" +
-	"\x06Export\x12\x18.flux.UsageExportRequest\x1a\x19.flux.UsageExportResponseB'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
+	"\x06tenant\x10\x020\x01\x8a\xbb\x16n\b\n" +
+	"B\x02\n" +
+	"\x00Rf\x12d\n" +
+	"ba reading of what the message server counts, taken anew every few minutes; nobody decided anythingB/\xca\xc7\x16\x04*\x02\b\vZ github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
-var file_app_usage_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_app_usage_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_app_usage_proto_goTypes = []any{
-	(*UsageGetRequest)(nil),       // 0: flux.UsageGetRequest
-	(*TenantUsage)(nil),           // 1: flux.TenantUsage
-	(*UsedOf)(nil),                // 2: flux.UsedOf
-	(*UsagePoint)(nil),            // 3: flux.UsagePoint
-	(*UsageListRequest)(nil),      // 4: flux.UsageListRequest
-	(*UsageListResponse)(nil),     // 5: flux.UsageListResponse
-	(*UsageExportRequest)(nil),    // 6: flux.UsageExportRequest
-	(*UsageExportResponse)(nil),   // 7: flux.UsageExportResponse
-	(*UsageExportRow)(nil),        // 8: flux.UsageExportRow
-	(*PlanFeatures)(nil),          // 9: flux.PlanFeatures
-	(*Retention)(nil),             // 10: flux.Retention
-	(Standing)(0),                 // 11: flux.Standing
-	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
-	(*Quotas)(nil),                // 13: flux.Quotas
+	(*TenantUsage)(nil),           // 0: flux.TenantUsage
+	(*Tenant)(nil),                // 1: flux.Tenant
+	(*timestamppb.Timestamp)(nil), // 2: google.protobuf.Timestamp
 }
 var file_app_usage_proto_depIdxs = []int32{
-	2,  // 0: flux.TenantUsage.month_events:type_name -> flux.UsedOf
-	2,  // 1: flux.TenantUsage.stored_bytes:type_name -> flux.UsedOf
-	2,  // 2: flux.TenantUsage.file_bytes:type_name -> flux.UsedOf
-	2,  // 3: flux.TenantUsage.boards:type_name -> flux.UsedOf
-	9,  // 4: flux.TenantUsage.features:type_name -> flux.PlanFeatures
-	10, // 5: flux.TenantUsage.retention_default:type_name -> flux.Retention
-	10, // 6: flux.TenantUsage.retention_max:type_name -> flux.Retention
-	11, // 7: flux.TenantUsage.standing:type_name -> flux.Standing
-	12, // 8: flux.TenantUsage.date_sampled:type_name -> google.protobuf.Timestamp
-	3,  // 9: flux.TenantUsage.days:type_name -> flux.UsagePoint
-	13, // 10: flux.TenantUsage.overrides:type_name -> flux.Quotas
-	11, // 11: flux.UsedOf.standing:type_name -> flux.Standing
-	1,  // 12: flux.UsageListResponse.items:type_name -> flux.TenantUsage
-	8,  // 13: flux.UsageExportResponse.rows:type_name -> flux.UsageExportRow
-	0,  // 14: flux.UsageService.Get:input_type -> flux.UsageGetRequest
-	4,  // 15: flux.UsageService.List:input_type -> flux.UsageListRequest
-	6,  // 16: flux.UsageService.Export:input_type -> flux.UsageExportRequest
-	1,  // 17: flux.UsageService.Get:output_type -> flux.TenantUsage
-	5,  // 18: flux.UsageService.List:output_type -> flux.UsageListResponse
-	7,  // 19: flux.UsageService.Export:output_type -> flux.UsageExportResponse
-	17, // [17:20] is the sub-list for method output_type
-	14, // [14:17] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	1, // 0: flux.TenantUsage.tenant:type_name -> flux.Tenant
+	2, // 1: flux.TenantUsage.date_arrived:type_name -> google.protobuf.Timestamp
+	2, // 2: flux.TenantUsage.date_read:type_name -> google.protobuf.Timestamp
+	2, // 3: flux.TenantUsage.date_updated:type_name -> google.protobuf.Timestamp
+	2, // 4: flux.TenantUsage.date_created:type_name -> google.protobuf.Timestamp
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_app_usage_proto_init() }
@@ -1390,17 +339,16 @@ func file_app_usage_proto_init() {
 	if File_app_usage_proto != nil {
 		return
 	}
-	file_app_board_proto_init()
-	file_app_plan_proto_init()
+	file_flux_payday_tenant_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_app_usage_proto_rawDesc), len(file_app_usage_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   1,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   0,
 		},
 		GoTypes:           file_app_usage_proto_goTypes,
 		DependencyIndexes: file_app_usage_proto_depIdxs,

@@ -57,6 +57,18 @@ func (f BoardFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.BoardMutation", m)
 }
 
+// The EntitlementFunc type is an adapter to allow the use of ordinary
+// function as Entitlement mutator.
+type EntitlementFunc func(context.Context, *ent.EntitlementMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f EntitlementFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.EntitlementMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.EntitlementMutation", m)
+}
+
 // The HolderFunc type is an adapter to allow the use of ordinary
 // function as Holder mutator.
 type HolderFunc func(context.Context, *ent.HolderMutation) (ent.Value, error)
@@ -105,18 +117,6 @@ func (f OwedFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error)
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.OwedMutation", m)
 }
 
-// The PlanFunc type is an adapter to allow the use of ordinary
-// function as Plan mutator.
-type PlanFunc func(context.Context, *ent.PlanMutation) (ent.Value, error)
-
-// Mutate calls f(ctx, m).
-func (f PlanFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
-	if mv, ok := m.(*ent.PlanMutation); ok {
-		return f(ctx, mv)
-	}
-	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PlanMutation", m)
-}
-
 // The RowSealFunc type is an adapter to allow the use of ordinary
 // function as RowSeal mutator.
 type RowSealFunc func(context.Context, *ent.RowSealMutation) (ent.Value, error)
@@ -153,18 +153,6 @@ func (f TenantFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, erro
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TenantMutation", m)
 }
 
-// The TenantPlanFunc type is an adapter to allow the use of ordinary
-// function as TenantPlan mutator.
-type TenantPlanFunc func(context.Context, *ent.TenantPlanMutation) (ent.Value, error)
-
-// Mutate calls f(ctx, m).
-func (f TenantPlanFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
-	if mv, ok := m.(*ent.TenantPlanMutation); ok {
-		return f(ctx, mv)
-	}
-	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TenantPlanMutation", m)
-}
-
 // The TenantSecretFunc type is an adapter to allow the use of ordinary
 // function as TenantSecret mutator.
 type TenantSecretFunc func(context.Context, *ent.TenantSecretMutation) (ent.Value, error)
@@ -177,16 +165,16 @@ func (f TenantSecretFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TenantSecretMutation", m)
 }
 
-// The UsageDayFunc type is an adapter to allow the use of ordinary
-// function as UsageDay mutator.
-type UsageDayFunc func(context.Context, *ent.UsageDayMutation) (ent.Value, error)
+// The TenantUsageFunc type is an adapter to allow the use of ordinary
+// function as TenantUsage mutator.
+type TenantUsageFunc func(context.Context, *ent.TenantUsageMutation) (ent.Value, error)
 
 // Mutate calls f(ctx, m).
-func (f UsageDayFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
-	if mv, ok := m.(*ent.UsageDayMutation); ok {
+func (f TenantUsageFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.TenantUsageMutation); ok {
 		return f(ctx, mv)
 	}
-	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.UsageDayMutation", m)
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.TenantUsageMutation", m)
 }
 
 // Condition is a hook condition function.

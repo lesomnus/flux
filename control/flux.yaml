@@ -53,13 +53,6 @@ directory:
 #   roster: https://{tenant}.id.example.com   # where people and roles are managed
 #   files: [https://files.example.com]        # where pictures in messages come from
 
-# What tenants use, for their plans: asked of the message server, whose boards come
-# from the listener above. Off here, as there is none.
-#
-# usage:
-#   message_server: http://flux:8080   # as this process reaches it
-#   interval: 5m
-
 client:
   addr: "localhost:50061"
   auth:
@@ -70,7 +63,7 @@ client:
 watch:
   broker: memory
 spin:
-  lease: local # `postgres` for several processes on one database
+  lease: local
 
 # The trail of who changed what is kept whole and forever until this says
 # otherwise (payday's docs/guide/trail.md).

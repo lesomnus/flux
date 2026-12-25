@@ -212,6 +212,46 @@ var (
 			},
 		},
 	}
+	// EntitlementColumns holds the columns for the "entitlement" table.
+	EntitlementColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUuid, Unique: true},
+		{Name: "key", Type: field.TypeString},
+		{Name: "value", Type: field.TypeInt32},
+		{Name: "amount", Type: field.TypeInt64},
+		{Name: "grant_id", Type: field.TypeBytes},
+		{Name: "grant_version", Type: field.TypeUint64},
+		{Name: "date_updated", Type: field.TypeTime},
+		{Name: "date_created", Type: field.TypeTime, Nullable: true},
+		{Name: "date_effective", Type: field.TypeTime, Nullable: true},
+		{Name: "date_expired", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeUuid},
+	}
+	// EntitlementTable holds the schema information for the "entitlement" table.
+	EntitlementTable = &schema.Table{
+		Name:       "entitlement",
+		Columns:    EntitlementColumns,
+		PrimaryKey: []*schema.Column{EntitlementColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "entitlement_tenant_tenant",
+				Columns:    []*schema.Column{EntitlementColumns[10]},
+				RefColumns: []*schema.Column{TenantColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "entitlement_grant",
+				Unique:  true,
+				Columns: []*schema.Column{EntitlementColumns[4]},
+			},
+			{
+				Name:    "entitlement_key",
+				Unique:  false,
+				Columns: []*schema.Column{EntitlementColumns[10], EntitlementColumns[1]},
+			},
+		},
+	}
 	// HolderColumns holds the columns for the "holder" table.
 	HolderColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUuid, Unique: true},
@@ -331,44 +371,6 @@ var (
 			},
 		},
 	}
-	// PlanColumns holds the columns for the "plan" table.
-	PlanColumns = []*schema.Column{
-		{Name: "id", Type: field.TypeUuid, Unique: true},
-		{Name: "alias", Type: field.TypeString},
-		{Name: "name", Type: field.TypeString},
-		{Name: "desc", Type: field.TypeString},
-		{Name: "quotas", Type: field.TypeJson, Nullable: true},
-		{Name: "features", Type: field.TypeJson, Nullable: true},
-		{Name: "retention_default", Type: field.TypeJson, Nullable: true},
-		{Name: "retention_max", Type: field.TypeJson, Nullable: true},
-		{Name: "enforce", Type: field.TypeBool},
-		{Name: "grace_percent", Type: field.TypeUint32},
-		{Name: "initial", Type: field.TypeBool},
-		{Name: "date_updated", Type: field.TypeTime},
-		{Name: "date_erased", Type: field.TypeTime, Nullable: true},
-		{Name: "date_created", Type: field.TypeTime, Nullable: true},
-	}
-	// PlanTable holds the schema information for the "plan" table.
-	PlanTable = &schema.Table{
-		Name:       "plan",
-		Columns:    PlanColumns,
-		PrimaryKey: []*schema.Column{PlanColumns[0]},
-		Indexes: []*schema.Index{
-			{
-				Name:    "plan_page",
-				Unique:  false,
-				Columns: []*schema.Column{PlanColumns[13], PlanColumns[0]},
-			},
-			{
-				Name:    "plan_slug",
-				Unique:  true,
-				Columns: []*schema.Column{PlanColumns[1]},
-				Annotation: &entsql.IndexAnnotation{
-					Where: "date_erased IS NULL",
-				},
-			},
-		},
-	}
 	// RowsealColumns holds the columns for the "rowseal" table.
 	RowsealColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUuid, Unique: true},
@@ -421,45 +423,6 @@ var (
 			},
 		},
 	}
-	// TenantplanColumns holds the columns for the "tenantplan" table.
-	TenantplanColumns = []*schema.Column{
-		{Name: "id", Type: field.TypeUuid, Unique: true},
-		{Name: "overrides", Type: field.TypeJson, Nullable: true},
-		{Name: "exempt", Type: field.TypeBool},
-		{Name: "standing", Type: field.TypeInt32},
-		{Name: "date_standing", Type: field.TypeTime, Nullable: true},
-		{Name: "date_updated", Type: field.TypeTime},
-		{Name: "date_created", Type: field.TypeTime, Nullable: true},
-		{Name: "tenant_id", Type: field.TypeUuid},
-		{Name: "plan_id", Type: field.TypeUuid, Nullable: true},
-	}
-	// TenantplanTable holds the schema information for the "tenantplan" table.
-	TenantplanTable = &schema.Table{
-		Name:       "tenantplan",
-		Columns:    TenantplanColumns,
-		PrimaryKey: []*schema.Column{TenantplanColumns[0]},
-		ForeignKeys: []*schema.ForeignKey{
-			{
-				Symbol:     "tenantplan_tenant_tenant",
-				Columns:    []*schema.Column{TenantplanColumns[7]},
-				RefColumns: []*schema.Column{TenantColumns[0]},
-				OnDelete:   schema.NoAction,
-			},
-			{
-				Symbol:     "tenantplan_plan_plan",
-				Columns:    []*schema.Column{TenantplanColumns[8]},
-				RefColumns: []*schema.Column{PlanColumns[0]},
-				OnDelete:   schema.SetNull,
-			},
-		},
-		Indexes: []*schema.Index{
-			{
-				Name:    "tenantplan_of",
-				Unique:  true,
-				Columns: []*schema.Column{TenantplanColumns[7]},
-			},
-		},
-	}
 	// TenantsecretColumns holds the columns for the "tenantsecret" table.
 	TenantsecretColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUuid, Unique: true},
@@ -490,45 +453,38 @@ var (
 			},
 		},
 	}
-	// UsagedayColumns holds the columns for the "usageday" table.
-	UsagedayColumns = []*schema.Column{
+	// TenantusageColumns holds the columns for the "tenantusage" table.
+	TenantusageColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUuid, Unique: true},
-		{Name: "day", Type: field.TypeString},
-		{Name: "events", Type: field.TypeInt64},
-		{Name: "bytes", Type: field.TypeInt64},
-		{Name: "active", Type: field.TypeInt64},
-		{Name: "stored_events", Type: field.TypeInt64},
-		{Name: "stored_bytes", Type: field.TypeInt64},
+		{Name: "month", Type: field.TypeString},
+		{Name: "month_events", Type: field.TypeInt64},
+		{Name: "event_bytes", Type: field.TypeInt64},
 		{Name: "file_bytes", Type: field.TypeInt64},
-		{Name: "boards", Type: field.TypeInt64},
-		{Name: "sampled", Type: field.TypeBool},
+		{Name: "date_arrived", Type: field.TypeTime, Nullable: true},
+		{Name: "told_closed", Type: field.TypeBool},
+		{Name: "date_read", Type: field.TypeTime, Nullable: true},
 		{Name: "date_updated", Type: field.TypeTime},
 		{Name: "date_created", Type: field.TypeTime, Nullable: true},
 		{Name: "tenant_id", Type: field.TypeUuid},
 	}
-	// UsagedayTable holds the schema information for the "usageday" table.
-	UsagedayTable = &schema.Table{
-		Name:       "usageday",
-		Columns:    UsagedayColumns,
-		PrimaryKey: []*schema.Column{UsagedayColumns[0]},
+	// TenantusageTable holds the schema information for the "tenantusage" table.
+	TenantusageTable = &schema.Table{
+		Name:       "tenantusage",
+		Columns:    TenantusageColumns,
+		PrimaryKey: []*schema.Column{TenantusageColumns[0]},
 		ForeignKeys: []*schema.ForeignKey{
 			{
-				Symbol:     "usageday_tenant_tenant",
-				Columns:    []*schema.Column{UsagedayColumns[12]},
+				Symbol:     "tenantusage_tenant_tenant",
+				Columns:    []*schema.Column{TenantusageColumns[10]},
 				RefColumns: []*schema.Column{TenantColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
 		},
 		Indexes: []*schema.Index{
 			{
-				Name:    "usageday_of",
+				Name:    "tenantusage_of",
 				Unique:  true,
-				Columns: []*schema.Column{UsagedayColumns[12], UsagedayColumns[1]},
-			},
-			{
-				Name:    "usageday_by_day",
-				Unique:  false,
-				Columns: []*schema.Column{UsagedayColumns[1]},
+				Columns: []*schema.Column{TenantusageColumns[10]},
 			},
 		},
 	}
@@ -538,17 +494,16 @@ var (
 		ArchivedTable,
 		AuditTable,
 		BoardTable,
+		EntitlementTable,
 		HolderTable,
 		OperatorkeyTable,
 		OutboxTable,
 		OwedTable,
-		PlanTable,
 		RowsealTable,
 		StoremarkTable,
 		TenantTable,
-		TenantplanTable,
 		TenantsecretTable,
-		UsagedayTable,
+		TenantusageTable,
 	}
 )
 
@@ -566,6 +521,10 @@ func init() {
 	BoardTable.Annotation = &entsql.Annotation{
 		Table: "board",
 	}
+	EntitlementTable.ForeignKeys[0].RefTable = TenantTable
+	EntitlementTable.Annotation = &entsql.Annotation{
+		Table: "entitlement",
+	}
 	HolderTable.ForeignKeys[0].RefTable = TenantTable
 	HolderTable.Annotation = &entsql.Annotation{
 		Table: "holder",
@@ -580,9 +539,6 @@ func init() {
 	OwedTable.Annotation = &entsql.Annotation{
 		Table: "owed",
 	}
-	PlanTable.Annotation = &entsql.Annotation{
-		Table: "plan",
-	}
 	RowsealTable.Annotation = &entsql.Annotation{
 		Table: "rowseal",
 	}
@@ -592,17 +548,12 @@ func init() {
 	TenantTable.Annotation = &entsql.Annotation{
 		Table: "tenant",
 	}
-	TenantplanTable.ForeignKeys[0].RefTable = TenantTable
-	TenantplanTable.ForeignKeys[1].RefTable = PlanTable
-	TenantplanTable.Annotation = &entsql.Annotation{
-		Table: "tenantplan",
-	}
 	TenantsecretTable.ForeignKeys[0].RefTable = TenantTable
 	TenantsecretTable.Annotation = &entsql.Annotation{
 		Table: "tenantsecret",
 	}
-	UsagedayTable.ForeignKeys[0].RefTable = TenantTable
-	UsagedayTable.Annotation = &entsql.Annotation{
-		Table: "usageday",
+	TenantusageTable.ForeignKeys[0].RefTable = TenantTable
+	TenantusageTable.Annotation = &entsql.Annotation{
+		Table: "tenantusage",
 	}
 }

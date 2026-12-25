@@ -55,6 +55,9 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if req.GetReact() == app.Who_WHO_UNSPECIFIED {
 		req.SetReact(app.Who_WHO_ANYONE)
 	}
+	if req.GetRetention() == nil {
+		req.SetRetention(&app.Retention{})
+	}
 	req.SetFeatures(features(req.GetFeatures(), req.GetPreset()))
 	if req.GetOrigins() == nil {
 		req.SetOrigins(&app.Origins{})
@@ -67,10 +70,6 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	}
 	if req.GetFiles() == nil {
 		req.SetFiles(&app.Files{})
-	}
-
-	if err := s.mayAdd(ctx, req); err != nil {
-		return nil, err
 	}
 
 	if err := alias(req.GetAlias()); err != nil {
@@ -92,6 +91,10 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 		return nil, err
 	}
 	if err := files(req.GetFiles()); err != nil {
+		return nil, err
+	}
+
+	if err := s.mayAdd(ctx, req); err != nil {
 		return nil, err
 	}
 

@@ -21,24 +21,24 @@ import (
 	entArchived "github.com/lesomnus/flux/control/internal/ent/archived"
 	entAudit "github.com/lesomnus/flux/control/internal/ent/audit"
 	entBoard "github.com/lesomnus/flux/control/internal/ent/board"
+	entEntitlement "github.com/lesomnus/flux/control/internal/ent/entitlement"
 	entHolder "github.com/lesomnus/flux/control/internal/ent/holder"
 	entOperatorKey "github.com/lesomnus/flux/control/internal/ent/operatorkey"
 	entOutbox "github.com/lesomnus/flux/control/internal/ent/outbox"
 	entOwed "github.com/lesomnus/flux/control/internal/ent/owed"
-	entPlan "github.com/lesomnus/flux/control/internal/ent/plan"
 	predicate "github.com/lesomnus/flux/control/internal/ent/predicate"
 	entRowSeal "github.com/lesomnus/flux/control/internal/ent/rowseal"
 	entStoreMark "github.com/lesomnus/flux/control/internal/ent/storemark"
 	entTenant "github.com/lesomnus/flux/control/internal/ent/tenant"
-	entTenantPlan "github.com/lesomnus/flux/control/internal/ent/tenantplan"
 	entTenantSecret "github.com/lesomnus/flux/control/internal/ent/tenantsecret"
-	entUsageDay "github.com/lesomnus/flux/control/internal/ent/usageday"
+	entTenantUsage "github.com/lesomnus/flux/control/internal/ent/tenantusage"
 	bare "github.com/lesomnus/flux/control/server/bare"
 	log "github.com/lesomnus/otx/log"
 	access "github.com/lesomnus/payday/access"
 	admission "github.com/lesomnus/payday/admission"
 	asset "github.com/lesomnus/payday/asset"
 	audit "github.com/lesomnus/payday/audit"
+	entitle "github.com/lesomnus/payday/entitle"
 	frame "github.com/lesomnus/payday/frame"
 	gate "github.com/lesomnus/payday/gate"
 	grpcx "github.com/lesomnus/payday/grpcx"
@@ -146,17 +146,16 @@ const (
 	ArchivedDomain     pdid.Domain = 5   // "archived"
 	AuditDomain        pdid.Domain = 3   // "audit"
 	BoardDomain        pdid.Domain = 7   // "board"
+	EntitlementDomain  pdid.Domain = 11  // "entitlement"
 	HolderDomain       pdid.Domain = 2   // "holder"
 	OperatorKeyDomain  pdid.Domain = 8   // "operator-key"
 	OutboxDomain       pdid.Domain = 4   // "outbox"
 	OwedDomain         pdid.Domain = 254 // "owed"
-	PlanDomain         pdid.Domain = 10  // "plan"
 	RowSealDomain      pdid.Domain = 255 // "row-seal"
 	StoreMarkDomain    pdid.Domain = 253 // "store-mark"
 	TenantDomain       pdid.Domain = 1   // "tenant"
-	TenantPlanDomain   pdid.Domain = 11  // "tenant-plan"
 	TenantSecretDomain pdid.Domain = 9   // "tenant-secret"
-	UsageDayDomain     pdid.Domain = 12  // "usage-day"
+	TenantUsageDomain  pdid.Domain = 10  // "tenant-usage"
 )
 
 func init() {
@@ -164,17 +163,16 @@ func init() {
 	pdid.Register("flux.Archived", ArchivedDomain, "archived")
 	pdid.Register("flux.Audit", AuditDomain, "audit")
 	pdid.Register("flux.Board", BoardDomain, "board")
+	pdid.Register("flux.Entitlement", EntitlementDomain, "entitlement")
 	pdid.Register("flux.Holder", HolderDomain, "holder")
 	pdid.Register("flux.OperatorKey", OperatorKeyDomain, "operator-key")
 	pdid.Register("flux.Outbox", OutboxDomain, "outbox")
 	pdid.Register("flux.Owed", OwedDomain, "owed")
-	pdid.Register("flux.Plan", PlanDomain, "plan")
 	pdid.Register("flux.RowSeal", RowSealDomain, "row-seal")
 	pdid.Register("flux.StoreMark", StoreMarkDomain, "store-mark")
 	pdid.Register("flux.Tenant", TenantDomain, "tenant")
-	pdid.Register("flux.TenantPlan", TenantPlanDomain, "tenant-plan")
 	pdid.Register("flux.TenantSecret", TenantSecretDomain, "tenant-secret")
-	pdid.Register("flux.UsageDay", UsageDayDomain, "usage-day")
+	pdid.Register("flux.TenantUsage", TenantUsageDomain, "tenant-usage")
 
 	pdid.RegisterTenant(TenantDomain)
 }
@@ -186,17 +184,16 @@ var Domains = map[string]pdid.Domain{
 	"flux.Archived":     ArchivedDomain,
 	"flux.Audit":        AuditDomain,
 	"flux.Board":        BoardDomain,
+	"flux.Entitlement":  EntitlementDomain,
 	"flux.Holder":       HolderDomain,
 	"flux.OperatorKey":  OperatorKeyDomain,
 	"flux.Outbox":       OutboxDomain,
 	"flux.Owed":         OwedDomain,
-	"flux.Plan":         PlanDomain,
 	"flux.RowSeal":      RowSealDomain,
 	"flux.StoreMark":    StoreMarkDomain,
 	"flux.Tenant":       TenantDomain,
-	"flux.TenantPlan":   TenantPlanDomain,
 	"flux.TenantSecret": TenantSecretDomain,
-	"flux.UsageDay":     UsageDayDomain,
+	"flux.TenantUsage":  TenantUsageDomain,
 }
 
 // TableRenames are the tables of this schema's entities that an earlier
@@ -225,16 +222,15 @@ var Tables = []tables.Table{
 	{Name: "archived", Domain: ArchivedDomain, Of: tables.OfPayday},
 	{Name: "audit", Domain: AuditDomain, Of: tables.OfPayday},
 	{Name: "board", Domain: BoardDomain, Of: tables.OfTenant},
+	{Name: "entitlement", Domain: EntitlementDomain, Of: tables.OfTenant},
 	{Name: "holder", Domain: HolderDomain, Of: tables.OfTenant},
 	{Name: "operatorkey", Domain: OperatorKeyDomain, Of: tables.OfTenant},
 	{Name: "outbox", Domain: OutboxDomain, Of: tables.OfPayday},
 	{Name: "owed", Domain: OwedDomain, Of: tables.OfPayday},
 	{Name: "rowseal", Domain: RowSealDomain, Of: tables.OfPayday},
 	{Name: "storemark", Domain: StoreMarkDomain, Of: tables.OfPayday},
-	{Name: "tenantplan", Domain: TenantPlanDomain, Of: tables.OfTenant},
-	{Name: "plan", Domain: PlanDomain, Of: tables.Global},
 	{Name: "tenantsecret", Domain: TenantSecretDomain, Of: tables.OfTenant},
-	{Name: "usageday", Domain: UsageDayDomain, Of: tables.OfTenant},
+	{Name: "tenantusage", Domain: TenantUsageDomain, Of: tables.OfTenant},
 	{Name: "tenant", Domain: TenantDomain, Of: tables.OfTenant},
 }
 
@@ -342,6 +338,20 @@ func (wall) BoardScope(ctx context.Context) (predicate.Board, error) {
 	return entBoard.TenantIdIn(vs...), nil
 }
 
+// EntitlementScope: a row belongs to the tenant its "tenant" reaches.
+func (wall) EntitlementScope(ctx context.Context) (predicate.Entitlement, error) {
+	if _, ok := frame.AccountOf(ctx); ok {
+		return nothing[predicate.Entitlement](), nil
+	}
+
+	vs, all, err := frame.Narrow(ctx)
+	if all || err != nil {
+		return nil, err
+	}
+
+	return entEntitlement.TenantIdIn(vs...), nil
+}
+
 // HolderScope: a row belongs to the tenant its "tenant" reaches.
 func (wall) HolderScope(ctx context.Context) (predicate.Holder, error) {
 	if _, ok := frame.AccountOf(ctx); ok {
@@ -388,15 +398,6 @@ func (wall) OwedScope(ctx context.Context) (predicate.Owed, error) {
 	return nil, nil
 }
 
-// PlanScope: declared `global`, so it is not behind the wall at all.
-func (wall) PlanScope(ctx context.Context) (predicate.Plan, error) {
-	if _, ok := frame.AccountOf(ctx); ok {
-		return nothing[predicate.Plan](), nil
-	}
-
-	return nil, nil
-}
-
 // RowSealScope: a row belongs to the tenant its "tenant_id" names, which it holds without an edge.
 func (wall) RowSealScope(ctx context.Context) (predicate.RowSeal, error) {
 	if _, ok := frame.AccountOf(ctx); ok {
@@ -434,20 +435,6 @@ func (wall) TenantScope(ctx context.Context) (predicate.Tenant, error) {
 	return entTenant.IdIn(vs...), nil
 }
 
-// TenantPlanScope: a row belongs to the tenant its "tenant" reaches.
-func (wall) TenantPlanScope(ctx context.Context) (predicate.TenantPlan, error) {
-	if _, ok := frame.AccountOf(ctx); ok {
-		return nothing[predicate.TenantPlan](), nil
-	}
-
-	vs, all, err := frame.Narrow(ctx)
-	if all || err != nil {
-		return nil, err
-	}
-
-	return entTenantPlan.TenantIdIn(vs...), nil
-}
-
 // TenantSecretScope: a row belongs to the tenant its "tenant" reaches.
 func (wall) TenantSecretScope(ctx context.Context) (predicate.TenantSecret, error) {
 	if _, ok := frame.AccountOf(ctx); ok {
@@ -462,10 +449,10 @@ func (wall) TenantSecretScope(ctx context.Context) (predicate.TenantSecret, erro
 	return entTenantSecret.TenantIdIn(vs...), nil
 }
 
-// UsageDayScope: a row belongs to the tenant its "tenant" reaches.
-func (wall) UsageDayScope(ctx context.Context) (predicate.UsageDay, error) {
+// TenantUsageScope: a row belongs to the tenant its "tenant" reaches.
+func (wall) TenantUsageScope(ctx context.Context) (predicate.TenantUsage, error) {
 	if _, ok := frame.AccountOf(ctx); ok {
-		return nothing[predicate.UsageDay](), nil
+		return nothing[predicate.TenantUsage](), nil
 	}
 
 	vs, all, err := frame.Narrow(ctx)
@@ -473,7 +460,7 @@ func (wall) UsageDayScope(ctx context.Context) (predicate.UsageDay, error) {
 		return nil, err
 	}
 
-	return entUsageDay.TenantIdIn(vs...), nil
+	return entTenantUsage.TenantIdIn(vs...), nil
 }
 
 // Sink is the server the stack is built on: the generated CRUD servers,
@@ -3829,666 +3816,6 @@ func (s sinkOperatorKey) decideList(ctx context.Context, req *control.OperatorKe
 	return ctx, req, nil
 }
 
-type sinkPlan struct {
-	control.PlanServiceServer
-	store     bare.Store
-	w         *watch.Watch
-	namer     slug.Namer
-	joined    bool
-	relations *relation.Guard
-}
-
-func (s Sink) Plan() control.PlanServiceServer {
-	v := sinkPlan{writtenPlan{s.Server.Plan()}, s.Server.Store, s.w, s.namer, s.joined, s.relations}
-	v.PlanServiceServer = bare.PlanWithAddRule(v.PlanServiceServer, v.admit)
-	return v
-}
-
-// admit decides the name of a row an Add of Plan writes, refusing one that
-// was given and cannot be one.
-//
-// It is asked of an Add and of every item of an AddMany; see [Sink.Plan].
-//
-// The name goes through [Sink.WithNamer], which is unset in most
-// deployments and then means: fold what was given, and make a name up
-// when nothing was -- for the reason `bare.Minter` makes a key up. An app
-// whose rows have to be named says so with `slug.Required`; see
-// `slug.Names` for why that is the way round it is.
-func (s sinkPlan) admit(ctx context.Context, req *control.PlanAddRequest) (*control.PlanAddRequest, error) {
-	// Copied rather than written to: the request belongs to whoever called,
-	// and for a call made in this process that is a message they may still
-	// be holding -- a server that changed a caller's own field would be
-	// changing a value they can read back.
-	r := proto.CloneOf(req)
-
-	v, err := slug.NameWith(ctx, s.namer, "flux.Plan", req.GetAlias(), req)
-	if err != nil {
-		return nil, pderr.At("alias", err)
-	}
-	r.SetAlias(v)
-
-	return r, nil
-}
-
-// writtenPlan is the server behind, with the reason beside what it refuses a
-// write with; see [pderr.Written].
-type writtenPlan struct{ control.PlanServiceServer }
-
-func (s writtenPlan) Patch(ctx context.Context, req *control.PlanPatchRequest) (*control.Plan, error) {
-	v, err := s.PlanServiceServer.Patch(ctx, req)
-	return v, pderr.Written(err)
-}
-
-func (s writtenPlan) Erase(ctx context.Context, req *control.PlanRef) (*control.PlanEraseResponse, error) {
-	v, err := s.PlanServiceServer.Erase(ctx, req)
-	return v, pderr.Written(err)
-}
-
-// Add tries again when the name it made up was taken.
-//
-// The name is [sinkPlan.admit]'s, and every try goes through it, so a
-// name made up is made up again and a name given is the same each time.
-//
-// With relations, they are asked once, before the first try; see
-// [sinkPlan.adds].
-func (s sinkPlan) Add(ctx context.Context, req *control.PlanAddRequest) (*control.Plan, error) {
-	if s.relations != nil {
-		ctx = pdDecide(ctx)
-		named, nf, _, err := s.adds(ctx, control.PlanService_Add_FullMethodName, req)
-		if err != nil {
-			return nil, err
-		}
-		req = named[0]
-		pdDecisionOf(ctx).unfound(nf)
-	}
-
-	// How many names to try. More than one only when the caller named
-	// nothing -- then the name is this server's and a collision is this
-	// server's to resolve. A name the caller gave is theirs, and quietly
-	// choosing a different one would write a row they did not ask for.
-	//
-	// And only when this Add opens its own transaction; see [Sink.joined].
-	tries := 1
-	if req.GetAlias() == "" && !s.joined {
-		tries = slug.Tries
-	}
-
-	for try := 0; ; try++ {
-		res, err := s.PlanServiceServer.Add(ctx, req)
-		if s.relations != nil {
-			err = pdAddAnswered(ctx, false, err)
-		}
-		if err == nil || try+1 >= tries || status.Code(err) != codes.AlreadyExists {
-			// Whatever it was, said in the words it was said in. Rewriting
-			// it into "no free name" would assert the one thing this cannot
-			// know -- a duplicate key is the same code -- and would say it
-			// loudest exactly when it is wrong.
-			return res, err
-		}
-	}
-}
-
-// Patch folds a name it was given, and says nothing about one it was not.
-//
-// The presence is the whole of the difference from [sinkPlan.Add]: a patch
-// that does not mention the alias is not a patch setting it to the empty
-// string, and refusing one would make every patch of any other field carry
-// the name along.
-//
-// The namer is **not** asked here, and that is the second difference. It
-// decides the name of a row being made; a patch that cleared the alias is
-// a caller asking for something invalid, and answering that with an
-// invented name would hand them a row they did not ask for.
-//
-// And it forgets what the transaction was told about the row, before it
-// is written: a request may move it to a set the caller cannot see. See
-// [seen.Forget].
-func (s sinkPlan) Patch(ctx context.Context, req *control.PlanPatchRequest) (*control.Plan, error) {
-	if s.relations != nil {
-		ctx = pdDecide(ctx)
-		named, err := pdNamed(ctx, s.store, s.relations, control.PlanService_Patch_FullMethodName, "ref", req)
-		if err != nil {
-			return nil, err
-		}
-		edges, _, err := pdEdges(s.relations, "flux.Plan", named)
-		if err != nil {
-			return nil, err
-		}
-		refs, err := s.own(ctx, control.PlanService_Patch_FullMethodName, pdDeny, pdWrite{action: relation.Patch, edges: edges}, named.GetRef())
-		if err != nil {
-			return nil, err
-		}
-		named.SetRef(refs[0])
-		req = named
-	}
-
-	seen.Forget(s.store.Db.Driver(), "Plan", req.GetRef())
-
-	if !req.HasAlias() {
-		if s.relations != nil {
-			out, err := s.PlanServiceServer.Patch(ctx, req)
-			return out, pdAnswered(ctx, "flux.Plan", "Plan not found", err)
-		}
-		return s.PlanServiceServer.Patch(ctx, req)
-	}
-
-	v, err := slug.ParseAlias(req.GetAlias())
-	if err != nil {
-		return nil, pderr.At("alias", err)
-	}
-
-	req = proto.CloneOf(req)
-	req.SetAlias(v)
-
-	if s.relations != nil {
-		out, err := s.PlanServiceServer.Patch(ctx, req)
-		return out, pdAnswered(ctx, "flux.Plan", "Plan not found", err)
-	}
-	return s.PlanServiceServer.Patch(ctx, req)
-}
-
-// Erase forgets what the transaction was told about the row, before it is
-// erased: whether a frame may see it, and where a walk from it arrives.
-// Neither is true of a row that is gone, nor of another put under its
-// key. See [seen.Forget].
-func (s sinkPlan) Erase(ctx context.Context, req *control.PlanRef) (*control.PlanEraseResponse, error) {
-	if s.relations != nil {
-		ctx = pdDecide(ctx)
-		named, err := pdNamed(ctx, s.store, s.relations, control.PlanService_Erase_FullMethodName, "", req)
-		if err != nil {
-			return nil, err
-		}
-		refs, err := s.own(ctx, control.PlanService_Erase_FullMethodName, pdDeny, pdWrite{action: relation.Erase}, named)
-		if err != nil {
-			return nil, err
-		}
-		req = refs[0]
-	}
-
-	seen.Forget(s.store.Db.Driver(), "Plan", req)
-
-	return s.PlanServiceServer.Erase(ctx, req)
-}
-
-// orderPlan is how Plans come back.
-//
-// The last column is the key, and it is not decoration: a cursor cannot
-// tell apart two rows equal in every column of the order, so the page after
-// the first of them either repeats the second or skips it. Rows written by
-// one request are stamped a moment apart at best.
-var orderPlan = []sqlpage.Order{
-	{Column: entPlan.FieldDateCreated, Desc: false},
-	{Column: entPlan.FieldId, Desc: false},
-}
-
-func afterPlan(v string, by []sqlpage.Order, tag string) (func(*sql.Selector), error) {
-	var (
-		at0 time.Time
-		at1 uuid.UUID
-	)
-	if err := pdAfter(v, tag, &at0, &at1); err != nil {
-		return nil, err
-	}
-
-	return sqlpage.After(by, []any{at0, at1})
-}
-
-func nextPlan(last *ent.Plan, tag string) (string, error) {
-	return pdNext(tag, last.DateCreated, last.Id)
-}
-
-// orderByPlan is an order as ent orders a query by it.
-func orderByPlan(by []sqlpage.Order) []entPlan.OrderOption {
-	out := make([]entPlan.OrderOption, len(by))
-	for i, o := range by {
-		if o.Desc {
-			out[i] = sql.OrderByField(o.Column, sql.OrderDesc()).ToFunc()
-			continue
-		}
-
-		out[i] = sql.OrderByField(o.Column).ToFunc()
-	}
-
-	return out
-}
-
-const (
-	// PlanPageSize is what a request that did not say gets, and
-	// PlanPageLimit is the most it gets however loudly it asks.
-	PlanPageSize  = 100
-	PlanPageLimit = 100
-
-	// PlanFilterLimit is how many filters one request may carry. Each is a
-	// predicate in the same query, so it is what says how much of the
-	// database a request may ask to read -- and it is refused rather than
-	// clamped, because dropping half the filters would answer a question
-	// nobody asked.
-	PlanFilterLimit = 32
-)
-
-// List answers with the Plans that match any of the given filters, or with
-// every one there is if the request named none, a page at a time.
-func (s sinkPlan) List(ctx context.Context, req *control.PlanListRequest) (*control.PlanListResponse, error) {
-	// Which rows it may match, decided before the query is built; see
-	// [sinkPlan.decideList].
-	if s.relations != nil {
-		var err error
-		if ctx, req, err = s.decideList(ctx, req); err != nil {
-			return nil, err
-		}
-	}
-
-	q := s.store.Db.Plan.Query()
-
-	// Through the same narrowing every generated read goes through, and not
-	// by asking the scope alone: what narrows a read is the wall today and
-	// the wall and something else tomorrow, and a list that reached past it
-	// would be the one read that missed the something else.
-	if p, err := bare.PlanNarrow(ctx, s.store.Scope, nil); err != nil {
-		return nil, err
-	} else if p != nil {
-		q.Where(p)
-	}
-
-	if fs := req.GetFilters(); len(fs) > 0 {
-		if len(fs) > PlanFilterLimit {
-			return nil, pderr.Invalidf("filters",
-				"%d of them, and %d is the most one list carries", len(fs), PlanFilterLimit)
-		}
-
-		ps := make([]predicate.Plan, 0, len(fs))
-		for i, f := range fs {
-			p, err := filterPlan(f)
-			if err != nil {
-				return nil, pderr.At(fmt.Sprintf("filters[%d]", i), err)
-			}
-
-			ps = append(ps, p)
-		}
-
-		q.Where(entPlan.Or(ps...))
-	}
-
-	// Which order, and which way: one the schema declared, and never one a
-	// request makes up, since an order is a walk of an index.
-	by, after, next, tag := orderPlan, afterPlan, nextPlan, ""
-	if req.GetReverse() {
-		// The same index, walked from the other end.
-		by, tag = pdReverse(by), tag+"/reverse"
-	}
-
-	if v := req.GetAfter(); v != "" {
-		p, err := after(v, by, tag)
-		if err != nil {
-			return nil, pderr.At("after", err)
-		}
-
-		q.Where(p)
-	}
-
-	if sel := req.GetSelect(); sel != nil {
-		if err := pdSelectDepthOf(sel.ProtoReflect()); err != nil {
-			return nil, err
-		}
-
-		// As a Get with it reads one row, each edge through the narrowing of
-		// the entity it reaches; one query for the rows and one for each
-		// edge, whatever the size of the page.
-		if err := bare.PlanSelect(ctx, s.store.Scope, q, sel); err != nil {
-			return nil, err
-		}
-		if !sel.GetAll() {
-			// And the columns the order walks, which the cursor is made of,
-			// whether or not the select asked for them.
-			have := bare.PlanSelectedFields(sel)
-			for _, o := range by {
-				if !slices.Contains(have, o.Column) {
-					q.Select(o.Column)
-					have = append(have, o.Column)
-				}
-			}
-		}
-	}
-
-	// One row more than the page, which is how "is there another" is answered
-	// without a second query and without a count. The extra is dropped before
-	// the answer is built; it was only ever asked for to see whether it was
-	// there -- so a full last page answers with no cursor rather than sending
-	// the caller back for an empty one.
-	size := sqlpage.Size(int(req.GetSize()), PlanPageSize, PlanPageLimit)
-	us, err := q.Order(orderByPlan(by)...).Limit(size + 1).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	more := len(us) > size
-	if more {
-		us = us[:size]
-	}
-
-	items := make([]*control.Plan, len(us))
-	for i, u := range us {
-		items[i] = u.Proto()
-	}
-
-	res := control.PlanListResponse_builder{Items: items}.Build()
-	if more {
-		v, err := next(us[len(us)-1], tag)
-		if err != nil {
-			return nil, status.Errorf(codes.Internal, "next: %s", err)
-		}
-
-		res.SetNext(v)
-	}
-
-	// And without what the select did not ask for, as a Get answers, now
-	// that the cursor -- which may be made of a column it did not ask
-	// for -- is made.
-	if m := req.GetSelect(); m != nil {
-		for _, v := range items {
-			pdUnselect(v.ProtoReflect(), m.ProtoReflect())
-		}
-	}
-	if s.relations != nil {
-		rows := make([]proto.Message, len(items))
-		for i, v := range items {
-			rows[i] = v
-		}
-		if err := s.relations.Carried(ctx, control.PlanService_List_FullMethodName, rows...); err != nil {
-			return nil, err
-		}
-	}
-
-	return res, nil
-}
-
-// filterPlan turns one filter into the predicate that selects what it
-// names. Naming nothing is refused, since the request asked for "these" and
-// did not say which.
-func filterPlan(f *control.PlanFilter) (predicate.Plan, error) {
-	ps := make([]predicate.Plan, 0, 1)
-	if f.HasRef() {
-		p, err := bare.PlanPick(f.GetRef())
-		if err != nil {
-			return nil, pderr.At("ref", err)
-		}
-
-		ps = append(ps, p)
-	}
-	if len(ps) == 0 {
-		return nil, pderr.Invalidf("", "a filter that names nothing")
-	}
-
-	return entPlan.And(ps...), nil
-}
-
-// Get answers with the Plan as the generated one reads it, and without
-// what its select did not ask for; see [pdUnselect].
-func (s sinkPlan) Get(ctx context.Context, req *control.PlanGetRequest) (*control.Plan, error) {
-	if err := pdSelectDepthOf(req.GetSelect().ProtoReflect()); err != nil {
-		return nil, err
-	}
-	if s.relations != nil {
-		ctx = pdDecide(ctx)
-		named, err := pdNamed(ctx, s.store, s.relations, control.PlanService_Get_FullMethodName, "ref", req)
-		if err != nil {
-			return nil, err
-		}
-		refs, err := s.own(ctx, control.PlanService_Get_FullMethodName, pdDeny, pdWrite{}, named.GetRef())
-		if err != nil {
-			return nil, err
-		}
-		named.SetRef(refs[0])
-		req = named
-	}
-
-	v, err := s.PlanServiceServer.Get(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-	if m := req.GetSelect(); m != nil {
-		pdUnselect(v.ProtoReflect(), m.ProtoReflect())
-	}
-
-	if s.relations != nil {
-		if err := s.relations.Carried(ctx, control.PlanService_Get_FullMethodName, v); err != nil {
-			return nil, err
-		}
-	}
-
-	return v, nil
-}
-
-// adds asks the relations, in one Check, whether this caller may add each
-// row `reqs` would write, and answers them with the names they carry of
-// rows the relations decide resolved to keys -- so that the parent asked
-// about is the parent written. The first refused is PermissionDenied, at
-// its index; a failure is no item's, at -1. The names are resolved
-// whether or not this entity is asked about: a Patch's are.
-//
-// An item's object is the identifier the request supplies, or this
-// entity's pdid.None when the server will mint one -- and when what it
-// supplies is no identifier of this entity's, which the minter refuses.
-//
-// `unfound[i]` is the entity of the edge of item i a name was sent on as
-// pdid.None for, if any; see pdAddAnswered.
-func (s sinkPlan) adds(ctx context.Context, by string, reqs ...*control.PlanAddRequest) (out []*control.PlanAddRequest, unfound []string, at int, err error) {
-	out, unfound = make([]*control.PlanAddRequest, len(reqs)), make([]string, len(reqs))
-	for i, v := range reqs {
-		named, err := pdNamed(ctx, s.store, s.relations, by, "", v)
-		if err != nil {
-			return nil, nil, -1, err
-		}
-		out[i], unfound[i] = named, pdUnfound("flux.Plan", v, named)
-	}
-	if !s.relations.Decides(ctx, by, "flux.Plan") {
-		return out, unfound, -1, nil
-	}
-
-	items := make([]relation.Item, len(out))
-	for i, v := range out {
-		id := pdid.None(PlanDomain)
-		if k, ok := s.relations.Identifies("flux.Plan", pdSupplied(v)); ok {
-			id = k
-		}
-		// An Add clears nothing: what it does not set it leaves unset.
-		edges, _, err := pdEdges(s.relations, "flux.Plan", v)
-		if err != nil {
-			return nil, nil, -1, err
-		}
-		items[i] = relation.Item{Action: relation.Add, Entity: "flux.Plan", Object: id, Edges: edges}
-	}
-	allowed, err := s.relations.Check(ctx, by, items)
-	if err != nil {
-		return nil, nil, -1, err
-	}
-	for i, ok := range allowed {
-		if !ok {
-			return nil, nil, i, s.relations.Refused(ctx, by, items[i])
-		}
-	}
-
-	return out, unfound, -1, nil
-}
-
-// own answers `refs` with each one that names its row by anything but its
-// key rewritten to a key, and decides each row they name before anything
-// of it is read: refused a read, it is PermissionDenied when `r` is pdDeny
-// -- a call that names one row -- and kept out of this call when it is
-// pdLeave, a List's; see [pdDecide]. Every identifier and every name is
-// asked about in one Check, whether or not a row has it -- and, for a
-// write, `w` asked about each beside its read, in the same Check; see
-// [pdExclude]. A key that is no identifier is left out unasked, and a
-// reference that names nothing is sent on as it is, for the server behind
-// to refuse.
-//
-// A name that names no row the wall lets this caller see is not refused:
-// it is sent on as pdid.None and answered as a name nobody has. One the
-// wall lets it see and the relations do not is refused as its key is, so
-// what a refusal of a name tells is that the name names a row in the
-// caller's own tenant -- never which row.
-//
-// A write the engine refuses of a row it lets the caller read is
-// PermissionDenied only when the caller can see the row -- when its Get
-// would answer it. An engine says read-yes of an object it holds tuples
-// about, and holds them from when the row was made: so read-yes,
-// write-no of a key the wall hides is, more often than not, a row of
-// another tenant's, or one erased, and saying PermissionDenied of it
-// would tell the caller what a Get of it never does. Such a key is kept
-// out of the call instead, and the server behind answers as for a row
-// behind the wall. Whether the caller can see it is one query, through
-// the scope and the call's decision, as a name is resolved; a key a name
-// was resolved to here was found that way already.
-func (s sinkPlan) own(ctx context.Context, by string, r pdRefusal, w pdWrite, refs ...*control.PlanRef) ([]*control.PlanRef, error) {
-	if !s.relations.Decides(ctx, by, "flux.Plan") {
-		return refs, nil
-	}
-
-	d := pdDecisionOf(ctx)
-	none := pdid.None(PlanDomain).Bytes()
-	out := make([]*control.PlanRef, len(refs))
-	keys := [][]byte{}
-	named := []int{}
-	// seen[k] is whether k is the key of a row the wall let this caller see
-	// by a name of refs, whatever the relations say of it.
-	seen := map[string]bool{}
-	for _, v := range refs {
-		if k := v.GetId(); len(k) > 0 {
-			keys = append(keys, k)
-		}
-	}
-	for i, v := range refs {
-		out[i] = v
-		if len(v.GetId()) > 0 {
-			continue
-		}
-		at, err := d.lookup("flux.PlanRef", v, func() ([]byte, bool, error) { return pdKeyOfPlan(ctx, s.store, v) })
-		if err != nil {
-			return nil, err
-		}
-		if !at.picked {
-			// It names nothing: sent on as it is, and refused by the server
-			// behind as with no Guard, by the same Pick, before any query.
-			continue
-		}
-		k := at.key
-		if _, ok := s.relations.Identifies("flux.Plan", k); !at.found || !ok {
-			// Nothing, or a row the engine cannot be told of: either way a
-			// name of no row it can answer for, asked about as one.
-			k = none
-		} else {
-			seen[string(k)] = true
-		}
-		out[i] = control.PlanRef_builder{Id: k}.Build()
-		keys = append(keys, k)
-		named = append(named, i)
-	}
-
-	refused, denied, err := pdExclude(ctx, s.relations, by, "flux.Plan", w, keys)
-	if err != nil {
-		return nil, err
-	}
-	if r == pdDeny {
-		for i, v := range refs {
-			k := out[i].GetId()
-			switch {
-			case len(v.GetId()) > 0 && refused[string(k)]:
-				// By key, the engine's verdict alone: the row was not looked
-				// for, so this is the answer whether or not it is there.
-			case seen[string(k)] && refused[string(k)]:
-				// By a name the wall let this caller see a row by.
-			default:
-				continue
-			}
-			return nil, s.relations.Unread()
-		}
-	}
-	for _, k := range keys {
-		if !denied[string(k)] {
-			continue
-		}
-		if !seen[string(k)] {
-			_, visible, err := pdKeyOfPlan(ctx, s.store, control.PlanRef_builder{Id: k}.Build())
-			if err != nil && !errors.Is(err, pdUnpicked) {
-				return nil, err
-			}
-			if !visible {
-				// Behind the wall, erased, or not there: what the server
-				// behind answers of such a row, and kept out of the call
-				// so that a row that comes into sight meanwhile is not
-				// written either.
-				d.exclude("flux.Plan", k)
-				continue
-			}
-		}
-		v, _ := s.relations.Identifies("flux.Plan", k)
-		return nil, s.relations.Refused(ctx, by, relation.Item{Action: w.action, Entity: "flux.Plan", Object: v})
-	}
-	for _, i := range named {
-		if k := out[i].GetId(); refused[string(k)] || string(k) == string(none) {
-			out[i] = control.PlanRef_builder{Id: none}.Build()
-			d.unnamed("flux.Plan")
-		}
-	}
-
-	return out, nil
-}
-
-// decideList opens the call's decision and makes it, before the List's
-// query is built: the keys every filter names by `ref` asked about, or,
-// for a List that does not name its rows, what the Lister says the caller
-// may read. See [pdDecide].
-//
-// Before the request is validated, so a malformed one -- a bad `after`, an
-// order there is not -- may be answered Unimplemented, FailedPrecondition or
-// Unavailable by the relations where it was InvalidArgument. Which says
-// nothing about any row: the decision depends on the caller and the keys
-// it named, never on what the rows hold.
-func (s sinkPlan) decideList(ctx context.Context, req *control.PlanListRequest) (context.Context, *control.PlanListRequest, error) {
-	ctx = pdDecide(ctx)
-	fs := req.GetFilters()
-	if len(fs) > PlanFilterLimit {
-		// Refused by the List, before anything is read.
-		return ctx, req, nil
-	}
-
-	open := len(fs) == 0
-	out := make([]*control.PlanFilter, len(fs))
-	refs := []*control.PlanRef{}
-	for i, f := range fs {
-		named, err := pdNamed(ctx, s.store, s.relations, control.PlanService_List_FullMethodName, "ref", f)
-		if err != nil {
-			return ctx, req, err
-		}
-		out[i] = named
-		if named.HasRef() {
-			refs = append(refs, named.GetRef())
-		} else {
-			open = true
-		}
-	}
-	refs, err := s.own(ctx, control.PlanService_List_FullMethodName, pdLeave, pdWrite{}, refs...)
-	if err != nil {
-		return ctx, req, err
-	}
-	for _, f := range out {
-		if f.HasRef() {
-			f.SetRef(refs[0])
-			refs = refs[1:]
-		}
-	}
-
-	req = proto.CloneOf(req)
-	req.SetFilters(out)
-	if open {
-		if err := pdLimit(ctx, s.relations, control.PlanService_List_FullMethodName, "flux.Plan"); err != nil {
-			return ctx, req, err
-		}
-	}
-
-	return ctx, req, nil
-}
-
 type sinkTenant struct {
 	control.TenantServiceServer
 	store     bare.Store
@@ -5147,292 +4474,6 @@ func (s sinkTenant) decideList(ctx context.Context, req *control.TenantListReque
 	}
 
 	return ctx, req, nil
-}
-
-type sinkTenantPlan struct {
-	control.TenantPlanServiceServer
-	store     bare.Store
-	w         *watch.Watch
-	namer     slug.Namer
-	joined    bool
-	relations *relation.Guard
-}
-
-func (s Sink) TenantPlan() control.TenantPlanServiceServer {
-	return sinkTenantPlan{writtenTenantPlan{s.Server.TenantPlan()}, s.Server.Store, s.w, s.namer, s.joined, s.relations}
-}
-
-// writtenTenantPlan is the server behind, with the reason beside what it refuses a
-// write with; see [pderr.Written].
-type writtenTenantPlan struct {
-	control.TenantPlanServiceServer
-}
-
-func (s writtenTenantPlan) Patch(ctx context.Context, req *control.TenantPlanPatchRequest) (*control.TenantPlan, error) {
-	v, err := s.TenantPlanServiceServer.Patch(ctx, req)
-	return v, pderr.Written(err)
-}
-
-// Patch forgets what the transaction was told about the row, before it is
-// written: a request may move it to a set the caller cannot see. See
-// [seen.Forget].
-func (s sinkTenantPlan) Patch(ctx context.Context, req *control.TenantPlanPatchRequest) (*control.TenantPlan, error) {
-	if s.relations != nil {
-		ctx = pdDecide(ctx)
-		named, err := pdNamed(ctx, s.store, s.relations, control.TenantPlanService_Patch_FullMethodName, "ref", req)
-		if err != nil {
-			return nil, err
-		}
-		edges, cleared, err := pdEdges(s.relations, "flux.TenantPlan", named)
-		if err != nil {
-			return nil, err
-		}
-		refs, err := s.own(ctx, control.TenantPlanService_Patch_FullMethodName, pdDeny, pdWrite{action: relation.Patch, edges: edges, cleared: cleared}, named.GetRef())
-		if err != nil {
-			return nil, err
-		}
-		named.SetRef(refs[0])
-		req = named
-	}
-
-	seen.Forget(s.store.Db.Driver(), "TenantPlan", req.GetRef())
-
-	if s.relations != nil {
-		out, err := s.TenantPlanServiceServer.Patch(ctx, req)
-		return out, pdAnswered(ctx, "flux.TenantPlan", "TenantPlan not found", err)
-	}
-	return s.TenantPlanServiceServer.Patch(ctx, req)
-}
-
-// Get answers with the TenantPlan as the generated one reads it, and without
-// what its select did not ask for; see [pdUnselect].
-func (s sinkTenantPlan) Get(ctx context.Context, req *control.TenantPlanGetRequest) (*control.TenantPlan, error) {
-	if err := pdSelectDepthOf(req.GetSelect().ProtoReflect()); err != nil {
-		return nil, err
-	}
-	if s.relations != nil {
-		ctx = pdDecide(ctx)
-		named, err := pdNamed(ctx, s.store, s.relations, control.TenantPlanService_Get_FullMethodName, "ref", req)
-		if err != nil {
-			return nil, err
-		}
-		refs, err := s.own(ctx, control.TenantPlanService_Get_FullMethodName, pdDeny, pdWrite{}, named.GetRef())
-		if err != nil {
-			return nil, err
-		}
-		named.SetRef(refs[0])
-		req = named
-	}
-
-	v, err := s.TenantPlanServiceServer.Get(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-	if m := req.GetSelect(); m != nil {
-		pdUnselect(v.ProtoReflect(), m.ProtoReflect())
-	}
-
-	if s.relations != nil {
-		if err := s.relations.Carried(ctx, control.TenantPlanService_Get_FullMethodName, v); err != nil {
-			return nil, err
-		}
-	}
-
-	return v, nil
-}
-
-// adds asks the relations, in one Check, whether this caller may add each
-// row `reqs` would write, and answers them with the names they carry of
-// rows the relations decide resolved to keys -- so that the parent asked
-// about is the parent written. The first refused is PermissionDenied, at
-// its index; a failure is no item's, at -1. The names are resolved
-// whether or not this entity is asked about: a Patch's are.
-//
-// An item's object is the identifier the request supplies, or this
-// entity's pdid.None when the server will mint one -- and when what it
-// supplies is no identifier of this entity's, which the minter refuses.
-//
-// `unfound[i]` is the entity of the edge of item i a name was sent on as
-// pdid.None for, if any; see pdAddAnswered.
-func (s sinkTenantPlan) adds(ctx context.Context, by string, reqs ...*control.TenantPlanAddRequest) (out []*control.TenantPlanAddRequest, unfound []string, at int, err error) {
-	out, unfound = make([]*control.TenantPlanAddRequest, len(reqs)), make([]string, len(reqs))
-	for i, v := range reqs {
-		named, err := pdNamed(ctx, s.store, s.relations, by, "", v)
-		if err != nil {
-			return nil, nil, -1, err
-		}
-		out[i], unfound[i] = named, pdUnfound("flux.TenantPlan", v, named)
-	}
-	if !s.relations.Decides(ctx, by, "flux.TenantPlan") {
-		return out, unfound, -1, nil
-	}
-
-	items := make([]relation.Item, len(out))
-	for i, v := range out {
-		id := pdid.None(TenantPlanDomain)
-		if k, ok := s.relations.Identifies("flux.TenantPlan", pdSupplied(v)); ok {
-			id = k
-		}
-		// An Add clears nothing: what it does not set it leaves unset.
-		edges, _, err := pdEdges(s.relations, "flux.TenantPlan", v)
-		if err != nil {
-			return nil, nil, -1, err
-		}
-		items[i] = relation.Item{Action: relation.Add, Entity: "flux.TenantPlan", Object: id, Edges: edges}
-	}
-	allowed, err := s.relations.Check(ctx, by, items)
-	if err != nil {
-		return nil, nil, -1, err
-	}
-	for i, ok := range allowed {
-		if !ok {
-			return nil, nil, i, s.relations.Refused(ctx, by, items[i])
-		}
-	}
-
-	return out, unfound, -1, nil
-}
-
-// Add asks the relations whether this caller may add the row; see [sinkTenantPlan.adds].
-func (s sinkTenantPlan) Add(ctx context.Context, req *control.TenantPlanAddRequest) (*control.TenantPlan, error) {
-	if s.relations != nil {
-		ctx = pdDecide(ctx)
-		named, nf, _, err := s.adds(ctx, control.TenantPlanService_Add_FullMethodName, req)
-		if err != nil {
-			return nil, err
-		}
-		req = named[0]
-		pdDecisionOf(ctx).unfound(nf)
-	}
-
-	res, err := s.TenantPlanServiceServer.Add(ctx, req)
-	if s.relations != nil {
-		err = pdAddAnswered(ctx, false, err)
-	}
-	return res, err
-}
-
-// own answers `refs` with each one that names its row by anything but its
-// key rewritten to a key, and decides each row they name before anything
-// of it is read: refused a read, it is PermissionDenied when `r` is pdDeny
-// -- a call that names one row -- and kept out of this call when it is
-// pdLeave, a List's; see [pdDecide]. Every identifier and every name is
-// asked about in one Check, whether or not a row has it -- and, for a
-// write, `w` asked about each beside its read, in the same Check; see
-// [pdExclude]. A key that is no identifier is left out unasked, and a
-// reference that names nothing is sent on as it is, for the server behind
-// to refuse.
-//
-// A name that names no row the wall lets this caller see is not refused:
-// it is sent on as pdid.None and answered as a name nobody has. One the
-// wall lets it see and the relations do not is refused as its key is, so
-// what a refusal of a name tells is that the name names a row in the
-// caller's own tenant -- never which row.
-//
-// A write the engine refuses of a row it lets the caller read is
-// PermissionDenied only when the caller can see the row -- when its Get
-// would answer it. An engine says read-yes of an object it holds tuples
-// about, and holds them from when the row was made: so read-yes,
-// write-no of a key the wall hides is, more often than not, a row of
-// another tenant's, or one erased, and saying PermissionDenied of it
-// would tell the caller what a Get of it never does. Such a key is kept
-// out of the call instead, and the server behind answers as for a row
-// behind the wall. Whether the caller can see it is one query, through
-// the scope and the call's decision, as a name is resolved; a key a name
-// was resolved to here was found that way already.
-func (s sinkTenantPlan) own(ctx context.Context, by string, r pdRefusal, w pdWrite, refs ...*control.TenantPlanRef) ([]*control.TenantPlanRef, error) {
-	if !s.relations.Decides(ctx, by, "flux.TenantPlan") {
-		return refs, nil
-	}
-
-	d := pdDecisionOf(ctx)
-	none := pdid.None(TenantPlanDomain).Bytes()
-	out := make([]*control.TenantPlanRef, len(refs))
-	keys := [][]byte{}
-	named := []int{}
-	// seen[k] is whether k is the key of a row the wall let this caller see
-	// by a name of refs, whatever the relations say of it.
-	seen := map[string]bool{}
-	for _, v := range refs {
-		if k := v.GetId(); len(k) > 0 {
-			keys = append(keys, k)
-		}
-	}
-	for i, v := range refs {
-		out[i] = v
-		if len(v.GetId()) > 0 {
-			continue
-		}
-		at, err := d.lookup("flux.TenantPlanRef", v, func() ([]byte, bool, error) { return pdKeyOfTenantPlan(ctx, s.store, v) })
-		if err != nil {
-			return nil, err
-		}
-		if !at.picked {
-			// It names nothing: sent on as it is, and refused by the server
-			// behind as with no Guard, by the same Pick, before any query.
-			continue
-		}
-		k := at.key
-		if _, ok := s.relations.Identifies("flux.TenantPlan", k); !at.found || !ok {
-			// Nothing, or a row the engine cannot be told of: either way a
-			// name of no row it can answer for, asked about as one.
-			k = none
-		} else {
-			seen[string(k)] = true
-		}
-		out[i] = control.TenantPlanRef_builder{Id: k}.Build()
-		keys = append(keys, k)
-		named = append(named, i)
-	}
-
-	refused, denied, err := pdExclude(ctx, s.relations, by, "flux.TenantPlan", w, keys)
-	if err != nil {
-		return nil, err
-	}
-	if r == pdDeny {
-		for i, v := range refs {
-			k := out[i].GetId()
-			switch {
-			case len(v.GetId()) > 0 && refused[string(k)]:
-				// By key, the engine's verdict alone: the row was not looked
-				// for, so this is the answer whether or not it is there.
-			case seen[string(k)] && refused[string(k)]:
-				// By a name the wall let this caller see a row by.
-			default:
-				continue
-			}
-			return nil, s.relations.Unread()
-		}
-	}
-	for _, k := range keys {
-		if !denied[string(k)] {
-			continue
-		}
-		if !seen[string(k)] {
-			_, visible, err := pdKeyOfTenantPlan(ctx, s.store, control.TenantPlanRef_builder{Id: k}.Build())
-			if err != nil && !errors.Is(err, pdUnpicked) {
-				return nil, err
-			}
-			if !visible {
-				// Behind the wall, erased, or not there: what the server
-				// behind answers of such a row, and kept out of the call
-				// so that a row that comes into sight meanwhile is not
-				// written either.
-				d.exclude("flux.TenantPlan", k)
-				continue
-			}
-		}
-		v, _ := s.relations.Identifies("flux.TenantPlan", k)
-		return nil, s.relations.Refused(ctx, by, relation.Item{Action: w.action, Entity: "flux.TenantPlan", Object: v})
-	}
-	for _, i := range named {
-		if k := out[i].GetId(); refused[string(k)] || string(k) == string(none) {
-			out[i] = control.TenantPlanRef_builder{Id: none}.Build()
-			d.unnamed("flux.TenantPlan")
-		}
-	}
-
-	return out, nil
 }
 
 type sinkTenantSecret struct {
@@ -6380,6 +5421,10 @@ func (relationsScope) BoardScope(ctx context.Context) (predicate.Board, error) {
 	}
 }
 
+func (relationsScope) EntitlementScope(ctx context.Context) (predicate.Entitlement, error) {
+	return nil, nil
+}
+
 func (relationsScope) HolderScope(ctx context.Context) (predicate.Holder, error) {
 	out, only, limited := pdDecisionOf(ctx).of("flux.Holder")
 	// Never the identifier of no row, whatever was decided: it is what a
@@ -6448,36 +5493,6 @@ func (relationsScope) OwedScope(ctx context.Context) (predicate.Owed, error) {
 	return nil, nil
 }
 
-func (relationsScope) PlanScope(ctx context.Context) (predicate.Plan, error) {
-	out, only, limited := pdDecisionOf(ctx).of("flux.Plan")
-	// Never the identifier of no row, whatever was decided: it is what a
-	// name of no row is sent on as, so a row that holds it -- written
-	// around the servers, or before pdid.Mint refused it -- would be the
-	// row every such name landed on.
-	ps := []predicate.Plan{entPlan.IdNEQ(pdid.None(PlanDomain).Uuid())}
-	if len(out) > 0 {
-		ks := make([]uuid.UUID, len(out))
-		for i, v := range out {
-			ks[i] = v.Uuid()
-		}
-		ps = append(ps, entPlan.IdNotIn(ks...))
-	}
-	if limited {
-		// None is IN () -- FALSE -- and matches nothing.
-		ks := make([]uuid.UUID, len(only))
-		for i, v := range only {
-			ks[i] = v.Uuid()
-		}
-		ps = append(ps, entPlan.IdIn(ks...))
-	}
-	switch len(ps) {
-	case 1:
-		return ps[0], nil
-	default:
-		return entPlan.And(ps...), nil
-	}
-}
-
 func (relationsScope) RowSealScope(ctx context.Context) (predicate.RowSeal, error) {
 	return nil, nil
 }
@@ -6516,36 +5531,6 @@ func (relationsScope) TenantScope(ctx context.Context) (predicate.Tenant, error)
 	}
 }
 
-func (relationsScope) TenantPlanScope(ctx context.Context) (predicate.TenantPlan, error) {
-	out, only, limited := pdDecisionOf(ctx).of("flux.TenantPlan")
-	// Never the identifier of no row, whatever was decided: it is what a
-	// name of no row is sent on as, so a row that holds it -- written
-	// around the servers, or before pdid.Mint refused it -- would be the
-	// row every such name landed on.
-	ps := []predicate.TenantPlan{entTenantPlan.IdNEQ(pdid.None(TenantPlanDomain).Uuid())}
-	if len(out) > 0 {
-		ks := make([]uuid.UUID, len(out))
-		for i, v := range out {
-			ks[i] = v.Uuid()
-		}
-		ps = append(ps, entTenantPlan.IdNotIn(ks...))
-	}
-	if limited {
-		// None is IN () -- FALSE -- and matches nothing.
-		ks := make([]uuid.UUID, len(only))
-		for i, v := range only {
-			ks[i] = v.Uuid()
-		}
-		ps = append(ps, entTenantPlan.IdIn(ks...))
-	}
-	switch len(ps) {
-	case 1:
-		return ps[0], nil
-	default:
-		return entTenantPlan.And(ps...), nil
-	}
-}
-
 func (relationsScope) TenantSecretScope(ctx context.Context) (predicate.TenantSecret, error) {
 	out, only, limited := pdDecisionOf(ctx).of("flux.TenantSecret")
 	// Never the identifier of no row, whatever was decided: it is what a
@@ -6576,19 +5561,19 @@ func (relationsScope) TenantSecretScope(ctx context.Context) (predicate.TenantSe
 	}
 }
 
-func (relationsScope) UsageDayScope(ctx context.Context) (predicate.UsageDay, error) {
-	out, only, limited := pdDecisionOf(ctx).of("flux.UsageDay")
+func (relationsScope) TenantUsageScope(ctx context.Context) (predicate.TenantUsage, error) {
+	out, only, limited := pdDecisionOf(ctx).of("flux.TenantUsage")
 	// Never the identifier of no row, whatever was decided: it is what a
 	// name of no row is sent on as, so a row that holds it -- written
 	// around the servers, or before pdid.Mint refused it -- would be the
 	// row every such name landed on.
-	ps := []predicate.UsageDay{entUsageDay.IdNEQ(pdid.None(UsageDayDomain).Uuid())}
+	ps := []predicate.TenantUsage{entTenantUsage.IdNEQ(pdid.None(TenantUsageDomain).Uuid())}
 	if len(out) > 0 {
 		ks := make([]uuid.UUID, len(out))
 		for i, v := range out {
 			ks[i] = v.Uuid()
 		}
-		ps = append(ps, entUsageDay.IdNotIn(ks...))
+		ps = append(ps, entTenantUsage.IdNotIn(ks...))
 	}
 	if limited {
 		// None is IN () -- FALSE -- and matches nothing.
@@ -6596,13 +5581,13 @@ func (relationsScope) UsageDayScope(ctx context.Context) (predicate.UsageDay, er
 		for i, v := range only {
 			ks[i] = v.Uuid()
 		}
-		ps = append(ps, entUsageDay.IdIn(ks...))
+		ps = append(ps, entTenantUsage.IdIn(ks...))
 	}
 	switch len(ps) {
 	case 1:
 		return ps[0], nil
 	default:
-		return entUsageDay.And(ps...), nil
+		return entTenantUsage.And(ps...), nil
 	}
 }
 
@@ -6684,32 +5669,6 @@ func pdKeyOfOperatorKey(ctx context.Context, st bare.Store, ref *control.Operato
 	return k[:], true, nil
 }
 
-// pdKeyOfPlan is the key of the Plan `ref` names, read through the
-// wall and the call's decision, and false when it names none. A name is
-// resolved by the rule the server behind resolves it by (`PlanPickWithin`).
-func pdKeyOfPlan(ctx context.Context, st bare.Store, ref *control.PlanRef) ([]byte, bool, error) {
-	p, err := bare.PlanPick(ref)
-	if err != nil {
-		// Not a reference: it names nothing, and Pick read nothing to say
-		// so. The server behind says so in its own words.
-		return nil, false, pdUnpicked
-	}
-	// Resolved as the server behind resolves it: the row and every row the
-	// name goes through, each narrowed by its own scope.
-	if p, err = bare.PlanPickWithin(ctx, st.Scope, ref); err != nil {
-		return nil, false, err
-	}
-	k, err := st.Db.Plan.Query().Where(p).OnlyId(ctx)
-	if err != nil {
-		if ent.IsNotFound(err) {
-			return nil, false, nil
-		}
-		return nil, false, err
-	}
-
-	return k[:], true, nil
-}
-
 // pdKeyOfTenant is the key of the Tenant `ref` names, read through the
 // wall and the call's decision, and false when it names none. A name is
 // resolved by the rule the server behind resolves it by (`TenantPickWithin`).
@@ -6726,32 +5685,6 @@ func pdKeyOfTenant(ctx context.Context, st bare.Store, ref *control.TenantRef) (
 		return nil, false, err
 	}
 	k, err := st.Db.Tenant.Query().Where(p).OnlyId(ctx)
-	if err != nil {
-		if ent.IsNotFound(err) {
-			return nil, false, nil
-		}
-		return nil, false, err
-	}
-
-	return k[:], true, nil
-}
-
-// pdKeyOfTenantPlan is the key of the TenantPlan `ref` names, read through the
-// wall and the call's decision, and false when it names none. A name is
-// resolved by the rule the server behind resolves it by (`TenantPlanPickWithin`).
-func pdKeyOfTenantPlan(ctx context.Context, st bare.Store, ref *control.TenantPlanRef) ([]byte, bool, error) {
-	p, err := bare.TenantPlanPick(ref)
-	if err != nil {
-		// Not a reference: it names nothing, and Pick read nothing to say
-		// so. The server behind says so in its own words.
-		return nil, false, pdUnpicked
-	}
-	// Resolved as the server behind resolves it: the row and every row the
-	// name goes through, each narrowed by its own scope.
-	if p, err = bare.TenantPlanPickWithin(ctx, st.Scope, ref); err != nil {
-		return nil, false, err
-	}
-	k, err := st.Db.TenantPlan.Query().Where(p).OnlyId(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
 			return nil, false, nil
@@ -6873,32 +5806,6 @@ var pdNamers = map[protoreflect.FullName]func(context.Context, bare.Store, *rela
 		}
 		return to, ok, nil
 	},
-	"flux.PlanRef": func(ctx context.Context, st bare.Store, g *relation.Guard, by string, m proto.Message) ([]byte, bool, error) {
-		if !g.Decides(ctx, by, "flux.Plan") {
-			return nil, false, nil
-		}
-		ref := m.(*control.PlanRef)
-		to, ok, err := pdDecisionOf(ctx).rewritten("flux.PlanRef", ref, func() ([]byte, bool, error) { return pdKeyOfPlan(ctx, st, ref) }, func(at pdResolved) ([]byte, error) {
-			none := pdid.None(PlanDomain)
-			id, named := g.Identifies("flux.Plan", at.key)
-			if !at.found || !named {
-				// Nothing, or a row the engine cannot be told of.
-				id = none
-			}
-			allowed, err := g.Check(ctx, by, []relation.Item{{Action: relation.Read, Entity: "flux.Plan", Object: id}})
-			if err != nil {
-				return nil, err
-			}
-			if id == none || !allowed[0] {
-				return none.Bytes(), nil
-			}
-			return at.key, nil
-		})
-		if err != nil {
-			return nil, false, err
-		}
-		return to, ok, nil
-	},
 	"flux.TenantRef": func(ctx context.Context, st bare.Store, g *relation.Guard, by string, m proto.Message) ([]byte, bool, error) {
 		if !g.Decides(ctx, by, "flux.Tenant") {
 			return nil, false, nil
@@ -6912,32 +5819,6 @@ var pdNamers = map[protoreflect.FullName]func(context.Context, bare.Store, *rela
 				id = none
 			}
 			allowed, err := g.Check(ctx, by, []relation.Item{{Action: relation.Read, Entity: "flux.Tenant", Object: id}})
-			if err != nil {
-				return nil, err
-			}
-			if id == none || !allowed[0] {
-				return none.Bytes(), nil
-			}
-			return at.key, nil
-		})
-		if err != nil {
-			return nil, false, err
-		}
-		return to, ok, nil
-	},
-	"flux.TenantPlanRef": func(ctx context.Context, st bare.Store, g *relation.Guard, by string, m proto.Message) ([]byte, bool, error) {
-		if !g.Decides(ctx, by, "flux.TenantPlan") {
-			return nil, false, nil
-		}
-		ref := m.(*control.TenantPlanRef)
-		to, ok, err := pdDecisionOf(ctx).rewritten("flux.TenantPlanRef", ref, func() ([]byte, bool, error) { return pdKeyOfTenantPlan(ctx, st, ref) }, func(at pdResolved) ([]byte, error) {
-			none := pdid.None(TenantPlanDomain)
-			id, named := g.Identifies("flux.TenantPlan", at.key)
-			if !at.found || !named {
-				// Nothing, or a row the engine cannot be told of.
-				id = none
-			}
-			allowed, err := g.Check(ctx, by, []relation.Item{{Action: relation.Read, Entity: "flux.TenantPlan", Object: id}})
 			if err != nil {
 				return nil, err
 			}
@@ -7279,50 +6160,6 @@ func (s gateOperatorKey) admit(ctx context.Context, req *control.OperatorKeyAddR
 	return req, nil
 }
 
-type gateTenantPlan struct {
-	Gate
-	control.TenantPlanServiceServer
-}
-
-func (s Gate) TenantPlan() control.TenantPlanServiceServer {
-	v := gateTenantPlan{s, s.Next().TenantPlan()}
-	v.TenantPlanServiceServer = bare.TenantPlanWithAddRule(v.TenantPlanServiceServer, v.admit)
-	return guardedTenantPlan{v}
-}
-
-// admit refuses a TenantPlan put into a Tenant this caller cannot see.
-//
-// The wall is a predicate and an Add has no query, so without this the
-// identifier in `tenant` becomes a foreign key with nothing consulted.
-// The row is then invisible to whoever planted it and visible to whoever
-// holds that Tenant, which is the shape of the bug rather than a
-// mitigation of it.
-//
-// NotFound rather than a refusal, for the reason on `gateHolder.admit`:
-// that a row exists is itself something a caller who may not see it
-// should not be told.
-//
-// It is what an Add is asked, and an AddMany of every item it carries;
-// see [Gate.TenantPlan].
-func (s gateTenantPlan) admit(ctx context.Context, req *control.TenantPlanAddRequest) (*control.TenantPlanAddRequest, error) {
-	if ref := req.GetTenant(); ref != nil {
-		if err := seen.Visible(ctx, s.Gate.drv, "Tenant", ref, func() error {
-			_, err := s.Gate.Next().Tenant().Get(ctx, control.TenantGetRequest_builder{
-				Ref: ref,
-			}.Build())
-			return err
-		}); err != nil {
-			if status.Code(err) == codes.NotFound {
-				return nil, gate.ErrNotFound("Tenant")
-			}
-
-			return nil, err
-		}
-	}
-
-	return req, nil
-}
-
 type gateTenantSecret struct {
 	Gate
 	control.TenantSecretServiceServer
@@ -7554,90 +6391,6 @@ func (s guardedOperatorKey) Rename(ctx context.Context, req *control.OperatorKey
 	return s.OperatorKeyServiceServer.Rename(ctx, req)
 }
 
-func (s Gate) Plan() control.PlanServiceServer {
-	return guardedPlan{s.Next().Plan()}
-}
-
-// guardedPlan enforces method declarations on in-process calls too.
-type guardedPlan struct{ control.PlanServiceServer }
-
-func (s guardedPlan) Add(ctx context.Context, req *control.PlanAddRequest) (*control.Plan, error) {
-	if err := gate.Direct(ctx, control.PlanService_Add_FullMethodName); err != nil {
-		return nil, err
-	}
-
-	return s.PlanServiceServer.Add(ctx, req)
-}
-
-func (s guardedPlan) Get(ctx context.Context, req *control.PlanGetRequest) (*control.Plan, error) {
-	if err := gate.Direct(ctx, control.PlanService_Get_FullMethodName); err != nil {
-		return nil, err
-	}
-
-	return s.PlanServiceServer.Get(ctx, req)
-}
-
-func (s guardedPlan) Patch(ctx context.Context, req *control.PlanPatchRequest) (*control.Plan, error) {
-	if err := gate.Direct(ctx, control.PlanService_Patch_FullMethodName); err != nil {
-		return nil, err
-	}
-
-	return s.PlanServiceServer.Patch(ctx, req)
-}
-
-func (s guardedPlan) Erase(ctx context.Context, req *control.PlanRef) (*control.PlanEraseResponse, error) {
-	if err := gate.Direct(ctx, control.PlanService_Erase_FullMethodName); err != nil {
-		return nil, err
-	}
-
-	return s.PlanServiceServer.Erase(ctx, req)
-}
-
-func (s guardedPlan) List(ctx context.Context, req *control.PlanListRequest) (*control.PlanListResponse, error) {
-	if err := gate.Direct(ctx, control.PlanService_List_FullMethodName); err != nil {
-		return nil, err
-	}
-
-	return s.PlanServiceServer.List(ctx, req)
-}
-
-// guardedTenantPlan enforces method declarations on in-process calls too.
-type guardedTenantPlan struct {
-	control.TenantPlanServiceServer
-}
-
-func (s guardedTenantPlan) Add(ctx context.Context, req *control.TenantPlanAddRequest) (*control.TenantPlan, error) {
-	if err := gate.Direct(ctx, control.TenantPlanService_Add_FullMethodName); err != nil {
-		return nil, err
-	}
-
-	return s.TenantPlanServiceServer.Add(ctx, req)
-}
-
-func (s guardedTenantPlan) Get(ctx context.Context, req *control.TenantPlanGetRequest) (*control.TenantPlan, error) {
-	if err := gate.Direct(ctx, control.TenantPlanService_Get_FullMethodName); err != nil {
-		return nil, err
-	}
-
-	return s.TenantPlanServiceServer.Get(ctx, req)
-}
-
-func (s guardedTenantPlan) Patch(ctx context.Context, req *control.TenantPlanPatchRequest) (*control.TenantPlan, error) {
-	if err := gate.Direct(ctx, control.TenantPlanService_Patch_FullMethodName); err != nil {
-		return nil, err
-	}
-
-	return s.TenantPlanServiceServer.Patch(ctx, req)
-}
-
-func (s guardedTenantPlan) Assign(ctx context.Context, req *control.TenantPlanAssignRequest) (*control.TenantPlan, error) {
-	if err := gate.Direct(ctx, control.TenantPlanService_Assign_FullMethodName); err != nil {
-		return nil, err
-	}
-
-	return s.TenantPlanServiceServer.Assign(ctx, req)
-}
-
 // guardedTenantSecret enforces method declarations on in-process calls too.
 type guardedTenantSecret struct {
 	control.TenantSecretServiceServer
@@ -7828,22 +6581,6 @@ type closedOperatorKey struct {
 
 func (closedOperatorKey) Add(context.Context, *control.OperatorKeyAddRequest) (*control.OperatorKey, error) {
 	return nil, grpcx.ErrClosed(control.OperatorKeyService_Add_FullMethodName, "OperatorKeyService.Issue makes one, having checked the key")
-}
-
-func (s Closed) TenantPlan() control.TenantPlanServiceServer {
-	return closedTenantPlan{s.Next().TenantPlan()}
-}
-
-type closedTenantPlan struct {
-	control.TenantPlanServiceServer
-}
-
-func (closedTenantPlan) Add(context.Context, *control.TenantPlanAddRequest) (*control.TenantPlan, error) {
-	return nil, grpcx.ErrClosed(control.TenantPlanService_Add_FullMethodName, "TenantPlanService.Assign makes one")
-}
-
-func (closedTenantPlan) Patch(context.Context, *control.TenantPlanPatchRequest) (*control.TenantPlan, error) {
-	return nil, grpcx.ErrClosed(control.TenantPlanService_Patch_FullMethodName, "TenantPlanService.Assign changes it")
 }
 
 func (s Closed) TenantSecret() control.TenantSecretServiceServer {
@@ -8219,6 +6956,8 @@ func described(key pdid.Id) (protoreflect.MessageDescriptor, []protoreflect.Fiel
 		return describedAudit.md, describedAudit.secret, describedAudit.personal
 	case BoardDomain:
 		return describedBoard.md, describedBoard.secret, describedBoard.personal
+	case EntitlementDomain:
+		return describedEntitlement.md, describedEntitlement.secret, describedEntitlement.personal
 	case HolderDomain:
 		return describedHolder.md, describedHolder.secret, describedHolder.personal
 	case OperatorKeyDomain:
@@ -8227,20 +6966,16 @@ func described(key pdid.Id) (protoreflect.MessageDescriptor, []protoreflect.Fiel
 		return describedOutbox.md, describedOutbox.secret, describedOutbox.personal
 	case OwedDomain:
 		return describedOwed.md, describedOwed.secret, describedOwed.personal
-	case PlanDomain:
-		return describedPlan.md, describedPlan.secret, describedPlan.personal
 	case RowSealDomain:
 		return describedRowSeal.md, describedRowSeal.secret, describedRowSeal.personal
 	case StoreMarkDomain:
 		return describedStoreMark.md, describedStoreMark.secret, describedStoreMark.personal
 	case TenantDomain:
 		return describedTenant.md, describedTenant.secret, describedTenant.personal
-	case TenantPlanDomain:
-		return describedTenantPlan.md, describedTenantPlan.secret, describedTenantPlan.personal
 	case TenantSecretDomain:
 		return describedTenantSecret.md, describedTenantSecret.secret, describedTenantSecret.personal
-	case UsageDayDomain:
-		return describedUsageDay.md, describedUsageDay.secret, describedUsageDay.personal
+	case TenantUsageDomain:
+		return describedTenantUsage.md, describedTenantUsage.secret, describedTenantUsage.personal
 	}
 
 	return nil, nil, nil
@@ -8278,6 +7013,9 @@ var (
 	describedBoard = describe((*control.Board)(nil),
 		[]protoreflect.FieldNumber{},
 		[]protoreflect.FieldNumber{})
+	describedEntitlement = describe((*control.Entitlement)(nil),
+		[]protoreflect.FieldNumber{},
+		[]protoreflect.FieldNumber{})
 	describedHolder = describe((*control.Holder)(nil),
 		[]protoreflect.FieldNumber{},
 		[]protoreflect.FieldNumber{4, 5, 6, 7})
@@ -8290,9 +7028,6 @@ var (
 	describedOwed = describe((*control.Owed)(nil),
 		[]protoreflect.FieldNumber{},
 		[]protoreflect.FieldNumber{})
-	describedPlan = describe((*control.Plan)(nil),
-		[]protoreflect.FieldNumber{},
-		[]protoreflect.FieldNumber{})
 	describedRowSeal = describe((*control.RowSeal)(nil),
 		[]protoreflect.FieldNumber{},
 		[]protoreflect.FieldNumber{})
@@ -8302,13 +7037,10 @@ var (
 	describedTenant = describe((*control.Tenant)(nil),
 		[]protoreflect.FieldNumber{},
 		[]protoreflect.FieldNumber{})
-	describedTenantPlan = describe((*control.TenantPlan)(nil),
-		[]protoreflect.FieldNumber{},
-		[]protoreflect.FieldNumber{})
 	describedTenantSecret = describe((*control.TenantSecret)(nil),
 		[]protoreflect.FieldNumber{8},
 		[]protoreflect.FieldNumber{})
-	describedUsageDay = describe((*control.UsageDay)(nil),
+	describedTenantUsage = describe((*control.TenantUsage)(nil),
 		[]protoreflect.FieldNumber{},
 		[]protoreflect.FieldNumber{})
 )
@@ -8335,9 +7067,7 @@ func added(by string) bool {
 		control.BoardService_Add_FullMethodName,
 		control.HolderService_Add_FullMethodName,
 		control.OperatorKeyService_Add_FullMethodName,
-		control.PlanService_Add_FullMethodName,
 		control.TenantService_Add_FullMethodName,
-		control.TenantPlanService_Add_FullMethodName,
 		control.TenantSecretService_Add_FullMethodName:
 		return true
 	}
@@ -8405,6 +7135,33 @@ func subject(ctx context.Context, s bare.Server, key pdid.Id, image proto.Messag
 
 	case BoardDomain:
 		row, ok := image.(*control.Board)
+		if !ok {
+			return uuid.Nil(), []byte{}, nil
+		}
+
+		b := []byte{}
+		if keep {
+			kept := row
+			v, err := proto.Marshal(kept)
+			if err != nil {
+				return uuid.Nil(), nil, err
+			}
+			b = v
+		}
+
+		if !row.HasTenant() {
+			return uuid.Nil(), b, nil
+		}
+
+		k, err := entuuid.FromBytes(row.GetTenant().GetId())
+		if err != nil {
+			return uuid.Nil(), nil, err
+		}
+
+		return k, b, nil
+
+	case EntitlementDomain:
+		row, ok := image.(*control.Entitlement)
 		if !ok {
 			return uuid.Nil(), []byte{}, nil
 		}
@@ -8517,33 +7274,6 @@ func subject(ctx context.Context, s bare.Server, key pdid.Id, image proto.Messag
 
 		return k, b, nil
 
-	case TenantPlanDomain:
-		row, ok := image.(*control.TenantPlan)
-		if !ok {
-			return uuid.Nil(), []byte{}, nil
-		}
-
-		b := []byte{}
-		if keep {
-			kept := row
-			v, err := proto.Marshal(kept)
-			if err != nil {
-				return uuid.Nil(), nil, err
-			}
-			b = v
-		}
-
-		if !row.HasTenant() {
-			return uuid.Nil(), b, nil
-		}
-
-		k, err := entuuid.FromBytes(row.GetTenant().GetId())
-		if err != nil {
-			return uuid.Nil(), nil, err
-		}
-
-		return k, b, nil
-
 	case TenantSecretDomain:
 		row, ok := image.(*control.TenantSecret)
 		if !ok {
@@ -8598,20 +7328,18 @@ func left(ctx context.Context, s bare.Server, key pdid.Id, image proto.Message) 
 	switch key.Domain() {
 	case BoardDomain:
 		vs, err = rowsBoard(ctx, s.Db, entBoard.IdEQ(uuid.UUID(key)))
+	case EntitlementDomain:
+		vs, err = rowsEntitlement(ctx, s.Db, entEntitlement.IdEQ(uuid.UUID(key)))
 	case HolderDomain:
 		vs, err = rowsHolder(ctx, s.Db, entHolder.IdEQ(uuid.UUID(key)))
 	case OperatorKeyDomain:
 		vs, err = rowsOperatorKey(ctx, s.Db, entOperatorKey.IdEQ(uuid.UUID(key)))
-	case PlanDomain:
-		vs, err = rowsPlan(ctx, s.Db, entPlan.IdEQ(uuid.UUID(key)))
 	case TenantDomain:
 		vs, err = rowsTenant(ctx, s.Db, entTenant.IdEQ(uuid.UUID(key)))
-	case TenantPlanDomain:
-		vs, err = rowsTenantPlan(ctx, s.Db, entTenantPlan.IdEQ(uuid.UUID(key)))
 	case TenantSecretDomain:
 		vs, err = rowsTenantSecret(ctx, s.Db, entTenantSecret.IdEQ(uuid.UUID(key)))
-	case UsageDayDomain:
-		vs, err = rowsUsageDay(ctx, s.Db, entUsageDay.IdEQ(uuid.UUID(key)))
+	case TenantUsageDomain:
+		vs, err = rowsTenantUsage(ctx, s.Db, entTenantUsage.IdEQ(uuid.UUID(key)))
 	default:
 		return nil, nil
 	}
@@ -8974,10 +7702,13 @@ func Digests(ctx context.Context, db *ent.Client, d *audit.Digest, p trail.Polic
 	}
 
 	out := audit.Rows{Skipped: []audit.Skipped{
-		{Kind: "usage-day", Why: "readings of a counter that the message server keeps, taken anew every few minutes; nobody decided anything"},
+		{Kind: "tenant-usage", Why: "a reading of what the message server counts, taken anew every few minutes; nobody decided anything"},
 	}}
 	if err := audit.CheckKind(ctx, d, checkedBoard(db), archived, &out); err != nil {
 		return out, fmt.Errorf("board: %w", err)
+	}
+	if err := audit.CheckKind(ctx, d, checkedEntitlement(db), archived, &out); err != nil {
+		return out, fmt.Errorf("entitlement: %w", err)
 	}
 	if err := audit.CheckKind(ctx, d, checkedHolder(db), archived, &out); err != nil {
 		return out, fmt.Errorf("holder: %w", err)
@@ -8985,14 +7716,8 @@ func Digests(ctx context.Context, db *ent.Client, d *audit.Digest, p trail.Polic
 	if err := audit.CheckKind(ctx, d, checkedOperatorKey(db), archived, &out); err != nil {
 		return out, fmt.Errorf("operator-key: %w", err)
 	}
-	if err := audit.CheckKind(ctx, d, checkedPlan(db), archived, &out); err != nil {
-		return out, fmt.Errorf("plan: %w", err)
-	}
 	if err := audit.CheckKind(ctx, d, checkedTenant(db), archived, &out); err != nil {
 		return out, fmt.Errorf("tenant: %w", err)
-	}
-	if err := audit.CheckKind(ctx, d, checkedTenantPlan(db), archived, &out); err != nil {
-		return out, fmt.Errorf("tenant-plan: %w", err)
 	}
 	if err := audit.CheckKind(ctx, d, checkedTenantSecret(db), archived, &out); err != nil {
 		return out, fmt.Errorf("tenant-secret: %w", err)
@@ -9034,6 +7759,52 @@ func checkedBoard(db *ent.Client) audit.Kind {
 			var out map[pdid.Id]*audit.Recorded
 			err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
 				rows, err := rowsBoard(ctx, db, entBoard.IdIn(uuids(ids)...))
+				if err != nil {
+					return err
+				}
+
+				out, err = goneOf(ctx, db, ids, rows)
+				return err
+			})
+
+			return out, err
+		},
+	}
+}
+
+// checkedEntitlement is what a check of the rows reads of the entitlement kind.
+func checkedEntitlement(db *ent.Client) audit.Kind {
+	read := func(ctx context.Context, ps ...predicate.Entitlement) (audit.Page, error) {
+		var out audit.Page
+		err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
+			rows, err := rowsEntitlement(ctx, db, ps...)
+			if err != nil {
+				return err
+			}
+
+			recorded, err := newestDigests(ctx, db, objects(rows))
+			out = audit.Page{Rows: rows, Recorded: recorded}
+			return err
+		})
+
+		return out, err
+	}
+
+	return audit.Kind{
+		Domain: EntitlementDomain,
+		After: func(ctx context.Context, after pdid.Id) (audit.Page, error) {
+			return read(ctx, entEntitlement.IdGT(uuid.UUID(after)))
+		},
+		Of: func(ctx context.Context, ids []pdid.Id) (audit.Page, error) {
+			return read(ctx, entEntitlement.IdIn(uuids(ids)...))
+		},
+		Trail: func(ctx context.Context, yield func([]pdid.Id) error) error {
+			return trailObjects(ctx, db, EntitlementDomain, yield)
+		},
+		Gone: func(ctx context.Context, ids []pdid.Id) (map[pdid.Id]*audit.Recorded, error) {
+			var out map[pdid.Id]*audit.Recorded
+			err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
+				rows, err := rowsEntitlement(ctx, db, entEntitlement.IdIn(uuids(ids)...))
 				if err != nil {
 					return err
 				}
@@ -9145,52 +7916,6 @@ func checkedOperatorKey(db *ent.Client) audit.Kind {
 	}
 }
 
-// checkedPlan is what a check of the rows reads of the plan kind.
-func checkedPlan(db *ent.Client) audit.Kind {
-	read := func(ctx context.Context, ps ...predicate.Plan) (audit.Page, error) {
-		var out audit.Page
-		err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
-			rows, err := rowsPlan(ctx, db, ps...)
-			if err != nil {
-				return err
-			}
-
-			recorded, err := newestDigests(ctx, db, objects(rows))
-			out = audit.Page{Rows: rows, Recorded: recorded}
-			return err
-		})
-
-		return out, err
-	}
-
-	return audit.Kind{
-		Domain: PlanDomain,
-		After: func(ctx context.Context, after pdid.Id) (audit.Page, error) {
-			return read(ctx, entPlan.IdGT(uuid.UUID(after)))
-		},
-		Of: func(ctx context.Context, ids []pdid.Id) (audit.Page, error) {
-			return read(ctx, entPlan.IdIn(uuids(ids)...))
-		},
-		Trail: func(ctx context.Context, yield func([]pdid.Id) error) error {
-			return trailObjects(ctx, db, PlanDomain, yield)
-		},
-		Gone: func(ctx context.Context, ids []pdid.Id) (map[pdid.Id]*audit.Recorded, error) {
-			var out map[pdid.Id]*audit.Recorded
-			err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
-				rows, err := rowsPlan(ctx, db, entPlan.IdIn(uuids(ids)...))
-				if err != nil {
-					return err
-				}
-
-				out, err = goneOf(ctx, db, ids, rows)
-				return err
-			})
-
-			return out, err
-		},
-	}
-}
-
 // checkedTenant is what a check of the rows reads of the tenant kind.
 func checkedTenant(db *ent.Client) audit.Kind {
 	read := func(ctx context.Context, ps ...predicate.Tenant) (audit.Page, error) {
@@ -9224,52 +7949,6 @@ func checkedTenant(db *ent.Client) audit.Kind {
 			var out map[pdid.Id]*audit.Recorded
 			err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
 				rows, err := rowsTenant(ctx, db, entTenant.IdIn(uuids(ids)...))
-				if err != nil {
-					return err
-				}
-
-				out, err = goneOf(ctx, db, ids, rows)
-				return err
-			})
-
-			return out, err
-		},
-	}
-}
-
-// checkedTenantPlan is what a check of the rows reads of the tenant-plan kind.
-func checkedTenantPlan(db *ent.Client) audit.Kind {
-	read := func(ctx context.Context, ps ...predicate.TenantPlan) (audit.Page, error) {
-		var out audit.Page
-		err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
-			rows, err := rowsTenantPlan(ctx, db, ps...)
-			if err != nil {
-				return err
-			}
-
-			recorded, err := newestDigests(ctx, db, objects(rows))
-			out = audit.Page{Rows: rows, Recorded: recorded}
-			return err
-		})
-
-		return out, err
-	}
-
-	return audit.Kind{
-		Domain: TenantPlanDomain,
-		After: func(ctx context.Context, after pdid.Id) (audit.Page, error) {
-			return read(ctx, entTenantPlan.IdGT(uuid.UUID(after)))
-		},
-		Of: func(ctx context.Context, ids []pdid.Id) (audit.Page, error) {
-			return read(ctx, entTenantPlan.IdIn(uuids(ids)...))
-		},
-		Trail: func(ctx context.Context, yield func([]pdid.Id) error) error {
-			return trailObjects(ctx, db, TenantPlanDomain, yield)
-		},
-		Gone: func(ctx context.Context, ids []pdid.Id) (map[pdid.Id]*audit.Recorded, error) {
-			var out map[pdid.Id]*audit.Recorded
-			err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
-				rows, err := rowsTenantPlan(ctx, db, entTenantPlan.IdIn(uuids(ids)...))
 				if err != nil {
 					return err
 				}
@@ -9351,6 +8030,25 @@ func rowsBoard(ctx context.Context, db *ent.Client, ps ...predicate.Board) ([]au
 	return out, nil
 }
 
+// rowsEntitlement is the rows `ps` says of the entitlement kind -- every row there is,
+// live or erased softly -- at most a page of them in identifier order, each as
+// a Get reads it.
+func rowsEntitlement(ctx context.Context, db *ent.Client, ps ...predicate.Entitlement) ([]audit.Live, error) {
+	q := db.Entitlement.Query().Where(ps...)
+
+	vs, err := q.Order(entEntitlement.ById()).Limit(audit.RowsPage).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]audit.Live, len(vs))
+	for i, v := range vs {
+		out[i] = audit.Live{Object: pdid.Id(v.Id), Row: v.Proto()}
+	}
+
+	return out, nil
+}
+
 // rowsHolder is the rows `ps` says of the holder kind -- every row there is,
 // live or erased softly -- at most a page of them in identifier order, each as
 // a Get reads it.
@@ -9395,28 +8093,6 @@ func rowsOperatorKey(ctx context.Context, db *ent.Client, ps ...predicate.Operat
 	return out, nil
 }
 
-// rowsPlan is the rows `ps` says of the plan kind -- every row there is,
-// live or erased softly -- at most a page of them in identifier order, each as
-// a Get reads it.
-func rowsPlan(ctx context.Context, db *ent.Client, ps ...predicate.Plan) ([]audit.Live, error) {
-	q := db.Plan.Query().Where(ps...)
-	if err := bare.PlanSelectInit(ctx, nil, q, nil); err != nil {
-		return nil, err
-	}
-
-	vs, err := q.Order(entPlan.ById()).Limit(audit.RowsPage).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	out := make([]audit.Live, len(vs))
-	for i, v := range vs {
-		out[i] = audit.Live{Object: pdid.Id(v.Id), Row: v.Proto()}
-	}
-
-	return out, nil
-}
-
 // rowsTenant is the rows `ps` says of the tenant kind -- every row there is,
 // live or erased softly -- at most a page of them in identifier order, each as
 // a Get reads it.
@@ -9427,28 +8103,6 @@ func rowsTenant(ctx context.Context, db *ent.Client, ps ...predicate.Tenant) ([]
 	}
 
 	vs, err := q.Order(entTenant.ById()).Limit(audit.RowsPage).All(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	out := make([]audit.Live, len(vs))
-	for i, v := range vs {
-		out[i] = audit.Live{Object: pdid.Id(v.Id), Row: v.Proto()}
-	}
-
-	return out, nil
-}
-
-// rowsTenantPlan is the rows `ps` says of the tenant-plan kind -- every row there is,
-// live or erased softly -- at most a page of them in identifier order, each as
-// a Get reads it.
-func rowsTenantPlan(ctx context.Context, db *ent.Client, ps ...predicate.TenantPlan) ([]audit.Live, error) {
-	q := db.TenantPlan.Query().Where(ps...)
-	if err := bare.TenantPlanSelectInit(ctx, nil, q, nil); err != nil {
-		return nil, err
-	}
-
-	vs, err := q.Order(entTenantPlan.ById()).Limit(audit.RowsPage).All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -9483,13 +8137,13 @@ func rowsTenantSecret(ctx context.Context, db *ent.Client, ps ...predicate.Tenan
 	return out, nil
 }
 
-// rowsUsageDay is the rows `ps` says of the usage-day kind -- every row there is,
+// rowsTenantUsage is the rows `ps` says of the tenant-usage kind -- every row there is,
 // live or erased softly -- at most a page of them in identifier order, each as
 // a Get reads it.
-func rowsUsageDay(ctx context.Context, db *ent.Client, ps ...predicate.UsageDay) ([]audit.Live, error) {
-	q := db.UsageDay.Query().Where(ps...)
+func rowsTenantUsage(ctx context.Context, db *ent.Client, ps ...predicate.TenantUsage) ([]audit.Live, error) {
+	q := db.TenantUsage.Query().Where(ps...)
 
-	vs, err := q.Order(entUsageDay.ById()).Limit(audit.RowsPage).All(ctx)
+	vs, err := q.Order(entTenantUsage.ById()).Limit(audit.RowsPage).All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -9733,16 +8387,14 @@ func record(ctx context.Context, db *ent.Client, content audit.Contents, action 
 			switch d {
 			case BoardDomain:
 				rows, err = rowsBoard(ctx, db, entBoard.IdIn(uuids(page)...))
+			case EntitlementDomain:
+				rows, err = rowsEntitlement(ctx, db, entEntitlement.IdIn(uuids(page)...))
 			case HolderDomain:
 				rows, err = rowsHolder(ctx, db, entHolder.IdIn(uuids(page)...))
 			case OperatorKeyDomain:
 				rows, err = rowsOperatorKey(ctx, db, entOperatorKey.IdIn(uuids(page)...))
-			case PlanDomain:
-				rows, err = rowsPlan(ctx, db, entPlan.IdIn(uuids(page)...))
 			case TenantDomain:
 				rows, err = rowsTenant(ctx, db, entTenant.IdIn(uuids(page)...))
-			case TenantPlanDomain:
-				rows, err = rowsTenantPlan(ctx, db, entTenantPlan.IdIn(uuids(page)...))
 			case TenantSecretDomain:
 				rows, err = rowsTenantSecret(ctx, db, entTenantSecret.IdIn(uuids(page)...))
 			default:
@@ -9798,11 +8450,6 @@ func unread(ids []pdid.Id, rows []audit.Live) pdid.Id {
 // there, and for no row of a `global` kind, whose lines are filed under
 // whoever wrote them.
 func lastFiled(ctx context.Context, db *ent.Client, ids []pdid.Id) (map[pdid.Id]uuid.UUID, error) {
-	switch ids[0].Domain() {
-	case PlanDomain:
-		return nil, nil
-	}
-
 	vs, err := db.Audit.Query().
 		Where(entAudit.ObjectIdIn(uuids(ids)...)).
 		Order(entAudit.ByDateCreated(sql.OrderDesc()), entAudit.ById(sql.OrderDesc())).
@@ -9902,16 +8549,14 @@ func (s trailStore) Carry(ctx context.Context, digest *audit.Digest, d pdid.Doma
 		switch d {
 		case BoardDomain:
 			rows, err = rowsBoard(ctx, s.db, entBoard.IdIn(uuids(ids)...))
+		case EntitlementDomain:
+			rows, err = rowsEntitlement(ctx, s.db, entEntitlement.IdIn(uuids(ids)...))
 		case HolderDomain:
 			rows, err = rowsHolder(ctx, s.db, entHolder.IdIn(uuids(ids)...))
 		case OperatorKeyDomain:
 			rows, err = rowsOperatorKey(ctx, s.db, entOperatorKey.IdIn(uuids(ids)...))
-		case PlanDomain:
-			rows, err = rowsPlan(ctx, s.db, entPlan.IdIn(uuids(ids)...))
 		case TenantDomain:
 			rows, err = rowsTenant(ctx, s.db, entTenant.IdIn(uuids(ids)...))
-		case TenantPlanDomain:
-			rows, err = rowsTenantPlan(ctx, s.db, entTenantPlan.IdIn(uuids(ids)...))
 		case TenantSecretDomain:
 			rows, err = rowsTenantSecret(ctx, s.db, entTenantSecret.IdIn(uuids(ids)...))
 		default:
@@ -10514,69 +9159,6 @@ func (s interceptOperatorKey) Issue(ctx context.Context, req *control.OperatorKe
 func (s interceptOperatorKey) Rename(ctx context.Context, req *control.OperatorKeyRenameRequest) (*control.OperatorKey, error) {
 	return grpcx.RunUnary(ctx, s.unary, s.OperatorKeyServiceServer,
 		control.OperatorKeyService_Rename_FullMethodName, req, s.OperatorKeyServiceServer.Rename)
-}
-
-func (s Intercept) Plan() control.PlanServiceServer {
-	return interceptPlan{s, s.Next().Plan()}
-}
-
-type interceptPlan struct {
-	Intercept
-	control.PlanServiceServer
-}
-
-func (s interceptPlan) Add(ctx context.Context, req *control.PlanAddRequest) (*control.Plan, error) {
-	return grpcx.RunUnary(ctx, s.unary, s.PlanServiceServer,
-		control.PlanService_Add_FullMethodName, req, s.PlanServiceServer.Add)
-}
-
-func (s interceptPlan) Get(ctx context.Context, req *control.PlanGetRequest) (*control.Plan, error) {
-	return grpcx.RunUnary(ctx, s.unary, s.PlanServiceServer,
-		control.PlanService_Get_FullMethodName, req, s.PlanServiceServer.Get)
-}
-
-func (s interceptPlan) Patch(ctx context.Context, req *control.PlanPatchRequest) (*control.Plan, error) {
-	return grpcx.RunUnary(ctx, s.unary, s.PlanServiceServer,
-		control.PlanService_Patch_FullMethodName, req, s.PlanServiceServer.Patch)
-}
-
-func (s interceptPlan) Erase(ctx context.Context, req *control.PlanRef) (*control.PlanEraseResponse, error) {
-	return grpcx.RunUnary(ctx, s.unary, s.PlanServiceServer,
-		control.PlanService_Erase_FullMethodName, req, s.PlanServiceServer.Erase)
-}
-
-func (s interceptPlan) List(ctx context.Context, req *control.PlanListRequest) (*control.PlanListResponse, error) {
-	return grpcx.RunUnary(ctx, s.unary, s.PlanServiceServer,
-		control.PlanService_List_FullMethodName, req, s.PlanServiceServer.List)
-}
-
-func (s Intercept) TenantPlan() control.TenantPlanServiceServer {
-	return interceptTenantPlan{s, s.Next().TenantPlan()}
-}
-
-type interceptTenantPlan struct {
-	Intercept
-	control.TenantPlanServiceServer
-}
-
-func (s interceptTenantPlan) Add(ctx context.Context, req *control.TenantPlanAddRequest) (*control.TenantPlan, error) {
-	return grpcx.RunUnary(ctx, s.unary, s.TenantPlanServiceServer,
-		control.TenantPlanService_Add_FullMethodName, req, s.TenantPlanServiceServer.Add)
-}
-
-func (s interceptTenantPlan) Get(ctx context.Context, req *control.TenantPlanGetRequest) (*control.TenantPlan, error) {
-	return grpcx.RunUnary(ctx, s.unary, s.TenantPlanServiceServer,
-		control.TenantPlanService_Get_FullMethodName, req, s.TenantPlanServiceServer.Get)
-}
-
-func (s interceptTenantPlan) Patch(ctx context.Context, req *control.TenantPlanPatchRequest) (*control.TenantPlan, error) {
-	return grpcx.RunUnary(ctx, s.unary, s.TenantPlanServiceServer,
-		control.TenantPlanService_Patch_FullMethodName, req, s.TenantPlanServiceServer.Patch)
-}
-
-func (s interceptTenantPlan) Assign(ctx context.Context, req *control.TenantPlanAssignRequest) (*control.TenantPlan, error) {
-	return grpcx.RunUnary(ctx, s.unary, s.TenantPlanServiceServer,
-		control.TenantPlanService_Assign_FullMethodName, req, s.TenantPlanServiceServer.Assign)
 }
 
 func (s Intercept) TenantSecret() control.TenantSecretServiceServer {
@@ -11882,6 +10464,274 @@ func TrailOf(fn func(*control.Audit) error) func(doc []byte) error {
 	}
 }
 
+// Entitlements is this app's copy of what its tenants are entitled to
+// (payday#185), read on `drv`: what `entitle.Has`, `entitle.Limit`,
+// `entitle.Get` and `entitle.All` read -- on the transaction of the write
+// they decide, so that a limit's lock is held until that write commits.
+//
+//	drv, tx, err := dialect.BeginTx(ctx, s.drv)
+//	...
+//	limit, err := entitle.Limit(ctx, pd.Entitlements(drv), "acme.robots")
+func Entitlements(drv dialect.Driver) entitle.Reader {
+	return entitlementReader{drv: drv, db: ent.NewClient(ent.Driver(drv))}
+}
+
+type entitlementReader struct {
+	drv dialect.Driver
+	db  *ent.Client
+}
+
+func (r entitlementReader) Driver() dialect.Driver { return r.drv }
+
+// Rows reads one tenant's rows of the copy, of one key or of all, in the
+// order of their identifiers, and locks them `FOR UPDATE` when `lock` --
+// outside SQLite, whose transactions are written one at a time.
+func (r entitlementReader) Rows(ctx context.Context, tenant pdid.Id, key string, lock bool) ([]entitle.Row, error) {
+	q := r.db.Entitlement.Query().Where(entEntitlement.TenantId(tenant.Uuid()))
+	if key != "" {
+		q = q.Where(entEntitlement.Key(key))
+	}
+	q = q.Order(entEntitlement.ById())
+	if lock && r.drv.Dialect() != dialect.SQLite {
+		q.Modify(func(s *sql.Selector) { s.ForUpdate() })
+	}
+
+	vs, err := q.All(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]entitle.Row, len(vs))
+	for i, v := range vs {
+		out[i] = entitlementRow(v)
+	}
+
+	return out, nil
+}
+
+// entitlementRow is a row of the copy as the `entitle` package reads one.
+func entitlementRow(v *ent.Entitlement) entitle.Row {
+	return entitle.Row{
+		Id:            pdid.Id(v.Id),
+		Tenant:        pdid.Id(v.TenantId),
+		Key:           v.Key,
+		Value:         entitlementValue(v.Value, v.Amount),
+		DateEffective: entitlementFrom(v.DateEffective),
+		DateExpired:   v.DateExpired,
+		Grant:         v.GrantId,
+		Version:       v.GrantVersion,
+	}
+}
+
+// entitlementFrom is when a row's grant begins: from always, for one that
+// says no beginning.
+func entitlementFrom(v *time.Time) time.Time {
+	if v == nil {
+		return time.Time{}
+	}
+
+	return *v
+}
+
+// entitlementValue is what a row's value and amount say, by the names of
+// the enum's values: none, for a value this build does not know.
+func entitlementValue(v int32, n int64) entitle.Value {
+	switch control.EntitlementValue(v) {
+	case control.EntitlementValue_ENTITLEMENT_VALUE_OFF:
+		return entitle.Off
+	case control.EntitlementValue_ENTITLEMENT_VALUE_ON:
+		return entitle.On
+	case control.EntitlementValue_ENTITLEMENT_VALUE_LIMIT:
+		return entitle.Limited(n)
+	case control.EntitlementValue_ENTITLEMENT_VALUE_UNLIMITED:
+		return entitle.Unlimited
+	}
+
+	return entitle.None
+}
+
+// entitlementColumns is a value as a row holds it.
+func entitlementColumns(v entitle.Value) (control.EntitlementValue, int64) {
+	switch v.Kind() {
+	case entitle.KindOff:
+		return control.EntitlementValue_ENTITLEMENT_VALUE_OFF, 0
+	case entitle.KindOn:
+		return control.EntitlementValue_ENTITLEMENT_VALUE_ON, 0
+	case entitle.KindLimit:
+		n, _ := v.Number()
+		return control.EntitlementValue_ENTITLEMENT_VALUE_LIMIT, n
+	case entitle.KindUnlimited:
+		return control.EntitlementValue_ENTITLEMENT_VALUE_UNLIMITED, 0
+	}
+
+	return control.EntitlementValue_ENTITLEMENT_VALUE_UNSPECIFIED, 0
+}
+
+// EntitlementCopy is the copy as `entitle.Follower` keeps it, on `drv`:
+// each `In` a transaction of its own, framed as the deployment's work in
+// the tenant, and each write put on the trail with `content` -- the
+// trail's (`audit.content`, `audit.digest.key`), so that its digest is the
+// one a check of the rows makes again.
+//
+//	s.Spin = append(s.Spin, entitle.Follower{
+//		Source: pdpb.NewGrantServiceClient(conn),
+//		Copy:   pd.EntitlementCopy(drv, content),
+//	})
+func EntitlementCopy(drv dialect.Driver, content audit.Contents) entitle.Copy {
+	return entitlementCopy{drv: drv, db: ent.NewClient(ent.Driver(drv)), content: content}
+}
+
+type entitlementCopy struct {
+	drv     dialect.Driver
+	db      *ent.Client
+	content audit.Contents
+}
+
+// In runs `f` in a transaction of its own on `drv`, with the context framed
+// as the deployment's work in `tenant` -- nobody's, and of that tenant
+// alone -- and commits when `f` answers nil.
+func (c entitlementCopy) In(ctx context.Context, tenant pdid.Id, f func(ctx context.Context, s entitle.Store) error) error {
+	ctx = frame.Into(ctx, frame.New(pdid.Nil, tenant, frame.Grant{}).WithScope(frame.Only(tenant)))
+
+	tdrv, tx, err := dialect.BeginTx(ctx, c.drv)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	s := entitlementStore{
+		entitlementReader: entitlementReader{drv: tdrv, db: ent.NewClient(ent.Driver(tdrv))},
+		content:           c.content,
+	}
+	if err := f(ctx, s); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// Tenants is every tenant the copy holds a row of, a page of at most
+// `limit` after `after` in the order of their identifiers: one seek per
+// tenant, the next `tenant_id` after the last, which the index on the
+// tenant and the key answers without reading the rows between.
+func (c entitlementCopy) Tenants(ctx context.Context, after pdid.Id, limit int) ([]pdid.Id, error) {
+	out := []pdid.Id{}
+	last := after.Uuid()
+	for len(out) < limit {
+		v, err := c.db.Entitlement.Query().
+			Where(predicate.Entitlement(sql.FieldGT(entEntitlement.FieldTenantId, last))).
+			Order(ent.Asc(entEntitlement.FieldTenantId)).
+			First(ctx)
+		switch {
+		case ent.IsNotFound(err):
+			return out, nil
+		case err != nil:
+			return out, err
+		}
+
+		out = append(out, pdid.Id(v.TenantId))
+		last = v.TenantId
+	}
+
+	return out, nil
+}
+
+// entitlementStore is the copy in one transaction, as `entitle.Follower`
+// writes it.
+type entitlementStore struct {
+	entitlementReader
+	content audit.Contents
+}
+
+// Grant reads the row that copies `grant`, locked as [entitlementReader.Rows]
+// locks one.
+func (s entitlementStore) Grant(ctx context.Context, grant []byte) (entitle.Row, bool, error) {
+	q := s.db.Entitlement.Query().Where(entEntitlement.GrantId(grant))
+	if s.drv.Dialect() != dialect.SQLite {
+		q.Modify(func(s *sql.Selector) { s.ForUpdate() })
+	}
+
+	v, err := q.Only(ctx)
+	switch {
+	case ent.IsNotFound(err):
+		return entitle.Row{}, false, nil
+	case err != nil:
+		return entitle.Row{}, false, err
+	}
+
+	return entitlementRow(v), true, nil
+}
+
+// Tenant answers whether `tenant` is one of the app's tenants.
+func (s entitlementStore) Tenant(ctx context.Context, tenant pdid.Id) (bool, error) {
+	return s.db.Tenant.Query().Where(entTenant.Id(tenant.Uuid())).Exist(ctx)
+}
+
+// Put writes `r` -- a row of its own when its Id is zero -- and puts it on
+// the trail as `entitle.Applied`, in the same transaction.
+func (s entitlementStore) Put(ctx context.Context, r entitle.Row) (pdid.Id, error) {
+	value, amount := entitlementColumns(r.Value)
+	now := moment(time.Now())
+
+	id := r.Id
+	if id.IsZero() {
+		id = pdid.New(EntitlementDomain)
+		q := s.db.Entitlement.Create().
+			SetId(id.Uuid()).
+			SetTenantId(r.Tenant.Uuid()).
+			SetKey(r.Key).
+			SetValue(int32(value)).
+			SetAmount(amount).
+			SetGrantId(r.Grant).
+			SetGrantVersion(r.Version).
+			SetDateExpired(moment(r.DateExpired)).
+			SetDateUpdated(now).
+			SetDateCreated(now)
+		if !r.DateEffective.IsZero() {
+			q.SetDateEffective(moment(r.DateEffective))
+		}
+		if err := q.Exec(ctx); err != nil {
+			return pdid.Nil, err
+		}
+	} else {
+		q := s.db.Entitlement.UpdateOneId(id.Uuid()).
+			SetValue(int32(value)).
+			SetAmount(amount).
+			SetGrantVersion(r.Version).
+			SetDateExpired(moment(r.DateExpired)).
+			SetDateUpdated(now)
+		if r.DateEffective.IsZero() {
+			q.ClearDateEffective()
+		} else {
+			q.SetDateEffective(moment(r.DateEffective))
+		}
+		if err := q.Exec(ctx); err != nil {
+			return pdid.Nil, err
+		}
+	}
+
+	if _, err := Record(ctx, s.db, s.content, entitle.Applied, []pdid.Id{id}); err != nil {
+		return pdid.Nil, err
+	}
+
+	return id, nil
+}
+
+// Forget deletes the rows `ids` and puts each on the trail as gone, as
+// `entitle.Forgot`, in the same transaction.
+func (s entitlementStore) Forget(ctx context.Context, ids []pdid.Id) error {
+	n, err := s.db.Entitlement.Delete().Where(entEntitlement.IdIn(uuids(ids)...)).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n != len(ids) {
+		return fmt.Errorf("forget %d rows of the copy, and %d were there", len(ids), n)
+	}
+
+	_, err = RecordErased(ctx, s.db, s.content, entitle.Forgot, ids)
+	return err
+}
+
 // personal is what a message holding a field declared `personal` is to the
 // access record: its key, those fields, and how to read the tenant it is in.
 type personal struct {
@@ -12319,17 +11169,16 @@ func Resources(w *watch.Watch, project resource.Project, opts ...resource.Option
 		&control.Archived{},
 		&control.Audit{},
 		&control.Board{},
+		&control.Entitlement{},
 		&control.Holder{},
 		&control.OperatorKey{},
 		&control.Outbox{},
 		&control.Owed{},
-		&control.Plan{},
 		&control.RowSeal{},
 		&control.StoreMark{},
 		&control.Tenant{},
-		&control.TenantPlan{},
 		&control.TenantSecret{},
-		&control.UsageDay{},
+		&control.TenantUsage{},
 	}, opts...)
 }
 
@@ -12569,51 +11418,6 @@ func resourceProjector(db *ent.Client, scope bare.Scope, guard resource.Guard, r
 				}
 			}
 			return publicResource(v), nil
-		case *control.Plan:
-			ctx, err := guard.Allow(ctx, control.PlanService_Get_FullMethodName)
-			if err != nil {
-				if gate.IsRefusal(err) {
-					return nil, nil
-				}
-				return nil, err
-			}
-			pred, err := bare.PlanNarrow(ctx, scope, nil)
-			if err != nil {
-				switch status.Code(err) {
-				case codes.PermissionDenied, codes.Unauthenticated:
-					return nil, nil
-				}
-				return nil, err
-			}
-			row, err := resourcesql.Row(db.Dialect(), entPlan.Table, []resourcesql.Column{
-				{Number: 1, Name: entPlan.FieldId, Type: 64, Nullable: false, Key: 0},
-				{Number: 4, Name: entPlan.FieldAlias, Type: 9, Nullable: false, Key: 0},
-				{Number: 5, Name: entPlan.FieldName, Type: 9, Nullable: false, Key: 0},
-				{Number: 6, Name: entPlan.FieldDesc, Type: 9, Nullable: false, Key: 0},
-				{Number: 12, Name: entPlan.FieldEnforce, Type: 8, Nullable: false, Key: 0},
-				{Number: 16, Name: entPlan.FieldGracePercent, Type: 13, Nullable: false, Key: 0},
-				{Number: 17, Name: entPlan.FieldInitial, Type: 8, Nullable: false, Key: 0},
-				{Number: 13, Name: entPlan.FieldDateUpdated, Type: 65, Nullable: false, Key: 0},
-				{Number: 14, Name: entPlan.FieldDateErased, Type: 65, Nullable: true, Key: 0},
-				{Number: 15, Name: entPlan.FieldDateCreated, Type: 65, Nullable: false, Key: 0},
-			}, v)
-			if err != nil {
-				return nil, err
-			}
-			query := db.Plan.Query()
-			if pred != nil {
-				query.Where(pred)
-			}
-			ok, err := query.Modify(func(q *sql.Selector) { q.From(row) }).Exist(ctx)
-			if err != nil || !ok {
-				return nil, err
-			}
-			if relations != nil {
-				if ok, err := resourceReadable(ctx, relations, control.PlanService_Get_FullMethodName, "flux.Plan", v.GetId()); err != nil || !ok {
-					return nil, err
-				}
-			}
-			return publicResource(v), nil
 		case *control.Tenant:
 			ctx, err := guard.Allow(ctx, control.TenantService_Get_FullMethodName)
 			if err != nil {
@@ -12652,49 +11456,6 @@ func resourceProjector(db *ent.Client, scope bare.Scope, guard resource.Guard, r
 			}
 			if relations != nil {
 				if ok, err := resourceReadable(ctx, relations, control.TenantService_Get_FullMethodName, "flux.Tenant", v.GetId()); err != nil || !ok {
-					return nil, err
-				}
-			}
-			return publicResource(v), nil
-		case *control.TenantPlan:
-			ctx, err := guard.Allow(ctx, control.TenantPlanService_Get_FullMethodName)
-			if err != nil {
-				if gate.IsRefusal(err) {
-					return nil, nil
-				}
-				return nil, err
-			}
-			pred, err := bare.TenantPlanNarrow(ctx, scope, nil)
-			if err != nil {
-				switch status.Code(err) {
-				case codes.PermissionDenied, codes.Unauthenticated:
-					return nil, nil
-				}
-				return nil, err
-			}
-			row, err := resourcesql.Row(db.Dialect(), entTenantPlan.Table, []resourcesql.Column{
-				{Number: 1, Name: entTenantPlan.FieldId, Type: 64, Nullable: false, Key: 0},
-				{Number: 2, Name: entTenantPlan.TenantColumn, Type: 64, Nullable: false, Key: 1},
-				{Number: 8, Name: entTenantPlan.PlanColumn, Type: 64, Nullable: true, Key: 1},
-				{Number: 10, Name: entTenantPlan.FieldExempt, Type: 8, Nullable: false, Key: 0},
-				{Number: 11, Name: entTenantPlan.FieldStanding, Type: 14, Nullable: false, Key: 0},
-				{Number: 12, Name: entTenantPlan.FieldDateStanding, Type: 65, Nullable: true, Key: 0},
-				{Number: 13, Name: entTenantPlan.FieldDateUpdated, Type: 65, Nullable: false, Key: 0},
-				{Number: 15, Name: entTenantPlan.FieldDateCreated, Type: 65, Nullable: false, Key: 0},
-			}, v)
-			if err != nil {
-				return nil, err
-			}
-			query := db.TenantPlan.Query()
-			if pred != nil {
-				query.Where(pred)
-			}
-			ok, err := query.Modify(func(q *sql.Selector) { q.From(row) }).Exist(ctx)
-			if err != nil || !ok {
-				return nil, err
-			}
-			if relations != nil {
-				if ok, err := resourceReadable(ctx, relations, control.TenantPlanService_Get_FullMethodName, "flux.TenantPlan", v.GetId()); err != nil || !ok {
 					return nil, err
 				}
 			}
@@ -12819,22 +11580,12 @@ func resourceChangeKind(method string) pdpb.ChangeKind {
 		return pdpb.ChangeKind_CHANGE_KIND_UPDATED
 	case control.OperatorKeyService_Erase_FullMethodName:
 		return pdpb.ChangeKind_CHANGE_KIND_DELETED
-	case control.PlanService_Add_FullMethodName:
-		return pdpb.ChangeKind_CHANGE_KIND_CREATED
-	case control.PlanService_Patch_FullMethodName:
-		return pdpb.ChangeKind_CHANGE_KIND_UPDATED
-	case control.PlanService_Erase_FullMethodName:
-		return pdpb.ChangeKind_CHANGE_KIND_DELETED
 	case control.TenantService_Add_FullMethodName:
 		return pdpb.ChangeKind_CHANGE_KIND_CREATED
 	case control.TenantService_Patch_FullMethodName:
 		return pdpb.ChangeKind_CHANGE_KIND_UPDATED
 	case control.TenantService_Erase_FullMethodName:
 		return pdpb.ChangeKind_CHANGE_KIND_DELETED
-	case control.TenantPlanService_Add_FullMethodName:
-		return pdpb.ChangeKind_CHANGE_KIND_CREATED
-	case control.TenantPlanService_Patch_FullMethodName:
-		return pdpb.ChangeKind_CHANGE_KIND_UPDATED
 	case control.TenantSecretService_Add_FullMethodName:
 		return pdpb.ChangeKind_CHANGE_KIND_CREATED
 	case control.TenantSecretService_Patch_FullMethodName:
@@ -12857,7 +11608,7 @@ func (r resourceRecorder) Record(ctx context.Context, s bare.Server, c bare.Chan
 		return nil
 	}
 	switch image.ProtoReflect().Descriptor().FullName() {
-	case "flux.Access", "flux.Audit", "flux.Board", "flux.Holder", "flux.OperatorKey", "flux.Plan", "flux.Tenant", "flux.TenantPlan", "flux.TenantSecret":
+	case "flux.Access", "flux.Audit", "flux.Board", "flux.Holder", "flux.OperatorKey", "flux.Tenant", "flux.TenantSecret":
 	default:
 		return nil
 	}
@@ -12921,11 +11672,9 @@ func Admission(policy admission.Policy, options admission.Options) bare.Option {
 			"flux.Board",
 			"flux.Holder",
 			"flux.OperatorKey",
-			"flux.Plan",
 			"flux.Tenant",
-			"flux.TenantPlan",
 			"flux.TenantSecret",
-			"flux.UsageDay",
+			"flux.TenantUsage",
 		})
 		if err != nil {
 			return err
@@ -12944,6 +11693,7 @@ func Admission(policy admission.Policy, options admission.Options) bare.Option {
 				&control.BoardAddRequest{},
 				&control.BoardPatchRequest{},
 			}},
+			{Row: &control.Entitlement{}, Requests: []proto.Message{}},
 			{Row: &control.Holder{}, Requests: []proto.Message{
 				&control.HolderRef{},
 				&control.HolderAddRequest{},
@@ -12956,11 +11706,6 @@ func Admission(policy admission.Policy, options admission.Options) bare.Option {
 			}},
 			{Row: &control.Outbox{}, Requests: []proto.Message{}},
 			{Row: &control.Owed{}, Requests: []proto.Message{}},
-			{Row: &control.Plan{}, Requests: []proto.Message{
-				&control.PlanRef{},
-				&control.PlanAddRequest{},
-				&control.PlanPatchRequest{},
-			}},
 			{Row: &control.RowSeal{}, Requests: []proto.Message{}},
 			{Row: &control.StoreMark{}, Requests: []proto.Message{}},
 			{Row: &control.Tenant{}, Requests: []proto.Message{
@@ -12968,17 +11713,12 @@ func Admission(policy admission.Policy, options admission.Options) bare.Option {
 				&control.TenantAddRequest{},
 				&control.TenantPatchRequest{},
 			}},
-			{Row: &control.TenantPlan{}, Requests: []proto.Message{
-				&control.TenantPlanRef{},
-				&control.TenantPlanAddRequest{},
-				&control.TenantPlanPatchRequest{},
-			}},
 			{Row: &control.TenantSecret{}, Requests: []proto.Message{
 				&control.TenantSecretRef{},
 				&control.TenantSecretAddRequest{},
 				&control.TenantSecretPatchRequest{},
 			}},
-			{Row: &control.UsageDay{}, Requests: []proto.Message{}},
+			{Row: &control.TenantUsage{}, Requests: []proto.Message{}},
 		}, resourceSecrets)
 		if err != nil {
 			return err
@@ -13040,6 +11780,17 @@ var RelationNames = relation.NewNames(
 		},
 	},
 	relation.Name{
+		Entity: "flux.Entitlement",
+		Type:   entEntitlement.Table,
+		Domain: EntitlementDomain,
+		Edges: []relation.Edge{
+			{Field: "tenant", Entity: "flux.Tenant"},
+		},
+		Parents: []string{
+			"tenant",
+		},
+	},
+	relation.Name{
 		Entity: "flux.Holder",
 		Type:   entHolder.Table,
 		Domain: HolderDomain,
@@ -13073,11 +11824,6 @@ var RelationNames = relation.NewNames(
 		Domain: OwedDomain,
 	},
 	relation.Name{
-		Entity: "flux.Plan",
-		Type:   entPlan.Table,
-		Domain: PlanDomain,
-	},
-	relation.Name{
 		Entity: "flux.RowSeal",
 		Type:   entRowSeal.Table,
 		Domain: RowSealDomain,
@@ -13093,18 +11839,6 @@ var RelationNames = relation.NewNames(
 		Domain: TenantDomain,
 	},
 	relation.Name{
-		Entity: "flux.TenantPlan",
-		Type:   entTenantPlan.Table,
-		Domain: TenantPlanDomain,
-		Edges: []relation.Edge{
-			{Field: "tenant", Entity: "flux.Tenant"},
-			{Field: "plan", Entity: "flux.Plan"},
-		},
-		Parents: []string{
-			"tenant",
-		},
-	},
-	relation.Name{
 		Entity: "flux.TenantSecret",
 		Type:   entTenantSecret.Table,
 		Domain: TenantSecretDomain,
@@ -13116,9 +11850,9 @@ var RelationNames = relation.NewNames(
 		},
 	},
 	relation.Name{
-		Entity: "flux.UsageDay",
-		Type:   entUsageDay.Table,
-		Domain: UsageDayDomain,
+		Entity: "flux.TenantUsage",
+		Type:   entTenantUsage.Table,
+		Domain: TenantUsageDomain,
 		Edges: []relation.Edge{
 			{Field: "tenant", Entity: "flux.Tenant"},
 		},
@@ -13147,10 +11881,8 @@ func NewRelations(checker relation.Checker, o relation.Options) (*relation.Guard
 		"flux.Board",
 		"flux.Holder",
 		"flux.OperatorKey",
-		"flux.Plan",
 		"flux.Tenant",
-		"flux.TenantPlan",
 		"flux.TenantSecret",
-		"flux.UsageDay",
+		"flux.TenantUsage",
 	}, resourceSecrets)
 }

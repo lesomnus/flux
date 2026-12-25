@@ -20,6 +20,8 @@ type Tx struct {
 	Audit *AuditClient
 	// Board is the client for interacting with the Board builders.
 	Board *BoardClient
+	// Entitlement is the client for interacting with the Entitlement builders.
+	Entitlement *EntitlementClient
 	// Holder is the client for interacting with the Holder builders.
 	Holder *HolderClient
 	// OperatorKey is the client for interacting with the OperatorKey builders.
@@ -28,20 +30,16 @@ type Tx struct {
 	Outbox *OutboxClient
 	// Owed is the client for interacting with the Owed builders.
 	Owed *OwedClient
-	// Plan is the client for interacting with the Plan builders.
-	Plan *PlanClient
 	// RowSeal is the client for interacting with the RowSeal builders.
 	RowSeal *RowSealClient
 	// StoreMark is the client for interacting with the StoreMark builders.
 	StoreMark *StoreMarkClient
 	// Tenant is the client for interacting with the Tenant builders.
 	Tenant *TenantClient
-	// TenantPlan is the client for interacting with the TenantPlan builders.
-	TenantPlan *TenantPlanClient
 	// TenantSecret is the client for interacting with the TenantSecret builders.
 	TenantSecret *TenantSecretClient
-	// UsageDay is the client for interacting with the UsageDay builders.
-	UsageDay *UsageDayClient
+	// TenantUsage is the client for interacting with the TenantUsage builders.
+	TenantUsage *TenantUsageClient
 
 	// lazily loaded.
 	client     *Client
@@ -177,17 +175,16 @@ func (tx *Tx) init() {
 	tx.Archived = NewArchivedClient(tx.config)
 	tx.Audit = NewAuditClient(tx.config)
 	tx.Board = NewBoardClient(tx.config)
+	tx.Entitlement = NewEntitlementClient(tx.config)
 	tx.Holder = NewHolderClient(tx.config)
 	tx.OperatorKey = NewOperatorKeyClient(tx.config)
 	tx.Outbox = NewOutboxClient(tx.config)
 	tx.Owed = NewOwedClient(tx.config)
-	tx.Plan = NewPlanClient(tx.config)
 	tx.RowSeal = NewRowSealClient(tx.config)
 	tx.StoreMark = NewStoreMarkClient(tx.config)
 	tx.Tenant = NewTenantClient(tx.config)
-	tx.TenantPlan = NewTenantPlanClient(tx.config)
 	tx.TenantSecret = NewTenantSecretClient(tx.config)
-	tx.UsageDay = NewUsageDayClient(tx.config)
+	tx.TenantUsage = NewTenantUsageClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.

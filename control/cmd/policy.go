@@ -51,15 +51,8 @@ var operators = map[string]bool{
 	app.TenantService_Reopen_FullMethodName:       true,
 	app.TenantSecretService_Rotate_FullMethodName: true,
 
-	app.PlanService_Add_FullMethodName:          true,
-	app.PlanService_Get_FullMethodName:          true,
-	app.PlanService_List_FullMethodName:         true,
-	app.PlanService_Patch_FullMethodName:        true,
-	app.PlanService_Erase_FullMethodName:        true,
-	app.TenantPlanService_Get_FullMethodName:    true,
-	app.TenantPlanService_Assign_FullMethodName: true,
-	app.UsageService_List_FullMethodName:        true,
-	app.UsageService_Export_FullMethodName:      true,
+	// Get is of the caller's own tenant, but for the operator.
+	app.BillingService_List_FullMethodName: true,
 
 	// The people here are roster's, written down as they come. One that a customer
 	// wrote first, under an identifier of somebody of another tenant, would be who

@@ -21,6 +21,8 @@ import (
 
 	entboard "github.com/lesomnus/flux/control/internal/ent/board"
 
+	ententitlement "github.com/lesomnus/flux/control/internal/ent/entitlement"
+
 	entholder "github.com/lesomnus/flux/control/internal/ent/holder"
 
 	entoperatorkey "github.com/lesomnus/flux/control/internal/ent/operatorkey"
@@ -29,19 +31,15 @@ import (
 
 	entowed "github.com/lesomnus/flux/control/internal/ent/owed"
 
-	entplan "github.com/lesomnus/flux/control/internal/ent/plan"
-
 	entrowseal "github.com/lesomnus/flux/control/internal/ent/rowseal"
 
 	entstoremark "github.com/lesomnus/flux/control/internal/ent/storemark"
 
 	enttenant "github.com/lesomnus/flux/control/internal/ent/tenant"
 
-	enttenantplan "github.com/lesomnus/flux/control/internal/ent/tenantplan"
-
 	enttenantsecret "github.com/lesomnus/flux/control/internal/ent/tenantsecret"
 
-	entusageday "github.com/lesomnus/flux/control/internal/ent/usageday"
+	enttenantusage "github.com/lesomnus/flux/control/internal/ent/tenantusage"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -106,17 +104,16 @@ func checkColumn(t, c string) error {
 			entarchived.Table:     entarchived.ValidColumn,
 			entaudit.Table:        entaudit.ValidColumn,
 			entboard.Table:        entboard.ValidColumn,
+			ententitlement.Table:  ententitlement.ValidColumn,
 			entholder.Table:       entholder.ValidColumn,
 			entoperatorkey.Table:  entoperatorkey.ValidColumn,
 			entoutbox.Table:       entoutbox.ValidColumn,
 			entowed.Table:         entowed.ValidColumn,
-			entplan.Table:         entplan.ValidColumn,
 			entrowseal.Table:      entrowseal.ValidColumn,
 			entstoremark.Table:    entstoremark.ValidColumn,
 			enttenant.Table:       enttenant.ValidColumn,
-			enttenantplan.Table:   enttenantplan.ValidColumn,
 			enttenantsecret.Table: enttenantsecret.ValidColumn,
-			entusageday.Table:     entusageday.ValidColumn,
+			enttenantusage.Table:  enttenantusage.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

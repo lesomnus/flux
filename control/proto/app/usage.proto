@@ -2,127 +2,66 @@ edition = "2023";
 
 package flux;
 
-import "app/board.proto";
-import "app/plan.proto";
+import "flux/payday/tenant.proto";
 import "google/protobuf/timestamp.proto";
+import "orm.proto";
+import "payday.proto";
 
 option features.field_presence = IMPLICIT;
 option go_package = "github.com/lesomnus/flux/control";
 
-// UsageService is what tenants use against their plans, from what the message
-// server said when it was last asked (docs/control.md, "Plans").
-service UsageService {
-  // Get is of one tenant, for its staff and the operator.
-  rpc Get(UsageGetRequest) returns (TenantUsage);
+// What a billing service gave each tenant is copied into this database, and read
+// where it decides something (docs/billing.md).
+option (payday.app) = {
+  entitlements: {domain: 11}
+};
 
-  // List is every tenant, the furthest over its quotas first. The operator's.
-  rpc List(UsageListRequest) returns (UsageListResponse);
-
-  // Export is what every tenant used in a month, for a bill. The operator's.
-  rpc Export(UsageExportRequest) returns (UsageExportResponse);
-}
-
-message UsageGetRequest {
-  // The id of the tenant; the caller's own when empty.
-  bytes tenant = 1;
-  // How many days of `days`, up to today: 90 when 0, and 400 at most.
-  uint32 days = 2;
-}
-
+// TenantUsage is what a tenant uses, as the message server said when it was last
+// asked: what the console holds against a quota, and what is reported of the tenant to
+// the billing service. One row a tenant, written over every few minutes, past the
+// trail; no call reads it as it is.
 message TenantUsage {
-  bytes tenant = 1;
-  string tenant_alias = 2;
-  string tenant_name = 3;
+  bytes id = 1 [(orm.field) = {
+    type: TYPE_UUID
+    key: true
+    default: ""
+  }];
+  Tenant tenant = 2 [(orm.edge) = {immutable: true}];
 
-  // Empty without a plan.
-  bytes plan = 4;
-  string plan_name = 5;
-  string plan_desc = 6;
+  // The month of UTC that `month_events` are of: `2026-12`.
+  string month = 8;
+  // Messages, reactions, edits and removals alike.
+  int64 month_events = 9;
 
-  // Those in effect: the plan's, or the tenant's own instead. 0 is none.
-  UsedOf month_events = 7;
-  UsedOf stored_bytes = 8;
-  UsedOf file_bytes = 9;
-  UsedOf boards = 10;
+  // Stored when it was asked.
+  int64 event_bytes = 10;
+  int64 file_bytes = 11;
 
-  // Every one of them without a plan.
-  PlanFeatures features = 11;
-  Retention retention_default = 12;
-  Retention retention_max = 13;
+  // What the billing service was told of the tenant: that it is there, after which its
+  // grants decide what the tenant may do, and that it was closed.
+  google.protobuf.Timestamp date_arrived = 16 [(orm.field) = {nullable: true}];
+  bool told_closed = 17;
 
-  Standing standing = 14;
-  // Whether nothing can be written at the message server.
-  bool restricted = 15;
-  bool enforce = 16;
-  uint32 grace_percent = 17;
-  bool exempt = 18;
+  // When the message server answered. Unset when it has not yet.
+  google.protobuf.Timestamp date_read = 18 [(orm.field) = {nullable: true}];
 
-  // The month that `month_events` is of, `2026-12`.
-  string month = 19;
-  // When the message server was last asked. Unset is never.
-  google.protobuf.Timestamp date_sampled = 20;
-  // How often it is asked; 0 is never.
-  uint32 interval_seconds = 21;
+  google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
+  google.protobuf.Timestamp date_created = 15 [(orm.field) = {
+    immutable: true
+    default: ""
+  }];
 
-  // The oldest first. A day on which nothing was heard is not there. Not in a List.
-  repeated UsagePoint days = 22;
-
-  // The quotas that are the tenant's alone; what is unsaid in them is the plan's.
-  Quotas overrides = 23;
-}
-
-message UsedOf {
-  int64 used = 1;
-  // 0 is no quota.
-  int64 quota = 2;
-  Standing standing = 3;
-}
-
-message UsagePoint {
-  string day = 1;
-  int64 events = 2;
-  int64 bytes = 3;
-  int64 active = 4;
-  int64 stored_bytes = 5;
-  int64 file_bytes = 6;
-  // Whether the two above are known of the day.
-  bool sampled = 7;
-}
-
-message UsageListRequest {
-  // 100 when 0, and 1000 at most.
-  uint32 limit = 1;
-}
-
-message UsageListResponse {
-  repeated TenantUsage items = 1;
-  // How many tenants there are.
-  uint32 total = 2;
-}
-
-message UsageExportRequest {
-  // `2026-12`; the month before this one when empty.
-  string month = 1;
-}
-
-message UsageExportResponse {
-  string month = 1;
-  repeated UsageExportRow rows = 2;
-}
-
-message UsageExportRow {
-  bytes tenant = 1;
-  string tenant_alias = 2;
-  string tenant_name = 3;
-  // The plan that the tenant has now, and not the one it had then.
-  string plan_alias = 4;
-  // Written in the month.
-  int64 events = 5;
-  int64 bytes = 6;
-  // The most that was stored on a day of it.
-  int64 stored_bytes_peak = 7;
-  int64 file_bytes_peak = 8;
-  int64 boards_peak = 9;
-  // How many days of the month the peaks are known of.
-  uint32 days_sampled = 10;
+  option (orm.message) = {
+    rpc: {}
+    indexes: [{
+      name: "of"
+      refs: [{name: "tenant", number: 2}]
+      unique: true
+    }]
+  };
+  option (payday.entity) = {
+    domain: 10
+    erase: {hard: {}}
+    trail: {off: {why: "a reading of what the message server counts, taken anew every few minutes; nobody decided anything"}}
+  };
 }

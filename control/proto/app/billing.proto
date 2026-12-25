@@ -1,0 +1,141 @@
+edition = "2023";
+
+package flux;
+
+import "google/protobuf/timestamp.proto";
+
+option features.field_presence = IMPLICIT;
+option go_package = "github.com/lesomnus/flux/control";
+
+// BillingService is what a tenant may use, what it uses, and what that comes to:
+// the first two of this database, and the last asked of levyan as it is called
+// (docs/billing.md). A deployment without levyan answers `enabled: false` and no more.
+service BillingService {
+  // Get is of one tenant, the caller's own unless another is named.
+  rpc Get(BillingGetRequest) returns (TenantBilling);
+
+  // List is how all tenants are, those that need a look first. For the operator. It
+  // asks levyan nothing.
+  rpc List(BillingListRequest) returns (BillingListResponse);
+}
+
+message BillingGetRequest {
+  // The id of a tenant. Empty is the caller's.
+  bytes tenant = 1;
+}
+
+message BillingListRequest {
+  // How many to answer with: 100 unless said, 1000 at most.
+  uint32 limit = 1;
+}
+
+message BillingListResponse {
+  bool enabled = 1;
+  repeated BillingStanding items = 2;
+  // How many tenants there are.
+  uint32 total = 3;
+}
+
+// BillingStanding is what flux knows of a tenant by itself.
+message BillingStanding {
+  bytes tenant = 1;
+  string tenant_alias = 2;
+  string tenant_name = 3;
+
+  BillingFeatures features = 4;
+
+  // Whether what grows a bill is refused: new boards, features turned on, files.
+  bool restricted = 5;
+  // Whether nothing may be written.
+  bool readonly = 6;
+
+  // Of the calendar month of UTC.
+  BillingUse month_events = 7;
+  // As they are stored now.
+  BillingUse event_bytes = 8;
+  BillingUse file_bytes = 9;
+  BillingUse boards = 10;
+
+  // When the message server was last asked. Unset when it was not yet.
+  google.protobuf.Timestamp date_read = 11;
+}
+
+// BillingFeatures are what boards may turn on.
+message BillingFeatures {
+  bool files = 1;
+  bool search = 2;
+  bool webhooks = 3;
+  // Messages that wait for approval.
+  bool holds = 4;
+}
+
+// BillingUse is how much of something is used, and of how much. A quota is there to be
+// told of: past it nothing is refused.
+message BillingUse {
+  int64 used = 1;
+  // Unset is none.
+  int64 quota = 2 [features.field_presence = EXPLICIT];
+}
+
+// TenantBilling is a tenant with what levyan answers of it.
+message TenantBilling {
+  bool enabled = 1;
+  BillingStanding standing = 2;
+
+  // Whether levyan answered. What is below is empty if not.
+  bool reachable = 3;
+
+  // The plan, as levyan calls it. Empty is none.
+  string plan_name = 4;
+  string plan_desc = 5;
+
+  // The period now open, and what it would come to at its end with what is held now.
+  BillingStatement current = 6;
+  // Periods that have ended, the latest first: a year of them.
+  repeated BillingStatement statements = 7;
+
+  // Payments that failed, and are what restricts the tenant or will.
+  repeated BillingOverdue overdue = 8;
+  // Since when nobody pays for the tenant, and what follows of it. Unset while somebody
+  // does, and for one that nobody ever paid for.
+  google.protobuf.Timestamp date_payerless = 9;
+  google.protobuf.Timestamp date_restricted = 10;
+  google.protobuf.Timestamp date_readonly = 11;
+}
+
+message BillingStatement {
+  // levyan's. Empty for the period now open.
+  string id = 1;
+  google.protobuf.Timestamp date_start = 2;
+  // The first moment after it.
+  google.protobuf.Timestamp date_end = 3;
+  // The zone whose months periods are, `Asia/Seoul`.
+  string zone = 4;
+  // ISO 4217. Empty where nothing has a price yet.
+  string currency = 5;
+  // In the minor unit of the currency, before tax.
+  int64 total = 6;
+  repeated BillingLine lines = 7;
+}
+
+message BillingLine {
+  // `flux.events`
+  string meter = 1;
+  string unit = 2;
+  // Whether it puts an earlier period right, which `date_corrects` is the beginning of.
+  bool correction = 3;
+  google.protobuf.Timestamp date_corrects = 4;
+  // Decimals, as levyan writes them.
+  string usage = 5;
+  string included = 6;
+  string billable = 7;
+  string amount = 8;
+}
+
+message BillingOverdue {
+  google.protobuf.Timestamp date_failed = 1;
+  // Unset when it is not tried again by itself.
+  google.protobuf.Timestamp date_next_retried = 2;
+  google.protobuf.Timestamp date_restricted = 3;
+  google.protobuf.Timestamp date_readonly = 4;
+}

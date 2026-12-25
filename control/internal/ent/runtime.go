@@ -7,9 +7,7 @@ import (
 	entaccess "github.com/lesomnus/flux/control/internal/ent/access"
 	entaudit "github.com/lesomnus/flux/control/internal/ent/audit"
 	entboard "github.com/lesomnus/flux/control/internal/ent/board"
-	entplan "github.com/lesomnus/flux/control/internal/ent/plan"
 	"github.com/lesomnus/flux/control/internal/ent/schema"
-	enttenantplan "github.com/lesomnus/flux/control/internal/ent/tenantplan"
 
 	"github.com/protobuf-orm/ent/schema/field"
 )
@@ -50,23 +48,4 @@ func init() {
 	// boardDescFiles is the schema descriptor for files field.
 	boardDescFiles := boardFields[14].Descriptor()
 	entboard.ValueScanner.Files = boardDescFiles.ValueScanner.(field.TypeValueScanner[*control.Files])
-	planFields := schema.Plan{}.Fields()
-	_ = planFields
-	// planDescQuotas is the schema descriptor for quotas field.
-	planDescQuotas := planFields[4].Descriptor()
-	entplan.ValueScanner.Quotas = planDescQuotas.ValueScanner.(field.TypeValueScanner[*control.Quotas])
-	// planDescFeatures is the schema descriptor for features field.
-	planDescFeatures := planFields[5].Descriptor()
-	entplan.ValueScanner.Features = planDescFeatures.ValueScanner.(field.TypeValueScanner[*control.PlanFeatures])
-	// planDescRetentionDefault is the schema descriptor for retention_default field.
-	planDescRetentionDefault := planFields[6].Descriptor()
-	entplan.ValueScanner.RetentionDefault = planDescRetentionDefault.ValueScanner.(field.TypeValueScanner[*control.Retention])
-	// planDescRetentionMax is the schema descriptor for retention_max field.
-	planDescRetentionMax := planFields[7].Descriptor()
-	entplan.ValueScanner.RetentionMax = planDescRetentionMax.ValueScanner.(field.TypeValueScanner[*control.Retention])
-	tenantplanFields := schema.TenantPlan{}.Fields()
-	_ = tenantplanFields
-	// tenantplanDescOverrides is the schema descriptor for overrides field.
-	tenantplanDescOverrides := tenantplanFields[1].Descriptor()
-	enttenantplan.ValueScanner.Overrides = tenantplanDescOverrides.ValueScanner.(field.TypeValueScanner[*control.Quotas])
 }

@@ -62,13 +62,6 @@ func NewCmdServe(c *cmd.Config) *xli.Command {
 				return errors.New("roster.addr: which roster signs people in (or, in a checkout without one, auth_plain: true)")
 			}
 
-			// Whom to ask what tenants use, if anybody.
-			if v, err := s.Sampler(*c); err != nil {
-				return err
-			} else if v != nil {
-				s.Spin = append(s.Spin, v)
-			}
-
 			// The database, before anything is served on it.
 			//
 			// payday owns some of this app's schema, so a field added to a
