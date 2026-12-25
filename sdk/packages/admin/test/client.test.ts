@@ -68,6 +68,9 @@ describe('calls', () => {
 			[() => r.messages({ order: 'top', thread: 'x' }).page(), `GET ${at}/events?order=top&thread=x&view=messages`],
 			[() => r.events().page(), `GET ${at}/events?view=log&after=0&limit=50`],
 			[() => r.events({ before: 9, limit: 500 }).page(), `GET ${at}/events?view=log&before=9&limit=200`],
+			[() => r.set({ slowMode: 30 }), `PATCH ${at}`, { slow_mode: 30 }],
+			[() => t.held({ cause: 'shadow' }).page(), `GET ${T}/held?cause=shadow`],
+			[() => t.shadow({ participant: 'p_a', board: 'blog' }), `POST ${T}/bans`, { participant: 'p_a', board: 'blog', kind: 'shadow' }],
 			[() => r.members({ limit: 5 }).page(), `GET ${at}/members?limit=5`],
 			[() => r.setMembers({ add: ['user:42'], role: 'owner' }), `POST ${at}/members`, { add: ['user:42'], role: 'owner' }],
 			[() => r.set({ access: 'members', history: 'since_join', title: 'Plans' }), `PATCH ${at}`, { access: 'members', history: 'since_join', title: 'Plans' }],
@@ -155,6 +158,26 @@ describe('calls', () => {
 		for (const name of ['', '.', '..']) expect(() => admin.board('b').room(name)).toThrow(FluxAdminError);
 		expect(() => createFluxAdmin({ url: 'flux.example', token: 'x' })).toThrow(FluxAdminError);
 	});
+});
+
+it('sets what a board does against abuse, field by field', async () => {
+	const { admin, asked } = client([{ set: ['slow_mode', 'hook'], guard: { slow_mode: 10, hook: { url: 'https://x.test', timeout_ms: 800, secret: 'whs_once' } } }]);
+	const board = admin.board('b');
+	const now = await board.setGuard({ slowMode: 10, newcomers: null, challenge: { kind: 'captcha', siteKey: 'k', verifyUrl: 'https://c.test' }, hook: { url: 'https://x.test', timeoutMs: 800, onFailure: 'hold' } });
+	expect(asked[0]).toMatchObject({ method: 'PATCH', url: '/boards/b/guard' });
+	expect(asked[0]!.body).toEqual({ slow_mode: 10, newcomers: null, challenge: { kind: 'captcha', site_key: 'k', verify_url: 'https://c.test' }, hook: { url: 'https://x.test', timeout_ms: 800, on_failure: 'hold' } });
+	expect(now).toMatchObject({ set: ['slowMode', 'hook'], guard: { slowMode: 10, hook: { timeoutMs: 800, secret: 'whs_once' } } });
+});
+
+it('purges a participant until it is done, and bans once', async () => {
+	const { admin, asked } = client([{ done: false, events: 5, ban: { id: 3 } }, { done: true, events: 2, ban: null }]);
+	const seen: number[] = [];
+	const done = await admin.tenant('t').purgeParticipant({ user: '7' }, { board: 'b', since: new Date(0), ban: { kind: 'ban', board: 'b', expiresAt: new Date(0) }, onProgress: (v) => seen.push(v.events) });
+	expect(done).toEqual({ events: 7, ban: { id: 3 } });
+	expect(seen).toEqual([5, 7]);
+	const what = { board: 'b', since: '1970-01-01T00:00:00.000Z' };
+	expect(asked.map((a) => a.url)).toEqual(Array(2).fill('/tenants/t/participants/user%3A7/purge'));
+	expect(asked.map((a) => a.body)).toEqual([{ ...what, ban: { kind: 'ban', board: 'b', expires_at: '1970-01-01T00:00:00.000Z' } }, what]);
 });
 
 describe('lists', () => {

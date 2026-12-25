@@ -24,9 +24,13 @@ import type {
 	FoundEvent,
 	FilterAction,
 	Grant,
+	Guard,
+	GuardPatch,
+	GuardSettings,
 	GrantInput,
 	GrantsQuery,
 	HeldItem,
+	HeldQuery,
 	HeldResult,
 	Imported,
 	ImportLine,
@@ -42,6 +46,7 @@ import type {
 	PostInput,
 	ProgressOptions,
 	Purged,
+	PurgeInput,
 	ReportedEvent,
 	ReportsQuery,
 	RoomMember,
@@ -49,7 +54,6 @@ import type {
 	RoomsQuery,
 	SearchQuery,
 	Stats,
-	SubjectQuery,
 	TenantTotals,
 	TenantUsage,
 	TopQuery,
@@ -227,7 +231,15 @@ export class TenantAdmin {
 		return this.#restrict('mute', input, options);
 	}
 
-	/** Lifts a ban or a mute. */
+	/**
+	 * Shows what a participant sends from now on to them alone, on a board or on all, without
+	 * telling them. Not of a `room`. Have every server upgraded before you use it.
+	 */
+	shadow(input: BanInput & { room?: undefined }, options: CallOptions = {}): Promise<Ban> {
+		return this.#restrict('shadow', input, options);
+	}
+
+	/** Lifts a ban, a mute or a shadow ban. */
 	async unban(ban: number | Ban, { signal }: CallOptions = {}): Promise<void> {
 		const id = typeof ban === 'number' ? ban : ban.id;
 		await this.#http.call({ method: 'DELETE', path: `${this.#path}/bans/${segment(id)}`, signal });
@@ -271,6 +283,25 @@ export class TenantAdmin {
 	exportBytes({ participant, signal }: CallOptions & { participant?: ParticipantRef } = {}): AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined> {
 		const of = participant === undefined ? '' : `/participants/${refOf(participant)}`;
 		return this.#http.bytes({ path: `${this.#path}${of}/export`, signal });
+	}
+
+	/**
+	 * Removes what a participant sent, reactions and what waits included, and resolves to how
+	 * many events that were. Conversations are among them. It asks again until all is done, so ban
+	 * them in the same call if they still write. They stay, unlike with {@link eraseParticipant}.
+	 */
+	async purgeParticipant(who: ParticipantRef, { board, since, reason, ban, signal, onProgress }: PurgeInput = {}): Promise<{ events: number; ban: Ban | null }> {
+		const path = `${this.#path}/participants/${refOf(who)}/purge`;
+		const what = { board, since: since instanceof Date ? since.toISOString() : since, reason };
+		let first = ban && banBody(ban);
+		let made: Ban | null = null;
+		for (let events = 0; ; first = undefined) {
+			const w = await this.#http.call<{ done: boolean; events: number; ban: Ban | null }>({ method: 'POST', path, body: { ...what, ban: first }, signal, timeout: LONG_MS });
+			made ??= w.ban;
+			events += w.events;
+			onProgress?.({ events });
+			if (w.done) return { events, ban: made };
+		}
 	}
 
 	async *#export(path: string, { signal }: CallOptions): AsyncGenerator<ExportLine, void, undefined> {
@@ -337,7 +368,7 @@ export class TenantAdmin {
 	}
 
 	/** What waits for staff, the oldest first. */
-	held(query: SubjectQuery = {}): Pages<HeldItem> {
+	held(query: HeldQuery = {}): Pages<HeldItem> {
 		return list(this.#http, 'held', `${this.#path}/held`, query, placed);
 	}
 
@@ -456,11 +487,20 @@ export class TenantAdmin {
 		return list(this.#http, 'log', `${this.#path}/log`, query);
 	}
 
-	#restrict(kind: Ban['kind'], { expiresAt, ...input }: BanInput, { signal }: CallOptions): Promise<Ban> {
-		const expires_at = expiresAt instanceof Date ? expiresAt.toISOString() : expiresAt;
-		return this.#http.call({ method: 'POST', path: `${this.#path}/bans`, body: { ...input, kind, expires_at }, signal });
+	#restrict(kind: Ban['kind'], input: BanInput, { signal }: CallOptions): Promise<Ban> {
+		return this.#http.call({ method: 'POST', path: `${this.#path}/bans`, body: banBody({ ...input, kind }), signal });
 	}
 }
+
+const banBody = ({ expiresAt, ...input }: Omit<BanInput, 'participant' | 'user'> & { kind: Ban['kind'] }) => ({
+	...input,
+	expires_at: expiresAt instanceof Date ? expiresAt.toISOString() : expiresAt,
+});
+
+const guardOf = ({ guard, set }: { guard: Guard; set: string[] }): GuardSettings => ({
+	guard,
+	set: set.map((k) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()) as keyof Guard),
+});
 
 /** One board. */
 export class BoardAdmin {
@@ -494,6 +534,34 @@ export class BoardAdmin {
 	async deleteFilter(filter: number | Filter, { signal }: CallOptions = {}): Promise<void> {
 		const id = typeof filter === 'number' ? filter : filter.id;
 		await this.#http.call({ method: 'DELETE', path: `${this.#path}/filters/${segment(id)}`, signal });
+	}
+
+	/** What the board does against abuse. */
+	async guard({ signal }: CallOptions = {}): Promise<GuardSettings> {
+		return guardOf(await this.#http.call({ path: `${this.#path}/guard`, signal }));
+	}
+
+	/**
+	 * Role `admin`. Changes what the board does against abuse. A hook that has no `secret` yet
+	 * gets one, which only this answer has.
+	 */
+	async setGuard({ slowMode, dailyMessages, newcomers, flood, challenge, hook }: GuardPatch, { signal }: CallOptions = {}): Promise<GuardSettings> {
+		const body = {
+			slow_mode: slowMode,
+			daily_messages: dailyMessages,
+			newcomers,
+			flood,
+			challenge: challenge && {
+				kind: challenge.kind,
+				difficulty: challenge.difficulty,
+				provider: challenge.provider,
+				verify_url: challenge.verifyUrl,
+				site_key: challenge.siteKey,
+				secret: challenge.secret,
+			},
+			hook: hook && { url: hook.url, timeout_ms: hook.timeoutMs, on_failure: hook.onFailure, secret: hook.secret },
+		};
+		return guardOf(await this.#http.call({ method: 'PATCH', path: `${this.#path}/guard`, body, signal }));
 	}
 
 	/** The emoji of the board, and those of the tenant after them, which are `shared`. */
@@ -574,8 +642,8 @@ export class RoomAdmin {
 	 * Changes the room, and makes it when there is none, so that it can be set up
 	 * before anybody writes. `write`, `react` and `moderation` take the role `admin`.
 	 */
-	set(patch: RoomPatch, { signal }: CallOptions = {}): Promise<AdminRoom> {
-		return this.#http.call({ method: 'PATCH', path: this.#path, body: patch, signal });
+	set({ slowMode, ...patch }: RoomPatch, { signal }: CallOptions = {}): Promise<AdminRoom> {
+		return this.#http.call({ method: 'PATCH', path: this.#path, body: { ...patch, slow_mode: slowMode }, signal });
 	}
 
 	/** Has the room take nothing but redactions. It can still be read. */
