@@ -10,7 +10,7 @@ is in [issue #1](https://github.com/lesomnus/flux/issues/1); the wire contract i
 | --- | --- | --- |
 | `msg/`, `cmd/flux/` | the message server: store (PostgreSQL), sessions, HTTP, WebSocket, bus | root, `github.com/lesomnus/flux` |
 | `control/` | the control plane: a payday app, signed in through roster. Tenants, boards, operator keys | its own |
-| `sdk/` | TypeScript: `@lesomnus/flux` and `@lesomnus/flux-react` | npm workspace |
+| `sdk/` | TypeScript: `@lesomnus/flux`, `-react`, `-elements` (tags), `-admin`, `-server` | npm workspace |
 | `console/` | the operator's console and the tenant's console | npm workspace |
 | `bench/` | load generator and the numbers it produced | its own |
 | `deploy/` | compose files | |
