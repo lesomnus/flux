@@ -69,11 +69,11 @@ it('has none of the globals of a browser that the core might lean on', () => {
 it('does proof of work in pieces, where there is no worker, and keeps what came of it', async () => {
 	const { flux, storage } = app({ board: target.pow });
 	const name = freshRoom();
-	let progress = 0;
-	flux.proof.subscribe(() => (progress = Math.max(progress, flux.proof.getSnapshot().progress)));
+	const seen = new Set<string>();
+	flux.proof.subscribe(() => seen.add(flux.proof.getSnapshot().status));
 	expect((await flux.room(name).send('hello')).seq).toBe(1);
 	expect(flux.proof.getSnapshot().status).toBe('none');
-	expect(progress).toBeGreaterThan(0);
+	expect(seen.has('working')).toBe(true);
 	const next = app({ board: target.pow, storage }).flux;
 	await next.open();
 	expect(next.proof.getSnapshot().status).toBe('none');
