@@ -121,6 +121,14 @@ metrics:
     labels: {}
     interval: 15s
 
+# How servers are spread.
+spread:
+  topologyKey: kubernetes.io/hostname
+  # DoNotSchedule: a server waits, Pending, rather than join another of its version while a
+  # node has fewer, also when that node has no room. One node alone takes all of them.
+  # ScheduleAnyway only prefers it, and may put all on one node. Empty is no rule.
+  whenUnsatisfiable: DoNotSchedule
+
 podAnnotations: {}
 podLabels: {}
 nodeSelector: {}

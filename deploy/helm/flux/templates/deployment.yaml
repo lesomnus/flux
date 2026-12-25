@@ -128,14 +128,21 @@ spec:
         - name: directory
           secret: { secretName: {{ $v.directory.file.existingSecret }} }
       {{- end }}
+      {{- with $v.spread.whenUnsatisfiable }}
       topologySpreadConstraints:
         - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          topologyKey: {{ $v.spread.topologyKey }}
+          whenUnsatisfiable: {{ . }}
+          # A node that takes no pods does not count as one that has too few.
+          nodeTaintsPolicy: Honor
+          # Only pods of the same version count, so that those that are about to go are not
+          # in the way of their successors.
+          matchLabelKeys: [pod-template-hash]
           labelSelector:
             matchLabels:
-              {{- include "flux.selector" . | nindent 14 }}
+              {{- include "flux.selector" $ | nindent 14 }}
               app.kubernetes.io/component: server
+      {{- end }}
       {{- with $v.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}

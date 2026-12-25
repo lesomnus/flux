@@ -2,13 +2,14 @@
 # Puts the chart on a Kubernetes of its own (kind), uses it, replaces its servers and its
 # NATS while clients chat, and the servers while there is no NATS, and takes it all down.
 #
-#   deploy/kind/check.sh        KEEP=1 leaves the cluster, SECONDS_OF_LOAD=60
+#   deploy/kind/check.sh        KEEP=1 leaves the cluster, SECONDS_OF_LOAD=60, and WORKERS=2
+#                               has nodes of their own for the pods and looks at the spread
 #
 # Needs Docker, kind, kubectl, helm, curl, python3, Node 22.18 or later, a built SDK
 # (`cd sdk && npm ci && npm run build`) and the port PORT (18600) of loopback.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-cluster=${CLUSTER:-flux-check} port=${PORT:-18600} load=${SECONDS_OF_LOAD:-60}
+cluster=${CLUSTER:-flux-check} port=${PORT:-18600} load=${SECONDS_OF_LOAD:-60} workers=${WORKERS:-0}
 [ -f sdk/packages/core/dist/index.js ] || { echo "build the SDK first: cd sdk && npm ci && npm run build" >&2; exit 1; }
 if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "port $port is in use" >&2; exit 1; fi
 
@@ -35,6 +36,7 @@ apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
   - role: control-plane
     extraPortMappings: [{ containerPort: 30080, hostPort: $port, listenAddress: 127.0.0.1 }]
+$(for ((i = 0; i < workers; i++)); do echo "  - role: worker"; done)
 YAML
 for v in one two; do
 	docker build -q --build-arg VERSION=$v -t "flux-check:$v" . >/dev/null
@@ -53,8 +55,18 @@ chart() {
 		--set directory.file.existingSecret=flux-directory --set replicaCount=3 \
 		--set service.type=NodePort --set service.nodePort=30080 --wait --timeout 300s "$@" >/dev/null
 }
+# With workers no two nodes may differ by more than one server.
+spread() {
+	kubectl get pods -o wide
+	[ "$workers" -gt 1 ] || return 0
+	kubectl get pods -l app.kubernetes.io/component=server \
+		-o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{.spec.nodeName}}{{"\n"}}{{end}}{{end}}' |
+		sort | uniq -c | tee "$tmp/nodes"
+	awk -v n="$workers" 'NR == 1 || $1 < min { min = $1 } $1 > max { max = $1 }
+		END { exit !(NR == (n < 3 ? n : 3) && max - min <= 1) }' "$tmp/nodes" || { echo "servers are not spread" >&2; return 1; }
+}
 chart --set image.tag=one
-kubectl get pods
+spread
 scripts/smoke.sh "http://localhost:$port"
 
 say "a client on each server"
@@ -73,6 +85,7 @@ node deploy/kind/watch.mjs "http://localhost:$port" "$load" 30 20 & watch=$!
 sleep 10
 time chart --set image.tag=two
 wait $watch
+spread
 
 say "NATS replaced under load"
 node deploy/kind/watch.mjs "http://localhost:$port" 40 30 20 & watch=$!

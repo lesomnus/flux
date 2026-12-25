@@ -58,6 +58,10 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
 - **Secrets are by reference.** The chart takes the names of Secrets and no secret.
 - **An image of your own**: `docker buildx build --platform linux/amd64 --build-arg VERSION=... -t <repository>:<tag> --push .`,
   and `image.repository`. No emulation is needed for another platform.
+- **Servers are on different nodes**, as far as there are nodes: `spread.whenUnsatisfiable` is `DoNotSchedule`.
+  On one node it changes nothing. With two of which one is full, the second server waits, `Pending`, and
+  an update with it, while the old servers go on; `ScheduleAnyway` puts it beside the first instead.
+  Nodes with a taint that servers do not tolerate, cordoned ones among them, do not count, and neither do pods of the version before.
 - **On the first install servers may restart a few times**, until the database answers. They do not wait for NATS.
 - **The schema is updated by the servers**, at start, one at a time by an advisory lock, so
   replicas may start together. There is no job to run.
@@ -75,7 +79,7 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
   database, and more servers do not make a busy room or a slow disk faster.
 
 `deploy/kind/check.sh` puts the chart on a cluster of its own and replaces its servers and its NATS
-while clients chat. `deploy/helm/check.sh` lints and renders it, without a cluster.
+while clients chat, on one node, or with `WORKERS=2` on two and one that takes no servers. `deploy/helm/check.sh` lints and renders it, without a cluster.
 
 ### What clients see of an update
 
