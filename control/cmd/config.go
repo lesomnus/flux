@@ -3,6 +3,8 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -39,6 +41,27 @@ type Config struct {
 	AuthPlain bool `yaml:"auth_plain"`
 
 	AssetStores flob.Stores `yaml:"-"`
+}
+
+// PlainStaysHere refuses auth_plain on an address that another machine reaches, since
+// there everybody is who they say. The directory's listener is not looked at: it asks
+// for its token either way.
+func (c Config) PlainStaysHere() error {
+	at := map[string]string{"server.addr": c.Server.ListenAddr()}
+	if c.Server.Http.Serves() {
+		at["server.http.addr"] = c.Server.Http.Addr
+	}
+	for name, addr := range at {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if ip, err := netip.ParseAddr(host); host != "localhost" && (err != nil || !ip.Unmap().IsLoopback()) {
+			return fmt.Errorf("auth_plain believes whoever calls, and %s is %q: it is for 127.0.0.1, [::1] and localhost alone; fill `roster` in", name, addr)
+		}
+	}
+
+	return nil
 }
 
 // DirectoryConfig is the listener the message server asks.

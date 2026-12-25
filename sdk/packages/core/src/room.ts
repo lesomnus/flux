@@ -1,8 +1,10 @@
 import { asFluxError, FluxError, isFluxError } from './errors.ts';
 import type { Answer, Api } from './api.ts';
+import { checkCount, Upload, UploadList, type UploadOptions } from './files.ts';
 import { type Request, retrying } from './http.ts';
 import { type ListHost, type ListOptions, MessageList, type Page } from './list.ts';
-import { heldBack, type Outgoing, outgoingView } from './outbox.ts';
+import { type Attached, heldBack, type Outgoing, outgoingView } from './outbox.ts';
+import type { SearchPage, SearchQuery } from './search.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
 import { type Store, Value } from './store.ts';
@@ -12,6 +14,7 @@ import {
 	decodeEvent,
 	encodeDraft,
 	type EventDraft,
+	type FileLimits,
 	type FluxEvent,
 	type Json,
 	type Message,
@@ -20,6 +23,7 @@ import {
 	type Order,
 	type Participant,
 	type Policy,
+	type Restriction,
 	type RoomChange,
 	type RoomInfo,
 	type Target,
@@ -47,6 +51,12 @@ export interface MessagePage {
 	readonly headSeq: number;
 	/** Pass it as `cursor` to read on; null on the last page. */
 	readonly next: string | null;
+	/**
+	 * Which life of the room it is of; another one than of the page before means that
+	 * the room was deleted and began again, so begin again too. Null for a room that
+	 * nobody wrote to.
+	 */
+	readonly generation: string | null;
 }
 
 /** What a room's `log()` takes: `after` or `before`, not both. Either is exclusive. */
@@ -85,6 +95,7 @@ export interface RoomHost {
 	changed(room: string, change: RoomChange): void;
 	/** The room is in another life than before. */
 	replaced(room: string): void;
+	search(room: string, q: string, query: SearchQuery): Promise<SearchPage>;
 }
 
 const TYPING_REPEAT_MS = 3_000;
@@ -135,6 +146,8 @@ export class Room {
 	#holds = 0;
 	/** Whether the connection has the room; it lets go of it itself when refused. */
 	#held = false;
+	/** Whether it is for a ban that the connection does not have it; it is taken up when the ban is over. */
+	#bannedOut = false;
 	#tail: Promise<unknown> = Promise.resolve();
 	#typingSent = 0;
 	#typingStop: ReturnType<typeof setTimeout> | undefined;
@@ -154,6 +167,8 @@ export class Room {
 	/** Messages of this visitor that came into the log, and rejected ones it dropped. */
 	readonly #settled = new Set<string>();
 	readonly #revealing = new Set<string>();
+	readonly #uploads = new Set<Upload>();
+	readonly #links = new Map<string, Promise<string | null>>();
 	#asking: ReturnType<typeof setTimeout> | true | undefined;
 
 	/** @internal */
@@ -216,6 +231,7 @@ export class Room {
 			last_activity?: string | null;
 			pins?: WireEvent[];
 			read_seq?: number | null;
+			refused?: Restriction | null;
 		}>('', {}, options.signal, { mine: true }).catch((e: unknown) => {
 			done(asFluxError(e));
 			throw e;
@@ -235,9 +251,11 @@ export class Room {
 			lastActivity: w.last_activity ?? null,
 			pins: (w.pins ?? []).map((e) => this.#message(decodeEvent(e))),
 			readSeq: w.read_seq ?? 0,
+			refused: w.refused ?? null,
 		};
 		// There is no read position without a participant.
 		done(info, w.read_seq == null ? null : (this.#host.sessions.participant?.id ?? null));
+		if (this.#bannedOut && !info.refused) this.#acquire();
 		return info;
 	}
 
@@ -248,16 +266,23 @@ export class Room {
 	 */
 	async messages(query: MessagesQuery = {}): Promise<MessagePage> {
 		const { signal, ...q } = query;
-		const { answer: w } = await this.#get<{ events: WireEvent[]; head_seq?: number; next?: string | null }>(
+		const life = this.#lives;
+		const { answer: w, shared } = await this.#get<{
+			events: WireEvent[];
+			head_seq?: number;
+			next?: string | null;
+			generation?: string | null;
+		}>(
 			'/events',
 			{ view: 'messages', order: 'new', ...q },
 			signal,
 		);
+		this.#heard(w.generation, w.head_seq, life, shared);
 		const messages = w.events.map((e) => {
 			for (const [key, id] of Object.entries(e.my_reactions ?? {})) this.#noteMine(id, e.id, key);
 			return this.#message(decodeEvent(e));
 		});
-		return { messages, headSeq: w.head_seq ?? 0, next: w.next || null };
+		return { messages, headSeq: w.head_seq ?? 0, next: w.next || null, generation: w.generation ?? null };
 	}
 
 	/**
@@ -309,6 +334,11 @@ export class Room {
 		return messages.map((o) => outgoingView(o, me));
 	}
 
+	/** Reads one page of what is found in this room: see `flux.search()`. */
+	search(q: string, query: SearchQuery = {}): Promise<SearchPage> {
+		return this.#host.search(this.name, q, query);
+	}
+
 	// Writing.
 
 	/**
@@ -317,12 +347,15 @@ export class Room {
 	 * rejects and the message stays there as `failed`, for {@link Room.retry} or
 	 * {@link Room.discard}. Where staff look at messages first, the event may be
 	 * `held` and have the seq 0; it shows as `held` until they do, and to nobody else.
+	 *
+	 * One with `files` goes out when all of them are uploaded, so what is sent
+	 * meanwhile comes before it.
 	 */
 	send(message: MessageDraft | string): Promise<FluxEvent> {
 		const draft = typeof message === 'string' ? { body: message } : message;
 		const o: Outgoing = {
 			id: uuidv7(),
-			draft: { ...draft, type: 'm.message' },
+			draft: { ...draft, type: 'm.message', files: draft.files?.map((f) => (f instanceof Blob ? this.upload(f) : f)) },
 			ts: new Date().toISOString(),
 			status: 'pending',
 			event: null,
@@ -333,7 +366,7 @@ export class Room {
 		return this.#dispatch(o);
 	}
 
-	/** Sends a failed message again, with the id it had, so it cannot end up there twice. */
+	/** Sends a failed message again, with the id it had, so it cannot end up there twice. Files that failed are uploaded again. */
 	retry(id: string): Promise<FluxEvent> {
 		const o = this.#outbox.get(id);
 		if (!o || o.status !== 'failed') {
@@ -344,15 +377,64 @@ export class Room {
 	}
 
 	/**
-	 * Drops a failed or a rejected message from the timeline. When it failed for want of an
+	 * Drops a failed or a rejected message from the timeline, or one whose files are
+	 * still being uploaded, which cancels them; `send` rejects with `aborted` then. When it failed for want of an
 	 * answer the server may have it after all; it shows again then.
 	 */
 	discard(id: string): void {
-		const status = this.#outbox.get(id)?.status;
-		if (status !== 'failed' && status !== 'rejected') return;
+		const o = this.#outbox.get(id);
+		const status = o?.status;
+		if (status !== 'failed' && status !== 'rejected' && !o?.uploading) return;
+		for (const u of uploadsOf(o)) u.cancel();
 		if (status === 'rejected') this.#settled.add(id);
 		this.#outbox.delete(id);
 		this.#changed();
+	}
+
+	/**
+	 * Uploads a file, for `send({ files })` to carry. It starts at once and gives a
+	 * handle, which is a store of how far it is; `done` on it is a promise. What the
+	 * board does not take fails before anything is sent, with `forbidden`,
+	 * `too_large` or `invalid` and a `reason`.
+	 */
+	upload(file: Blob, options?: UploadOptions): Upload {
+		const { api } = this.#host;
+		const upload = new Upload({ path: this.#path, api, limits: () => this.#limits() }, file, options);
+		this.#uploads.add(upload);
+		const over = () => void this.#uploads.delete(upload);
+		upload.done.then(over, over);
+		return upload;
+	}
+
+	/** Makes a list of files that are picked for a message and uploaded meanwhile. */
+	uploadList(): UploadList {
+		const { state } = this.#host.sessions;
+		return new UploadList(
+			(file) => this.upload(file),
+			() => state.getSnapshot().board?.files ?? null,
+		);
+	}
+
+	/**
+	 * Asks for a new `url` of a file of a message, for when the one it has does not
+	 * load. Null when the server has the file no more.
+	 */
+	fileUrl(file: string | { readonly id: string }): Promise<string | null> {
+		const id = typeof file === 'string' ? file : file.id;
+		let asked = this.#links.get(id);
+		if (!asked) {
+			asked = this.#get<{ file: { url?: string } }>(`/files/${encodeURIComponent(id)}`, {}, undefined, { fresh: true })
+				.then(
+					(a) => a.answer.file.url ?? null,
+					(e: unknown) => {
+						if (isFluxError(e, 'not_found')) return null;
+						throw e;
+					},
+				)
+				.finally(() => this.#links.delete(id));
+			this.#links.set(id, asked);
+		}
+		return asked;
 	}
 
 	/**
@@ -431,7 +513,9 @@ export class Room {
 	 * delivers those; hear them with {@link Room.onEvent}.
 	 */
 	sendEvent(event: EventDraft): Promise<FluxEvent> {
-		return event.type === 'm.message' ? this.send(event) : this.#write(event);
+		if (event.type === 'm.message') return this.send(event);
+		const { files: _, ...draft } = event; // only messages carry them
+		return this.#write(draft);
 	}
 
 	/**
@@ -475,6 +559,14 @@ export class Room {
 		}
 	}
 
+	#acquire(): void {
+		this.#bannedOut = false;
+		if (this.#holds === 0 || this.#held) return;
+		this.#held = true;
+		this.timeline.starting();
+		this.#host.socket.acquire(this.name, this.#sink);
+	}
+
 	#moved(seq: number): void {
 		this.#state.readTo(seq);
 		this.#host.read(this.name, seq);
@@ -488,11 +580,7 @@ export class Room {
 	 */
 	subscribe(): Subscription {
 		this.#holds++;
-		if (!this.#held) {
-			this.#held = true;
-			this.timeline.starting();
-			this.#host.socket.acquire(this.name, this.#sink);
-		}
+		if (!this.#held) this.#acquire();
 
 		let stop: () => void = () => {};
 		const ready = new Promise<void>((resolve, reject) => {
@@ -582,6 +670,11 @@ export class Room {
 		this.#state.readTo(seq);
 	}
 
+	/** @internal Staff changed what this visitor may do. */
+	standingChanged(): void {
+		this.#state.standing();
+	}
+
 	/** @internal */
 	sessionChanged(): void {
 		this.#state.invalidate();
@@ -591,6 +684,7 @@ export class Room {
 	dispose(): void {
 		clearTimeout(this.#typingStop);
 		this.#quiet();
+		for (const u of this.#uploads) u.cancel();
 		this.#state.dispose();
 		if (this.#asking !== true) clearTimeout(this.#asking);
 	}
@@ -644,6 +738,11 @@ export class Room {
 			this.#quiet();
 			this.#state.refused(error);
 			this.timeline.down('error', error);
+			if (error.code === 'banned') {
+				this.#bannedOut = true;
+				// Its end is known from then on, and is waited for.
+				this.info().catch(() => {});
+			}
 		},
 	};
 
@@ -782,7 +881,10 @@ export class Room {
 		this.#outbox.set(o.id, o);
 		this.#changed();
 		try {
-			return await this.#write(o.draft, o.id, (event) => {
+			// What has no files goes out in the order it was sent.
+			const draft = o.draft.files?.length ? await this.#attach(o) : { ...o.draft, files: [] };
+			return await this.#write(draft, o.id, (event) => {
+				for (const u of uploadsOf(o)) u.release();
 				o.event = event;
 				o.since = Date.now();
 				if (event.seq === 0) this.#progress(o, 'held', null);
@@ -790,16 +892,51 @@ export class Room {
 				else this.#outbox.delete(o.id);
 			});
 		} catch (e) {
-			this.#progress(o, 'failed', asFluxError(e));
+			const error = asFluxError(e);
+			// So that another try uploads what the server does not have, or has of somebody else.
+			if (error.reason === 'not_uploaded' || error.code === 'not_found') for (const u of uploadsOf(o)) u.lost();
+			this.#progress(o, 'failed', error);
 			throw e;
 		}
+	}
+
+	/** Waits for the files of a message, and names them. */
+	async #attach(o: Outgoing): Promise<Omit<EventDraft, 'files'> & { files: { id: string }[] }> {
+		const files = o.draft.files ?? [];
+		o.uploading = true;
+		const stops = uploadsOf(o).map((u) => {
+			u.retry();
+			let { file } = u.getSnapshot();
+			return u.subscribe(() => {
+				if (file === (file = u.getSnapshot().file) || o.event) return;
+				o.view = null;
+				this.#changed();
+			});
+		});
+		try {
+			const limits = await this.#limits();
+			const wrong = limits && checkCount(limits, files.length);
+			if (wrong) throw wrong;
+			const ids = await Promise.all(files.map(async (f) => ({ id: f instanceof Upload ? (await f.done).id : f.id })));
+			if (this.#outbox.get(o.id) !== o) throw new FluxError('aborted', 'the message was discarded');
+			return { ...o.draft, files: ids };
+		} finally {
+			o.uploading = false;
+			for (const stop of stops) stop();
+		}
+	}
+
+	async #limits(): Promise<FileLimits | null> {
+		const { sessions } = this.#host;
+		await sessions.get();
+		return sessions.state.getSnapshot().board?.files ?? null;
 	}
 
 	/**
 	 * Writes one event, after the ones before it: a room's writes go out one at a
 	 * time so they are stored in the order they were made.
 	 */
-	#write(draft: EventDraft, id = uuidv7(), stored?: (e: FluxEvent) => void): Promise<FluxEvent> {
+	#write(draft: Parameters<typeof encodeDraft>[1], id = uuidv7(), stored?: (e: FluxEvent) => void): Promise<FluxEvent> {
 		const run = async () => {
 			const event = await this.#deliver(encodeDraft(id, draft)).catch((e: unknown) => {
 				this.#state.refused(asFluxError(e));
@@ -934,11 +1071,12 @@ export class Room {
 			ts: e.ts,
 			sender: e.sender,
 			mine: this.#host.sessions.isMe(e.sender?.id),
-			body: e.body,
+			body: e.body ?? '',
 			content: e.content,
 			thread: e.thread,
 			replyTo: e.replyTo,
 			mentions: e.mentions,
+			files: e.files,
 			edited: e.editedSeq !== null,
 			redacted: e.redacted,
 			hidden: e.held && !e.redacted,
@@ -981,4 +1119,8 @@ export class Room {
 
 function idOf(target: Target): string {
 	return typeof target === 'string' ? target : target.id;
+}
+
+function uploadsOf(o: Outgoing | undefined): Upload[] {
+	return (o?.draft.files ?? []).filter((f: Attached) => f instanceof Upload);
 }

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/lesomnus/otx/log"
@@ -636,6 +638,9 @@ func (s *Server) listenDirectory(ctx context.Context, c DirectoryConfig) (serve.
 		return serve.Http{}, err
 	}
 	log.From(ctx).InfoContext(ctx, "directory", slog.String("addr", l.Addr().String()))
+	if tokens, _ := c.tokens(); slices.ContainsFunc(tokens, func(t string) bool { return strings.HasPrefix(t, "development-") }) {
+		log.From(ctx).WarnContext(ctx, "directory.tokens has the token of the examples, which everybody knows: whoever reaches this address reads every tenant's secrets and signs staff passes; make another with `openssl rand -hex 32`")
+	}
 
 	return serve.Http{Server: serve.NewHttp(ctx, h, tlsConfig), On: []net.Listener{l}}, nil
 }

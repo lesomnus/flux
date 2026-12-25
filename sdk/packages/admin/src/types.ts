@@ -55,6 +55,69 @@ export interface RoomPatch {
 	closed?: boolean;
 }
 
+/** A room and what is pinned in it. */
+export interface AdminRoomDetails extends AdminRoom {
+	/** The last pinned first. */
+	readonly pins: readonly AdminEvent[];
+}
+
+/** A file of a message. */
+export interface AdminFile {
+	readonly id: string;
+	readonly name: string;
+	readonly size: number;
+	readonly type: string;
+	readonly width?: number;
+	readonly height?: number;
+	/** It expires within the hour on a board without public reads. */
+	readonly url?: string;
+}
+
+/**
+ * One line of an export. A later server may have more kinds. Bans and mutes have
+ * the reasons that staff gave: read it before you hand it on.
+ */
+export type ExportLine =
+	| { readonly kind: 'export'; readonly tenant: string; readonly participantId?: string; readonly at: string }
+	| { readonly kind: 'participant'; readonly participant: AdminParticipant }
+	| { readonly kind: 'ban'; readonly ban: Ban }
+	| { readonly kind: 'grant'; readonly grant: Grant }
+	| (Omit<AdminRoom, 'effective'> & { readonly kind: 'room' })
+	| (PlacedEvent & {
+			readonly kind: 'event';
+			/** Of a message that was edited, what it said before. */
+			readonly original?: { readonly body: string | null; readonly content: Json };
+	  })
+	| (PlacedEvent & { readonly kind: 'held'; readonly cause: HeldItem['cause'] })
+	| { readonly kind: 'file'; readonly board: string; readonly room: string; readonly file: AdminFile; readonly at: string }
+	| { readonly kind: 'read'; readonly board: string; readonly room: string; readonly readSeq: number; readonly at: string }
+	| {
+			readonly kind: 'mention';
+			readonly board: string;
+			readonly room: string;
+			readonly eventId: string;
+			readonly seq: number;
+			readonly at: string;
+	  }
+	| {
+			readonly kind: 'report';
+			readonly board: string;
+			readonly room: string;
+			readonly eventId: string;
+			readonly reason: string;
+			readonly at: string;
+			readonly resolvedAt: string | null;
+	  }
+	| { readonly kind: 'end'; readonly lines: number };
+
+/** What a purge removed. */
+export interface Purged {
+	readonly rooms: number;
+	readonly events: number;
+	/** How many files are yet to be removed from their store, which the servers do on their own. */
+	readonly files: number;
+}
+
 /** One entry of a room's log: the same as `FluxEvent` of `@lesomnus/flux`. */
 export interface AdminEvent {
 	readonly id: string;
@@ -63,8 +126,8 @@ export interface AdminEvent {
 	readonly ts: string;
 	/** `staff` is the sender of what staff redact. */
 	readonly sender: { readonly id: string; readonly kind: 'anon' | 'user' | 'staff'; readonly name: string };
-	/** Empty when redacted. */
-	readonly body: string;
+	/** Null when redacted. */
+	readonly body: string | null;
 	readonly content: Json;
 	readonly target: string | null;
 	readonly thread: string | null;
@@ -73,6 +136,8 @@ export interface AdminEvent {
 	readonly relatesTo: string | null;
 	/** It waits for staff, or reports hid it. Staff get the text all the same. */
 	readonly held: boolean;
+	/** What a message carries. */
+	readonly files: readonly AdminFile[];
 	/** The participants that a message mentions. */
 	readonly mentions: readonly string[];
 	readonly editedSeq: number | null;
@@ -87,6 +152,12 @@ export interface PlacedEvent {
 	readonly board: string;
 	readonly room: string;
 	readonly event: AdminEvent;
+}
+
+/** A message that a search found. */
+export interface FoundEvent extends PlacedEvent {
+	/** Where in the body the words are, for `body.slice(from, to)`; none when only the name of a file has them. */
+	readonly matches: readonly (readonly [from: number, to: number])[];
 }
 
 /** Somebody who wrote. */
@@ -212,6 +283,8 @@ interface Logged<Action extends string, Detail> {
 	readonly at: string;
 	/** `staff/<id>` or `operator/<id>` */
 	readonly by: string;
+	/** What they were called then; null when nobody said. */
+	readonly byName: string | null;
 	readonly action: Action;
 	readonly board: string | null;
 	readonly room: string | null;
@@ -226,6 +299,7 @@ export type LogEntry =
 	| Logged<'set_room', RoomPatch>
 	| Logged<'delete_room', { readonly headSeq: number }>
 	| Logged<'redact', { readonly reason: string }>
+	| Logged<'pin' | 'unpin' | 'export' | 'erase', null>
 	| Logged<'grant' | 'revoke', { readonly role: ParticipantRole }>
 	| Logged<'ban' | 'mute', { readonly reason: string; readonly expiresAt: string | null }>
 	| Logged<'unban' | 'unmute', null>;
@@ -403,6 +477,12 @@ export interface MessagesQuery extends ListQuery {
 export interface EventsQuery extends ListQuery {
 	after?: number;
 	before?: number;
+}
+
+/** What to search the messages of a tenant for, on every board that has search, or on one. */
+export interface SearchQuery extends SubjectQuery {
+	/** Words or parts of them, all of which have to be there; those in double quotes follow each other. */
+	q: string;
 }
 
 /** Whom a list is about, when it is about one. */

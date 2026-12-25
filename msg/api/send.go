@@ -16,6 +16,9 @@ import (
 const (
 	maxBody    = 16 << 10
 	maxContent = 64 << 10
+	// maxNesting is of content. encoding/json reads 10,000 levels and writes no more,
+	// so what comes in just under that cannot be answered inside of a page.
+	maxNesting = 100
 	maxKey     = 64
 	maxType    = 64
 	maxRoom    = 200
@@ -50,6 +53,26 @@ func checkRoom(room string) error {
 	return nil
 }
 
+// nesting is how many arrays and objects are within one another in valid JSON.
+func nesting(raw []byte) int {
+	depth, deepest, quoted := 0, 0, false
+	for i := 0; i < len(raw); i++ {
+		switch c := raw[i]; {
+		case quoted && c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '[' || c == '{':
+			depth++
+			deepest = max(deepest, depth)
+		case c == ']' || c == '}':
+			depth--
+		}
+	}
+	return deepest
+}
+
 // draft checks the event and keeps the fields that its type has.
 func (e *clientEvent) draft() (store.Draft, error) {
 	none := store.Draft{}
@@ -80,6 +103,9 @@ func (e *clientEvent) draft() (store.Draft, error) {
 	}
 	if len(e.Content) > maxContent {
 		return none, refuse("too_large", "content is over 64 KiB")
+	}
+	if nesting(e.Content) > maxNesting {
+		return none, refuse("invalid", "content is nested over 100 deep")
 	}
 	empty := (e.Body == nil || *e.Body == "") && e.Content == nil
 

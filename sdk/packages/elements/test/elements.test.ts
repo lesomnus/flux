@@ -1,0 +1,343 @@
+// @vitest-environment jsdom
+import { createFlux, type Flux, type FluxOptions } from '@lesomnus/flux';
+import { configure, type FluxChat, type FluxComments, type FluxElement } from '@lesomnus/flux-elements';
+import { FakeServer, freshRoom, signUserToken, until } from '@lesomnus/flux-testing';
+import { fireEvent, within } from '@testing-library/dom';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
+
+const secret = 'a secret for tests, 32 bytes long';
+let server: FakeServer;
+const open: Flux[] = [];
+beforeAll(async () => {
+	vi.stubGlobal('WebSocket', WebSocket);
+	// Vitest's own cannot read what jsdom calls a Blob.
+	URL.createObjectURL = () => 'blob:preview';
+	URL.revokeObjectURL = () => {};
+	server = await new FakeServer({
+		boards: [
+			{ id: 'blog', publicRead: true },
+			{ id: 'held', publicRead: true, moderation: { mode: 'hold_all' }, filters: [{ pattern: 'darn', action: 'reject' }] },
+			{ id: 'news', publicRead: true, write: 'writers' },
+			{ id: 'members', publicRead: true, write: 'users' },
+			{ id: 'chat', preset: 'chat', files: { upload: 'anyone' }, search: true },
+			{ id: 'plain', preset: 'chat' },
+		],
+		keys: { test: secret },
+	}).start();
+	configure({ url: server.url });
+});
+beforeEach(() => {
+	localStorage.clear();
+	server.requests.length = 0;
+});
+afterEach(() => {
+	document.body.replaceChildren();
+	document.documentElement.lang = 'en';
+	for (const f of open.splice(0)) f.close();
+});
+afterAll(() => server.stop());
+
+const token = (sub: string, name = sub) =>
+	signUserToken('test', secret, { sub, name, exp: Math.floor(Date.now() / 1000) + 600 });
+function other(board: string, o: Partial<FluxOptions> = {}): Flux {
+	const flux = createFlux({ url: server.url, board, seed: crypto.randomUUID(), ...o });
+	open.push(flux);
+	return flux;
+}
+
+function put<T extends FluxElement>(html: string): { el: T; ui: ReturnType<typeof within> } {
+	document.body.insertAdjacentHTML('beforeend', html);
+	const el = document.body.lastElementChild as T;
+	return { el, ui: within(el.shadowRoot!.lastElementChild as HTMLElement) };
+}
+const comments = (board: string, room: string, more = '') =>
+	put<FluxComments>(`<flux-comments board="${board}" room="${room}" ${more}></flux-comments>`);
+const chat = (board: string, room: string, more = '') =>
+	put<FluxChat>(`<flux-chat board="${board}" room="${room}" ${more}></flux-chat>`);
+async function write(ui: ReturnType<typeof within>, label: string, text: string, key: object = { key: 'Enter', ctrlKey: true }) {
+	const field = (await ui.findByLabelText(label)) as HTMLTextAreaElement;
+	fireEvent.input(field, { target: { value: text } });
+	fireEvent.keyDown(field, key);
+}
+const hear = (type: string) => {
+	const heard: any[] = [];
+	const on = (e: Event) => heard.push((e as CustomEvent).detail);
+	document.body.addEventListener(type, on);
+	return heard;
+};
+const me = (el: FluxElement) => until(() => el.flux?.session.getSnapshot().participant?.id);
+
+describe('<flux-comments>', () => {
+	it('writes, replies, reacts, edits and deletes, without a socket', async () => {
+		const sent = hear('flux-message');
+		const { el, ui } = comments('blog', freshRoom());
+		await ui.findByText('No comments yet. Write the first one.');
+		// Whoever was never here reads without a session.
+		expect(server.requests.filter((r) => r.includes('/session'))).toEqual([]);
+		await write(ui, 'Write a comment', 'first');
+		await ui.findByText('first');
+		await ui.findByText('1 comment');
+		expect(sent).toMatchObject([{ mine: true, event: { body: 'first' } }]);
+		await ui.findByText('Posted.');
+
+		fireEvent.click(await ui.findByRole('button', { name: 'React' }));
+		fireEvent.click(await ui.findByRole('button', { name: 'React with 🎉' }));
+		expect((await ui.findByRole('button', { name: '🎉, 1' })).getAttribute('aria-pressed')).toBe('true');
+
+		fireEvent.click(ui.getByRole('button', { name: 'Reply' }));
+		await write(ui, 'Write a reply', 'second');
+		await ui.findByText('second');
+		await ui.findByText('2 comments');
+
+		fireEvent.click(ui.getAllByRole('button', { name: 'Edit' })[1]!);
+		await write(ui, 'Edit', 'second, better');
+		await ui.findByText('second, better');
+		await ui.findByText('(edited)');
+
+		fireEvent.click(ui.getAllByRole('button', { name: 'Delete' })[1]!);
+		await ui.findByText('Delete this?');
+		fireEvent.click(ui.getAllByRole('button', { name: 'Delete' })[1]!);
+		await ui.findByText('This was deleted.');
+		await ui.findByText('1 comment');
+		expect(el.flux!.connection.getSnapshot().status).toBe('idle');
+	});
+
+	it('shows markup as the text that it is, and links as links', async () => {
+		const room = freshRoom();
+		const text = '<img src=x onerror=alert(1)> see https://example.com/a?b=1. or javascript:alert(1)';
+		await other('blog').room(room).send(text);
+		const { el, ui } = comments('blog', room);
+		const link = await ui.findByRole('link');
+		expect(link.getAttribute('href')).toBe('https://example.com/a?b=1');
+		expect(link.getAttribute('rel')).toContain('nofollow');
+		expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe(text);
+		expect(el.shadowRoot!.querySelector('img')).toBeNull();
+	});
+
+	it('sorts, and reads page by page', async () => {
+		const room = freshRoom();
+		const flux = other('blog');
+		for (let i = 0; i < 25; i++) await flux.room(room).send(`c${i}`);
+		const { el, ui } = comments('blog', room, 'sort="old"');
+		await ui.findByText('c19');
+		const bodies = () => [...el.shadowRoot!.querySelectorAll('.body')].map((b) => b.textContent);
+		expect(bodies()).toHaveLength(20);
+		fireEvent.click(ui.getByRole('button', { name: 'Show more' }));
+		await ui.findByText('c24');
+		fireEvent.change(ui.getByLabelText('Sort by'), { target: { value: 'new' } });
+		await until(() => bodies()[0] === 'c24' && bodies().length === 20);
+	});
+
+	it('says what waits for staff, and what they did not let through', async () => {
+		const room = freshRoom();
+		const { el, ui } = comments('held', room);
+		await write(ui, 'Write a comment', 'may I?');
+		await ui.findByText('Waiting for review. Only you can see it.');
+		await ui.findByText('Sent, and waiting for review.');
+		server.reject('held', room, server.waiting('held', room)[0]!);
+		el.setAttribute('name', 'again'); // which makes another client
+		await ui.findByText('This was not approved.');
+		fireEvent.click(ui.getByRole('button', { name: 'Dismiss' }));
+		await until(() => !ui.queryByText('This was not approved.'));
+	});
+
+	it('gives a refused text back, with the reason', async () => {
+		const errors = hear('flux-error');
+		const { el, ui } = comments('held', freshRoom());
+		await write(ui, 'Write a comment', 'oh darn');
+		await ui.findByText('This has a word that is not allowed here.');
+		expect((ui.getByLabelText('Write a comment') as HTMLTextAreaElement).value).toBe('oh darn');
+		expect(el.shadowRoot!.querySelector('.message')).toBeNull();
+		expect(errors).toMatchObject([{ error: { reason: 'blocked_word' } }]);
+	});
+
+	it('says why one cannot write', async () => {
+		await comments('news', freshRoom()).ui.findByText('You can read here, but not write.');
+		const { el, ui } = comments('members', freshRoom());
+		await ui.findByText('Sign in to write here.');
+		el.userToken = async () => token('ann', 'Ann');
+		await write(ui, 'Write a comment', 'signed in');
+		await ui.findByText('Ann');
+
+		const room = freshRoom();
+		server.setRoom('blog', room, { closed: true });
+		await comments('blog', room).ui.findByText('This is closed. You can read, but not write.');
+	});
+
+	it('speaks the language of the page, or of the site', async () => {
+		document.documentElement.lang = 'ko-KR';
+		const { el, ui } = comments('blog', freshRoom());
+		await ui.findByText('아직 댓글이 없어요. 첫 댓글을 남겨 보세요.');
+		el.strings = { noComments: '조용하네요' };
+		await ui.findByText('조용하네요');
+		el.setAttribute('lang', 'en');
+		el.strings = {};
+		await ui.findByText('No comments yet. Write the first one.');
+	});
+
+	it('does not name whose data was erased', async () => {
+		const room = freshRoom();
+		const flux = other('blog', { userToken: token('gone', 'Gone') });
+		await flux.room(room).send('was here');
+		server.erase((await flux.open()).participant!.id);
+		const { ui } = comments('blog', room);
+		await ui.findByText('Somebody who left');
+		await ui.findByText('This was deleted.');
+	});
+
+	it('can be tried again when it does not load', async () => {
+		server.failRequests(9, 403, 'forbidden');
+		const { ui } = comments('blog', freshRoom());
+		await ui.findByText(/This could not be loaded/);
+		server.failRequests(0);
+		fireEvent.click(ui.getByRole('button', { name: 'Try again' }));
+		await ui.findByText('No comments yet. Write the first one.');
+	});
+});
+
+describe('<flux-chat>', () => {
+	it('is live: messages, typing, mentions, pins', async () => {
+		const room = freshRoom();
+		const { el, ui } = chat('chat', room, `user-token="${token('ann', 'Ann')}"`);
+		await ui.findByText('No messages yet.');
+		const heard = hear('flux-message');
+		const bob = other('chat', { userToken: token('bob', 'Bob') });
+		await bob.room(room).subscribe().ready;
+		bob.room(room).setTyping(true);
+		await ui.findByText('Bob is typing…');
+		const hello = await bob.room(room).send({ body: 'hello Ann', mentions: [await me(el)] });
+		await ui.findByText('hello Ann');
+		await ui.findByText('Bob: hello Ann'); // for a screen reader
+		expect(el.shadowRoot!.querySelector('.message.named')).not.toBeNull();
+		await until(() => !ui.queryByText('Bob is typing…'));
+		expect(heard).toMatchObject([{ mine: false, event: { body: 'hello Ann' } }]);
+
+		// Whoever is there is offered after an @.
+		const field = ui.getByLabelText('Write a message') as HTMLTextAreaElement;
+		fireEvent.input(field, { target: { value: 'hi @b', selectionStart: 5 } });
+		expect((await ui.findByRole('option')).textContent).toBe('Bob');
+		fireEvent.keyDown(field, { key: 'Enter' });
+		expect(field.value).toBe('hi @Bob ');
+		fireEvent.keyDown(field, { key: 'Enter', isComposing: true }); // still being put together
+		expect(field.value).toBe('hi @Bob ');
+		fireEvent.keyDown(field, { key: 'Enter' });
+		await ui.findByText('hi @Bob');
+		await until(() => bob.room(room).timeline.getSnapshot().messages[1]?.mentions.length === 1);
+
+		server.setRoles(await me(el), ['writer']);
+		fireEvent.click(ui.getAllByRole('button', { name: 'Actions' })[0]!);
+		fireEvent.click(await ui.findByRole('button', { name: 'Pin' }));
+		await ui.findByText('📌 Pinned (1)');
+		fireEvent.click(ui.getByRole('button', { name: 'Reply' }));
+		await ui.findByText('Replying to Bob: hello Ann');
+		await write(ui, 'Write a message', 'yes?', { key: 'Enter' });
+		await until(() => bob.room(room).timeline.getSnapshot().messages[2]?.replyTo === hello.id);
+	});
+
+	it('draws a line where the visitor stopped reading', async () => {
+		const room = freshRoom();
+		const userToken = token(crypto.randomUUID());
+		const before = other('chat', { userToken });
+		const { seq } = await other('chat').room(room).send('old');
+		await before.room(room).markRead(seq);
+		await other('chat').room(room).send('fresh');
+		const { ui, el } = chat('chat', room, `user-token="${userToken}"`);
+		const line = await ui.findByText('New messages');
+		expect(line.nextElementSibling!.textContent).toContain('fresh');
+		await until(() => el.flux!.room(room).state.getSnapshot().info!.readSeq === 2);
+	});
+
+	it('follows what staff do: a mute, its end, a ban', async () => {
+		const { el, ui } = chat('plain', freshRoom(), 'name="Mo"');
+		await ui.findByText('No messages yet.');
+		await ui.findByLabelText('Write a message');
+		const id = await me(el);
+		server.restrict(id, { code: 'muted', until: new Date(Date.now() + 3_600_000).toISOString() });
+		await ui.findByText(/You cannot write here until/);
+		expect(ui.queryByLabelText('Write a message')).toBeNull();
+		server.restrict(id, null);
+		await ui.findByLabelText('Write a message');
+		server.restrict(id, { code: 'banned' });
+		await ui.findByText('You have been banned here.');
+		server.restrict(id, null);
+	});
+
+	it('takes files where the board does, and gets another link for one that expired', async () => {
+		const none = chat('plain', freshRoom());
+		await me(none.el);
+		await none.ui.findByLabelText('Write a message');
+		expect(none.ui.queryByLabelText('Attach files')).toBeNull();
+
+		const room = freshRoom();
+		const { el, ui } = chat('chat', room);
+		await ui.findByLabelText('Attach files');
+		const input = el.shadowRoot!.querySelector<HTMLInputElement>('input[type=file]')!;
+		const files = [new File(['x'], 'a.png', { type: 'image/png' }), new File(['x'], 'notes.txt', { type: 'text/plain' }), new File(['<b>'], 'page.html', { type: 'text/html' })];
+		fireEvent.change(input, { target: { files } });
+		await ui.findByText('Files of this type are not allowed.');
+		await write(ui, 'Write a message', '', { key: 'Enter' });
+		await until(() => el.shadowRoot!.querySelector('.files a[download]')?.getAttribute('href')?.startsWith('http'));
+		const image = () => el.shadowRoot!.querySelector<HTMLImageElement>('.files img');
+		await until(() => image()?.src.startsWith('http'));
+		const was = image()!.src;
+		server.expireLinks();
+		fireEvent.error(image()!);
+		await until(() => image()!.src !== was);
+		fireEvent.error(image()!);
+		await ui.findByText('a.png is not available');
+	});
+
+	it('finds messages', async () => {
+		const room = freshRoom();
+		const flux = other('chat');
+		const target = await flux.room(room).send('회의실의자');
+		for (let i = 0; i < 3; i++) await flux.room(room).send('다른 말');
+		const { el, ui } = chat('chat', room);
+		fireEvent.click(await ui.findByRole('button', { name: 'Search messages' }));
+		fireEvent.input(await ui.findByLabelText('Search messages', { selector: 'input' }), { target: { value: '의자' } });
+		const mark = await ui.findByText('의자');
+		expect(mark.localName).toBe('mark');
+		fireEvent.click(mark);
+		await until(() => el.shadowRoot!.activeElement?.id === `m-${target.id}`);
+	});
+});
+
+describe('a page', () => {
+	it('counts many rooms with one request, and follows what is written on it', async () => {
+		const rooms = [freshRoom(), freshRoom(), freshRoom()];
+		const flux = other('blog');
+		await flux.room(rooms[1]!).send('x');
+		server.requests.length = 0;
+		document.body.innerHTML = rooms.map((r) => `<flux-count board="blog" room="${r}" plain>…</flux-count>`).join('');
+		const { ui } = comments('blog', rooms[0]!);
+		const shown = () => [...document.querySelectorAll('flux-count')].map((c) => c.shadowRoot!.textContent);
+		await until(() => shown().join() === '0,1,0');
+		expect(server.requests.filter((r) => r.includes('/counts')).length).toBeLessThanOrEqual(2);
+		await write(ui, 'Write a comment', 'one more');
+		await until(() => shown().join() === '1,1,0');
+	});
+
+	it('shares one client among its elements, and lets go of it', async () => {
+		const [a, b] = [chat('plain', freshRoom(), 'name="Two"'), chat('plain', freshRoom(), 'name="Two"')];
+		await a.ui.findByText('No messages yet.');
+		await b.ui.findByText('No messages yet.');
+		const { flux } = a.el;
+		expect(b.el.flux).toBe(flux);
+		expect(server.requests.filter((r) => r.includes('/session'))).toHaveLength(1);
+		document.body.append(a.el); // moved, and not away
+		await a.ui.findByText('No messages yet.');
+		expect(a.el.flux).toBe(flux);
+		document.body.replaceChildren();
+		expect(a.el.flux).toBeNull();
+		await until(() => flux!.connection.getSnapshot().status !== 'open');
+	});
+
+	it('says in the console what is missing', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		put('<flux-chat></flux-chat>');
+		await until(() => warn.mock.calls.length > 0);
+		expect(warn.mock.calls[0]![0]).toContain('<flux-chat> needs');
+		warn.mockRestore();
+	});
+});

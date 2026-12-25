@@ -23,8 +23,20 @@ export type FluxErrorCode =
 	| 'aborted'
 	| 'closed';
 
-/** Why a message was refused for what it says. A later server may have more of these. */
-export type RefusalReason = 'blocked_word' | 'too_many_links' | 'repeated' | (string & {});
+/**
+ * Why a message was refused for what it says or carries. A later server may have
+ * more of these. The SDK makes `file_size`, `file_count` and `file_empty` itself.
+ */
+export type RefusalReason =
+	| 'blocked_word'
+	| 'too_many_links'
+	| 'repeated'
+	| 'file_type'
+	| 'file_size'
+	| 'file_count'
+	| 'file_empty'
+	| 'not_uploaded'
+	| (string & {});
 
 interface FluxErrorDetails {
 	status?: number;
@@ -46,7 +58,7 @@ export class FluxError extends Error {
 	readonly until: string | undefined;
 	/** With `already`, the id of the reaction that is there. */
 	readonly eventId: string | undefined;
-	/** With `invalid`, that a message was refused for what it says, and why. */
+	/** With `invalid`, that a message was refused for what it says or carries, and why; with `too_large`, what of a file was. */
 	readonly reason: RefusalReason | undefined;
 
 	constructor(

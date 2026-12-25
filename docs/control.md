@@ -42,6 +42,8 @@ not, put the four names in `/etc/hosts`. `acme` has the board
 Without roster, from `control/`: `go run ./cmd/flux init` and `go run ./cmd/flux
 serve`. `flux.yaml` there has `auth_plain: true`, which believes a caller that
 says `Authorization: Plain @acme/admin` and lets it do anything in that tenant.
+With it `serve` warns, and refuses to start when `server.addr` or
+`server.http.addr` is anything but a loopback address.
 
 Changing it: edit `proto/app/*.proto` (entities, plain services) or
 `proto/ext/**` (methods added to a generated service, fields added to payday's
@@ -64,7 +66,7 @@ tenant's row is `NotFound`.
   that makes one. `TenantService/Close` takes its boards and keys away from the
   message server and `Reopen` gives them back.
 - **Holder**: somebody who signed in or used a key at least once, under roster's
-  `Holder.id`.
+  `Holder.id`. Nobody but an operator may write one.
 - **Board** (`BoardService`: `Add`, `Get`, `List`, `Update`, `Erase`, `Watch`).
   The board id the SDK is handed is `id` as a UUID string.
 

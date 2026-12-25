@@ -79,7 +79,7 @@ describe('reading', () => {
 	it('answers an empty room nobody wrote to', async () => {
 		const room = t.client().flux.room(freshRoom());
 		expect(await room.info()).toMatchObject({ headSeq: 0, readSeq: 0 });
-		expect(await room.messages()).toEqual({ messages: [], headSeq: 0, next: null });
+		expect(await room.messages()).toEqual({ messages: [], headSeq: 0, next: null, generation: null });
 		expect(await room.log()).toEqual([]);
 	});
 

@@ -1,7 +1,7 @@
 import { asFluxError, type FluxError } from './errors.ts';
 import { type Outgoing, outgoingView, weave } from './outbox.ts';
 import { Derived, type Store } from './store.ts';
-import type { FluxEvent, Message, Order, Participant } from './types.ts';
+import { erased, type FluxEvent, type Message, type Order, type Participant } from './types.ts';
 
 /** Which messages a list holds. */
 export interface ListOptions {
@@ -29,6 +29,8 @@ export interface Page {
 	/** The messages sum up every event until this seq, and none after it. */
 	headSeq: number;
 	next: string | null;
+	/** Which life of the room it is of. */
+	generation: string | null | undefined;
 }
 
 interface Reaction {
@@ -84,6 +86,7 @@ export class MessageList implements Store<ListSnapshot> {
 	/** What was heard lately. A page may have been read, or cached, before some of it. */
 	#recent: Heard[] = [];
 	#next: string | null = null;
+	#generation: string | null | undefined;
 	#status: ListSnapshot['status'] = 'idle';
 	#error: FluxError | null = null;
 	#gen = 0;
@@ -139,6 +142,7 @@ export class MessageList implements Store<ListSnapshot> {
 					this.#pages = this.#tail = [];
 					this.#asOf.clear();
 					this.#firstHead = page.headSeq;
+					this.#generation = page.generation;
 					this.#status = 'ready';
 					this.#error = null;
 					this.#take(page);
@@ -168,6 +172,8 @@ export class MessageList implements Store<ListSnapshot> {
 				(page) => {
 					if (gen !== this.#gen) return;
 					this.#error = null;
+					// The room was deleted and began again between the two.
+					if (page.generation !== this.#generation) return void this.restarted();
 					this.#take(page);
 				},
 				(e: unknown) => {
@@ -282,13 +288,13 @@ export class MessageList implements Store<ListSnapshot> {
 				return;
 			case 'm.edit':
 				if (e.target) {
-					change(e.target, (m) => (m.redacted ? m : { ...m, body: e.body, content: e.content, edited: true }));
+					change(e.target, (m) => (m.redacted ? m : { ...m, body: e.body ?? '', content: e.content, edited: true }));
 				}
 				return;
 			case 'm.hold':
 				if (!e.target) return;
 				change(e.target, (m) =>
-					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null }) },
+					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null, files: [] }) },
 				);
 				return;
 			case 'm.release':
@@ -308,9 +314,11 @@ export class MessageList implements Store<ListSnapshot> {
 				else {
 					change(e.target, (m) => ({
 						...m,
+						...(erased(e, null) ? { sender: erased(e, m.sender), mine: false } : {}),
 						body: '',
 						content: null,
 						mentions: [],
+						files: [],
 						redacted: true,
 						hidden: false,
 						reactions: {},

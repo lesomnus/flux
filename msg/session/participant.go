@@ -79,16 +79,31 @@ func anonSubject(t *directory.Tenant, b *directory.Board, seed string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// visible reports whether there is something to see of a character. The four letters
+// are fillers of Hangul, and the symbol is the empty pattern of Braille.
+func visible(r rune) bool {
+	switch r {
+	case '\u115f', '\u1160', '\u3164', '\uffa0', '\u2800':
+		return false
+	}
+	return unicode.IsGraphic(r) && !unicode.IsSpace(r) && !unicode.Is(unicode.Mn, r)
+}
+
 // displayName cleans a name up, or makes one from the participant's id. The made
 // one has no words in it, so it reads the same in every language.
 func displayName(name string, kind Kind, id string) string {
 	name = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || r == unicode.ReplacementChar {
+		// Those that turn the direction would do so to what a page has after the name.
+		if unicode.IsControl(r) || r == unicode.ReplacementChar || unicode.Is(unicode.Bidi_Control, r) ||
+			r == '\u2028' || r == '\u2029' {
 			return -1
 		}
 		return r
 	}, name)
 	name = strings.TrimSpace(name)
+	if !strings.ContainsFunc(name, visible) {
+		name = ""
+	}
 	if rs := []rune(name); len(rs) > maxName {
 		name = strings.TrimSpace(string(rs[:maxName]))
 	}

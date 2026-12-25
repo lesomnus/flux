@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	stdlog "log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -150,6 +151,20 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	return c, errors.Join(errs...)
 }
 
+// newServer bounds how long a client may keep a connection busy. What takes longer, the
+// exports and the files, moves the deadlines itself, and a socket has none.
+func newServer(h http.Handler, log *stdlog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		// Longer than any answer takes to make: deleting a room may take a minute.
+		WriteTimeout: 2 * time.Minute,
+		IdleTimeout:  2 * time.Minute,
+		ErrorLog:     log,
+	}
+}
+
 func serve(ctx context.Context, args []string) error {
 	c, err := parseConfig(args, os.Getenv)
 	if errors.Is(err, flag.ErrHelp) {
@@ -168,6 +183,9 @@ func serve(ctx context.Context, args []string) error {
 	secrets, err := session.ParseSecrets(c.sessionSecrets)
 	if err != nil {
 		return fmt.Errorf("FLUX_SESSION_SECRETS: %w", err)
+	}
+	for _, what := range c.careless() {
+		log.Warn("NOT FOR PRODUCTION: " + what)
 	}
 	reg := metrics.New()
 	processMetrics(reg)
@@ -216,13 +234,7 @@ func serve(ctx context.Context, args []string) error {
 		go c.soft.sweeper(st, dir, log, reg).Run(ctx)
 	}
 	go reindex.New(reindex.Config{Store: st, Directory: dir, Log: log, Metrics: reg}).Run(ctx)
-	srv := &http.Server{
-		Handler:           app,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		IdleTimeout:       2 * time.Minute,
-		ErrorLog:          slog.NewLogLogger(handler, slog.LevelWarn),
-	}
+	srv := newServer(app, slog.NewLogLogger(handler, slog.LevelWarn))
 	l, err := net.Listen("tcp", c.listen)
 	if err != nil {
 		return err

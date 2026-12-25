@@ -20,11 +20,12 @@ const MAX_WAIT_MS = 30_000;
 /** @internal */
 export class Http {
 	readonly #base: string;
-	readonly #fetch: typeof fetch;
+	/** @internal */
+	readonly fetch: typeof fetch;
 
 	constructor(base: string, fetcher: typeof fetch) {
 		this.#base = base;
-		this.#fetch = fetcher;
+		this.fetch = fetcher;
 	}
 
 	/** Makes one attempt. */
@@ -47,7 +48,7 @@ export class Http {
 		r.signal?.addEventListener('abort', stop, { once: true });
 		const timer = setTimeout(stop, TIMEOUT_MS);
 		try {
-			const res = await this.#fetch(url, {
+			const res = await this.fetch(url, {
 				method: r.method,
 				headers,
 				signal: abort.signal,

@@ -1,3 +1,6 @@
+# NOT FOR PRODUCTION: every secret here is in a public repository. Whoever knows them can
+# administer the server and sign in as anybody. docs/security.md says what to set.
+#
 # Two message servers joined by NATS, behind a proxy that takes turns. Goes on top
 # of compose.yaml:
 #

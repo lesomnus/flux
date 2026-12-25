@@ -141,7 +141,12 @@ func (s *S3) call(ctx context.Context, method, key string) (*http.Response, erro
 	if err != nil {
 		return nil, err
 	}
-	return s.client.Do(req)
+	res, err := s.client.Do(req)
+	// Such an error has the URL in it, which is signed, and ends up in the log.
+	if e := (*url.Error)(nil); errors.As(err, &e) {
+		return nil, fmt.Errorf("files: %s %s: %w", method, key, e.Err)
+	}
+	return res, err
 }
 
 // refusal reads what the store says is wrong.

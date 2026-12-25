@@ -1,0 +1,8 @@
+{
+  "name": "flux-example-embed",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "node serve.ts" },
+  "dependencies": { "@lesomnus/flux-elements": "0.0.0" }
+}
