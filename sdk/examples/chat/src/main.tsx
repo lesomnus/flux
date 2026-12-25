@@ -2,7 +2,7 @@ import { createFlux } from '@lesomnus/flux';
 import { FluxProvider } from '@lesomnus/flux-react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Chat } from './Chat.tsx';
+import { App } from './Chat.tsx';
 
 const env = import.meta.env;
 const flux = createFlux({
@@ -14,7 +14,7 @@ const flux = createFlux({
 createRoot(document.getElementById('root')!).render(
 	<StrictMode>
 		<FluxProvider flux={flux}>
-			<Chat room={env.VITE_FLUX_ROOM ?? 'hello'} />
+			<App first={env.VITE_FLUX_ROOM ?? 'hello'} />
 		</FluxProvider>
 	</StrictMode>,
 );

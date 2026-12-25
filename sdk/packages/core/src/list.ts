@@ -1,5 +1,5 @@
 import { asFluxError, type FluxError } from './errors.ts';
-import { type Outgoing, outgoingView } from './outbox.ts';
+import { type Outgoing, outgoingView, weave } from './outbox.ts';
 import { Derived, type Store } from './store.ts';
 import type { FluxEvent, Message, Order, Participant } from './types.ts';
 
@@ -54,6 +54,8 @@ export interface ListHost {
 	isMe(id: string | undefined): boolean;
 	outbox: Map<string, Outgoing>;
 	reactionOf(id: string): Reaction | undefined;
+	/** A message is shown again, and its text has to be read. */
+	reveal(id: string, seq: number): void;
 	attach(list: MessageList): () => void;
 }
 
@@ -185,6 +187,20 @@ export class MessageList implements Store<ListSnapshot> {
 		this.#store.invalidate();
 	}
 
+	/** @internal A message as it was read again. Its summary here may be newer. */
+	replace(now: Message): void {
+		this.#update(now.id, (m) =>
+			m.redacted
+				? m
+				: { ...now, reactions: m.reactions, myReactions: m.myReactions, replyCount: m.replyCount, score: m.score },
+		);
+	}
+
+	/** @internal */
+	find(id: string): Message | undefined {
+		return this.#find(id);
+	}
+
 	/** @internal The viewer is somebody else now. */
 	viewerChanged(): void {
 		const look = (m: Message): Message => {
@@ -269,6 +285,21 @@ export class MessageList implements Store<ListSnapshot> {
 					change(e.target, (m) => (m.redacted ? m : { ...m, body: e.body, content: e.content, edited: true }));
 				}
 				return;
+			case 'm.hold':
+				if (!e.target) return;
+				change(e.target, (m) =>
+					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null }) },
+				);
+				return;
+			case 'm.release':
+				if (!e.target) return;
+				change(e.target, (m) => {
+					if (!m.hidden) return m;
+					if (m.mine) return { ...m, hidden: false };
+					if (m.seq !== null) this.#host.reveal(m.id, m.seq);
+					return m;
+				});
+				return;
 			case 'm.redaction':
 				if (!e.target) return;
 				if (reaction) change(reaction.target, this.#reacted(reaction.key, -1, reaction.sender));
@@ -279,7 +310,9 @@ export class MessageList implements Store<ListSnapshot> {
 						...m,
 						body: '',
 						content: null,
+						mentions: [],
 						redacted: true,
+						hidden: false,
 						reactions: {},
 						myReactions: [],
 						score: 0,
@@ -354,14 +387,18 @@ export class MessageList implements Store<ListSnapshot> {
 	#compute(): ListSnapshot {
 		const me = this.#host.me();
 		const going: Message[] = [];
+		const rejected: Message[] = [];
 		for (const o of this.#host.outbox.values()) {
-			if ((o.draft.thread ?? null) === this.#thread && !this.#find(o.id)) going.push(outgoingView(o, me));
+			if ((o.draft.thread ?? null) !== this.#thread || this.#find(o.id)) continue;
+			(o.status === 'rejected' ? rejected : going).push(outgoingView(o, me));
 		}
+		const messages =
+			this.#order === 'new'
+				? [...going.reverse(), ...this.#pages]
+				: [...this.#pages, ...this.#tail, ...going, ...(this.#order === 'top' ? rejected : [])];
+		if (this.#order !== 'top') weave(messages, rejected, this.#order, this.#status !== 'ready' || this.#next !== null);
 		return {
-			messages:
-				this.#order === 'new'
-					? [...going.reverse(), ...this.#pages]
-					: [...this.#pages, ...this.#tail, ...going],
+			messages,
 			status: this.#status,
 			error: this.#error,
 			hasMore: this.#next !== null,

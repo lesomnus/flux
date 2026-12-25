@@ -23,11 +23,15 @@ export type FluxErrorCode =
 	| 'aborted'
 	| 'closed';
 
+/** Why a message was refused for what it says. A later server may have more of these. */
+export type RefusalReason = 'blocked_word' | 'too_many_links' | 'repeated' | (string & {});
+
 interface FluxErrorDetails {
 	status?: number;
 	retryAfter?: number;
 	eventId?: string;
 	until?: string;
+	reason?: RefusalReason;
 }
 
 /** Every error the SDK rejects with. Tell them apart by `code`. */
@@ -42,6 +46,8 @@ export class FluxError extends Error {
 	readonly until: string | undefined;
 	/** With `already`, the id of the reaction that is there. */
 	readonly eventId: string | undefined;
+	/** With `invalid`, that a message was refused for what it says, and why. */
+	readonly reason: RefusalReason | undefined;
 
 	constructor(
 		code: FluxErrorCode,
@@ -54,6 +60,7 @@ export class FluxError extends Error {
 		this.retryAfter = options.retryAfter;
 		this.eventId = options.eventId;
 		this.until = options.until;
+		this.reason = options.reason;
 	}
 
 	/** Whether the same call may succeed later without anything being changed. */
@@ -87,6 +94,7 @@ export interface WireError {
 	event_id?: unknown;
 	retry_after?: unknown;
 	until?: unknown;
+	reason?: unknown;
 }
 
 /** @internal */
@@ -102,6 +110,7 @@ export function wireError(w: WireError | undefined, options: { status?: number; 
 		...(after > 0 ? { retryAfter: after * 1000 } : {}),
 		...(typeof w?.event_id === 'string' ? { eventId: w.event_id } : {}),
 		...(typeof w?.until === 'string' ? { until: w.until } : {}),
+		...(typeof w?.reason === 'string' ? { reason: w.reason } : {}),
 	});
 }
 

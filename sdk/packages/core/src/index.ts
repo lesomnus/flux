@@ -1,7 +1,12 @@
+export type { MentionPage, PageQuery, RoomPage, RoomsQuery } from './board.ts';
 export { createFlux, type Flux, type FluxOptions } from './client.ts';
-export { FluxError, type FluxErrorCode, isFluxError } from './errors.ts';
+export type { CountList, CountListSnapshot } from './counts.ts';
+export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason } from './errors.ts';
 export type { ListOptions, ListSnapshot, MessageList } from './list.ts';
+export type { MentionList, MentionListOptions, MentionListSnapshot } from './mention-list.ts';
+export type { PagedOptions, PagedSnapshot } from './paged.ts';
 export type { LogQuery, MessagePage, MessagesQuery, Room, Subscription } from './room.ts';
+export type { RoomList, RoomListOptions, RoomListSnapshot } from './room-list.ts';
 export type { RoomSnapshot } from './room-state.ts';
 export type { SessionSnapshot } from './session.ts';
 export type { ConnectionSnapshot, SocketOptions, WebSocketConstructor, WebSocketLike } from './socket.ts';
@@ -14,13 +19,17 @@ export {
 	type EventDraft,
 	type FluxEvent,
 	type Json,
+	type Mention,
 	type Message,
 	type MessageDraft,
+	type Moderation,
 	type Order,
 	type Participant,
 	type Policy,
 	type Restriction,
+	type RoomCount,
 	type RoomInfo,
+	type RoomListing,
 	type Target,
 } from './types.ts';
 export { uuidv7 } from './uuid.ts';

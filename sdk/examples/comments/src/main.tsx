@@ -2,7 +2,7 @@ import { createFlux } from '@lesomnus/flux';
 import { FluxProvider } from '@lesomnus/flux-react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Comments } from './Comments.tsx';
+import { Posts } from './Posts.tsx';
 
 const env = import.meta.env;
 const flux = createFlux({
@@ -11,10 +11,12 @@ const flux = createFlux({
 	publicRead: true,
 });
 
+const posts = [env.VITE_FLUX_ROOM ?? 'hello', 'second', 'third'].map((id) => ({ id, title: `Post ${id}` }));
+
 createRoot(document.getElementById('root')!).render(
 	<StrictMode>
 		<FluxProvider flux={flux}>
-			<Comments room={env.VITE_FLUX_ROOM ?? 'hello'} />
+			<Posts posts={posts} />
 		</FluxProvider>
 	</StrictMode>,
 );

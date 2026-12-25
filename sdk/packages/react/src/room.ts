@@ -8,7 +8,7 @@ export interface UseRoomOptions {
 	live?: boolean;
 }
 
-/** The snapshot of `room.state`: `info`, `closed`, `canWrite`, `canReact`, `restriction` and `error`. */
+/** The snapshot of `room.state`: `info`, `closed`, `canWrite`, `canReact`, `canPin`, `pins`, `restriction` and `error`. */
 export interface RoomState extends RoomSnapshot {
 	room: Room;
 	/** Reads `info` again. Never rejects: see `error`. */

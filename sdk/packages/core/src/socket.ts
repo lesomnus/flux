@@ -61,6 +61,12 @@ export interface RoomSink {
 	onError(error: FluxError): void;
 }
 
+/** @internal What comes for the participant, whatever rooms are subscribed. */
+export interface PersonSink {
+	onRead(room: string, seq: number): void;
+	onMention(room: string, event: FluxEvent): void;
+}
+
 type Frame = { op: string; [key: string]: unknown };
 
 interface Pending {
@@ -85,6 +91,9 @@ export class Connection {
 	readonly #url: string;
 	readonly #board: string;
 	readonly #sessions: Sessions;
+	readonly #person: PersonSink;
+	/** How many want the socket open though no room is subscribed. */
+	#holds = 0;
 	readonly #WebSocket: WebSocketConstructor | undefined;
 	readonly #opts: Required<SocketOptions>;
 
@@ -111,12 +120,14 @@ export class Connection {
 		url: string,
 		board: string,
 		sessions: Sessions,
+		person: PersonSink,
 		ctor: WebSocketConstructor | undefined,
 		opts: SocketOptions,
 	) {
 		this.#url = url;
 		this.#board = board;
 		this.#sessions = sessions;
+		this.#person = person;
 		this.#WebSocket = ctor;
 		this.#opts = { minDelay: 500, maxDelay: 30_000, pingInterval: 25_000, linger: 5_000, ...opts };
 		// A session renewed for any reason is told to the open socket as well.
@@ -136,7 +147,30 @@ export class Connection {
 		clearTimeout(this.#lingering);
 		this.#rooms.set(room, sink);
 		if (this.#ready) this.#sub(room);
-		else if (!this.#ws && this.#retry === undefined && this.state.getSnapshot().status !== 'connecting') {
+		else this.#start();
+	}
+
+	/** Keeps the socket open without a room. */
+	hold(): () => void {
+		if (this.#disposed) return () => {};
+		clearTimeout(this.#lingering);
+		this.#holds++;
+		if (!this.#ready) this.#start();
+		let held = true;
+		return () => {
+			if (!held) return;
+			held = false;
+			this.#holds--;
+			this.#linger();
+		};
+	}
+
+	get #wanted(): boolean {
+		return this.#rooms.size > 0 || this.#holds > 0;
+	}
+
+	#start(): void {
+		if (!this.#ws && this.#retry === undefined && this.state.getSnapshot().status !== 'connecting') {
 			this.#attempt = 0;
 			void this.#connect();
 		}
@@ -145,10 +179,14 @@ export class Connection {
 	release(room: string): void {
 		if (!this.#rooms.delete(room)) return;
 		this.fire({ op: 'unsub', board: this.#board, room });
-		if (this.#rooms.size > 0) return;
+		this.#linger();
+	}
+
+	#linger(): void {
+		if (this.#wanted || this.#disposed) return;
 		clearTimeout(this.#lingering);
 		this.#lingering = setTimeout(() => {
-			if (this.#rooms.size === 0) this.#stop('idle', null);
+			if (!this.#wanted) this.#stop('idle', null);
 		}, this.#opts.linger);
 	}
 
@@ -284,6 +322,14 @@ export class Connection {
 					deleted: f['deleted'] === true,
 				});
 				return;
+			case 'read':
+				if (f['board'] === this.#board) this.#person.onRead(String(f['room']), Number(f['read_seq']) || 0);
+				return;
+			case 'mention':
+				if (f['board'] === this.#board) {
+					this.#person.onMention(String(f['room']), decodeEvent(f['event'] as WireEvent));
+				}
+				return;
 			case 'err':
 				this.#refused(f['ref'], wireError(f as WireError));
 				return;
@@ -418,7 +464,7 @@ export class Connection {
 	}
 
 	#again(error: FluxError): void {
-		if (this.#rooms.size === 0) {
+		if (!this.#wanted) {
 			this.#stop('idle', null);
 			return;
 		}

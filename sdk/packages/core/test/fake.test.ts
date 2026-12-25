@@ -79,8 +79,8 @@ describe('a head told unasked', () => {
 		server.tellHead('chat', name);
 		for (let i = 0; i < 3; i++) await room.send(`${i}`);
 		await until(() => room.timeline.getSnapshot().headSeq === 3);
-		// Somebody there before the room was asks once which life it is in.
-		await until(() => server.requests.some((r) => r.startsWith('GET') && !r.includes('/events')));
+		// Somebody there before the room was asks once which life it is in (`GET R`, not `/held`).
+		await until(() => server.requests.some((r) => r.startsWith('GET') && /\/rooms\/[^/]+$/.test(r)));
 		await pause();
 		const before = reads();
 		server.tellHead('chat', name);

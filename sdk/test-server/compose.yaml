@@ -47,6 +47,10 @@ services:
       FLUX_RATE_SOCKETS: "off"
       FLUX_RATE_TYPING: "off"
       FLUX_LOG_LEVEL: ${FLUX_LOG_LEVEL:-info}
+      # The suite's own receiver of webhooks listens on the host, without TLS.
+      FLUX_WEBHOOKS_PRIVATE: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./directory.yaml:/etc/flux/directory.yaml:ro
 

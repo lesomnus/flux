@@ -1,5 +1,20 @@
+export {
+	type CountsState,
+	type CountState,
+	type MentionsState,
+	type RoomsState,
+	useCount,
+	useCounts,
+	useMentions,
+	type UseMentionsOptions,
+	useRooms,
+	type UseRoomsOptions,
+	useUnread,
+	type UseUnreadOptions,
+} from './board.ts';
 export { FluxProvider, type FluxProviderProps, useFlux } from './context.ts';
 export { type MessagesState, useMessages, type UseMessagesOptions } from './messages.ts';
+export { type ReportState, useReport } from './report.ts';
 export { useRoom, type RoomState, type UseRoomOptions } from './room.ts';
 export { useSession, type SessionState } from './session.ts';
 export { usePresence, useTimeline, type TimelineView, useTyping, type TypingState, type UseTimelineOptions } from './live.ts';
