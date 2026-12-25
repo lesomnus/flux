@@ -495,12 +495,12 @@ try {
 
 	levyan('grant', 'add', '--workspace', me, '--on', '--yes', 'flux', 'flux.readonly');
 	const max = await visitor(corner, `max-${randomUUID()}`, 'Max');
-	let refused = await max.send('talk', { body: 'And on' });
+	let last = await max.send('talk', { body: 'And on' });
 	await eventually('it is not read-only', async () => {
-		refused = await max.send('talk', { body: 'And on' });
-		return refused.status === 403;
+		last = await max.send('talk', { body: 'And on' });
+		return last.status === 403;
 	});
-	assert.deepEqual([refused.body.error.code, refused.body.error.reason], ['restricted', 'billing']);
+	assert.deepEqual([last.body.error.code, last.body.error.reason], ['restricted', 'billing']);
 	await alice.goto(`${origin}/start?board=${corner}`);
 	const corners = alice.locator('.tried flux-comments');
 	await corners.getByLabel('Write a comment').fill('Can I write?');
