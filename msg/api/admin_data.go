@@ -46,7 +46,8 @@ func (s *Server) stream(c *staffCall, write func(ctx context.Context, w io.Write
 	l := &lineWriter{w: c.w, rc: http.NewResponseController(c.w)}
 	// The deadline for reading the request would end the context of a long answer.
 	_ = l.rc.SetReadDeadline(time.Time{})
-	defer func() { _ = l.rc.SetWriteDeadline(time.Time{}) }()
+	// For what is still in a buffer. The next request on the connection gets its own.
+	defer func() { _ = l.rc.SetWriteDeadline(time.Now().Add(lineTimeout)) }()
 
 	b := bufio.NewWriterSize(l, 32<<10)
 	// The context of the request and not of the call, which has a timeout and outlives
