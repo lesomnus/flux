@@ -116,6 +116,8 @@ type fileDoc struct {
 			JWK        *JWK   `yaml:"jwk"`
 			Secret     string `yaml:"secret"`
 			SecretFile string `yaml:"secret_file"`
+			// A node, to tell a list with nothing in it from none.
+			Boards yaml.Node `yaml:"boards"`
 		} `yaml:"keys"`
 		Staff []staffDoc `yaml:"staff"`
 	} `yaml:"tenants"`
@@ -129,6 +131,7 @@ type fileDoc struct {
 		UserIDs    bool      `yaml:"user_ids"`
 		Write      Access    `yaml:"write"`
 		React      Access    `yaml:"react"`
+		Pin        Access    `yaml:"pin"`
 		Origins    []string  `yaml:"origins"`
 		Retention  struct {
 			MaxAge    time.Duration `yaml:"max_age"`
@@ -198,6 +201,11 @@ func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
 			default:
 				key.Public, err = ParsePEM(k.PublicKey)
 			}
+			if err == nil && !k.Boards.IsZero() {
+				if err = k.Boards.Decode(&key.Boards); err == nil && len(key.Boards) == 0 {
+					err = errors.New("boards has none in it: leave it out for all of the tenant")
+				}
+			}
 			if err != nil {
 				return nil, fmt.Errorf("key %q: %w", k.Kid, err)
 			}
@@ -213,7 +221,7 @@ func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
 	for _, d := range doc.Boards {
 		b := &Board{
 			ID: d.ID, Tenant: d.Tenant, Preset: d.Preset, Anonymity: d.Anonymity,
-			PublicRead: d.PublicRead, UserIDs: d.UserIDs, Write: d.Write, React: d.React, Origins: d.Origins,
+			PublicRead: d.PublicRead, UserIDs: d.UserIDs, Write: d.Write, React: d.React, Pin: d.Pin, Origins: d.Origins,
 			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation, Files: d.Files,
 			Access: d.Access, MemberRooms: d.MemberRooms, Direct: d.Direct,
 			Notifications: d.Notifications, Content: d.Content, Guard: d.Guard,

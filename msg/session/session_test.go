@@ -152,7 +152,11 @@ func TestUserToken(t *testing.T) {
 		"ed": key("ed", "acme", "EdDSA", edPub), "ec": key("ec", "acme", "ES256", &ec.PublicKey),
 		"rs": key("rs", "acme", "RS256", &rs.PublicKey), "hs": key("hs", "acme", "HS256", hs),
 		"other": key("other", "umbrella", "HS256", hs),
+		"for x": key("for x", "acme", "HS256", hs), "for y": key("for y", "acme", "HS256", hs), "for x-": key("for x-", "acme", "HS256", hs),
 	}}
+	dir.keys["for x"].Boards = []string{"y", "x"}
+	dir.keys["for y"].Boards = []string{"y"}
+	dir.keys["for x-"].Boards = []string{"x-*"}
 	i := issuer1(t, dir, secretA)
 	b := board("x", directory.AnonymityOff)
 
@@ -183,6 +187,7 @@ func TestUserToken(t *testing.T) {
 		sign(jwt.SigningMethodES256, "ec", ec, claims("board", "x")),
 		sign(jwt.SigningMethodRS256, "rs", rs, claims()),
 		sign(jwt.SigningMethodHS256, "hs", hs, claims()),
+		sign(jwt.SigningMethodHS256, "for x", hs, claims()),
 	} {
 		_, s, err := i.Open(t.Context(), b, OpenRequest{UserToken: tok, Seed: "ignored", Name: "ignored"})
 		if err != nil {
@@ -202,26 +207,44 @@ func TestUserToken(t *testing.T) {
 		tok  string
 		want error
 	}{
-		"unknown kid":    {sign(jwt.SigningMethodHS256, "nope", hs, claims()), ErrUnauthenticated},
-		"public as hmac": {sign(jwt.SigningMethodHS256, "ed", []byte(edPub), claims()), ErrUnauthenticated},
-		"public as DER":  {sign(jwt.SigningMethodHS256, "rs", der, claims()), ErrUnauthenticated},
-		"public as PEM":  {sign(jwt.SigningMethodHS256, "rs", pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}), claims()), ErrUnauthenticated},
-		"another key":    {sign(jwt.SigningMethodRS256, "ed", rs, claims()), ErrUnauthenticated},
-		"no exp":         {sign(jwt.SigningMethodHS256, "hs", hs, claims("exp", nil)), ErrUnauthenticated},
-		"expired":        {sign(jwt.SigningMethodHS256, "hs", hs, claims("exp", time.Now().Add(-time.Hour).Unix())), ErrUnauthenticated},
-		"no sub":         {sign(jwt.SigningMethodHS256, "hs", hs, claims("sub", nil)), ErrUnauthenticated},
-		"none":           {sign(jwt.SigningMethodNone, "hs", jwt.UnsafeAllowNoneSignatureType, claims()), ErrUnauthenticated},
-		"another board":  {sign(jwt.SigningMethodHS256, "hs", hs, claims("board", "y")), ErrForbidden},
-		"another tenant": {sign(jwt.SigningMethodHS256, "other", hs, claims()), ErrForbidden},
-		"not a jwt":      {"xxx", ErrUnauthenticated},
+		"unknown kid":           {sign(jwt.SigningMethodHS256, "nope", hs, claims()), ErrUnauthenticated},
+		"public as hmac":        {sign(jwt.SigningMethodHS256, "ed", []byte(edPub), claims()), ErrUnauthenticated},
+		"public as DER":         {sign(jwt.SigningMethodHS256, "rs", der, claims()), ErrUnauthenticated},
+		"public as PEM":         {sign(jwt.SigningMethodHS256, "rs", pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}), claims()), ErrUnauthenticated},
+		"another key":           {sign(jwt.SigningMethodRS256, "ed", rs, claims()), ErrUnauthenticated},
+		"no exp":                {sign(jwt.SigningMethodHS256, "hs", hs, claims("exp", nil)), ErrUnauthenticated},
+		"expired":               {sign(jwt.SigningMethodHS256, "hs", hs, claims("exp", time.Now().Add(-time.Hour).Unix())), ErrUnauthenticated},
+		"no sub":                {sign(jwt.SigningMethodHS256, "hs", hs, claims("sub", nil)), ErrUnauthenticated},
+		"none":                  {sign(jwt.SigningMethodNone, "hs", jwt.UnsafeAllowNoneSignatureType, claims()), ErrUnauthenticated},
+		"another board":         {sign(jwt.SigningMethodHS256, "hs", hs, claims("board", "y")), ErrForbidden},
+		"key of another board":  {sign(jwt.SigningMethodHS256, "for y", hs, claims()), ErrUnauthenticated},
+		"and the claim says x":  {sign(jwt.SigningMethodHS256, "for y", hs, claims("board", "x")), ErrUnauthenticated},
+		"key of others by name": {sign(jwt.SigningMethodHS256, "for x-", hs, claims()), ErrUnauthenticated},
+		"another tenant":        {sign(jwt.SigningMethodHS256, "other", hs, claims()), ErrForbidden},
+		"not a jwt":             {"xxx", ErrUnauthenticated},
 	} {
 		if _, _, err := i.Open(t.Context(), b, OpenRequest{UserToken: tt.tok}); !errors.Is(err, tt.want) {
 			t.Errorf("%s: want %v, got %v", name, tt.want, err)
 		}
 	}
 
+	// A key that is held to other boards leaves the sessions there are.
+	req := OpenRequest{UserToken: sign(jwt.SigningMethodHS256, "for x", hs, claims())}
+	before, _, err := i.Open(t.Context(), b, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir.keys["for x"].Boards = []string{"y"}
+	if _, err := i.Verify(before); err != nil {
+		t.Error(err)
+	}
+	req.Session = before
+	if _, _, err := i.Open(t.Context(), b, req); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("renewed: %v", err)
+	}
+
 	dir.down = true
-	_, _, err := issuer1(t, dir, secretA).Open(t.Context(), b, OpenRequest{UserToken: sign(jwt.SigningMethodHS256, "hs", hs, claims())})
+	_, _, err = issuer1(t, dir, secretA).Open(t.Context(), b, OpenRequest{UserToken: sign(jwt.SigningMethodHS256, "hs", hs, claims())})
 	if !errors.Is(err, directory.ErrUnavailable) {
 		t.Errorf("an outage must not look like a refusal: %v", err)
 	}

@@ -193,6 +193,48 @@ func TestRemoteReadsFiles(t *testing.T) {
 	}
 }
 
+func TestRemoteReadsWhoPins(t *testing.T) {
+	for says, want := range map[any]Access{nil: AccessWriters, "": AccessWriters, "writers": AccessWriters, "moderators": AccessModerators, "users": ""} {
+		c := serveControl(t)
+		if says != nil {
+			c.board["pin"] = says
+		}
+		b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID)
+		if want == "" {
+			if !errors.Is(err, ErrUnavailable) {
+				t.Errorf("%v: %v", says, err)
+			}
+		} else if err != nil || b.Pin != want {
+			t.Errorf("%v: %+v %v", says, b, err)
+		}
+	}
+}
+
+func TestRemoteReadsTheBoardsOfAKey(t *testing.T) {
+	for name, tc := range map[string]struct {
+		boards     any
+		this, that bool
+	}{
+		"a control plane of before": {nil, true, true},
+		"a key of all":              {[]string{}, true, true},
+		"a key of one":              {[]string{boardID}, true, false},
+	} {
+		c := serveControl(t)
+		if tc.boards != nil {
+			c.keys[kidHS]["boards"] = tc.boards
+		}
+		k, err := c.remote(RemoteOptions{}).Key(t.Context(), kidHS)
+		if err != nil || k.Covers(boardID) != tc.this || k.Covers(nobody) != tc.that {
+			t.Errorf("%s: %+v %v", name, k, err)
+		}
+	}
+	c := serveControl(t)
+	c.keys[kidHS]["boards"] = []string{"no board"}
+	if _, err := c.remote(RemoteOptions{}).Key(t.Context(), kidHS); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("a board that is none: %v", err)
+	}
+}
+
 func TestRemoteReadsThePlan(t *testing.T) {
 	for name, tc := range map[string]struct {
 		says       obj

@@ -205,7 +205,7 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	case store.TypeRedaction:
 		ok = q.sess.Allowed(write) || q.sess.Allowed(react)
 	case store.TypePin, store.TypeUnpin:
-		ok = q.sess.Allowed(write) && q.sess.Allowed(directory.AccessWriters)
+		ok = q.sess.Allowed(write) && q.sess.Allowed(q.board.Pin)
 	case store.TypeVote:
 		ok = q.sess.Allowed(react)
 	default:

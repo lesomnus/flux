@@ -152,7 +152,7 @@ func (s *Server) sessionAnswer(ctx context.Context, b *directory.Board, token st
 		"participant": asSelf(b, sess.Participant),
 		"can_write":   sess.CanWrite,
 		"board": map[string]any{
-			"id": b.ID, "preset": b.Preset, "write": b.Write, "react": b.React,
+			"id": b.ID, "preset": b.Preset, "write": b.Write, "react": b.React, "pin": b.Pin,
 			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence, "room_list": b.Features.RoomList, "search": b.Features.Search, "files": s.takesFiles(b), "notifications": b.Features.Notifications},
 			"files":    s.filePolicy(b, sess.Allowed),
 			"access":   b.Access, "member_rooms": memberRoomsFor(b, sess), "direct": directFor(b, sess),

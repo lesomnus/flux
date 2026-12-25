@@ -186,6 +186,42 @@ func TestRoomLists(t *testing.T) {
 	}
 }
 
+func TestPinningByModerators(t *testing.T) {
+	e := start(t, 0)
+	w, mod := e.user("staffed", "w", "writer"), e.user("staffed", "m", "moderator")
+	path := roomPath("staffed", "r")
+	id := e.say(w, "staffed", "r", message("hello"))["id"]
+	may := func(token string) any { return e.want(200, "GET", path, token, nil)["can_pin"] }
+	if may(w) != false || may(mod) != true {
+		t.Error("can_pin")
+	}
+	e.want(403, "POST", path+"/events", w, related("m.pin", id))
+	s := e.join(w, "staffed", "r")
+	s.send(obj{"op": "send", "ref": "1", "board": "staffed", "room": "r", "event": related("m.pin", id)})
+	if f := s.next("err"); f["code"] != "forbidden" {
+		t.Error(f)
+	}
+	e.say(mod, "staffed", "r", related("m.pin", id))
+	e.want(403, "POST", path+"/events", w, related("m.unpin", id))
+
+	// The role may be granted for the room alone.
+	who, room := session.ParticipantID(e.tenant, session.KindUser, "w"), "r"
+	if _, err := e.api.Store.PutGrant(t.Context(), e.tenant, store.Grant{Participant: who, Role: "moderator", Board: "staffed", Room: &room, CreatedBy: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	e.api.Store.ForgetStanding(e.tenant, who)
+	if may(w) != true {
+		t.Error("a role of the room does not count")
+	}
+	e.say(w, "staffed", "r", related("m.unpin", id))
+
+	for board, want := range map[string]string{"staffed": "moderators", "chat": "writers"} {
+		if b := e.want(200, "POST", "/v1/session", "", obj{"board": board})["board"].(obj); b["pin"] != want {
+			t.Errorf("%s: %v", board, b["pin"])
+		}
+	}
+}
+
 func TestPinning(t *testing.T) {
 	e := start(t, 0)
 	w, a := e.user("open", "w", "writer"), e.anon("open", "a")

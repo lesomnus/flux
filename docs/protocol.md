@@ -34,7 +34,7 @@ POST /v1/session
 { "token": "...", "expires_at": "...", "expires_in": 3600,
   "participant": { "id": "p_...", "kind": "anon" | "user", "name": "...", "roles": [] },
   "can_write": true,
-  "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...",
+  "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...", "pin": "writers" | "moderators",
              "features": { "typing": true, "presence": true, "room_list": false, "search": false, "files": true, "notifications": false },
              "files": { "max_bytes": 10485760, "max_count": 10, "types": ["image/*", "application/pdf"] },
              "access": "open" | "members", "member_rooms": { "max": 20 },
@@ -57,7 +57,8 @@ POST /v1/session
   the user token says.
 
 - `user_token` wins over `seed` when both are given. A `user_token` that does not
-  verify is 401; one good for another board or another tenant is 403.
+  verify is 401, as is one whose key is not for the board; one that says itself that it is for
+  another board, or is of another tenant, is 403.
 - `can_write` answers for the board's own policy. A room may override it, so what
   a room allows is in `GET R`.
 - `content` says what messages of the board may have in them:
@@ -134,6 +135,11 @@ for any. Both calls count against the address like opening a session.
 finds the key, and the key finds the tenant: a tenant named inside the token is
 never read. Algorithms: `EdDSA`, `ES256`, `RS256`, `HS256`.
 
+A key signs users in to every board of its tenant, or to some alone if it was registered so
+([msg.md](msg.md#managing-boards-in-git)). On any other board its tokens are `unauthenticated`,
+whatever they claim, when a session is opened and when it is renewed. A key signs nothing but user
+tokens: `/v1/admin` takes credentials of its own (section 9).
+
 | claim | |
 | --- | --- |
 | `sub` | required; the site's own user id. One participant per (tenant, sub), on every board |
@@ -159,7 +165,9 @@ room is `write: writers` with `react: anyone`. A moderator may redact anybody's
 event; everybody else only their own.
 
 `m.pin` and `m.unpin` take the role `writer` or `moderator` whatever the policy is, and
-that the participant may write in the room.
+that the participant may write in the room. A board with `pin: moderators` takes `moderator` alone for
+them; the default is `writers`, and no room overrides it. `can_pin` in `GET R` is what comes of it for
+the caller, and `pin` in the session's answer is the setting; a server that does not send it has `writers`.
 
 ## 4. Events
 

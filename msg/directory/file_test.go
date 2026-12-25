@@ -85,6 +85,8 @@ func TestFileRefuses(t *testing.T) {
 		"unknown tenant": "boards: [{id: a, tenant: x}]",
 		"bad access":     base + "  - {id: x, tenant: acme, write: nobody}",
 		"twice":          base + "  - {id: talk, tenant: acme}",
+		"bad pin":        base + "  - {id: x, tenant: acme, pin: anyone}",
+		"not to write":   base + "  - {id: x, tenant: acme, write: moderators}",
 		"bad rate":       base + "  - {id: x, tenant: acme, limits: {room: fast}}",
 		"bad origin":     base + "  - {id: x, tenant: acme, origins: [example.com]}",
 	} {
@@ -160,6 +162,46 @@ func TestKeys(t *testing.T) {
 	for name, s := range bad {
 		if _, err := parse([]byte(s)); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestPin(t *testing.T) {
+	s, err := parse([]byte(base + "  - {id: staffed, tenant: acme, pin: moderators}\n  - {id: said, tenant: acme, pin: writers}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]Access{"notes": AccessWriters, "said": AccessWriters, "staffed": AccessModerators} {
+		if got := s.boards[id].Pin; got != want {
+			t.Errorf("%s: %q", id, got)
+		}
+	}
+}
+
+func TestBoardsOfAKey(t *testing.T) {
+	const doc = "tenants:\n  - id: a\n    secret: 0123456789abcdef\n    keys:\n      - kid: k\n        alg: HS256\n        secret: 01234567890123456789012345678901\n        %s\n"
+	for boards, want := range map[string][2]string{ // what is covered, and what is not
+		"":                              {"poster poster-a other", ""},
+		"boards: [poster]":              {"poster", "poster-a poste other"},
+		"boards: [poster-*, helpdesk]":  {"poster-a poster- helpdesk", "poster helpdesk-2 other"},
+		"boards:\n          - poster-*": {"poster-a", "poster"},
+	} {
+		s, err := parse(fmt.Appendf(nil, doc, boards))
+		if err != nil {
+			t.Fatal(boards, err)
+		}
+		for i, ids := range want {
+			for _, id := range strings.Fields(ids) {
+				if s.keys["k"].Covers(id) != (i == 0) {
+					t.Errorf("%q: %s", boards, id)
+				}
+			}
+		}
+	}
+	// None of them may be taken for a key of all boards.
+	for _, boards := range []string{"boards:", "boards: []", "boards: ~", `boards: [""]`, `boards: ["*"]`, `boards: ["a*b"]`, `boards: ["a**"]`, "boards: [a b]", "boards: {a: b}"} {
+		if _, err := parse(fmt.Appendf(nil, doc, boards)); err == nil {
+			t.Errorf("%q: accepted", boards)
 		}
 	}
 }

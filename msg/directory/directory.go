@@ -62,6 +62,9 @@ const (
 	AccessWriters Access = "writers"
 )
 
+// AccessModerators is for [Board.Pin] alone, and not [Access.Valid] elsewhere.
+const AccessModerators Access = "moderators"
+
 func (a Access) Valid() bool {
 	return a == AccessAnyone || a == AccessUsers || a == AccessWriters
 }
@@ -98,6 +101,8 @@ type Board struct {
 	UserIDs bool
 	Write   Access
 	React   Access
+	// Pin is who may pin, of those who may write: writers or moderators.
+	Pin Access
 	// Origins are the web origins that may use the board; empty means any.
 	Origins    []string
 	Retention  Retention
@@ -211,6 +216,9 @@ type Key struct {
 	// Public is what a signature is verified with: an [ed25519.PublicKey], an
 	// [*ecdsa.PublicKey], an [*rsa.PublicKey], or the []byte shared secret of HS256.
 	Public crypto.PublicKey
+	// Boards are the ids of the boards that the key signs users in to. One that ends with
+	// a `*` is of all that begin with what is before it. None is every board of the tenant.
+	Boards []string
 }
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -228,6 +236,7 @@ func (b *Board) Normalize() error {
 	def(&b.Anonymity, AnonymityBoard)
 	def(&b.Write, AccessAnyone)
 	def(&b.React, AccessAnyone)
+	def(&b.Pin, AccessWriters)
 
 	switch b.Preset {
 	case PresetComments, PresetChat:
@@ -244,6 +253,9 @@ func (b *Board) Normalize() error {
 	}
 	if !b.React.Valid() {
 		return fmt.Errorf("board %q: unknown react %q", b.ID, b.React)
+	}
+	if b.Pin != AccessWriters && b.Pin != AccessModerators {
+		return fmt.Errorf("board %q: pin is for writers or moderators, not %q", b.ID, b.Pin)
 	}
 	origins := make([]string, len(b.Origins))
 	for i, o := range b.Origins {

@@ -246,6 +246,7 @@ func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 		UserIDs    bool      `json:"userIds"`
 		Write      Access    `json:"write"`
 		React      Access    `json:"react"`
+		Pin        Access    `json:"pin"` // absent from a control plane that has none
 		Origins    []string  `json:"origins"`
 		Retention  struct {
 			MaxAgeSeconds int64 `json:"maxAgeSeconds"`
@@ -319,7 +320,7 @@ func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 	}
 	b := &Board{
 		ID: a.ID, Tenant: a.Tenant, Preset: a.Preset, Anonymity: a.Anonymity, PublicRead: a.PublicRead, UserIDs: a.UserIDs,
-		Write: a.Write, React: a.React, Origins: a.Origins,
+		Write: a.Write, React: a.React, Pin: a.Pin, Origins: a.Origins,
 		Retention: Retention{
 			MaxAge:    time.Duration(a.Retention.MaxAgeSeconds) * time.Second,
 			MaxEvents: a.Retention.MaxEvents, MaxBytes: a.Retention.MaxBytes,
@@ -381,11 +382,13 @@ func (r *Remote) readKey(kid string, raw []byte) (*Key, error) {
 		Alg       string `json:"alg"`
 		PublicKey string `json:"publicKey"`
 		Secret    []byte `json:"secret"`
+		// Empty, and absent from a control plane that has none, is every board of the tenant.
+		Boards []string `json:"boards"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return nil, r.odd("GetKey", kid, err)
 	}
-	k := &Key{ID: a.Kid, Tenant: a.Tenant, Alg: a.Alg}
+	k := &Key{ID: a.Kid, Tenant: a.Tenant, Alg: a.Alg, Boards: a.Boards}
 	var err error
 	if a.Alg == "HS256" {
 		k.Public = a.Secret

@@ -6,6 +6,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | limit | default | checked | how far off |
 | --- | --- | --- | --- |
 | life of a session | 1 h | when a call comes and by a timer on a socket | policy and origins are read anew on each call, but roles and names in a user token, and the end of it or its key, are noticed only at renewal, up to 1 h later |
+| `boards` of a key | every board of the tenant | when a session is opened or renewed | exact there. A session that was opened before the key was held to other boards goes on until it ends, up to 1 h later, its socket too. Whether there is a board by each name is not checked |
 | clocks of sites | 30 s | when a user token is verified | a token is good for 30 s after its `exp` |
 | strength of a seed | none | not checked | whoever guesses a seed is that participant; use 128 random bits |
 | directory file, and the files with its secrets | read every 5 s | each server on its own | a change is in effect up to 5 s later, in a ConfigMap or a Secret a minute or two later, and not on all servers at the same moment; turning presence on or off waits until the room has no sockets on a server |

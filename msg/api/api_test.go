@@ -83,11 +83,14 @@ func startWith(t *testing.T, ttl time.Duration, tenant string, b *flakyBus) *env
 tenants:
   - id: %[1]s
     secret: 0123456789abcdef
-    keys: [{kid: k1, alg: HS256, secret: "%[2]s"}]
+    keys:
+      - {kid: k1, alg: HS256, secret: "%[2]s"}
+      - {kid: of-news, alg: HS256, secret: "%[2]s", boards: [news, lob*]}
 boards:
   - {id: chat, tenant: %[1]s, preset: chat}
   - {id: open, tenant: %[1]s, public_read: true}
   - {id: lobby, tenant: %[1]s, preset: chat, public_read: true, features: {room_list: true}}
+  - {id: staffed, tenant: %[1]s, pin: moderators}
   - {id: news, tenant: %[1]s, write: writers}
   - {id: found, tenant: %[1]s, public_read: true, features: {search: true}}
   - {id: closed, tenant: %[1]s, features: {search: true}}
@@ -171,16 +174,23 @@ func (e *env) anon(board, seed string) string {
 	return e.want(200, "POST", "/v1/session", "", obj{"board": board, "seed": seed})["token"].(string)
 }
 
-func (e *env) user(board, sub string, roles ...string) string {
+// userToken is what the site signs with one of its keys.
+func (e *env) userToken(kid, sub string, roles ...string) string {
 	e.Helper()
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"sub": sub, "name": sub, "roles": roles, "exp": time.Now().Add(time.Minute).Unix(),
 	})
-	tok.Header["kid"] = "k1"
+	tok.Header["kid"] = kid
 	s, err := tok.SignedString([]byte(userSecret))
 	if err != nil {
 		e.Fatal(err)
 	}
+	return s
+}
+
+func (e *env) user(board, sub string, roles ...string) string {
+	e.Helper()
+	s := e.userToken("k1", sub, roles...)
 	out := e.want(200, "POST", "/v1/session", "", obj{"board": board, "user_token": s})
 	if p := out["participant"].(obj); p["kind"] != "user" || p["name"] != sub {
 		e.Fatalf("participant %v", p)
@@ -267,6 +277,37 @@ func TestHTTP(t *testing.T) {
 	e.want(404, "GET", roomPath("nope", "x"), a, nil)
 	e.want(400, "GET", roomPath("chat", strings.Repeat("x", 201)), a, nil)
 	e.want(200, "GET", "/healthz", "", nil)
+}
+
+func TestAKeyOfSomeBoards(t *testing.T) {
+	e := start(t, 0)
+	open := func(status int, board, kid, before string) obj {
+		t.Helper()
+		return e.want(status, "POST", "/v1/session", "", obj{"board": board, "user_token": e.userToken(kid, "u"), "session": before})
+	}
+	news := open(200, "news", "of-news", "")["token"].(string)
+	open(200, "lobby", "of-news", "")
+	if out := open(401, "chat", "of-news", "")["error"].(obj); out["code"] != "unauthenticated" {
+		t.Error(out)
+	}
+	// Nor with a session: one of a board that the key is for is good there alone, and one
+	// that another key opened is not carried on by this.
+	open(401, "chat", "of-news", news)
+	open(401, "chat", "of-news", open(200, "chat", "k1", "")["token"].(string))
+	e.want(403, "GET", roomPath("chat", "r"), news, nil)
+	e.want(403, "POST", roomPath("chat", "r")+"/events", news, message("x"))
+	s := e.dial()
+	s.send(obj{"op": "hello", "token": news})
+	s.next("ready")
+	s.send(obj{"op": "sub", "board": "chat", "room": "r"})
+	if f := s.next("err"); f["code"] != "forbidden" {
+		t.Error(f)
+	}
+	// It is no credential of staff either, whatever boards it is for.
+	for _, kid := range []string{"k1", "of-news"} {
+		e.want(401, "GET", "/v1/admin/me", e.userToken(kid, "u", "moderator"), nil)
+		e.want(401, "GET", roomPath("news", "r"), e.userToken(kid, "u"), nil)
+	}
 }
 
 func TestPolicy(t *testing.T) {
