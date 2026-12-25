@@ -1,0 +1,67 @@
+edition = "2023";
+
+package flux;
+
+import "flux/payday/tenant.proto";
+import "google/protobuf/timestamp.proto";
+import "orm.proto";
+import "payday.proto";
+
+option features.field_presence = IMPLICIT;
+option go_package = "github.com/lesomnus/flux/control";
+
+// What a billing service gave each tenant is copied into this database, and read
+// where it decides something (docs/billing.md).
+option (payday.app) = {
+  entitlements: {domain: 11}
+};
+
+// TenantUsage is what a tenant uses, as the message server said when it was last
+// asked: what the console holds against a quota, and what is reported of the tenant to
+// the billing service. One row a tenant, written over every few minutes, past the
+// trail; no call reads it as it is.
+message TenantUsage {
+  bytes id = 1 [(orm.field) = {
+    type: TYPE_UUID
+    key: true
+    default: ""
+  }];
+  Tenant tenant = 2 [(orm.edge) = {immutable: true}];
+
+  // The month of UTC that `month_events` are of: `2026-12`.
+  string month = 8;
+  // Messages, reactions, edits and removals alike.
+  int64 month_events = 9;
+
+  // Stored when it was asked.
+  int64 event_bytes = 10;
+  int64 file_bytes = 11;
+
+  // What the billing service was told of the tenant: that it is there, after which its
+  // grants decide what the tenant may do, and that it was closed.
+  google.protobuf.Timestamp date_arrived = 16 [(orm.field) = {nullable: true}];
+  bool told_closed = 17;
+
+  // When the message server answered. Unset when it has not yet.
+  google.protobuf.Timestamp date_read = 18 [(orm.field) = {nullable: true}];
+
+  google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
+  google.protobuf.Timestamp date_created = 15 [(orm.field) = {
+    immutable: true
+    default: ""
+  }];
+
+  option (orm.message) = {
+    rpc: {}
+    indexes: [{
+      name: "of"
+      refs: [{name: "tenant", number: 2}]
+      unique: true
+    }]
+  };
+  option (payday.entity) = {
+    domain: 10
+    erase: {hard: {}}
+    trail: {off: {why: "a reading of what the message server counts, taken anew every few minutes; nobody decided anything"}}
+  };
+}

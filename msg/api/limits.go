@@ -71,8 +71,13 @@ func limited(what string, wait time.Duration) error {
 	}
 }
 
-// limitSend takes a token of the participant and one of the room.
+// limitSend takes a token of the participant and one of the room. On a board that is
+// restricted there are none.
 func (s *Server) limitSend(q *request, typ string) error {
+	if err := refuseRestricted(q.board, typ); err != nil {
+		s.metrics.refused.Inc("restricted")
+		return err
+	}
 	limits := &q.board.Limits
 	who := participantKey{q.key.Tenant, q.key.Board, q.participant().ID}
 	if wait, ok := s.limits.participants.Allow(who, limits.Participant); !ok {

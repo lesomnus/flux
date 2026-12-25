@@ -66,7 +66,8 @@ type refused struct {
 	Until *time.Time `json:"until"`
 }
 
-// refusedIn is nil for who is neither banned nor muted in the room.
+// refusedIn is nil for who is neither banned nor muted in the room. That the
+// board is restricted is not said here: a client of before it would not know the word.
 func (s *Server) refusedIn(ctx context.Context, q *request) (*refused, error) {
 	p := q.participant()
 	if p == nil {
@@ -170,7 +171,7 @@ func (s *Server) withGrants(ctx context.Context, b *directory.Board, sess *sessi
 
 // rights is what the caller may do in the room now.
 func (s *Server) rights(ctx context.Context, q *request, room *store.Room) (write, react bool, err error) {
-	if q.participant() == nil || room.Closed {
+	if q.participant() == nil || room.Closed || q.board.Restricted != "" {
 		return false, false, nil
 	}
 	in, err := s.admit(ctx, q)

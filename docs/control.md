@@ -98,6 +98,8 @@ tenant's row is `NotFound`.
   the secret and answers it once. The HMAC key is the bytes of that text, the
   `fxs_` with them. A key's material never changes: to rotate, issue another,
   deploy it, erase the old.
+- **Entitlement** and **TenantUsage**: what levyan granted a tenant, copied, and what the
+  tenant used when it was last asked ([billing.md](billing.md)). Nobody writes them by hand.
 - **TenantSecret**: what anonymous participants are derived with, 32 random bytes
   made with the tenant. No answer to a person holds it, the operator included.
   `TenantSecretService/Rotate {tenant}` replaces it and is the operator's alone:
@@ -113,6 +115,17 @@ last header the answer is a 404 that says there is no such route.** JSON is
 protobuf's: `camelCase` names, `bytes` in base64 (so `id` is the 16 bytes of the
 UUID in base64), 64-bit integers as strings, times in RFC 3339. An error is
 `{"code": "not_found", "message": "…"}` with the HTTP status of the code.
+
+## Billing
+
+flux charges nobody and has no plans of its own. Where `billing.levyan` is filled in, the control
+plane reports what each tenant uses to [levyan](https://github.com/lesomnus/levyan) and lets it
+do what levyan grants; [billing.md](billing.md) has all of it. **Without it a tenant may do
+everything**, and nobody is asked what it uses.
+
+`BillingService/Get {tenant}` answers a tenant's administrators for their own, and an operator for
+any: what it was granted, what it uses, and from levyan its plan, what the month comes to so far and
+the statements before. `List {limit}`, the operator's, is all tenants, those that need a look first.
 
 ## The directory
 
@@ -151,7 +164,9 @@ strings here, and not base64.
   "limits": {"participant": "", "room": ""},
   "moderation": {"mode": "none", "reports": "anyone", "hideAfter": 0, "maxLinks": 0, "repeat": "off"},
   "anonymousSecret": "I+QY4+nlQy+vGLIi/8tKmXBOwlCqHZvn88xlyBn4GnQ=",
-  "dateUpdated": "2026-12-25T02:31:05.428293Z"
+  "dateUpdated": "2026-12-25T02:31:05.428293Z",
+  "restricted": "",
+  "webhooks": true
 }
 ```
 
@@ -161,11 +176,14 @@ is for the message server's default; `repeat` is never empty. `mode` is `none`,
 `hold_anonymous`, `hold_all` or `hold_links`, and `reports` is `anyone`, `users` or `off`. In `files`, 0, an empty
 list and an empty `upload` are the message server's defaults, as of a board from before there
 were files; `upload` is one of those of `write` otherwise. **`maxBytes` is a string.** `anonymousSecret` is base64 of the bytes that key the HMAC.
+`features` are the board's that are [granted](billing.md#grants) to the tenant. `restricted` is `billing` while
+nothing may be written, and empty otherwise; take any other word as read-only too. `webhooks`
+is whether the tenant has them.
 
 **`GetTenant`** `{"id": "<tenant id>"}`
 
 ```json
-{"id": "01a2ab09-…", "alias": "acme", "anonymousSecret": "I+QY…GnQ="}
+{"id": "01a2ab09-…", "alias": "acme", "anonymousSecret": "I+QY…GnQ=", "restricted": "", "webhooks": true}
 ```
 
 **`GetKey`** `{"kid": "<kid>"}`
@@ -185,7 +203,7 @@ were files; `upload` is one of those of `write` otherwise. **`maxBytes` is a str
 
 What was made, changed or erased at `since` or later, for a cache to drop. For a
 tenant listed, drop its boards and keys as well: it may have been closed, or its
-secret replaced. `all: true` means more than 1000 of a kind changed: drop
+secret replaced, or what it is granted may be another. `all: true` means more than 1000 of a kind changed: drop
 everything. `next` is ten seconds before now, so ids repeat for a few polls.
 
 **`GetStaff`** `{"pass": "fxp_…"}`
@@ -287,4 +305,5 @@ every name; roster's `login.callbacks` adds those as names are added. Then the
 | rotating a tenant's secret | at once | the operator | no going back and no overlap: every anonymous participant is somebody new |
 | a kid | flux's to choose | | a customer cannot bring their own |
 | boards and keys per tenant | none | nobody | |
+| plans and usage | sampled every 5 minutes | one process | see the rows that begin with "plans" in [limits.md](limits.md). A deployment with several processes and `spin.lease: local` samples in each, which costs more and is no less right |
 | the trail | kept forever | | until `audit` in the configuration says otherwise |

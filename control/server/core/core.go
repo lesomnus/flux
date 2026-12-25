@@ -16,19 +16,22 @@ import (
 	"github.com/lesomnus/payday/tx"
 
 	app "github.com/lesomnus/flux/control"
+	"github.com/lesomnus/flux/control/billing"
 )
 
 // Build is the layer. It goes on both stacks: a tenant the deployment makes for
-// itself gets its secret as well.
-func Build(drv dialect.Driver) app.Builder {
+// itself gets its secret as well. The mirror says what a board may turn on, and is nil
+// where nobody bills.
+func Build(drv dialect.Driver, mirror *billing.Mirror) app.Builder {
 	return app.BuilderFunc(func(next app.Server) (app.Server, error) {
-		return Core{app.NewOverlay(next), drv}, nil
+		return Core{app.NewOverlay(next), drv, mirror}, nil
 	})
 }
 
 type Core struct {
 	app.Overlay
-	drv dialect.Driver
+	drv    dialect.Driver
+	mirror *billing.Mirror
 }
 
 // WithDriver puts the layer, and what is under it, in somebody's transaction.
@@ -38,7 +41,7 @@ func (s Core) WithDriver(drv dialect.Driver) (app.Server, error) {
 		return nil, err
 	}
 
-	return Core{app.NewOverlay(next), drv}, nil
+	return Core{app.NewOverlay(next), drv, s.mirror}, nil
 }
 
 func (s Core) atomically(ctx context.Context, f func(next app.Server) error) error {

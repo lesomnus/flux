@@ -21,11 +21,14 @@ import (
 	"github.com/lesomnus/payday/web"
 
 	app "github.com/lesomnus/flux/control"
+	"github.com/lesomnus/flux/control/billing"
 	"github.com/lesomnus/flux/control/internal/ent"
 	entboard "github.com/lesomnus/flux/control/internal/ent/board"
+	"github.com/lesomnus/flux/control/internal/ent/entitlement"
 	entkey "github.com/lesomnus/flux/control/internal/ent/operatorkey"
 	enttenant "github.com/lesomnus/flux/control/internal/ent/tenant"
 	entsecret "github.com/lesomnus/flux/control/internal/ent/tenantsecret"
+	entusage "github.com/lesomnus/flux/control/internal/ent/tenantusage"
 )
 
 const (
@@ -41,8 +44,9 @@ const (
 // between, which is right for one reader: whoever holds the listener's token.
 type directory struct {
 	app.UnimplementedDirectoryServiceServer
-	db   *ent.Client
-	pass *passes
+	db     *ent.Client
+	pass   *passes
+	mirror *billing.Mirror
 }
 
 // Directory is the handler of the directory's own listener: the one service,
@@ -59,7 +63,7 @@ func (s *Server) Directory(ctx context.Context, c DirectoryConfig) (http.Handler
 	}
 	chain := grpcx.Serving(ctx, grpcx.WithDeadline(timeout)).WithUnary(bearing(tokens))
 	g := Stop.NewServer(chain.ServerOptions()...)
-	app.RegisterDirectoryServiceServer(g, &directory{db: s.Ent, pass: newPasses(tokens)})
+	app.RegisterDirectoryServiceServer(g, &directory{db: s.Ent, pass: newPasses(tokens), mirror: s.Mirror})
 
 	return web.New(config.ServerConfig{Http: config.HttpConfig{Addr: c.Addr, AllowWeb: true}}, g)
 }
@@ -132,7 +136,24 @@ func (d *directory) GetTenant(ctx context.Context, req *app.DirectoryGetTenantRe
 		return nil, err
 	}
 
-	return app.DirectoryTenant_builder{Id: t.Id.String(), Alias: t.Alias, AnonymousSecret: secret}.Build(), nil
+	g, err := d.mirror.Gates(ctx, id)
+	if err != nil {
+		return nil, read(err, "tenant")
+	}
+
+	return app.DirectoryTenant_builder{
+		Id: t.Id.String(), Alias: t.Alias, AnonymousSecret: secret,
+		Restricted: restricted(g), Webhooks: g.Webhooks,
+	}.Build(), nil
+}
+
+// restricted is why nothing may be written, or nothing.
+func restricted(g billing.Gates) string {
+	if g.Readonly {
+		return "billing"
+	}
+
+	return ""
 }
 
 func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequest) (*app.DirectoryBoard, error) {
@@ -153,6 +174,14 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		return nil, err
 	}
 
+	// What is not granted is off, whatever the board says: a grant that ends writes no
+	// board anew. Messages that wait go on waiting, since nobody would have looked at
+	// them otherwise.
+	g, err := d.mirror.Gates(ctx, b.TenantId)
+	if err != nil {
+		return nil, read(err, "board")
+	}
+
 	return app.DirectoryBoard_builder{
 		Id:         b.Id.String(),
 		Tenant:     b.TenantId.String(),
@@ -171,8 +200,8 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 			Typing:   b.Features.GetTyping(),
 			Presence: b.Features.GetPresence(),
 			RoomList: b.Features.GetRoomList(),
-			Files:    b.Features.GetFiles(),
-			Search:   b.Features.GetSearch(),
+			Files:    b.Features.GetFiles() && g.Files && !g.Restricted,
+			Search:   b.Features.GetSearch() && g.Search,
 		}.Build(),
 		Limits: app.DirectoryLimits_builder{
 			Participant: b.Limits.GetParticipant(),
@@ -181,6 +210,8 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		Moderation:      moderation(b.Moderation),
 		Files:           files(b.Files),
 		AnonymousSecret: secret,
+		Restricted:      restricted(g),
+		Webhooks:        g.Webhooks,
 		DateUpdated:     timestamppb.New(b.DateUpdated),
 	}.Build(), nil
 }
@@ -292,7 +323,11 @@ func (d *directory) GetChanges(ctx context.Context, req *app.DirectoryGetChanges
 	if err != nil {
 		return nil, read(err, "changes")
 	}
-	if max(len(boards), len(keys), len(tenants), len(secrets)) > changesMax {
+	gates, err := d.gates(ctx, since)
+	if err != nil {
+		return nil, read(err, "changes")
+	}
+	if max(len(boards), len(keys), len(tenants), len(secrets), len(gates)) > changesMax {
 		return app.DirectoryChanges_builder{Next: next, All: true}.Build(), nil
 	}
 
@@ -310,11 +345,46 @@ func (d *directory) GetChanges(ctx context.Context, req *app.DirectoryGetChanges
 	for _, v := range secrets {
 		seen[v.TenantId] = true
 	}
+	for _, id := range gates {
+		seen[id] = true
+	}
 	for id := range seen {
 		o.Tenants = append(o.Tenants, id.String())
 	}
 
 	return o.Build(), nil
+}
+
+// gates are the tenants that may do something else than they might then: a grant was
+// written, began or ended, the last two of which write nothing.
+func (d *directory) gates(ctx context.Context, since time.Time) ([]uuid.UUID, error) {
+	if d.mirror == nil {
+		return nil, nil
+	}
+	now := time.Now()
+	rows, err := d.db.Entitlement.Query().Where(entitlement.Or(
+		entitlement.DateUpdatedGTE(since),
+		entitlement.And(entitlement.DateEffectiveGTE(since), entitlement.DateEffectiveLTE(now)),
+		entitlement.And(entitlement.DateExpiredGTE(since), entitlement.DateExpiredLTE(now)),
+	)).Limit(changesMax + 1).Select(entitlement.FieldTenantId).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	arrived, err := d.db.TenantUsage.Query().Where(entusage.DateArrivedGTE(since)).
+		Limit(changesMax + 1).Select(entusage.FieldTenantId).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	ids := make([]uuid.UUID, 0, len(rows)+len(arrived))
+	for _, v := range rows {
+		ids = append(ids, v.TenantId)
+	}
+	for _, v := range arrived {
+		ids = append(ids, v.TenantId)
+	}
+
+	return ids, nil
 }
 
 func (d *directory) GetStaff(_ context.Context, req *app.DirectoryGetStaffRequest) (*app.DirectoryStaff, error) {

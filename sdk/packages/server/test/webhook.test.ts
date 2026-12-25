@@ -27,7 +27,7 @@ it('takes nothing else', () => {
 	refused({ headers: headers(at, sign(at + 1)) });
 	refused({ headers: headers('soon') });
 	refused({ headers: headers(at - 301) });
-	refused({ headers: headers(at + 301) });
+	refused({ headers: headers(at + 310) }); // not 301: the clock may tick between signing and checking
 	refused({ headers: headers(at - 10), tolerance: 5 });
 	expect(verifyWebhook({ secret, headers: headers(at - 301), body, tolerance: 600 })).toBe(true);
 	expect(() => verifyWebhook({ secret: '', headers: headers(at), body })).toThrow(TypeError);

@@ -198,6 +198,9 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 		return nil, false, refuse("forbidden", "the policy of the room does not allow it")
 	}
 
+	if err := s.limitSend(q, d.Type); err != nil {
+		return nil, false, err
+	}
 	guard, err := s.guardOf(ctx, q.board)
 	if err != nil {
 		return nil, false, err
@@ -209,9 +212,6 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	}
 	if q.shadowed && (d.Type == store.TypePin || d.Type == store.TypeUnpin) {
 		return nil, false, refuse("forbidden", "the policy of the room does not allow it")
-	}
-	if err := s.limitSend(q, d.Type); err != nil {
-		return nil, false, err
 	}
 	from, cause, err := q.participant(), "", s.pace(q, guard, &room, d.Type)
 	if err == nil {

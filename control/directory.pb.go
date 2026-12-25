@@ -438,6 +438,8 @@ type DirectoryBoard struct {
 	xxx_hidden_Limits          *DirectoryLimits       `protobuf:"bytes,14,opt,name=limits"`
 	xxx_hidden_Moderation      *DirectoryModeration   `protobuf:"bytes,15,opt,name=moderation"`
 	xxx_hidden_Files           *DirectoryFiles        `protobuf:"bytes,16,opt,name=files"`
+	xxx_hidden_Restricted      string                 `protobuf:"bytes,17,opt,name=restricted"`
+	xxx_hidden_Webhooks        bool                   `protobuf:"varint,18,opt,name=webhooks"`
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -572,6 +574,20 @@ func (x *DirectoryBoard) GetFiles() *DirectoryFiles {
 	return nil
 }
 
+func (x *DirectoryBoard) GetRestricted() string {
+	if x != nil {
+		return x.xxx_hidden_Restricted
+	}
+	return ""
+}
+
+func (x *DirectoryBoard) GetWebhooks() bool {
+	if x != nil {
+		return x.xxx_hidden_Webhooks
+	}
+	return false
+}
+
 func (x *DirectoryBoard) SetId(v string) {
 	x.xxx_hidden_Id = v
 }
@@ -633,6 +649,14 @@ func (x *DirectoryBoard) SetModeration(v *DirectoryModeration) {
 
 func (x *DirectoryBoard) SetFiles(v *DirectoryFiles) {
 	x.xxx_hidden_Files = v
+}
+
+func (x *DirectoryBoard) SetRestricted(v string) {
+	x.xxx_hidden_Restricted = v
+}
+
+func (x *DirectoryBoard) SetWebhooks(v bool) {
+	x.xxx_hidden_Webhooks = v
 }
 
 func (x *DirectoryBoard) HasRetention() bool {
@@ -723,6 +747,11 @@ type DirectoryBoard_builder struct {
 	Limits          *DirectoryLimits
 	Moderation      *DirectoryModeration
 	Files           *DirectoryFiles
+	// Why nothing may be written to the board now: `billing` when the bill of its tenant
+	// has long gone unpaid. Empty when it may.
+	Restricted string
+	// The tenant's, as DirectoryTenant has it.
+	Webhooks bool
 }
 
 func (b0 DirectoryBoard_builder) Build() *DirectoryBoard {
@@ -744,6 +773,8 @@ func (b0 DirectoryBoard_builder) Build() *DirectoryBoard {
 	x.xxx_hidden_Limits = b.Limits
 	x.xxx_hidden_Moderation = b.Moderation
 	x.xxx_hidden_Files = b.Files
+	x.xxx_hidden_Restricted = b.Restricted
+	x.xxx_hidden_Webhooks = b.Webhooks
 	return m0
 }
 
@@ -1242,6 +1273,8 @@ type DirectoryTenant struct {
 	xxx_hidden_Id              string                 `protobuf:"bytes,1,opt,name=id"`
 	xxx_hidden_Alias           string                 `protobuf:"bytes,2,opt,name=alias"`
 	xxx_hidden_AnonymousSecret []byte                 `protobuf:"bytes,3,opt,name=anonymous_secret,json=anonymousSecret"`
+	xxx_hidden_Restricted      string                 `protobuf:"bytes,4,opt,name=restricted"`
+	xxx_hidden_Webhooks        bool                   `protobuf:"varint,5,opt,name=webhooks"`
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -1292,6 +1325,20 @@ func (x *DirectoryTenant) GetAnonymousSecret() []byte {
 	return nil
 }
 
+func (x *DirectoryTenant) GetRestricted() string {
+	if x != nil {
+		return x.xxx_hidden_Restricted
+	}
+	return ""
+}
+
+func (x *DirectoryTenant) GetWebhooks() bool {
+	if x != nil {
+		return x.xxx_hidden_Webhooks
+	}
+	return false
+}
+
 func (x *DirectoryTenant) SetId(v string) {
 	x.xxx_hidden_Id = v
 }
@@ -1307,6 +1354,14 @@ func (x *DirectoryTenant) SetAnonymousSecret(v []byte) {
 	x.xxx_hidden_AnonymousSecret = v
 }
 
+func (x *DirectoryTenant) SetRestricted(v string) {
+	x.xxx_hidden_Restricted = v
+}
+
+func (x *DirectoryTenant) SetWebhooks(v bool) {
+	x.xxx_hidden_Webhooks = v
+}
+
 type DirectoryTenant_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1314,6 +1369,10 @@ type DirectoryTenant_builder struct {
 	Alias string
 	// What anonymous subjects are derived with.
 	AnonymousSecret []byte
+	// As DirectoryBoard has it.
+	Restricted string
+	// Whether its plan has webhooks. Without, none is added and none is delivered to.
+	Webhooks bool
 }
 
 func (b0 DirectoryTenant_builder) Build() *DirectoryTenant {
@@ -1323,6 +1382,8 @@ func (b0 DirectoryTenant_builder) Build() *DirectoryTenant {
 	x.xxx_hidden_Id = b.Id
 	x.xxx_hidden_Alias = b.Alias
 	x.xxx_hidden_AnonymousSecret = b.AnonymousSecret
+	x.xxx_hidden_Restricted = b.Restricted
+	x.xxx_hidden_Webhooks = b.Webhooks
 	return m0
 }
 
@@ -1664,7 +1725,7 @@ const file_app_directory_proto_rawDesc = "" +
 	"\x19DirectoryGetTenantRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"*\n" +
 	"\x16DirectoryGetKeyRequest\x12\x10\n" +
-	"\x03kid\x18\x01 \x01(\tR\x03kid\"\xc2\x04\n" +
+	"\x03kid\x18\x01 \x01(\tR\x03kid\"\xfe\x04\n" +
 	"\x0eDirectoryBoard\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06tenant\x18\x02 \x01(\tR\x06tenant\x12\x16\n" +
@@ -1684,7 +1745,11 @@ const file_app_directory_proto_rawDesc = "" +
 	"\n" +
 	"moderation\x18\x0f \x01(\v2\x19.flux.DirectoryModerationR\n" +
 	"moderation\x12*\n" +
-	"\x05files\x18\x10 \x01(\v2\x14.flux.DirectoryFilesR\x05files\"G\n" +
+	"\x05files\x18\x10 \x01(\v2\x14.flux.DirectoryFilesR\x05files\x12\x1e\n" +
+	"\n" +
+	"restricted\x18\x11 \x01(\tR\n" +
+	"restricted\x12\x1a\n" +
+	"\bwebhooks\x18\x12 \x01(\bR\bwebhooks\"G\n" +
 	"\x0fDirectoryLimits\x12 \n" +
 	"\vparticipant\x18\x01 \x01(\tR\vparticipant\x12\x12\n" +
 	"\x04room\x18\x02 \x01(\tR\x04room\"\x97\x01\n" +
@@ -1710,11 +1775,15 @@ const file_app_directory_proto_rawDesc = "" +
 	"\tmax_bytes\x18\x01 \x01(\x03R\bmaxBytes\x12\x1b\n" +
 	"\tmax_count\x18\x02 \x01(\rR\bmaxCount\x12\x14\n" +
 	"\x05types\x18\x03 \x03(\tR\x05types\x12\x16\n" +
-	"\x06upload\x18\x04 \x01(\tR\x06upload\"b\n" +
+	"\x06upload\x18\x04 \x01(\tR\x06upload\"\x9e\x01\n" +
 	"\x0fDirectoryTenant\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05alias\x18\x02 \x01(\tR\x05alias\x12)\n" +
-	"\x10anonymous_secret\x18\x03 \x01(\fR\x0fanonymousSecret\"\x81\x01\n" +
+	"\x10anonymous_secret\x18\x03 \x01(\fR\x0fanonymousSecret\x12\x1e\n" +
+	"\n" +
+	"restricted\x18\x04 \x01(\tR\n" +
+	"restricted\x12\x1a\n" +
+	"\bwebhooks\x18\x05 \x01(\bR\bwebhooks\"\x81\x01\n" +
 	"\fDirectoryKey\x12\x10\n" +
 	"\x03kid\x18\x01 \x01(\tR\x03kid\x12\x16\n" +
 	"\x06tenant\x18\x02 \x01(\tR\x06tenant\x12\x10\n" +

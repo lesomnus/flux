@@ -105,6 +105,9 @@ func (s *Server) postFile(w http.ResponseWriter, r *http.Request, q *request) (a
 	if write, _ := policy(q.board, &room); room.Closed || !q.sess.Allowed(write) {
 		return nil, refuse("forbidden", "the policy of the room does not allow it")
 	}
+	if err := refuseRestricted(q.board, store.TypeMessage); err != nil {
+		return nil, err
+	}
 	g, err := s.guardOf(ctx, q.board)
 	if err == nil {
 		err = s.proven(q, g)

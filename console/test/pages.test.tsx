@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BillingFeaturesSchema, BillingStatementSchema, BillingUseSchema } from '../gen/app/billing_pb.js';
 import { Anonymity, FeaturesSchema, OriginsSchema, Who } from '../gen/app/board_pb.js';
 import { uuid } from '../src/api/ids.ts';
 import { Start } from '../src/start.tsx';
@@ -633,5 +634,87 @@ describe('the first steps', () => {
 		});
 		await screen.findByText(/only takes visitors from the sites in its settings/);
 		expect(document.querySelector('flux-comments')).toBeNull();
+	});
+});
+
+describe('billing', () => {
+	const uses = (f: Fakes, used: bigint) => Object.assign(f.standing, { monthEvents: create(BillingUseSchema, { used, quota: 100n }) });
+
+	it('says nothing while all is well', async () => {
+		open('/boards');
+		await screen.findByRole('heading', { name: 'Boards' });
+		expect(screen.queryByText(/limit of your plan/)).toBeNull();
+		expect(screen.getByRole('link', { name: 'Plan and usage' })).toBeTruthy();
+	});
+	it('is not there where nobody bills', async () => {
+		open('/billing', 'admin', (f) => {
+			f.billing = false;
+			f.standing.features = create(BillingFeaturesSchema, {});
+		});
+		await screen.findByText('There is no such page');
+		expect(screen.queryByRole('link', { name: 'Plan and usage' })).toBeNull();
+	});
+	it('tells administrators on every page that they are over, and moderators nothing', async () => {
+		open('/keys', 'admin', (f) => uses(f, 120n));
+		await screen.findByText('You have reached a limit of your plan');
+		expect(screen.getByText(/Events this month: 120%/).textContent).toContain('Nothing is blocked');
+	});
+	it('a moderator has no page of it', async () => {
+		open('/billing', 'moderator', (f) => uses(f, 120n));
+		await screen.findByText('There is no such page');
+		expect(screen.queryByText('You have reached a limit of your plan')).toBeNull();
+	});
+	it('shows what the month comes to and the statements before', async () => {
+		open('/billing', 'admin', (f) => {
+			uses(f, 85n);
+			const month = (total: bigint, id = '') =>
+				create(BillingStatementSchema, { id, currency: 'KRW', zone: 'Asia/Seoul', total, dateStart: { seconds: 1_796_050_800n }, dateEnd: { seconds: 1_798_729_200n }, lines: [{ meter: 'flux.event_bytes', unit: 'By', usage: '1048576.5', included: '0', billable: '1048576.5', amount: String(total) }] });
+			f.bill = { reachable: true, planName: 'Pro', planDesc: 'For a busy site.', current: month(12_300n), statements: [month(4500n, 's1')] };
+		});
+		await screen.findByRole('heading', { name: 'Plan: Pro' });
+		expect(screen.getByRole('meter', { name: 'Events this month' }).getAttribute('aria-valuenow')).toBe('85');
+		expect(screen.getAllByText('₩12,300').length).toBe(2);
+		expect(screen.getAllByText('₩4,500').length).toBe(2);
+		// A month of Seoul, which begins in November in UTC.
+		expect(screen.getByText(/^Dec 1, 2026 – Dec 31, 2026, before tax/)).toBeTruthy();
+		expect(screen.getAllByText('1 MiB').length).toBeGreaterThan(0);
+	});
+	it('shows what flux knows while levyan is away', async () => {
+		open('/billing', 'admin', (f) => {
+			f.bill = { reachable: false };
+			f.standing.readonly = true;
+		});
+		await screen.findByText('Billing cannot be reached');
+		expect(screen.getByText('Your boards are read-only')).toBeTruthy();
+		expect(screen.getByText('What you use')).toBeTruthy();
+		expect(screen.queryByText('Earlier statements')).toBeNull();
+	});
+	it('does not let a board turn on what is not granted, and lets it keep what is on', async () => {
+		const { user } = open(`/boards/${blog}/settings`, 'admin', (f) => {
+			f.standing.features = create(BillingFeaturesSchema, {});
+			if (f.boards[0]) f.boards[0].features = create(FeaturesSchema, { search: true });
+		});
+		await waitFor(() => expect((screen.getByLabelText('Let messages carry files') as HTMLInputElement).disabled).toBe(true));
+		expect(screen.getAllByText('Your plan does not include this.').length).toBe(3);
+		expect((screen.getByLabelText('Hold every message') as HTMLInputElement).disabled).toBe(true);
+		const search = screen.getByLabelText('Search') as HTMLInputElement;
+		await user.click(search);
+		expect([search.checked, search.disabled]).toEqual([false, false]);
+	});
+	it('has no new webhook where none are granted', async () => {
+		open('/webhooks', 'admin', (f) => {
+			f.standing.features = create(BillingFeaturesSchema, {});
+		});
+		await waitFor(() => expect((screen.getByRole('button', { name: 'New webhook' }) as HTMLButtonElement).disabled).toBe(true));
+	});
+	it('shows the operator every tenant, and what to ask of levyan', async () => {
+		open('/accounts', 'operator', (f) => {
+			uses(f, 120n);
+			f.standing.readonly = true;
+		});
+		const row = (await screen.findByRole('link', { name: 'Acme' })).closest('tr') as HTMLElement;
+		expect(within(row).getByText('Read-only')).toBeTruthy();
+		expect(within(row).getByText('Limit reached')).toBeTruthy();
+		expect(screen.getByText(/levyan-admin plan ls flux/)).toBeTruthy();
 	});
 });

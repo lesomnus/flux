@@ -94,10 +94,18 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 		return nil, err
 	}
 
+	if err := s.mayAdd(ctx, req); err != nil {
+		return nil, err
+	}
+
 	return s.BoardServiceServer.Add(ctx, req)
 }
 
 func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*app.Board, error) {
+	if err := s.mayUpdate(ctx, req); err != nil {
+		return nil, err
+	}
+
 	p := app.BoardPatchRequest_builder{Ref: req.GetRef()}.Build()
 	if v := req.GetDateUpdated(); v != nil {
 		p.SetDateUpdated(v)

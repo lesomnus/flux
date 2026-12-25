@@ -66,7 +66,7 @@ export function Start({ transport }: { transport?: Transport }) {
 						const v = await control.staff.pass({});
 						return { pass: v.pass, expires: dateOf(v.dateExpired)?.getTime() ?? 0 };
 					});
-			return { info, me, can: abilities(me), control, admin: info.messageServer ? messageServer(info.messageServer, token) : undefined };
+			return { info, me, can: abilities(me, info), control, admin: info.messageServer ? messageServer(info.messageServer, token) : undefined };
 		} catch (e) {
 			if (failure(e).code !== 'unauthenticated' || !info.signIn) throw e;
 			if (justSignedIn()) return 'nobody';

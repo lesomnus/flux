@@ -186,7 +186,7 @@ type apiError struct {
 	Message string `json:"message"`
 	EventID string `json:"event_id,omitempty"`
 	// Reason says more than Code: why the text of a message is refused, which rate it was,
-	// or that a challenge is to be met.
+	// that a challenge is to be met, or why nothing may be written, when it is "restricted".
 	Reason string `json:"reason,omitempty"`
 	// Until is when a ban or a mute ends, if it does.
 	Until *time.Time `json:"until,omitempty"`
@@ -204,6 +204,7 @@ var statuses = map[string]int{
 	"forbidden":       http.StatusForbidden,
 	"banned":          http.StatusForbidden,
 	"muted":           http.StatusForbidden,
+	"restricted":      http.StatusForbidden,
 	"not_found":       http.StatusNotFound,
 	"already":         http.StatusConflict,
 	"too_large":       http.StatusRequestEntityTooLarge,
