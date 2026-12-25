@@ -41,6 +41,7 @@ their convenience: the two servers refuse it in any case.
 | Participants | find one by name, by participant id or by the site's own user id; what they wrote, their bans and roles. The page of a user id is there before they ever wrote. Export what there is about them, or erase it |
 | Bans and mutes | make one for all boards, a board or a room, with an end or without; lift it |
 | Roles | give or take away writer and moderator, by participant or by the site's own user id |
+| Analytics | messages, people, replies, reactions, connections by day, when in the week messages are written, what waited, was reported or removed, the busiest rooms and the users who wrote the most: of all boards, and on a board's own page of that board. 7, 30 or 90 days, or a year. Every chart has a table, and each part is saved as CSV ([analytics.md](analytics.md)) |
 | Usage | events, active participants and bytes a day, and totals by board, those of files apart |
 | Plan and usage | only where tenants are [billed](billing.md): the plan, use against its limits, what the month comes to so far, the statements before, payments that failed and what follows. From 80 % of a limit, and while a bill is unpaid, a notice is on every page. What is not in the plan is switched off in the board's settings |
 | Staff log | who did what at the message server |
@@ -63,6 +64,7 @@ and reopen rooms.
 ![Search](console/search.png)
 ![Waiting messages](console/held.png)
 ![Reports](console/reports.png)
+![Analytics](console/analytics.png)
 ![Usage](console/usage.png)
 ![Plan and usage](console/billing.png)
 
@@ -98,6 +100,7 @@ An operator is of the tenant `roster.operator` names (docs/control.md).
 | Tenants | every customer with what it stores and when it was last active, marked when it has reached a limit or a bill is unpaid |
 | Billing of tenants | only where they are billed: use and state of all, those that need a look first, and the commands with which prices, plans and payers are set at levyan |
 | A tenant | its usage and state; close and reopen it; replace the secret anonymous identities come from; remove all of its messages; and all of the screens above, for that tenant |
+| Activity of tenants | the tenants with the most messages, and the analytics of all of them together |
 | Usage and servers | usage of the deployment, the figures of the message server that answered, and what the control plane was configured with |
 
 ![A tenant](console/tenant.png)
@@ -202,6 +205,7 @@ cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool 
 | a change of a board | the control plane has it at once, the message server when its copy is read again (docs/msg.md) |
 | a role taken away at roster | the pass works for up to 5 minutes more |
 | usage | about 10 seconds behind; days are of UTC |
+| analytics | a minute or two behind, and the page says up to when; days and hours are of UTC. The lists show 20, and the CSV has those 20. The rest is in [analytics.md](analytics.md) |
 | plan and usage | use as the control plane last read it, minutes behind ([limits.md](limits.md), the rows that begin with "billing"); amounts are asked of levyan when the page is opened. The notice is asked for once a minute |
 | billing of tenants | the 1,000 that need a look most |
 | the figures of a server | of the one that answered. Several servers are not added up |
@@ -217,7 +221,8 @@ cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool 
 | search | what waits, was hidden or was removed is not found; a page may be short with more to come. The rest is in [search.md](search.md) |
 | the script of the tag | loaded from the console by the snippet. It is asked for again on each page (`no-cache`, answered 304), and comments are missing while the control plane is away |
 | trying a board out | leaves a room `try-it` with what was written. It cannot be sent where the board does not allow the console's address or anonymous writing |
-| change history | which settings, not from what to what |
+| change history | which settings, not from what to what. Of the plan it says that a grant changed or ended, one line for each, and not which: the trail does not keep that. Plan and usage shows what is granted now |
+| notifications of a board | whether the message server can send push messages (`FLUX_PUSH_CONTACT`) is not known here; the page says that it has to be set |
 | what waits on a deleted board | stays in the list until it is decided on or 30 days old |
 
 ## Not here
