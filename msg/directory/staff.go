@@ -52,6 +52,7 @@ func (m staffTokens) add(d staffDoc, c *admin.Caller) error {
 	if m[sum] != nil {
 		return fmt.Errorf("staff %q: the token is another's too", d.Name)
 	}
+	c.Name = d.Name
 	m[sum] = c
 	return nil
 }

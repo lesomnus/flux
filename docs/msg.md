@@ -311,7 +311,8 @@ over 1,000,000 rooms takes 100 minutes with the defaults. One visit removes at m
 100 batches from a room. The other servers find the sweep taken and skip their turn.
 Each server has a circle of its own.
 
-- The rooms of a board that is not in the directory are left as they are.
+- The rooms of a board that is not in the directory are left as they are. What waits for staff
+  there is dropped after an hour, by servers and not by `flux sweep`.
 - `max_events` counts seqs, so reactions, edits and redactions as well as messages.
 - `max_bytes` counts `body` and `content` as sent, the redacted and the replaced ones
   included. Rows and indexes come on top, a few hundred bytes for each event.

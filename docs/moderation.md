@@ -51,7 +51,7 @@ who find it in the queue and approve or reject it, one or up to 100 at a time.
 - **Approve**: it is published at that moment, at the end of the conversation, not where
   it would have been when it was written.
 - **Reject**: its text and its files are erased. The writer sees that it was removed, not why.
-- Do nothing for 30 days, and it is dropped.
+- Do nothing for 30 days, and it is dropped. So is what waits on a board that you delete.
 
 An edit waits as well, or somebody could write something harmless and change it later.
 Until you approve it everybody sees the old text.

@@ -164,3 +164,58 @@ func TestRunTwice(t *testing.T) {
 	cancel()
 	wg.Wait()
 }
+
+// moody is a directory that says one thing or another of every board.
+type moody struct {
+	boards
+	err error
+}
+
+func (d *moody) Board(ctx context.Context, id string) (*directory.Board, error) {
+	if d.err != nil {
+		return nil, d.err
+	}
+	return d.boards.Board(ctx, id)
+}
+
+func TestHeldOfGoneBoards(t *testing.T) {
+	e := start(t)
+	there, going := e.board(directory.Retention{}), e.board(directory.Retention{})
+	hold := func(board string) {
+		body := "x"
+		if _, _, err := e.st.Hold(t.Context(), store.RoomKey{Tenant: e.tenant, Board: board, Room: "r"},
+			&session.Participant{ID: "p_a", Kind: session.KindAnon},
+			store.Draft{ID: uuid.NewString(), Type: store.TypeMessage, Body: &body}, "policy"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hold(there)
+	hold(going)
+	dir := &moody{boards: e.dir}
+	s := e.sweeper(1)
+	s.Directory, s.Gone = dir, 300*time.Millisecond
+	look := func(want int) {
+		t.Helper()
+		if err := s.dropHeld(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got, _, err := e.st.Held(t.Context(), e.tenant, store.HeldQuery{Limit: 10}); err != nil || len(got) != want {
+			t.Errorf("%d wait, want %d, %v", len(got), want, err)
+		}
+	}
+	look(2)
+	delete(e.dir, going)
+	look(2) // from now on
+	dir.err = directory.ErrUnavailable
+	time.Sleep(350 * time.Millisecond)
+	look(2)
+	dir.err = nil
+	look(2) // an outage is no word of the directory's: anew
+	time.Sleep(350 * time.Millisecond)
+	look(1)
+	// It is somebody else's now, under the same id.
+	e.dir[there] = &directory.Board{ID: there, Tenant: "another"}
+	look(1)
+	time.Sleep(350 * time.Millisecond)
+	look(0)
+}

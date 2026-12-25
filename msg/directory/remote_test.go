@@ -526,9 +526,11 @@ func TestRemoteStaff(t *testing.T) {
 		"fxp_nothing":  staff(true, false, false, in(time.Hour)),
 		"fxp_last_sec": staff(false, true, true, in(-time.Second)),
 	}
+	c.passes["fxp_admin"]["holderAlias"], c.passes["fxp_admin"]["holderName"] = "ann", "Ann Lee"
+	c.passes["fxp_mod"]["holderAlias"] = "moe"
 	for pass, want := range map[string]admin.Caller{
-		"fxp_admin":  {ID: nobody, Tenant: acme, Role: admin.RoleAdmin},
-		"fxp_mod":    {ID: nobody, Tenant: acme, Role: admin.RoleModerator},
+		"fxp_admin":  {ID: nobody, Name: "Ann Lee", Tenant: acme, Role: admin.RoleAdmin},
+		"fxp_mod":    {ID: nobody, Name: "moe", Tenant: acme, Role: admin.RoleModerator},
 		"fxp_op":     {ID: nobody, Operator: true, Role: admin.RoleAdmin},
 		"fxp_op_mod": {ID: nobody, Operator: true, Role: admin.RoleModerator},
 	} {

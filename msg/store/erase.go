@@ -32,7 +32,7 @@ func late(until time.Time) bool { return !until.IsZero() && time.Now().After(unt
 
 // LogStaff writes down what staff did that changed nothing here, or not at once.
 func (s *Store) LogStaff(ctx context.Context, tenant string, a StaffAction) error {
-	_, err := s.pool.Exec(ctx, insertStaffLog, a.args(tenant)...)
+	_, err := s.pool.Exec(ctx, insertStaffLog, a.args(ctx, tenant)...)
 	return err
 }
 

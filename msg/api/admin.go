@@ -138,7 +138,7 @@ func (s *Server) staff(role admin.Role, h staffFunc) http.HandlerFunc {
 			if !caller.Has(role) {
 				return nil, refuse("forbidden", "it takes the role "+string(role))
 			}
-			return h(ctx, &staffCall{Request: r, w: w, caller: caller})
+			return h(store.WithActorName(ctx, caller.Name), &staffCall{Request: r, w: w, caller: caller})
 		}()
 		switch {
 		case err != nil:

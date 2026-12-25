@@ -247,3 +247,22 @@ func (s *socket) other() obj {
 		}
 	}
 }
+
+func TestStaffSeePins(t *testing.T) {
+	e := startAdmin(t)
+	a := e.anon("chat", "a")
+	one, two := e.post("chat", "r", a, "one"), e.post("chat", "r", a, "two")
+	path := adminRoom("chat", "r")
+	if out := e.want(200, "GET", path, e.mod, nil); len(out["pins"].([]any)) != 0 || out["effective"] == nil || out["head_seq"] != 2.0 {
+		t.Error(out)
+	}
+	for _, id := range []string{one, two} {
+		e.want(200, "POST", path+"/events/"+id+"/pin", e.mod, nil)
+	}
+	if out := e.want(200, "GET", path, e.mod, nil); names(out, "pins", "body") != "two one" {
+		t.Error(out["pins"])
+	}
+	if out := e.want(200, "GET", e.of(e.a, "/log"), e.admin, nil); names(out, "log", "by_name") != "moe moe" || names(out, "log", "by") != "staff/moe staff/moe" {
+		t.Error(out)
+	}
+}

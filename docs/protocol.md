@@ -588,7 +588,7 @@ grants and log entries are integers.
 | --- | --- | --- |
 | `GET /v1/admin/me` | moderator | who the credential is |
 | `GET B/rooms` | moderator | `rooms` |
-| `GET B/rooms/{room}` | moderator | a room |
+| `GET B/rooms/{room}` | moderator | a room, and its `pins` |
 | `PATCH B/rooms/{room}` | moderator for `closed`, admin for the rest | the room |
 | `DELETE B/rooms/{room}` | admin | 204 |
 | `GET B/rooms/{room}/events` | moderator | as `GET R/events` in section 5, without `my_reactions` |
@@ -656,6 +656,8 @@ the log, reactions and redactions included; it is taken from the seqs, so where
 retention removed reactions and edits with their messages it is somewhat too high. `messages` is as in `counts` of section 5. `last_activity` is null when nothing was
 written.
 
+- `GET B/rooms/{room}` has `pins` as well: the pinned messages in full, the last pinned first, as in
+  `GET R` of section 5. The other calls that answer rooms do not.
 - `GET B/rooms?order=name|recent&prefix=&limit=&cursor=`. `order=name` is the
   default; `recent` has the last active first. `prefix` is of the name, in its case.
 - `PATCH` takes any of `{ "write": "anyone"|"users"|"writers"|null, "react": ..., "moderation": "none"|"hold_anonymous"|"hold_all"|"hold_links"|null, "closed": true|false }`.
@@ -686,7 +688,8 @@ the message is about something that is gone meanwhile, such as the root of its t
 - Approval writes the message with the name its sender had, now, and does not look at
   policies, bans or filters again.
 - Rejection erases the text. The reason is only in the log, 1000 bytes at most.
-- What waits for 30 days is dropped. Deleting its room drops it, too.
+- What waits for 30 days is dropped. Deleting its room drops it, too, and so does deleting its
+  board, after an hour or more.
 - A message hidden by reports is not in this list, but in the next.
 
 ### Reports
@@ -995,12 +998,14 @@ without rooms is not in it, whatever the directory knows: the control plane's
 `GET T/log` lists every change staff made, and every export, the latest first:
 
 ```json
-{ "id": 9, "at": "...", "by": "staff/moe", "action": "redact",
+{ "id": 9, "at": "...", "by": "staff/moe", "by_name": "Moe", "action": "redact",
   "board": "acme-blog", "room": "post-1", "participant": null, "event": "0199c3f4-...",
   "detail": { "reason": "rude" } }
 ```
 
-`by` is `staff/<id>` or `operator/<id>` of the credential. `action` and `detail` are
+`by` is `staff/<id>` or `operator/<id>` of the credential. `by_name` is what they were called
+when they did it: the name, or else the alias, that the control plane has of them, or the name of
+a token in the file, which is its id too. It is null when nobody said, as in entries older than this field. `action` and `detail` are
 `set_room` (what was set of `write`, `react`, `moderation`, `closed`), `delete_room` (`head_seq`),
 `redact`, `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `pin` and `unpin` (null), `export` and `erase` (null; with a `participant`, unless all of the tenant was exported; one for each call), `add_filter` (`patterns`, `action`),
 `delete_filter` (`pattern`), `add_webhook`, `set_webhook` and `delete_webhook` (`id` and what was set, never the secret), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,

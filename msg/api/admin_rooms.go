@@ -61,8 +61,23 @@ func (s *Server) adminRoom(ctx context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := s.Store.RoomInfo(ctx, k)
-	return viewRoom(c.board, r), err
+	info, err := s.Store.RoomInfo(ctx, k)
+	if err != nil {
+		return nil, err
+	}
+	room, err := s.Store.Room(ctx, k)
+	if err != nil {
+		return nil, err
+	}
+	pins, err := s.Store.Pinned(ctx, &room)
+	if err != nil {
+		return nil, err
+	}
+	s.link(c.board, pins...)
+	return struct {
+		roomView
+		Pins []*store.Event `json:"pins"`
+	}{viewRoom(c.board, info), pins}, nil
 }
 
 func (s *Server) adminSetRoom(ctx context.Context, c *staffCall) (any, error) {

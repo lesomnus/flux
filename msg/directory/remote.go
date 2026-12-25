@@ -411,6 +411,8 @@ func (r *Remote) Authenticate(ctx context.Context, credential string) (*admin.Ca
 	}
 	var a struct {
 		Holder      string    `json:"holder"`
+		HolderAlias string    `json:"holderAlias"`
+		HolderName  string    `json:"holderName"`
 		Tenant      string    `json:"tenant"`
 		Operator    bool      `json:"operator"`
 		Moderate    bool      `json:"moderate"`
@@ -424,7 +426,10 @@ func (r *Remote) Authenticate(ctx context.Context, credential string) (*admin.Ca
 	if err != nil {
 		return nil, err
 	}
-	c := &admin.Caller{ID: a.Holder, Operator: a.Operator}
+	c := &admin.Caller{ID: a.Holder, Name: a.HolderName, Operator: a.Operator}
+	if c.Name == "" {
+		c.Name = a.HolderAlias
+	}
 	switch {
 	case a.Administer:
 		c.Role = admin.RoleAdmin
