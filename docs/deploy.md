@@ -200,7 +200,7 @@ half of one. Mind those that limit how long a connection lasts, busy or not:
 | Cloudflare | 100 s of silence | enough. It ends sockets when it deploys |
 
 Clients come back by themselves from any of these within a second and read what they missed.
-Only Traefik and Caddy were tried with flux; the rest is from their documentation.
+Only Traefik and Caddy were tried with flux; the other rows were written from memory and not checked against each proxy's documentation, so confirm them before relying on them.
 
 **The address of the client** is what the rates of sessions, sockets and searches go by. By
 default flux takes the address of the connection and **believes no header**. Behind a proxy
