@@ -16,7 +16,7 @@ and does not federate.
 | [`msg/`](msg), [`cmd/flux`](cmd/flux) | the **message server**: rooms and logs in PostgreSQL, HTTP and WebSocket, NATS between servers when there are several | [docs/msg.md](docs/msg.md) |
 | [`control/`](control) | the **control plane**: customers, their boards and keys, and who signs in to look after them, on [payday](https://github.com/lesomnus/payday) and [roster](https://github.com/lesomnus/roster) | [docs/control.md](docs/control.md) |
 | [`console/`](console) | the **consoles**, for customers' staff and for the operator, in English and Korean, served by the control plane | [docs/console.md](docs/console.md) |
-| [`sdk/`](sdk) | the **SDK**: `<flux-comments>` and `<flux-chat>` to paste into a page, `@lesomnus/flux` for TypeScript, React hooks, and packages for a site's backend and for administration | [sdk/README.md](sdk/README.md) |
+| [`sdk/`](sdk) | the **SDK**: `<flux-comments>` and `<flux-chat>` to paste into a page, `@lesomnus/flux` for TypeScript, React hooks, and packages for a site's backend, for formatted messages and for administration | [sdk/README.md](sdk/README.md) |
 | [`deploy/`](deploy) | compose files | below |
 
 The message server does not need the control plane: for one site, a YAML file of

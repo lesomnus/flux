@@ -16,6 +16,7 @@ import (
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/files"
 	"github.com/lesomnus/flux/msg/metrics"
+	"github.com/lesomnus/flux/msg/preview"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 	"github.com/lesomnus/flux/msg/webhook"
@@ -50,6 +51,8 @@ type Config struct {
 	Search Searcher
 	// Files is where what messages carry is kept. Without it no board takes files.
 	Files *files.Service
+	// Previews looks at the links of messages. Nil is nobody.
+	Previews *preview.Service
 }
 
 // Server is the handler of the whole protocol. Close it with [Server.Shutdown].
@@ -109,6 +112,7 @@ func New(c Config) *Server {
 	s.readRoutes()
 	s.searchRoutes()
 	s.fileRoutes()
+	s.contentRoutes()
 	s.adminRoutes()
 	return s
 }

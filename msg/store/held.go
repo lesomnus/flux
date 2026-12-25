@@ -56,6 +56,9 @@ func scanHeld(row pgx.CollectableRow) (HeldItem, error) {
 	d := &h.draft
 	e.Body, e.Content, e.Target, e.Thread, e.ReplyTo, e.Key = d.Body, d.Content, d.Target, d.Thread, d.ReplyTo, d.Key
 	e.Mentions, e.Files = append([]string{}, d.Mentions...), d.Files
+	if err == nil {
+		err = e.fill(d.Extra, nil)
+	}
 	return h, err
 }
 
@@ -297,6 +300,7 @@ func (s *Store) Tidy(ctx context.Context) error {
 		// Retention does not look at reports.
 		`DELETE FROM reports r WHERE resolved_at IS NULL
 			AND NOT EXISTS (SELECT 1 FROM events e WHERE e.room_id = r.room_id AND e.id = r.event_id)`,
+		`DELETE FROM preview_pages WHERE expires_at < now()`,
 		`DELETE FROM deliveries WHERE state <> 'pending' AND finished_at < now() - interval '` + keptDeliveries + `'`,
 	} {
 		_, err := s.pool.Exec(ctx, sql)

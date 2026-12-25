@@ -254,6 +254,16 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Types    []string `json:"types"`
 			Upload   Access   `json:"upload"`
 		} `json:"files"`
+		// What is absent is the default, which is plain text and nothing else.
+		Content struct {
+			Format        Format        `json:"format"`
+			Images        bool          `json:"images"`
+			Previews      int           `json:"previews"`
+			PreviewImages PreviewImages `json:"previewImages"`
+			Polls         Access        `json:"polls"`
+			Vote          Access        `json:"vote"`
+			Reactions     []string      `json:"reactions"`
+		} `json:"content"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
 		Restricted      string `json:"restricted"`
 		// Absent from a control plane that has no plans, which is yes.
@@ -272,6 +282,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		Features:   Features(a.Features),
 		Moderation: Moderation(a.Moderation),
 		Files:      Files(a.Files),
+		Content:    Content(a.Content),
 		Restricted: a.Restricted,
 	}
 	err := errors.Join(readRate(&b.Limits.Participant, a.Limits.Participant), readRate(&b.Limits.Room, a.Limits.Room))

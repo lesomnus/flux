@@ -193,7 +193,7 @@ func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Reten
 		rows, err = tx.Query(ctx, `
 			DELETE FROM events WHERE room_id = $1 AND seq <= $2
 			RETURNING id::text, size, type NOT IN ('m.reaction', 'm.edit', 'm.redaction')
-				AND (score > 0 OR edited_seq IS NOT NULL OR redacted),
+				AND (score > 0 OR edited_seq IS NOT NULL OR redacted OR tally IS NOT NULL OR previews IS NOT NULL),
 				type = 'm.message' AND NOT redacted AND NOT held`, room, past)
 		if err != nil {
 			return err
@@ -216,7 +216,8 @@ func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Reten
 			return err
 		}
 		if len(targets) > 0 {
-			for _, which := range []string{`type = 'm.reaction' AND NOT redacted`, `type = 'm.edit'`} {
+			for _, which := range []string{`type = 'm.reaction' AND NOT redacted`, `type = 'm.edit'`,
+				`type = 'm.vote' AND NOT redacted`, `type = 'm.preview'`} {
 				rows, err := tx.Query(ctx, `
 					DELETE FROM events WHERE room_id = $1 AND target = ANY($2::uuid[]) AND `+which+`
 					RETURNING size`, room, targets)

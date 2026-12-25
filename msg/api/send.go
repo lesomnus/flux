@@ -41,6 +41,14 @@ type clientEvent struct {
 	MentionUsers []string `json:"mention_users"`
 	// Files are uploads of the sender.
 	Files []clientFile `json:"files"`
+
+	Poll *clientPoll `json:"poll"`
+	// Options are what a vote is for.
+	Options   []int `json:"options"`
+	Silent    bool  `json:"silent"`
+	ExpiresIn int64 `json:"expires_in"`
+	// Previews is false for links that nobody is to look at.
+	Previews *bool `json:"previews"`
 }
 
 // checkRoom checks the name of a room. The dots are refused because a URL cannot
@@ -110,6 +118,10 @@ func (e *clientEvent) draft() (store.Draft, error) {
 	empty := (e.Body == nil || *e.Body == "") && e.Content == nil
 
 	d := store.Draft{ID: e.ID, Type: e.Type}
+	var err error
+	if d.Extra, err = e.extra(); err != nil {
+		return none, err
+	}
 	switch e.Type {
 	case store.TypeMessage:
 		if empty && len(e.Files) == 0 {
@@ -130,8 +142,8 @@ func (e *clientEvent) draft() (store.Draft, error) {
 			return none, refuse("invalid", "an edit needs a body or a content")
 		}
 		d.Body, d.Content = e.Body, e.Content
-	case store.TypeRedaction, store.TypePin, store.TypeUnpin:
-	case store.TypeHold, store.TypeRelease:
+	case store.TypeRedaction, store.TypePin, store.TypeUnpin, store.TypeVote, store.TypePollClose:
+	case store.TypeHold, store.TypeRelease, store.TypePreview:
 		return none, refuse("invalid", "only the server sends "+e.Type)
 	default:
 		d.Body, d.Content, d.Target = e.Body, e.Content, e.Target
@@ -191,11 +203,16 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 		ok = q.sess.Allowed(write) || q.sess.Allowed(react)
 	case store.TypePin, store.TypeUnpin:
 		ok = q.sess.Allowed(write) && q.sess.Allowed(directory.AccessWriters)
+	case store.TypeVote:
+		ok = q.sess.Allowed(react)
 	default:
 		ok = q.sess.Allowed(write)
 	}
 	if !ok {
 		return nil, false, refuse("forbidden", "the policy of the room does not allow it")
+	}
+	if err := s.mayContain(ctx, q, &d); err != nil {
+		return nil, false, err
 	}
 
 	if err := s.limitSend(q, d.Type); err != nil {
@@ -234,8 +251,19 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 // notify queues what webhooks are told of an event that was just stored. The sockets
 // hear of it by [Server.publishStored].
 func (s *Server) notify(ctx context.Context, k store.RoomKey, e *store.Event) {
-	if len(e.Mentions) > 0 {
+	if b, err := s.Directory.Board(ctx, k.Board); err == nil {
+		s.Previews.Notify(ctx, b, k, e)
+	}
+	if len(e.Mentions) > 0 && !e.Silent {
 		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MentionCreated, map[string]any{"event": e})
+	}
+	switch {
+	case e.Poll != nil:
+		s.metrics.polls.Inc("created")
+	case e.Type == store.TypeVote:
+		s.metrics.polls.Inc("voted")
+	case e.Type == store.TypePollClose:
+		s.metrics.polls.Inc("closed")
 	}
 	if e.Type == store.TypeMessage {
 		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MessageCreated, map[string]any{"event": e})

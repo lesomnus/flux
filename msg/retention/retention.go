@@ -27,6 +27,10 @@ const (
 
 	batchTimeout = time.Minute
 
+	// expireBatch and maxExpireBatches are of the messages that a tick finds expired.
+	expireBatch      = 500
+	maxExpireBatches = 10
+
 	// DefaultGone is for how long a board has to be gone before what waits for its
 	// staff is dropped, so that a mistake in the directory can be taken back.
 	DefaultGone = time.Hour
@@ -56,7 +60,7 @@ type Sweeper struct {
 	// gone is since when the directory has said at every look that there is no such board.
 	gone map[store.BoardKey]time.Time
 
-	ticks, rooms, events, bytes, failed *metrics.Counter
+	ticks, rooms, events, bytes, failed, expired *metrics.Counter
 
 	// began is when the circle under way was begun, and seen when the last one that got
 	// around was, in Unix nanoseconds: since then every room was looked at.
@@ -90,6 +94,8 @@ func New(c Config) *Sweeper {
 		bytes:  m.Counter("flux_sweep_bytes_total", "Bytes of body and content removed."),
 		failed: m.Counter("flux_sweep_failed_rooms_total", "Rooms that could not be swept."),
 		began:  time.Now(),
+
+		expired: m.Counter("flux_sweep_expired_total", "Messages taken away since their own time was over."),
 	}
 	s.seen.Store(s.began.UnixNano())
 	m.Gauge("flux_sweep_age_seconds", "How long ago this server began the last circle around the rooms that it finished, or itself was started: retention is behind by as much.", func() float64 {
@@ -160,7 +166,19 @@ func (s *Sweeper) Tick(ctx context.Context) (Result, error) {
 		s.seen.Store(s.began.UnixNano())
 		s.began = time.Now()
 	}
-	return r, errors.Join(err, s.dropHeld(ctx))
+	return r, errors.Join(err, s.dropHeld(ctx), s.expire(ctx))
+}
+
+// expire takes away the messages whose time is over, which their senders chose.
+func (s *Sweeper) expire(ctx context.Context) error {
+	for range maxExpireBatches {
+		n, err := s.Store.Expire(ctx, expireBatch)
+		s.expired.Add(uint64(n))
+		if err != nil || n < expireBatch {
+			return err
+		}
+	}
+	return nil
 }
 
 // dropHeld empties the review queues of boards that are gone. Only the directory's
@@ -205,6 +223,9 @@ func (s *Sweeper) All(ctx context.Context, report func(store.RoomKey, store.Swep
 		return r, err
 	}
 	defer unlock()
+	if err := s.expire(ctx); err != nil {
+		return r, err
+	}
 	for cursor := int64(0); ; {
 		if cursor, err = s.page(ctx, cursor, 0, &r, report); err != nil || cursor == 0 {
 			return r, err

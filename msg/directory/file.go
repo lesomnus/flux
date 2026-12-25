@@ -138,7 +138,8 @@ type fileDoc struct {
 			Search   bool  `yaml:"search"`
 			Files    bool  `yaml:"files"`
 		} `yaml:"features"`
-		Files Files `yaml:"files"`
+		Files   Files   `yaml:"files"`
+		Content Content `yaml:"content"`
 	} `yaml:"boards"`
 }
 
@@ -198,7 +199,7 @@ func parse(raw []byte) (*snapshot, error) {
 		b := &Board{
 			ID: d.ID, Tenant: d.Tenant, Preset: d.Preset, Anonymity: d.Anonymity,
 			PublicRead: d.PublicRead, Write: d.Write, React: d.React, Origins: d.Origins,
-			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation, Files: d.Files,
+			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation, Files: d.Files, Content: d.Content,
 		}
 		if err := b.Normalize(); err != nil {
 			return nil, err

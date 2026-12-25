@@ -103,7 +103,7 @@ func (s *Store) eraseEvents(ctx context.Context, tenant, participant string, unt
 			break
 		}
 		v := &batch[i]
-		if e := v.Event; !e.Redacted && (e.Type == TypeReaction || !aboutAnother(e.Type)) {
+		if e := v.Event; !e.Redacted && (e.Type == TypeReaction || e.Type == TypeVote || !aboutAnother(e.Type)) {
 			id, err := uuid.NewV7()
 			if err != nil {
 				return 0, err
@@ -312,5 +312,6 @@ func (s *Store) ForgetTenant(tenant string) {
 	s.joined.dropAll(func(joinedKey) bool { return true })
 	s.blocklists.dropAll(func(k boardKey) bool { return k.tenant == tenant })
 	s.webhooks.drop(tenant)
+	s.emoji.dropAll(func(k boardKey) bool { return k.tenant == tenant })
 	s.searched.dropAll(func(k boardKey) bool { return k.tenant == tenant })
 }
