@@ -18,7 +18,7 @@ x-levyan: &levyan
     LEVYAN_WATCH_BROKER: postgres
     LEVYAN_SPIN_LEASE: postgres
     LEVYAN_SERVER_ADDR: ":50051"
-    # Of this container's own alone; what commands are typed in is in the same one.
+    # Inside the network of this stack: no port of it is published.
     LEVYAN_ADMIN_ADDR: "0.0.0.0:8081"
     LEVYAN_ADMIN_KEYS: "dev=$${env:LEVYAN_DEV_KEY}"
     LEVYAN_ADMIN_KEY: "$${env:LEVYAN_DEV_KEY}"

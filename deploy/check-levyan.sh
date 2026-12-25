@@ -62,7 +62,13 @@ until_ok 180 "nobody can sign in at the control plane" olga StaffService/Me '{}'
 levyan plan ls flux
 
 step "a new tenant, with the plan that new ones get"
-ref=$(olga TenantService/Add "{\"alias\":\"probe-$RANDOM\"}" | jq -r .id)
+name=probe-$RANDOM
+dc run --rm --no-deps -T --entrypoint /bin/sh seed -ec "
+	roster --as admin tenant add @$name >/dev/null
+	roster --as admin app install --tenant $name --file /flux.yaml --administer admin >/dev/null"
+found() { olga TenantService/List '{"size":100}' | jq -er ".items[] | select(.alias == \"$name\") | .id"; }
+until_ok 90 "the tenant is not in flux" found
+ref=$(found)
 tenant=$(uuid "$ref")
 bill() { olga BillingService/Get "{\"tenant\":\"$ref\",\"bill\":true}"; }
 has() { bill | jq -e "$1"; }
@@ -81,7 +87,7 @@ bill | jq -c '.current | {total, currency, lines: [.lines[] | {meter, usage, amo
 
 step "a grant turns webhooks on"
 pass() { olga StaffService/Pass '{}' | jq -r .pass; }
-hook='{"url":"https://hooks.example.com/flux"}'
+hook='{"url":"https://hooks.example.com/flux","kinds":["message.created"]}'
 hooks=/v1/admin/tenants/$tenant/webhooks
 is 403 POST "$hooks" "$(pass)" "$hook"
 levyan grant add --workspace "$tenant" --on --yes flux flux.webhooks
