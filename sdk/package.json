@@ -4,7 +4,9 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "examples/*"
+    "!packages/react-native",
+    "examples/*",
+    "!examples/react-native"
   ],
   "engines": {
     "node": ">=22.18"

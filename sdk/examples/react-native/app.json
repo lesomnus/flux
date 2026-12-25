@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "flux example",
+    "slug": "flux-example",
+    "version": "0.0.0",
+    "platforms": ["ios", "android"],
+    "userInterfaceStyle": "light",
+    "ios": { "bundleIdentifier": "com.example.flux" },
+    "android": { "package": "com.example.flux" },
+    "plugins": [
+      ["expo-image-picker", { "photosPermission": "To attach photos to messages." }],
+      "expo-notifications",
+      "expo-secure-store"
+    ]
+  }
+}
