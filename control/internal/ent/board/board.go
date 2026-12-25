@@ -36,6 +36,8 @@ const (
 	FieldRetention = "retention"
 	// FieldFeatures holds the string denoting the features field in the database.
 	FieldFeatures = "features"
+	// FieldLimits holds the string denoting the limits field in the database.
+	FieldLimits = "limits"
 	// FieldDateUpdated holds the string denoting the date_updated field in the database.
 	FieldDateUpdated = "date_updated"
 	// FieldDateErased holds the string denoting the date_erased field in the database.
@@ -71,6 +73,7 @@ var Columns = []string{
 	FieldOrigins,
 	FieldRetention,
 	FieldFeatures,
+	FieldLimits,
 	FieldDateUpdated,
 	FieldDateErased,
 	FieldDateCreated,
@@ -93,6 +96,7 @@ var (
 		Origins   field.TypeValueScanner[*control.Origins]
 		Retention field.TypeValueScanner[*control.Retention]
 		Features  field.TypeValueScanner[*control.Features]
+		Limits    field.TypeValueScanner[*control.Limits]
 	}
 )
 

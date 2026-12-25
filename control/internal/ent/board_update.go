@@ -206,6 +206,18 @@ func (_u *BoardUpdate) ClearFeatures() *BoardUpdate {
 	return _u
 }
 
+// SetLimits sets the "limits" field.
+func (_u *BoardUpdate) SetLimits(v *control.Limits) *BoardUpdate {
+	_u.mutation.SetLimits(v)
+	return _u
+}
+
+// ClearLimits clears the value of the "limits" field.
+func (_u *BoardUpdate) ClearLimits() *BoardUpdate {
+	_u.mutation.ClearLimits()
+	return _u
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_u *BoardUpdate) SetDateUpdated(v time.Time) *BoardUpdate {
 	_u.mutation.SetDateUpdated(v)
@@ -405,6 +417,22 @@ func (_u *BoardUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.FeaturesCleared() {
 		_spec.ClearField(entboard.FieldFeatures, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Limits(); ok {
+		vv, err := entboard.ValueScanner.Limits.Value(value)
+		if err != nil {
+			return 0, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return 0, err
+		}
+		_spec.SetField(entboard.FieldLimits, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldLimits); ok {
+		_spec.SetField(entboard.FieldLimits, field.TypeJson, e)
+	}
+	if _u.mutation.LimitsCleared() {
+		_spec.ClearField(entboard.FieldLimits, field.TypeJson)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)
@@ -619,6 +647,18 @@ func (_u *BoardUpdateOne) SetFeatures(v *control.Features) *BoardUpdateOne {
 // ClearFeatures clears the value of the "features" field.
 func (_u *BoardUpdateOne) ClearFeatures() *BoardUpdateOne {
 	_u.mutation.ClearFeatures()
+	return _u
+}
+
+// SetLimits sets the "limits" field.
+func (_u *BoardUpdateOne) SetLimits(v *control.Limits) *BoardUpdateOne {
+	_u.mutation.SetLimits(v)
+	return _u
+}
+
+// ClearLimits clears the value of the "limits" field.
+func (_u *BoardUpdateOne) ClearLimits() *BoardUpdateOne {
+	_u.mutation.ClearLimits()
 	return _u
 }
 
@@ -851,6 +891,22 @@ func (_u *BoardUpdateOne) sqlSave(ctx context.Context) (_node *Board, err error)
 	}
 	if _u.mutation.FeaturesCleared() {
 		_spec.ClearField(entboard.FieldFeatures, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Limits(); ok {
+		vv, err := entboard.ValueScanner.Limits.Value(value)
+		if err != nil {
+			return nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, err
+		}
+		_spec.SetField(entboard.FieldLimits, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldLimits); ok {
+		_spec.SetField(entboard.FieldLimits, field.TypeJson, e)
+	}
+	if _u.mutation.LimitsCleared() {
+		_spec.ClearField(entboard.FieldLimits, field.TypeJson)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

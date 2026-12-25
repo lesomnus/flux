@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app/board.proto.
  */
 export const file_app_board: GenFile = /*@__PURE__*/
-  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgi3wUKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSOQoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA4oBABI4CgtkYXRlX2VyYXNlZBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCB+qCFgOSAQASOwoMZGF0ZV9jcmVhdGVkGA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIJ6oIWBUABggEAOsgByvwVhgESDIIBAIoBAJIBAJoBABozEgt0ZW5hbnRfcGFnZRoKCgZ0ZW5hbnQQAhoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABGiASBHBhZ2UaEAoMZGF0ZV9jcmVhdGVkEA8aBgoCaWQQARofEgRzbHVnGgkKBWFsaWFzEAQaCgoGdGVuYW50EAIwAYq7FjkIBzIzChIKEAoMZGF0ZV9jcmVhdGVkEA8KCAoGCgJpZBABGgUKA3JlZhoICgZ0ZW5hbnQgFChkOgAiGAoHT3JpZ2lucxINCgVpdGVtcxgBIAMoCSJLCglSZXRlbnRpb24SFwoPbWF4X2FnZV9zZWNvbmRzGAEgASgNEhIKCm1heF9ldmVudHMYAiABKA0SEQoJbWF4X2J5dGVzGAMgASgDIjoKCEZlYXR1cmVzEhUKBnR5cGluZxgBIAEoCEIFqgECCAESFwoIcHJlc2VuY2UYAiABKAhCBaoBAggBKkYKBlByZXNldBIWChJQUkVTRVRfVU5TUEVDSUZJRUQQABITCg9QUkVTRVRfQ09NTUVOVFMQARIPCgtQUkVTRVRfQ0hBVBACKnsKCUFub255bWl0eRIZChVBTk9OWU1JVFlfVU5TUEVDSUZJRUQQABIUChBBTk9OWU1JVFlfVEVOQU5UEAESEwoPQU5PTllNSVRZX0JPQVJEEAISFQoRQU5PTllNSVRZX1NFU1NJT04QAxIRCg1BTk9OWU1JVFlfT0ZGEAQqSgoDV2hvEhMKD1dIT19VTlNQRUNJRklFRBAAEg4KCldIT19BTllPTkUQARINCglXSE9fVVNFUlMQAhIPCgtXSE9fV1JJVEVSUxADQidaIGdpdGh1Yi5jb20vbGVzb21udXMvZmx1eC9jb250cm9skgMCCAJiCGVkaXRpb25zcOgH", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
+  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgi/QUKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSOQoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA4oBABI4CgtkYXRlX2VyYXNlZBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCB+qCFgOSAQASOwoMZGF0ZV9jcmVhdGVkGA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIJ6oIWBUABggEAOsgByvwVhgESDIIBAIoBAJIBAJoBABozEgt0ZW5hbnRfcGFnZRoKCgZ0ZW5hbnQQAhoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABGiASBHBhZ2UaEAoMZGF0ZV9jcmVhdGVkEA8aBgoCaWQQARofEgRzbHVnGgkKBWFsaWFzEAQaCgoGdGVuYW50EAIwAYq7FjkIBzIzChIKEAoMZGF0ZV9jcmVhdGVkEA8KCAoGCgJpZBABGgUKA3JlZhoICgZ0ZW5hbnQgFChkOgAiGAoHT3JpZ2lucxINCgVpdGVtcxgBIAMoCSJLCglSZXRlbnRpb24SFwoPbWF4X2FnZV9zZWNvbmRzGAEgASgNEhIKCm1heF9ldmVudHMYAiABKA0SEQoJbWF4X2J5dGVzGAMgASgDIjoKCEZlYXR1cmVzEhUKBnR5cGluZxgBIAEoCEIFqgECCAESFwoIcHJlc2VuY2UYAiABKAhCBaoBAggBIisKBkxpbWl0cxITCgtwYXJ0aWNpcGFudBgBIAEoCRIMCgRyb29tGAIgASgJKkYKBlByZXNldBIWChJQUkVTRVRfVU5TUEVDSUZJRUQQABITCg9QUkVTRVRfQ09NTUVOVFMQARIPCgtQUkVTRVRfQ0hBVBACKnsKCUFub255bWl0eRIZChVBTk9OWU1JVFlfVU5TUEVDSUZJRUQQABIUChBBTk9OWU1JVFlfVEVOQU5UEAESEwoPQU5PTllNSVRZX0JPQVJEEAISFQoRQU5PTllNSVRZX1NFU1NJT04QAxIRCg1BTk9OWU1JVFlfT0ZGEAQqSgoDV2hvEhMKD1dIT19VTlNQRUNJRklFRBAAEg4KCldIT19BTllPTkUQARINCglXSE9fVVNFUlMQAhIPCgtXSE9fV1JJVEVSUxADQidaIGdpdGh1Yi5jb20vbGVzb21udXMvZmx1eC9jb250cm9skgMCCAJiCGVkaXRpb25zcOgH", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
 
 /**
  * Board is one place a customer embeds: a comment section, a chat. Its `id`,
@@ -117,6 +117,13 @@ export type Board = Message<"flux.Board"> & {
   features?: Features | undefined;
 
   /**
+   * How fast it takes events. Replaced whole by an Update that names it.
+   *
+   * @generated from field: flux.Limits limits = 19;
+   */
+  limits?: Limits | undefined;
+
+  /**
    * @generated from field: google.protobuf.Timestamp date_updated = 13;
    */
   dateUpdated?: Timestamp | undefined;
@@ -207,6 +214,39 @@ export type Features = Message<"flux.Features"> & {
  */
 export const FeaturesSchema: GenMessage<Features> = /*@__PURE__*/
   messageDesc(file_app_board, 3);
+
+/**
+ * Limits are rates, written `120/m:20` (120 a minute, 20 of them at once), with
+ * the unit `s`, `m` or `h` and the burst left out if need be, or `off`. Empty is
+ * the message server's own default, whatever that is when it reads this.
+ *
+ * They are soft: each process of the message server counts by itself and in
+ * memory, so with several of them more gets through.
+ *
+ * @generated from message flux.Limits
+ */
+export type Limits = Message<"flux.Limits"> & {
+  /**
+   * What one participant may send to the board.
+   *
+   * @generated from field: string participant = 1;
+   */
+  participant: string;
+
+  /**
+   * What everybody together may send to one room.
+   *
+   * @generated from field: string room = 2;
+   */
+  room: string;
+};
+
+/**
+ * Describes the message flux.Limits.
+ * Use `create(LimitsSchema)` to create a new message.
+ */
+export const LimitsSchema: GenMessage<Limits> = /*@__PURE__*/
+  messageDesc(file_app_board, 4);
 
 /**
  * @generated from enum flux.Preset

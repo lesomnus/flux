@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/lesomnus/flux/msg/admin"
+	"github.com/lesomnus/flux/msg/ratelimit"
 )
 
 const (
@@ -206,6 +207,11 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Typing   bool `json:"typing"`
 			Presence bool `json:"presence"`
 		} `json:"features"`
+		// Empty, and absent from a control plane that has none, is the default.
+		Limits struct {
+			Participant string `json:"participant"`
+			Room        string `json:"room"`
+		} `json:"limits"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
 	}
 	if err := r.call(ctx, "GetBoard", map[string]string{"id": id}, &a); err != nil {
@@ -218,10 +224,10 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			MaxAge:    time.Duration(a.Retention.MaxAgeSeconds) * time.Second,
 			MaxEvents: a.Retention.MaxEvents, MaxBytes: a.Retention.MaxBytes,
 		},
-		// The control plane has no Limits, so they are the defaults.
 		Features: Features(a.Features),
 	}
-	if err := errors.Join(sameID(id, a.ID), b.Normalize()); err != nil {
+	err := errors.Join(readRate(&b.Limits.Participant, a.Limits.Participant), readRate(&b.Limits.Room, a.Limits.Room))
+	if err := errors.Join(err, sameID(id, a.ID), b.Normalize()); err != nil {
 		return nil, r.odd("GetBoard", id, err)
 	}
 	if len(a.AnonymousSecret) > 0 {
@@ -229,6 +235,13 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		r.tenants.put(b.Tenant, &Tenant{ID: b.Tenant, Secret: a.AnonymousSecret})
 	}
 	return b, nil
+}
+
+func readRate(to *ratelimit.Rate, s string) error {
+	if s == "" {
+		return nil
+	}
+	return to.UnmarshalText([]byte(s))
 }
 
 func (r *Remote) getTenant(ctx context.Context, id string) (*Tenant, error) {

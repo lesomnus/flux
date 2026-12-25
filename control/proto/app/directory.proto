@@ -47,6 +47,9 @@ message DirectoryStaff {
   // `/flux.Permission/Administer`.
   bool administer = 5;
   google.protobuf.Timestamp date_expired = 6;
+  // What to call them, when the pass was made. A label: `holder` says who it is.
+  string holder_alias = 7;
+  string holder_name = 8;
 }
 
 message DirectoryGetBoardRequest {
@@ -78,6 +81,15 @@ message DirectoryBoard {
   // The tenant's, as DirectoryTenant has it.
   bytes anonymous_secret = 11;
   google.protobuf.Timestamp date_updated = 13;
+  DirectoryLimits limits = 14;
+}
+
+// Rates as `120/m:20`, or `off`. Empty is for the message server's default.
+message DirectoryLimits {
+  // Of what one participant sends to the board.
+  string participant = 1;
+  // Of what everybody sends to one room.
+  string room = 2;
 }
 
 message DirectoryRetention {

@@ -189,6 +189,7 @@ type Board struct {
 	xxx_hidden_Origins     *Origins               `protobuf:"bytes,16,opt,name=origins"`
 	xxx_hidden_Retention   *Retention             `protobuf:"bytes,17,opt,name=retention"`
 	xxx_hidden_Features    *Features              `protobuf:"bytes,18,opt,name=features"`
+	xxx_hidden_Limits      *Limits                `protobuf:"bytes,19,opt,name=limits"`
 	xxx_hidden_DateUpdated *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=date_updated,json=dateUpdated"`
 	xxx_hidden_DateErased  *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=date_erased,json=dateErased"`
 	xxx_hidden_DateCreated *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
@@ -312,6 +313,13 @@ func (x *Board) GetFeatures() *Features {
 	return nil
 }
 
+func (x *Board) GetLimits() *Limits {
+	if x != nil {
+		return x.xxx_hidden_Limits
+	}
+	return nil
+}
+
 func (x *Board) GetDateUpdated() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_DateUpdated
@@ -388,6 +396,10 @@ func (x *Board) SetFeatures(v *Features) {
 	x.xxx_hidden_Features = v
 }
 
+func (x *Board) SetLimits(v *Limits) {
+	x.xxx_hidden_Limits = v
+}
+
 func (x *Board) SetDateUpdated(v *timestamppb.Timestamp) {
 	x.xxx_hidden_DateUpdated = v
 }
@@ -428,6 +440,13 @@ func (x *Board) HasFeatures() bool {
 	return x.xxx_hidden_Features != nil
 }
 
+func (x *Board) HasLimits() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Limits != nil
+}
+
 func (x *Board) HasDateUpdated() bool {
 	if x == nil {
 		return false
@@ -463,6 +482,10 @@ func (x *Board) ClearRetention() {
 
 func (x *Board) ClearFeatures() {
 	x.xxx_hidden_Features = nil
+}
+
+func (x *Board) ClearLimits() {
+	x.xxx_hidden_Limits = nil
 }
 
 func (x *Board) ClearDateUpdated() {
@@ -507,7 +530,9 @@ type Board_builder struct {
 	// What a room keeps. Replaced whole by an Update that names it.
 	Retention *Retention
 	// Replaced whole by an Update that names it.
-	Features    *Features
+	Features *Features
+	// How fast it takes events. Replaced whole by an Update that names it.
+	Limits      *Limits
 	DateUpdated *timestamppb.Timestamp
 	DateErased  *timestamppb.Timestamp
 	DateCreated *timestamppb.Timestamp
@@ -530,6 +555,7 @@ func (b0 Board_builder) Build() *Board {
 	x.xxx_hidden_Origins = b.Origins
 	x.xxx_hidden_Retention = b.Retention
 	x.xxx_hidden_Features = b.Features
+	x.xxx_hidden_Limits = b.Limits
 	x.xxx_hidden_DateUpdated = b.DateUpdated
 	x.xxx_hidden_DateErased = b.DateErased
 	x.xxx_hidden_DateCreated = b.DateCreated
@@ -785,11 +811,90 @@ func (b0 Features_builder) Build() *Features {
 	return m0
 }
 
+// Limits are rates, written `120/m:20` (120 a minute, 20 of them at once), with
+// the unit `s`, `m` or `h` and the burst left out if need be, or `off`. Empty is
+// the message server's own default, whatever that is when it reads this.
+//
+// They are soft: each process of the message server counts by itself and in
+// memory, so with several of them more gets through.
+type Limits struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Participant string                 `protobuf:"bytes,1,opt,name=participant"`
+	xxx_hidden_Room        string                 `protobuf:"bytes,2,opt,name=room"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *Limits) Reset() {
+	*x = Limits{}
+	mi := &file_app_board_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Limits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Limits) ProtoMessage() {}
+
+func (x *Limits) ProtoReflect() protoreflect.Message {
+	mi := &file_app_board_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Limits) GetParticipant() string {
+	if x != nil {
+		return x.xxx_hidden_Participant
+	}
+	return ""
+}
+
+func (x *Limits) GetRoom() string {
+	if x != nil {
+		return x.xxx_hidden_Room
+	}
+	return ""
+}
+
+func (x *Limits) SetParticipant(v string) {
+	x.xxx_hidden_Participant = v
+}
+
+func (x *Limits) SetRoom(v string) {
+	x.xxx_hidden_Room = v
+}
+
+type Limits_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// What one participant may send to the board.
+	Participant string
+	// What everybody together may send to one room.
+	Room string
+}
+
+func (b0 Limits_builder) Build() *Limits {
+	m0 := &Limits{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Participant = b.Participant
+	x.xxx_hidden_Room = b.Room
+	return m0
+}
+
 var File_app_board_proto protoreflect.FileDescriptor
 
 const file_app_board_proto_rawDesc = "" +
 	"\n" +
-	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xef\x06\n" +
+	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\x95\a\n" +
 	"\x05Board\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\fB\v\xea\x82\x16\a\x10@(\x01\x82\x01\x00R\x02id\x12,\n" +
 	"\x06tenant\x18\x02 \x01(\v2\f.flux.TenantB\x06\xf2\x82\x16\x02@\x01R\x06tenant\x12\x14\n" +
@@ -805,7 +910,8 @@ const file_app_board_proto_rawDesc = "" +
 	"\x05react\x18\f \x01(\x0e2\t.flux.WhoR\x05react\x12'\n" +
 	"\aorigins\x18\x10 \x01(\v2\r.flux.OriginsR\aorigins\x12-\n" +
 	"\tretention\x18\x11 \x01(\v2\x0f.flux.RetentionR\tretention\x12*\n" +
-	"\bfeatures\x18\x12 \x01(\v2\x0e.flux.FeaturesR\bfeatures\x12F\n" +
+	"\bfeatures\x18\x12 \x01(\v2\x0e.flux.FeaturesR\bfeatures\x12$\n" +
+	"\x06limits\x18\x13 \x01(\v2\f.flux.LimitsR\x06limits\x12F\n" +
 	"\fdate_updated\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x8a\x01\x00R\vdateUpdated\x12D\n" +
 	"\vdate_erased\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x92\x01\x00R\n" +
 	"dateErased\x12H\n" +
@@ -836,7 +942,10 @@ const file_app_board_proto_rawDesc = "" +
 	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"L\n" +
 	"\bFeatures\x12\x1d\n" +
 	"\x06typing\x18\x01 \x01(\bB\x05\xaa\x01\x02\b\x01R\x06typing\x12!\n" +
-	"\bpresence\x18\x02 \x01(\bB\x05\xaa\x01\x02\b\x01R\bpresence*F\n" +
+	"\bpresence\x18\x02 \x01(\bB\x05\xaa\x01\x02\b\x01R\bpresence\">\n" +
+	"\x06Limits\x12 \n" +
+	"\vparticipant\x18\x01 \x01(\tR\vparticipant\x12\x12\n" +
+	"\x04room\x18\x02 \x01(\tR\x04room*F\n" +
 	"\x06Preset\x12\x16\n" +
 	"\x12PRESET_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fPRESET_COMMENTS\x10\x01\x12\x0f\n" +
@@ -855,7 +964,7 @@ const file_app_board_proto_rawDesc = "" +
 	"\vWHO_WRITERS\x10\x03B'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
 var file_app_board_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_app_board_proto_goTypes = []any{
 	(Preset)(0),                   // 0: flux.Preset
 	(Anonymity)(0),                // 1: flux.Anonymity
@@ -864,11 +973,12 @@ var file_app_board_proto_goTypes = []any{
 	(*Origins)(nil),               // 4: flux.Origins
 	(*Retention)(nil),             // 5: flux.Retention
 	(*Features)(nil),              // 6: flux.Features
-	(*Tenant)(nil),                // 7: flux.Tenant
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
+	(*Limits)(nil),                // 7: flux.Limits
+	(*Tenant)(nil),                // 8: flux.Tenant
+	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
 }
 var file_app_board_proto_depIdxs = []int32{
-	7,  // 0: flux.Board.tenant:type_name -> flux.Tenant
+	8,  // 0: flux.Board.tenant:type_name -> flux.Tenant
 	0,  // 1: flux.Board.preset:type_name -> flux.Preset
 	1,  // 2: flux.Board.anonymity:type_name -> flux.Anonymity
 	2,  // 3: flux.Board.write:type_name -> flux.Who
@@ -876,14 +986,15 @@ var file_app_board_proto_depIdxs = []int32{
 	4,  // 5: flux.Board.origins:type_name -> flux.Origins
 	5,  // 6: flux.Board.retention:type_name -> flux.Retention
 	6,  // 7: flux.Board.features:type_name -> flux.Features
-	8,  // 8: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
-	8,  // 9: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
-	8,  // 10: flux.Board.date_created:type_name -> google.protobuf.Timestamp
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	7,  // 8: flux.Board.limits:type_name -> flux.Limits
+	9,  // 9: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
+	9,  // 10: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
+	9,  // 11: flux.Board.date_created:type_name -> google.protobuf.Timestamp
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_app_board_proto_init() }
@@ -898,7 +1009,7 @@ func file_app_board_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_app_board_proto_rawDesc), len(file_app_board_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

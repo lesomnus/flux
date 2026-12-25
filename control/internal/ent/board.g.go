@@ -36,6 +36,9 @@ func (e *Board) Proto() *control.Board {
 	if e.Features != nil {
 		x.SetFeatures(e.Features)
 	}
+	if e.Limits != nil {
+		x.SetLimits(e.Limits)
+	}
 	x.SetDateUpdated(timestamppb.New(e.DateUpdated))
 	if e.DateErased != nil {
 		x.SetDateErased(timestamppb.New(*e.DateErased))

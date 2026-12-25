@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app/directory.proto.
  */
 export const file_app_directory: GenFile = /*@__PURE__*/
-  fileDesc("ChNhcHAvZGlyZWN0b3J5LnByb3RvEgRmbHV4IigKGERpcmVjdG9yeUdldFN0YWZmUmVxdWVzdBIMCgRwYXNzGAEgASgJIpoBCg5EaXJlY3RvcnlTdGFmZhIOCgZob2xkZXIYASABKAkSDgoGdGVuYW50GAIgASgJEhAKCG9wZXJhdG9yGAMgASgIEhAKCG1vZGVyYXRlGAQgASgIEhIKCmFkbWluaXN0ZXIYBSABKAgSMAoMZGF0ZV9leHBpcmVkGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCImChhEaXJlY3RvcnlHZXRCb2FyZFJlcXVlc3QSCgoCaWQYASABKAkiJwoZRGlyZWN0b3J5R2V0VGVuYW50UmVxdWVzdBIKCgJpZBgBIAEoCSIlChZEaXJlY3RvcnlHZXRLZXlSZXF1ZXN0EgsKA2tpZBgBIAEoCSK3AgoORGlyZWN0b3J5Qm9hcmQSCgoCaWQYASABKAkSDgoGdGVuYW50GAIgASgJEg4KBnByZXNldBgDIAEoCRIRCglhbm9ueW1pdHkYBCABKAkSEwoLcHVibGljX3JlYWQYBSABKAgSDQoFd3JpdGUYBiABKAkSDQoFcmVhY3QYByABKAkSDwoHb3JpZ2lucxgIIAMoCRIrCglyZXRlbnRpb24YCSABKAsyGC5mbHV4LkRpcmVjdG9yeVJldGVudGlvbhIpCghmZWF0dXJlcxgKIAEoCzIXLmZsdXguRGlyZWN0b3J5RmVhdHVyZXMSGAoQYW5vbnltb3VzX3NlY3JldBgLIAEoDBIwCgxkYXRlX3VwZGF0ZWQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlQKEkRpcmVjdG9yeVJldGVudGlvbhIXCg9tYXhfYWdlX3NlY29uZHMYASABKA0SEgoKbWF4X2V2ZW50cxgCIAEoDRIRCgltYXhfYnl0ZXMYAyABKAMiNQoRRGlyZWN0b3J5RmVhdHVyZXMSDgoGdHlwaW5nGAEgASgIEhAKCHByZXNlbmNlGAIgASgIIkYKD0RpcmVjdG9yeVRlbmFudBIKCgJpZBgBIAEoCRINCgVhbGlhcxgCIAEoCRIYChBhbm9ueW1vdXNfc2VjcmV0GAMgASgMIlwKDERpcmVjdG9yeUtleRILCgNraWQYASABKAkSDgoGdGVuYW50GAIgASgJEgsKA2FsZxgDIAEoCRISCgpwdWJsaWNfa2V5GAQgASgJEg4KBnNlY3JldBgFIAEoDCJHChpEaXJlY3RvcnlHZXRDaGFuZ2VzUmVxdWVzdBIpCgVzaW5jZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAieAoQRGlyZWN0b3J5Q2hhbmdlcxIOCgZib2FyZHMYASADKAkSDwoHdGVuYW50cxgCIAMoCRIMCgRrZXlzGAMgAygJEigKBG5leHQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgsKA2FsbBgFIAEoCDLfAgoQRGlyZWN0b3J5U2VydmljZRJACghHZXRCb2FyZBIeLmZsdXguRGlyZWN0b3J5R2V0Qm9hcmRSZXF1ZXN0GhQuZmx1eC5EaXJlY3RvcnlCb2FyZBJDCglHZXRUZW5hbnQSHy5mbHV4LkRpcmVjdG9yeUdldFRlbmFudFJlcXVlc3QaFS5mbHV4LkRpcmVjdG9yeVRlbmFudBI6CgZHZXRLZXkSHC5mbHV4LkRpcmVjdG9yeUdldEtleVJlcXVlc3QaEi5mbHV4LkRpcmVjdG9yeUtleRJGCgpHZXRDaGFuZ2VzEiAuZmx1eC5EaXJlY3RvcnlHZXRDaGFuZ2VzUmVxdWVzdBoWLmZsdXguRGlyZWN0b3J5Q2hhbmdlcxJACghHZXRTdGFmZhIeLmZsdXguRGlyZWN0b3J5R2V0U3RhZmZSZXF1ZXN0GhQuZmx1eC5EaXJlY3RvcnlTdGFmZkInWiBnaXRodWIuY29tL2xlc29tbnVzL2ZsdXgvY29udHJvbJIDAggCYghlZGl0aW9uc3DoBw", [file_google_protobuf_timestamp]);
+  fileDesc("ChNhcHAvZGlyZWN0b3J5LnByb3RvEgRmbHV4IigKGERpcmVjdG9yeUdldFN0YWZmUmVxdWVzdBIMCgRwYXNzGAEgASgJIsUBCg5EaXJlY3RvcnlTdGFmZhIOCgZob2xkZXIYASABKAkSDgoGdGVuYW50GAIgASgJEhAKCG9wZXJhdG9yGAMgASgIEhAKCG1vZGVyYXRlGAQgASgIEhIKCmFkbWluaXN0ZXIYBSABKAgSMAoMZGF0ZV9leHBpcmVkGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxob2xkZXJfYWxpYXMYByABKAkSEwoLaG9sZGVyX25hbWUYCCABKAkiJgoYRGlyZWN0b3J5R2V0Qm9hcmRSZXF1ZXN0EgoKAmlkGAEgASgJIicKGURpcmVjdG9yeUdldFRlbmFudFJlcXVlc3QSCgoCaWQYASABKAkiJQoWRGlyZWN0b3J5R2V0S2V5UmVxdWVzdBILCgNraWQYASABKAki3gIKDkRpcmVjdG9yeUJvYXJkEgoKAmlkGAEgASgJEg4KBnRlbmFudBgCIAEoCRIOCgZwcmVzZXQYAyABKAkSEQoJYW5vbnltaXR5GAQgASgJEhMKC3B1YmxpY19yZWFkGAUgASgIEg0KBXdyaXRlGAYgASgJEg0KBXJlYWN0GAcgASgJEg8KB29yaWdpbnMYCCADKAkSKwoJcmV0ZW50aW9uGAkgASgLMhguZmx1eC5EaXJlY3RvcnlSZXRlbnRpb24SKQoIZmVhdHVyZXMYCiABKAsyFy5mbHV4LkRpcmVjdG9yeUZlYXR1cmVzEhgKEGFub255bW91c19zZWNyZXQYCyABKAwSMAoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIlCgZsaW1pdHMYDiABKAsyFS5mbHV4LkRpcmVjdG9yeUxpbWl0cyI0Cg9EaXJlY3RvcnlMaW1pdHMSEwoLcGFydGljaXBhbnQYASABKAkSDAoEcm9vbRgCIAEoCSJUChJEaXJlY3RvcnlSZXRlbnRpb24SFwoPbWF4X2FnZV9zZWNvbmRzGAEgASgNEhIKCm1heF9ldmVudHMYAiABKA0SEQoJbWF4X2J5dGVzGAMgASgDIjUKEURpcmVjdG9yeUZlYXR1cmVzEg4KBnR5cGluZxgBIAEoCBIQCghwcmVzZW5jZRgCIAEoCCJGCg9EaXJlY3RvcnlUZW5hbnQSCgoCaWQYASABKAkSDQoFYWxpYXMYAiABKAkSGAoQYW5vbnltb3VzX3NlY3JldBgDIAEoDCJcCgxEaXJlY3RvcnlLZXkSCwoDa2lkGAEgASgJEg4KBnRlbmFudBgCIAEoCRILCgNhbGcYAyABKAkSEgoKcHVibGljX2tleRgEIAEoCRIOCgZzZWNyZXQYBSABKAwiRwoaRGlyZWN0b3J5R2V0Q2hhbmdlc1JlcXVlc3QSKQoFc2luY2UYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIngKEERpcmVjdG9yeUNoYW5nZXMSDgoGYm9hcmRzGAEgAygJEg8KB3RlbmFudHMYAiADKAkSDAoEa2V5cxgDIAMoCRIoCgRuZXh0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBILCgNhbGwYBSABKAgy3wIKEERpcmVjdG9yeVNlcnZpY2USQAoIR2V0Qm9hcmQSHi5mbHV4LkRpcmVjdG9yeUdldEJvYXJkUmVxdWVzdBoULmZsdXguRGlyZWN0b3J5Qm9hcmQSQwoJR2V0VGVuYW50Eh8uZmx1eC5EaXJlY3RvcnlHZXRUZW5hbnRSZXF1ZXN0GhUuZmx1eC5EaXJlY3RvcnlUZW5hbnQSOgoGR2V0S2V5EhwuZmx1eC5EaXJlY3RvcnlHZXRLZXlSZXF1ZXN0GhIuZmx1eC5EaXJlY3RvcnlLZXkSRgoKR2V0Q2hhbmdlcxIgLmZsdXguRGlyZWN0b3J5R2V0Q2hhbmdlc1JlcXVlc3QaFi5mbHV4LkRpcmVjdG9yeUNoYW5nZXMSQAoIR2V0U3RhZmYSHi5mbHV4LkRpcmVjdG9yeUdldFN0YWZmUmVxdWVzdBoULmZsdXguRGlyZWN0b3J5U3RhZmZCJ1ogZ2l0aHViLmNvbS9sZXNvbW51cy9mbHV4L2NvbnRyb2ySAwIIAmIIZWRpdGlvbnNw6Ac", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message flux.DirectoryGetStaffRequest
@@ -73,6 +73,18 @@ export type DirectoryStaff = Message<"flux.DirectoryStaff"> & {
    * @generated from field: google.protobuf.Timestamp date_expired = 6;
    */
   dateExpired?: Timestamp | undefined;
+
+  /**
+   * What to call them, when the pass was made. A label: `holder` says who it is.
+   *
+   * @generated from field: string holder_alias = 7;
+   */
+  holderAlias: string;
+
+  /**
+   * @generated from field: string holder_name = 8;
+   */
+  holderName: string;
 };
 
 /**
@@ -204,6 +216,11 @@ export type DirectoryBoard = Message<"flux.DirectoryBoard"> & {
    * @generated from field: google.protobuf.Timestamp date_updated = 13;
    */
   dateUpdated?: Timestamp | undefined;
+
+  /**
+   * @generated from field: flux.DirectoryLimits limits = 14;
+   */
+  limits?: DirectoryLimits | undefined;
 };
 
 /**
@@ -212,6 +229,34 @@ export type DirectoryBoard = Message<"flux.DirectoryBoard"> & {
  */
 export const DirectoryBoardSchema: GenMessage<DirectoryBoard> = /*@__PURE__*/
   messageDesc(file_app_directory, 5);
+
+/**
+ * Rates as `120/m:20`, or `off`. Empty is for the message server's default.
+ *
+ * @generated from message flux.DirectoryLimits
+ */
+export type DirectoryLimits = Message<"flux.DirectoryLimits"> & {
+  /**
+   * Of what one participant sends to the board.
+   *
+   * @generated from field: string participant = 1;
+   */
+  participant: string;
+
+  /**
+   * Of what everybody sends to one room.
+   *
+   * @generated from field: string room = 2;
+   */
+  room: string;
+};
+
+/**
+ * Describes the message flux.DirectoryLimits.
+ * Use `create(DirectoryLimitsSchema)` to create a new message.
+ */
+export const DirectoryLimitsSchema: GenMessage<DirectoryLimits> = /*@__PURE__*/
+  messageDesc(file_app_directory, 6);
 
 /**
  * @generated from message flux.DirectoryRetention
@@ -238,7 +283,7 @@ export type DirectoryRetention = Message<"flux.DirectoryRetention"> & {
  * Use `create(DirectoryRetentionSchema)` to create a new message.
  */
 export const DirectoryRetentionSchema: GenMessage<DirectoryRetention> = /*@__PURE__*/
-  messageDesc(file_app_directory, 6);
+  messageDesc(file_app_directory, 7);
 
 /**
  * @generated from message flux.DirectoryFeatures
@@ -260,7 +305,7 @@ export type DirectoryFeatures = Message<"flux.DirectoryFeatures"> & {
  * Use `create(DirectoryFeaturesSchema)` to create a new message.
  */
 export const DirectoryFeaturesSchema: GenMessage<DirectoryFeatures> = /*@__PURE__*/
-  messageDesc(file_app_directory, 7);
+  messageDesc(file_app_directory, 8);
 
 /**
  * @generated from message flux.DirectoryTenant
@@ -289,7 +334,7 @@ export type DirectoryTenant = Message<"flux.DirectoryTenant"> & {
  * Use `create(DirectoryTenantSchema)` to create a new message.
  */
 export const DirectoryTenantSchema: GenMessage<DirectoryTenant> = /*@__PURE__*/
-  messageDesc(file_app_directory, 8);
+  messageDesc(file_app_directory, 9);
 
 /**
  * @generated from message flux.DirectoryKey
@@ -332,7 +377,7 @@ export type DirectoryKey = Message<"flux.DirectoryKey"> & {
  * Use `create(DirectoryKeySchema)` to create a new message.
  */
 export const DirectoryKeySchema: GenMessage<DirectoryKey> = /*@__PURE__*/
-  messageDesc(file_app_directory, 9);
+  messageDesc(file_app_directory, 10);
 
 /**
  * @generated from message flux.DirectoryGetChangesRequest
@@ -352,7 +397,7 @@ export type DirectoryGetChangesRequest = Message<"flux.DirectoryGetChangesReques
  * Use `create(DirectoryGetChangesRequestSchema)` to create a new message.
  */
 export const DirectoryGetChangesRequestSchema: GenMessage<DirectoryGetChangesRequest> = /*@__PURE__*/
-  messageDesc(file_app_directory, 10);
+  messageDesc(file_app_directory, 11);
 
 /**
  * @generated from message flux.DirectoryChanges
@@ -391,7 +436,7 @@ export type DirectoryChanges = Message<"flux.DirectoryChanges"> & {
  * Use `create(DirectoryChangesSchema)` to create a new message.
  */
 export const DirectoryChangesSchema: GenMessage<DirectoryChanges> = /*@__PURE__*/
-  messageDesc(file_app_directory, 11);
+  messageDesc(file_app_directory, 12);
 
 /**
  * DirectoryService is what the message server asks: boards, tenants and keys by

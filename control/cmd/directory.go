@@ -171,6 +171,10 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 			Typing:   b.Features.GetTyping(),
 			Presence: b.Features.GetPresence(),
 		}.Build(),
+		Limits: app.DirectoryLimits_builder{
+			Participant: b.Limits.GetParticipant(),
+			Room:        b.Limits.GetRoom(),
+		}.Build(),
 		AnonymousSecret: secret,
 		DateUpdated:     timestamppb.New(b.DateUpdated),
 	}.Build(), nil
@@ -285,6 +289,8 @@ func (d *directory) GetStaff(_ context.Context, req *app.DirectoryGetStaffReques
 
 	return app.DirectoryStaff_builder{
 		Holder:      v.Holder,
+		HolderAlias: v.Alias,
+		HolderName:  v.Name,
 		Tenant:      v.Tenant,
 		Operator:    v.Operator,
 		Moderate:    v.Moderate,

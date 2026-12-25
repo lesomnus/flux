@@ -74,6 +74,7 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 		Alias: "lobby", Preset: app.Preset_PRESET_CHAT, Write: app.Who_WHO_WRITERS, PublicRead: true,
 		Origins:   app.Origins_builder{Items: []string{"https://a.test"}}.Build(),
 		Retention: app.Retention_builder{MaxAgeSeconds: 60, MaxEvents: 10, MaxBytes: 1 << 40}.Build(),
+		Limits:    app.Limits_builder{Participant: "10/s:3"}.Build(),
 	}.Build())
 	u.NoError(err)
 
@@ -89,6 +90,7 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal([]any{"https://a.test"}, v["origins"])
 	u.Equal(map[string]any{"maxAgeSeconds": 60.0, "maxEvents": 10.0, "maxBytes": "1099511627776"}, v["retention"])
 	u.Equal(map[string]any{"typing": true, "presence": true}, v["features"])
+	u.Equal(map[string]any{"participant": "10/s:3", "room": ""}, v["limits"])
 	secret, err := base64.StdEncoding.DecodeString(v["anonymousSecret"].(string))
 	u.NoError(err)
 	u.Len(secret, 32)

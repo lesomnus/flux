@@ -1486,6 +1486,23 @@ func (m *BoardMutation) OldFeatures(ctx context.Context) (v *control.Features, e
 	return oldValue.Features, nil
 }
 
+// OldLimits returns the old "limits" field's value of the Board entity.
+// If the Board object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BoardMutation) OldLimits(ctx context.Context) (v *control.Limits, err error) {
+	if !m.Op().Is(OpUpdateOne) {
+		return v, errors.New("OldLimits is only allowed on UpdateOne operations")
+	}
+	if _, exists := m.Id(); !exists || m.oldValue == nil {
+		return v, errors.New("OldLimits requires an Id field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLimits: %w", err)
+	}
+	return oldValue.Limits, nil
+}
+
 // OldDateUpdated returns the old "date_updated" field's value of the Board entity.
 // If the Board object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
@@ -1581,6 +1598,8 @@ func (m *BoardMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldRetention(ctx)
 	case entboard.FieldFeatures:
 		return m.OldFeatures(ctx)
+	case entboard.FieldLimits:
+		return m.OldLimits(ctx)
 	case entboard.FieldDateUpdated:
 		return m.OldDateUpdated(ctx)
 	case entboard.FieldDateErased:

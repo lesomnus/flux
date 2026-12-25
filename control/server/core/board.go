@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	app "github.com/lesomnus/flux/control"
@@ -13,6 +14,7 @@ const (
 	maxOrigins = 100
 	maxName    = 200
 	maxDesc    = 2000
+	maxRate    = 1_000_000
 )
 
 var aliasPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -53,6 +55,9 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if req.GetOrigins() == nil {
 		req.SetOrigins(&app.Origins{})
 	}
+	if req.GetLimits() == nil {
+		req.SetLimits(&app.Limits{})
+	}
 
 	if err := alias(req.GetAlias()); err != nil {
 		return nil, err
@@ -64,6 +69,9 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 		return nil, err
 	}
 	if err := origins(req.GetOrigins()); err != nil {
+		return nil, err
+	}
+	if err := limits(req.GetLimits()); err != nil {
 		return nil, err
 	}
 
@@ -126,6 +134,12 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 			return nil, err
 		}
 		p.SetOrigins(v)
+	}
+	if v := req.GetLimits(); v != nil {
+		if err := limits(v); err != nil {
+			return nil, err
+		}
+		p.SetLimits(v)
 	}
 	if v := req.GetFeatures(); v != nil {
 		if !v.HasTyping() || !v.HasPresence() {
@@ -226,4 +240,27 @@ func origins(v *app.Origins) error {
 	v.SetItems(vs)
 
 	return nil
+}
+
+var ratePattern = regexp.MustCompile(`^([1-9][0-9]{0,6})/[smh](:([1-9][0-9]{0,6}))?$`)
+
+// limits refuses what the message server's `ratelimit.Parse` would. This module
+// does not have that one, so the two are held together by what they are tested with.
+func limits(v *app.Limits) error {
+	for name, r := range map[string]string{"participant": v.GetParticipant(), "room": v.GetRoom()} {
+		if r == "" || r == "off" {
+			continue
+		}
+		m := ratePattern.FindStringSubmatch(r)
+		if m == nil || tooMany(m[1]) || tooMany(m[3]) {
+			return invalid("limits.%s: not a rate: N/s, N/m or N/h, with :BURST or without, each %d at most, or off", name, maxRate)
+		}
+	}
+
+	return nil
+}
+
+func tooMany(digits string) bool {
+	n, _ := strconv.Atoi(digits) // digits alone, and seven at most
+	return n > maxRate
 }

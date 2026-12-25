@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/lesomnus/flux/msg/admin"
+	"github.com/lesomnus/flux/msg/ratelimit"
 )
 
 const (
@@ -131,6 +132,33 @@ func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	say(200, out)
+}
+
+func TestRemoteReadsRates(t *testing.T) {
+	for _, tc := range []struct {
+		limits            any
+		participant, room ratelimit.Rate
+	}{
+		{nil, DefaultParticipantRate, DefaultRoomRate},
+		{obj{"participant": "", "room": ""}, DefaultParticipantRate, DefaultRoomRate},
+		{obj{"participant": "10/s:3", "room": "off"}, ratelimit.Rate{N: 10, Per: time.Second, Burst: 3}, ratelimit.Off},
+		{obj{"participant": "", "room": "60/h"}, DefaultParticipantRate, ratelimit.Rate{N: 60, Per: time.Hour, Burst: 5}},
+	} {
+		c := serveControl(t)
+		if tc.limits != nil {
+			c.board["limits"] = tc.limits
+		}
+		b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID)
+		if err != nil || b.Limits != (Limits{Participant: tc.participant, Room: tc.room}) {
+			t.Errorf("%v: %+v %v", tc.limits, b, err)
+		}
+	}
+
+	c := serveControl(t)
+	c.board["limits"] = obj{"participant": "often"}
+	if _, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("a rate that is none: %v", err)
+	}
 }
 
 func (c *control) set(f func()) {

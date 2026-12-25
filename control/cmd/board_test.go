@@ -35,6 +35,29 @@ func TestABoardSaysEveryDefaultItWasGiven(t *testing.T) {
 	u.NoError(err)
 	u.True(v.GetFeatures().GetTyping())
 	u.False(v.GetFeatures().GetPresence())
+	u.True(v.HasLimits())
+	u.Empty(v.GetLimits().GetRoom())
+}
+
+func TestTheRatesOfABoardAreReplacedWhole(t *testing.T) {
+	u := setup(t)
+	ctx := as(t, "@acme/admin")
+	b, err := u.app.Board().Add(ctx, app.BoardAddRequest_builder{
+		Alias: "blog", Limits: app.Limits_builder{Participant: "1000000/h:1000000", Room: "off"}.Build(),
+	}.Build())
+	u.NoError(err)
+	u.Equal("1000000/h:1000000", b.GetLimits().GetParticipant())
+
+	by := app.BoardRef_builder{Id: b.GetId()}.Build()
+	b, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Name: new("x")}.Build())
+	u.NoError(err)
+	u.Equal("off", b.GetLimits().GetRoom())
+	b, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Limits: app.Limits_builder{Participant: "5/s"}.Build()}.Build())
+	u.NoError(err)
+	u.Equal("5/s", b.GetLimits().GetParticipant())
+	u.Empty(b.GetLimits().GetRoom())
+	_, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Limits: app.Limits_builder{Room: "5"}.Build()}.Build())
+	u.code(codes.InvalidArgument, err)
 }
 
 func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
@@ -47,6 +70,11 @@ func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
 		"no scheme":    {Alias: "a", Origins: app.Origins_builder{Items: []string{"a.test"}}.Build()},
 		"a slash":      {Alias: "a", Origins: app.Origins_builder{Items: []string{"https://a.test/"}}.Build()},
 		"no such who":  {Alias: "a", Write: 99},
+		"a rate":       {Alias: "a", Limits: app.Limits_builder{Participant: "often"}.Build()},
+		"no such unit": {Alias: "a", Limits: app.Limits_builder{Room: "10/d"}.Build()},
+		"a zero rate":  {Alias: "a", Limits: app.Limits_builder{Room: "0/m"}.Build()},
+		"a zero burst": {Alias: "a", Limits: app.Limits_builder{Room: "1/m:0"}.Build()},
+		"a huge rate":  {Alias: "a", Limits: app.Limits_builder{Room: "1000001/s"}.Build()},
 		"negative max": {Alias: "a", Retention: app.Retention_builder{MaxBytes: -1}.Build()},
 	} {
 		t.Run(name, func(t *testing.T) {
