@@ -104,6 +104,8 @@ func (s *Server) adminRoutes() {
 	ofTenant("POST "+tenant+"/webhooks/{id}/test", admin.RoleAdmin, s.adminTestWebhook)
 	ofTenant("GET "+tenant+"/webhooks/{id}/deliveries", admin.RoleAdmin, s.adminDeliveries)
 
+	s.guardRoutes(ofBoard, ofTenant)
+
 	operator("GET /v1/admin/tenants", s.adminTenants)
 	operator("GET /v1/admin/usage", s.adminDeploymentUsage)
 	operator("GET /v1/admin/stats", s.adminStats)

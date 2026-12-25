@@ -139,6 +139,18 @@ func (l *Limiter[K]) allow(k K, r Rate, now time.Time) (time.Duration, bool) {
 	return wait, ok
 }
 
+// Wait is how long it is until [Limiter.Allow] would say yes, without taking anything.
+func (l *Limiter[K]) Wait(k K, r Rate) time.Duration {
+	if r.Unlimited() {
+		return 0
+	}
+	l.mu.Lock()
+	b := l.m[k]
+	l.mu.Unlock()
+	wait, _ := b.Take(r, time.Now()) // of a copy
+	return wait
+}
+
 // sweep forgets the buckets that are full, since a new one is no different. When
 // that leaves more than half of what fits it forgets the rest too, or a flood of
 // keys would have every one of them pay for a sweep.

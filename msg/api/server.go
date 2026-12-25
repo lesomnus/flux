@@ -61,7 +61,10 @@ type Server struct {
 	metrics *serverMetrics
 	outbox  *outbox
 	pages   *pages
-	started time.Time
+	hooks   hooks
+	// captchas has a place for each token that is being verified.
+	captchas chan struct{}
+	started  time.Time
 }
 
 const pagePattern = "GET /v1/boards/{board}/rooms/{room}/events"
@@ -85,6 +88,7 @@ func New(c Config) *Server {
 		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval, m.hub),
 	}
 	s.pages = newPages()
+	s.captchas = make(chan struct{}, maxCaptchas)
 	s.outbox = newOutbox(s.publishStored)
 	c.Store.OnStored(s.stored)
 	s.observe(c.Metrics)
@@ -98,6 +102,8 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) { reply(w, map[string]string{"status": "ok"}) })
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("POST /v1/session", s.openSession)
+	s.mux.HandleFunc("POST /v1/session/challenge", s.withSession(s.getChallenge))
+	s.mux.HandleFunc("POST /v1/session/proof", s.withSession(s.postProof))
 	s.mux.HandleFunc("GET "+room, s.getRoom)
 	s.mux.HandleFunc(pagePattern, s.listEvents)
 	s.mux.HandleFunc("POST "+room+"/events", s.postEvent)
@@ -179,7 +185,8 @@ type apiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	EventID string `json:"event_id,omitempty"`
-	// Reason is why the text of a message is refused, when Code is "invalid" for it.
+	// Reason says more than Code: why the text of a message is refused, which rate it was,
+	// or that a challenge is to be met.
 	Reason string `json:"reason,omitempty"`
 	// Until is when a ban or a mute ends, if it does.
 	Until *time.Time `json:"until,omitempty"`

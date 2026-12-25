@@ -97,7 +97,11 @@ func (s *Server) undo(ctx context.Context, c *staffCall,
 	if err != nil {
 		return nil, err
 	}
-	s.hub.tellStanding(ctx, signal{Kind: signalStanding, Tenant: c.tenant, Participant: was.Participant, Board: was.Board, Room: was.Room})
+	kind := signalStanding
+	if was.Action == "un"+string(store.Shadow) {
+		kind = signalShadow
+	}
+	s.hub.tellStanding(ctx, signal{Kind: kind, Tenant: c.tenant, Participant: was.Participant, Board: was.Board, Room: was.Room})
 	return nil, nil
 }
 
@@ -110,15 +114,20 @@ func (s *Server) adminBans(ctx context.Context, c *staffCall) (any, error) {
 	return page("bans", rows, next, err)
 }
 
+// banBody is a ban of somebody that is named elsewhere.
+type banBody struct {
+	Kind      store.SanctionKind `json:"kind"`
+	Board     string             `json:"board"`
+	Room      string             `json:"room"`
+	Reason    string             `json:"reason"`
+	ExpiresAt *time.Time         `json:"expires_at"`
+}
+
 func (s *Server) adminBan(ctx context.Context, c *staffCall) (any, error) {
 	var body struct {
-		Participant string             `json:"participant"`
-		User        string             `json:"user"`
-		Kind        store.SanctionKind `json:"kind"`
-		Board       string             `json:"board"`
-		Room        string             `json:"room"`
-		Reason      string             `json:"reason"`
-		ExpiresAt   *time.Time         `json:"expires_at"`
+		Participant string `json:"participant"`
+		User        string `json:"user"`
+		banBody
 	}
 	if err := c.decode(&body); err != nil {
 		return nil, err
@@ -127,9 +136,15 @@ func (s *Server) adminBan(ctx context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.ban(ctx, c, who, &body.banBody)
+}
+
+func (s *Server) ban(ctx context.Context, c *staffCall, who string, body *banBody) (any, error) {
 	switch {
-	case body.Kind != store.Ban && body.Kind != store.Mute:
-		return nil, refuse("invalid", "kind is ban or mute")
+	case body.Kind != store.Ban && body.Kind != store.Mute && body.Kind != store.Shadow:
+		return nil, refuse("invalid", "kind is ban, mute or shadow")
+	case body.Kind == store.Shadow && body.Room != "":
+		return nil, refuse("invalid", "a shadow ban is of a board or of the tenant")
 	case body.ExpiresAt != nil && !body.ExpiresAt.After(time.Now()):
 		return nil, refuse("invalid", "expires_at is over already")
 	}
@@ -147,8 +162,11 @@ func (s *Server) adminBan(ctx context.Context, c *staffCall) (any, error) {
 		return nil, err
 	}
 	sig := signal{Kind: signalStanding, Tenant: c.tenant, Participant: who, Board: body.Board, Room: body.Room}
-	if body.Kind == store.Ban {
+	switch body.Kind {
+	case store.Ban:
 		sig.Kind, sig.Until = signalBan, b.ExpiresAt
+	case store.Shadow:
+		sig.Kind = signalShadow
 	}
 	s.hub.tellStanding(ctx, sig)
 	s.Webhooks.Notify(ctx, c.tenant, body.Board, body.Room, webhook.BanCreated, map[string]any{"ban": b})

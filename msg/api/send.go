@@ -198,12 +198,30 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 		return nil, false, refuse("forbidden", "the policy of the room does not allow it")
 	}
 
+	guard, err := s.guardOf(ctx, q.board)
+	if err != nil {
+		return nil, false, err
+	}
+	if d.Type != store.TypeRedaction { // taking back is always free
+		if err := s.proven(q, guard); err != nil {
+			return nil, false, err
+		}
+	}
+	if q.shadowed && (d.Type == store.TypePin || d.Type == store.TypeUnpin) {
+		return nil, false, refuse("forbidden", "the policy of the room does not allow it")
+	}
 	if err := s.limitSend(q, d.Type); err != nil {
 		return nil, false, err
 	}
-	from, cause, err := q.participant(), "", s.attach(ctx, q, ev, &d)
+	from, cause, err := q.participant(), "", s.pace(q, guard, &room, d.Type)
 	if err == nil {
-		from, cause, err = s.review(ctx, q, &room, &d)
+		err = s.attach(ctx, q, ev, &d)
+	}
+	if err == nil {
+		from, cause, err = s.review(ctx, q, guard, &room, &d)
+	}
+	if err == nil {
+		err = s.paid(q, guard, &room, d.Type)
 	}
 	if err != nil {
 		// It may be the answer of one that got through that was lost.
@@ -215,6 +233,9 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	}
 	if cause != "" {
 		return s.hold(ctx, q.key, from, d, cause)
+	}
+	if q.shadowed && d.Type != store.TypeRedaction {
+		return s.shadow(ctx, q, from, d)
 	}
 	e, dup, err := s.Store.Append(ctx, q.key, from, d)
 	if refusal := (*store.Refusal)(nil); d.Type == store.TypeRedaction && errors.As(err, &refusal) && refusal.Code == "not_found" {

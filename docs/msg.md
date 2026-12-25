@@ -155,6 +155,14 @@ boards:
       hide_after: 0          # reports that hide a message until staff look; 0 is never
       max_links: 0           # links in a message; 0 is any number
       repeat: off            # "3/m:3": the same text 3 times a minute from one participant
+    guard:                   # against abuse, all off by default; moderation.md again
+      slow_mode: 0           # seconds between two messages of a participant in a room
+      daily_messages: 0      # of a participant; 0 is any number
+      newcomers: { minutes: 0, anonymous: false, links: reject, messages: allow } # or hold
+      flood: { writers: 0, seconds: 60 } # hold a text that so many send to a room
+      challenge: { kind: none } # { kind: pow, difficulty: 18 }, or
+                             # { kind: captcha, provider: turnstile, site_key: "...", secret: "..." }
+      hook: {}               # { url: "https://...", secret: "16 bytes or more", timeout_ms: 800, on_failure: allow }
     features:
       typing: true           # typing and presence follow the preset when left out
       presence: true
@@ -265,7 +273,7 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_send_seconds` | histogram: from a checked session to the event stored, HTTP and sockets alike |
 | `flux_page_seconds` | histogram: to answer a `GET` of the events of a room |
 | `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
-| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search` |
+| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search`; `slow_mode` and `daily` are of a board's guard |
 | `flux_searches_total{result}` | `found`, `nothing`, `left` when the client did not wait, or the code of the refusal: `unavailable` are those that took too long |
 | `flux_search_seconds` | histogram: how long they took, those that were stopped included |
 | `flux_search_filled_total` | messages of before that this server added to the search index |
@@ -274,10 +282,14 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_bus_publishes_total{kind}`, `flux_bus_publish_failures_total` | what this server told the others |
 | `flux_bus_gaps_total` | occasions on which this server may have missed something: a lost connection, or a room that dropped payloads. Not how many payloads |
 | `flux_bus_connected` | 1 while this server is connected to NATS. Absent with `FLUX_BUS=local` |
-| `flux_held_total{cause}` | messages kept back: `policy`, `links`, `filter`; or hidden: `reports` |
+| `flux_held_total{cause}` | messages kept back: `policy`, `links`, `filter`, `newcomer`, `flood`, `hook`; hidden: `reports`; or shown to their sender alone: `shadow` |
 | `flux_held_decided_total{result}` | `approved`, `rejected`, `withdrawn` by the sender, and `restored` after being hidden |
 | `flux_filter_hits_total{action}` | sends that a blocklist had a say in: `reject`, `hold`, `mask`; one for each send, the strongest |
 | `flux_reports_total` | reports made |
+| `flux_hook_checks_total{result}` | messages that a board's hook was to look at: `allow`, `hold`, `reject`, `replace`, `failed`, or not asked: `busy`, `skipped` while it is down |
+| `flux_hook_seconds` | histogram: how long hooks took, or were waited for |
+| `flux_hooks_down` | hooks that this server does not ask for now, since they fail. Which: the log, and the tenant's staff log |
+| `flux_challenges_total{result}` | `asked`, `proven`, `wrong`, and `unavailable` when a captcha service did not answer |
 | `flux_files_removed_total{result}` | files removed from their store: `removed`, or `failed`, to be tried again |
 | `flux_files_backlog` | files whose bytes are due to be removed, in the whole deployment. Every server says the same |
 | `flux_search_backlog_boards` | boards whose search index is not filled in or erased yet, in the whole deployment |
@@ -306,6 +318,9 @@ No tenant, board or room is in a label: usage is in the [administration API](pro
   it looks at the address after resolving the name, right before connecting, uses no
   proxy and follows no redirect. **An address of yours that is public but not meant for
   them is not protected by this**; let the firewall see to that.
+- Hooks and the services of captchas, which boards choose in their guard, are reached in the same way,
+  while the sender waits. What a board does against abuse may be set in the directory and, over it, by
+  staff, in the table `board_guards`.
 - `FLUX_WEBHOOKS_PRIVATE=true` takes all of that away, and lets customers reach whatever
   flux can.
 
@@ -395,11 +410,11 @@ or to erase, and one of them does it.
 | `msg/search` | cuts texts into pairs of characters, reads queries, and has the last word on whether one is in a text. The index is `msg/store/search.go` |
 | `msg/reindex` | fills the search index in for a board that turned search on, and erases it for one that turned it off |
 | `msg/moderation` | finds words and links in a text, and knows of nothing else |
-| `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go |
+| `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go, and `ask.go` asks and waits for the answer |
 | `msg/files` | the bytes of files: `s3.go` signs URLs for a bucket, `dir.go` is a directory, `clean.go` removes what is over. What is known of a file is in `msg/store/files.go` |
 | `msg/metrics` | counters and histograms, and the text that Prometheus reads |
 | `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
-| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, `people.go` the sockets of a participant and mentions, `admin_data.go` exports, erasures and purges, and `moderation.go` what is looked at before a send is stored |
+| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, `people.go` the sockets of a participant and mentions, `admin_data.go` exports, erasures and purges, `moderation.go` what is looked at before a send is stored, `guard.go` and `ask.go` what a board has against abuse, `challenge.go` proofs, and `shadow.go` what only its sender sees |
 
 What staff change is remembered by the servers that send for a participant or to a room.
 Every server listens to one more subject of the bus, `flux.control`, on which the one
@@ -415,6 +430,11 @@ the log stays gapless and no read has to know of it. Approval deletes the row an
 the event in one transaction. A message hidden by reports has its seq already, and is
 marked in its row (`events.held`); the text is taken out when it is read
 (`Event.Conceal`), so whatever reads events for a participant has to go through that.
+
+What somebody who is shadow banned sends is a row of `held` as well, with the cause `shadow` and
+the seq that they were told. So **no read has it by accident**: `store.Overlay` adds it to the two
+lists of a room for its sender alone, and `signalOwn` takes it to their own sockets. A new way to
+read a room need not know of it.
 
 An erasure is not a way of its own to change the log: it sends redactions as staff do, one
 for each event, and only then takes the sender off the events. So there is nothing that

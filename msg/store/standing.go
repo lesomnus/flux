@@ -19,6 +19,9 @@ type SanctionKind string
 const (
 	Ban  SanctionKind = "ban"
 	Mute SanctionKind = "mute"
+	// Shadow has what the participant sends shown to nobody else. It is of a board or of
+	// the tenant, never of a room.
+	Shadow SanctionKind = "shadow"
 )
 
 // Sanction is a ban or a mute. An empty board is the whole tenant, and an empty
@@ -52,15 +55,25 @@ type Grant struct {
 type Standing struct {
 	Sanctions []Sanction
 	Grants    []Grant
+	// HasShadows says that there are [Store.Shadows] of the participant somewhere.
+	HasShadows bool
 }
 
-// Sanction finds what is in force in the room: a ban before a mute, and the one that
-// ends last. An empty room asks about the board as a whole.
+// Shadowed reports whether the participant is shadow banned on the board.
+func (st *Standing) Shadowed(board string) bool {
+	return slices.ContainsFunc(st.Sanctions, func(v Sanction) bool {
+		return v.Kind == Shadow && (v.Board == nil || *v.Board == board) &&
+			(v.ExpiresAt == nil || v.ExpiresAt.After(time.Now()))
+	})
+}
+
+// Sanction finds what is in force in the room and may be told: a ban before a mute, and
+// the one that ends last. An empty room asks about the board as a whole.
 func (st *Standing) Sanction(board, room string) *Sanction {
 	var found *Sanction
 	for i := range st.Sanctions {
 		v := &st.Sanctions[i]
-		if v.Board != nil && *v.Board != board || v.Room != nil && *v.Room != room ||
+		if v.Kind == Shadow || v.Board != nil && *v.Board != board || v.Room != nil && *v.Room != room ||
 			v.ExpiresAt != nil && !v.ExpiresAt.After(time.Now()) {
 			continue
 		}
@@ -135,6 +148,8 @@ func (s *Store) Standing(ctx context.Context, tenant, participant string) (*Stan
 			st.Grants, err = pgx.CollectRows(rows, scanGrant)
 			return err
 		})
+	b.Queue(`SELECT EXISTS (SELECT 1 FROM held WHERE tenant = $1 AND sender_id = $2 AND cause = 'shadow')`, tenant, participant).
+		QueryRow(func(row pgx.Row) error { return row.Scan(&st.HasShadows) })
 	if err := s.pool.SendBatch(ctx, b).Close(); err != nil {
 		return nil, err
 	}

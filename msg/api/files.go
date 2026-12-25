@@ -105,6 +105,13 @@ func (s *Server) postFile(w http.ResponseWriter, r *http.Request, q *request) (a
 	if write, _ := policy(q.board, &room); room.Closed || !q.sess.Allowed(write) {
 		return nil, refuse("forbidden", "the policy of the room does not allow it")
 	}
+	g, err := s.guardOf(ctx, q.board)
+	if err == nil {
+		err = s.proven(q, g)
+	}
+	if err != nil {
+		return nil, err
+	}
 	if err := s.mayAttach(q); err != nil {
 		return nil, err
 	}
@@ -219,7 +226,7 @@ func (s *Server) linkFiles(board string, public bool, es ...*store.Event) {
 			continue
 		}
 		how := files.Signed
-		if e.Held {
+		if e.Held || e.Shadow {
 			how = files.Held
 		} else if public {
 			how = files.Public

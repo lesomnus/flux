@@ -27,6 +27,9 @@ type request struct {
 	key   store.RoomKey
 	// staff reads what is held, too.
 	staff bool
+	// shadowed says that nobody else is to see what the participant sends. It is known
+	// after [Server.admit].
+	shadowed bool
 }
 
 func (q *request) participant() *session.Participant {
@@ -112,14 +115,29 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = s.refuseBanned(r.Context(), sess, "")
 	}
-	if err == nil {
-		sess, err = s.withGrants(r.Context(), b, sess)
-	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	reply(w, map[string]any{
+	out, err := s.sessionAnswer(r.Context(), b, token, sess)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	reply(w, out)
+}
+
+// sessionAnswer is what whoever opened a session, or proved something for it, gets.
+func (s *Server) sessionAnswer(ctx context.Context, b *directory.Board, token string, sess *session.Session) (any, error) {
+	g, err := s.guardOf(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	sess, err = s.withGrants(ctx, b, sess)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
 		"token":       token,
 		"expires_at":  sess.ExpiresAt,
 		"expires_in":  secondsLeft(sess.ExpiresAt),
@@ -130,7 +148,8 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence, "room_list": b.Features.RoomList, "search": b.Features.Search, "files": s.takesFiles(b)},
 			"files":    s.filePolicy(b, sess.Allowed),
 		},
-	})
+		"challenge": s.challenge(g, sess),
+	}, nil
 }
 
 // secondsLeft is for a client whose clock is not to be trusted.
@@ -177,13 +196,23 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	activity := room.LastActivity()
+	slow, wait, err := s.slowFor(r.Context(), q, &room)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if room.HeadSeq, err = s.headFor(r.Context(), q, room.HeadSeq); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	canWrite, canReact := policy(q.board, &room)
 	reply(w, map[string]any{
 		"head_seq": room.HeadSeq, "floor_seq": room.FloorSeq, "generation": room.Generation(),
 		"write": canWrite, "react": canReact, "read_seq": read,
 		"closed": room.Closed, "can_write": mayWrite, "can_react": mayReact, "can_pin": mayPin,
-		"messages": room.Messages, "last_activity": room.LastActivity(), "pins": pins,
-		"moderation": moderationOf(q.board, &room), "refused": refused,
+		"messages": room.Messages, "last_activity": activity, "pins": pins,
+		"moderation": moderationOf(q.board, &room), "refused": refused, "slow_mode": slow, "slow_wait": wait,
 	})
 }
 
@@ -253,6 +282,9 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 			return nil, err
 		}
 		s.show(q, events)
+		if events, err = s.addToLog(r.Context(), q, &room, events, *after, before, limit); err != nil {
+			return nil, err
+		}
 		return struct {
 			Events     []*store.Event `json:"events"`
 			HeadSeq    int64          `json:"head_seq"`
@@ -280,6 +312,9 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 				return nil, err
 			}
 			s.show(q, page.Events)
+			if err := s.addToMessages(ctx, q, &mq, page); err != nil {
+				return nil, err
+			}
 			return struct {
 				Events     []*store.Event `json:"events"`
 				HeadSeq    int64          `json:"head_seq"`

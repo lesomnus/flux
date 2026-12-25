@@ -26,7 +26,8 @@ nothing. Staff may set a room up before that (section 9). `floor_seq > head_seq`
 
 ```
 POST /v1/session
-{ "board": "demo", "seed": "<secret kept by the browser>", "user_token": "<jwt>", "name": "hint" }
+{ "board": "demo", "seed": "<secret kept by the browser>", "user_token": "<jwt>", "name": "hint",
+  "session": "<the token before this one>" }
 
 200
 { "token": "...", "expires_at": "...", "expires_in": 3600,
@@ -34,7 +35,8 @@ POST /v1/session
   "can_write": true,
   "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...",
              "features": { "typing": true, "presence": true, "room_list": false, "search": false, "files": true },
-             "files": { "max_bytes": 10485760, "max_count": 10, "types": ["image/*", "application/pdf"] } } }
+             "files": { "max_bytes": 10485760, "max_count": 10, "types": ["image/*", "application/pdf"] } },
+  "challenge": null }
 ```
 
 - `seed` and `user_token` are both optional. With neither, the session is a
@@ -57,6 +59,10 @@ POST /v1/session
   a room allows is in `GET R`.
 - `features.files` says whether messages of the board may carry files, and `files` what
   this participant may attach; it is null when that is nothing. "Files" in section 5.
+- `challenge` is null, or what an anonymous participant has to prove before it writes:
+  "Challenges" below. `can_write` does not count it.
+- `session` in the request is optional: the token that this one follows. What was proven
+  with it stays proven, if it is good still and of the same participant on the same board.
 - `name` names an anonymous participant only. Without it the server makes one from
   the subject (`anon-7f3a`). A participant the site vouches for is named by the
   token's `name` claim, or `user-7f3a`. Names are cut at 80 characters, and lose
@@ -77,6 +83,40 @@ board's `anonymity` says what the scope is:
 
 Whoever holds a seed is that participant. The SDK makes one at random and keeps
 it in the browser's storage; a site may hand its own.
+
+### Challenges
+
+A board may ask anonymous participants to prove something once a session. Reading needs
+none, and neither do users the site vouches for, nor those with a role. Until it is done
+everything they send but redactions is `forbidden` with the `reason` `challenge`, and so
+are reports and requests to upload; their typing signals are dropped. `challenge` in the
+answer to `POST /v1/session` is one of
+
+```json
+{ "kind": "pow", "puzzle": "v1.1790000000.18.K7...", "difficulty": 18, "expires_in": 600 }
+{ "kind": "captcha", "provider": "turnstile", "site_key": "..." }
+```
+
+- **`pow`**: find a text, 64 bytes at most, for which SHA-256 of `puzzle`, a `.` and the
+  text begins with `difficulty` zero bits; counting up from 0 is as good as anything. Each
+  bit doubles the work: 18 are 260,000 hashes on average, and by chance several times that.
+  The puzzle is good for this participant alone, until it expires.
+- **`captcha`**: show the widget of `provider` with `site_key`, and take the token it
+  gives. `provider` is `turnstile`, `hcaptcha`, or whatever the board calls another one.
+
+```
+POST /v1/session/proof                 with the session's token
+{ "puzzle": "...", "solution": "184467" }  or  { "captcha": "<token>" }
+```
+
+answers what `POST /v1/session` does, with a new `token` that ends when the old one would
+have, and `challenge` null. Use that token from then on, in a new `hello` as well. A wrong
+or late proof is `invalid` with the `reason` `proof`; `unavailable` is a captcha service
+that does not answer: try again.
+
+`POST /v1/session/challenge`, with the session's token and no body, answers
+`{ "challenge" }` anew: for a puzzle that expired, or a session from before the board asked
+for any. Both calls count against the address like opening a session.
 
 ### Participants the site vouches for
 
@@ -181,7 +221,7 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "can_write", "can_react", "can_pin", "read_seq", "refused" }`. The last five are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
+| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "can_write", "can_react", "can_pin", "read_seq", "refused", "slow_mode", "slow_wait" }`. From `can_write` to `refused` they are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `slow_mode` is how many seconds everybody waits between two messages in the room, 0 for not at all, and `slow_wait` how many the caller still has to, 0 for those who are exempt. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
@@ -231,6 +271,11 @@ Errors are the HTTP status and `{ "error": { "code", "message" } }`:
 is about a reaction the caller has already made, the error has `event_id`, the id of
 that reaction. Sending an id that another participant used in the room is `already`.
 
+`rate_limited` for the pace of the caller alone has a `reason`: `slow_mode`, or `daily`
+for as many messages as the board takes of one participant in a day. Count down to
+`retry_after` instead of trying again. Both are about `m.message` only, and participants
+with the role `writer` or `moderator` are exempt.
+
 `rate_limited` and `unavailable` have `retry_after`, in whole seconds, which over HTTP
 is the `Retry-After` header as well; pages of other origins may read the header. For
 `unavailable` it is a guess of 1 to 3 seconds, so that clients do not all come back at
@@ -241,8 +286,9 @@ with the same `id`. A redaction does not count against its room, so that a flood
 one can be cleaned.
 
 When a message is refused for what it says, the code is `invalid` and the error has a
-`reason` to tell the writer: `blocked_word`, `too_many_links` or `repeated`; for files
-`file_type` or `not_uploaded`. Sending the same again is refused again.
+`reason` to tell the writer: `blocked_word`, `too_many_links`, `repeated`, `newcomer_link`
+(somebody new here sends no links yet) or `rejected`, for which `message` is what the site
+has to say and may be shown as it is; for files `file_type` or `not_uploaded`. Sending the same again is refused again.
 
 ### Held messages
 
@@ -270,7 +316,8 @@ approve it, and is an ordinary new event of that moment, `ts` included.
   `seq: 0` as nothing is written.
 - 20 of one participant wait in a room at most, and 10,000 on a board; more is
   `rate_limited`.
-- Words may be masked instead: the text comes back with `*` for each character, and the
+- Words may be masked instead, or the text be replaced by the site: it comes back with `*`
+  for each character, or as another, and the
   answer has what was stored. So a client shows the event it was answered, not what it sent.
 
 **A message that was reported often may be hidden** until staff look, if the board says
@@ -469,9 +516,9 @@ Server to client:
 | `presence` | `board`, `room`, `count` |
 | `read` | `board`, `room`, `read_seq`: the participant's read position moved, by this socket, another one or over HTTP |
 | `mention` | `board`, `room`, `event`: a message that mentions the participant |
-| `room` | `board`, `room`, `write`, `react`, `closed`, `deleted`: staff changed the room |
+| `room` | `board`, `room`, `write`, `react`, `closed`, `slow_mode`, `deleted`: staff changed the room |
 | `standing` | `board`, `room`: staff changed what the participant may do, there or, with `room` null, on the whole board |
-| `err` | `ref` when it answers one, `code`, `message`, `event_id`, `retry_after` and `until` as in section 5 |
+| `err` | `ref` when it answers one, `code`, `reason`, `message`, `event_id`, `retry_after` and `until` as in section 5 |
 | `bye` | `code`: `expired`, `slow`, `banned`, `shutdown`; the server closes after it. `banned` has `room`, null for a ban from the whole board, and `until`, null when it is for good |
 
 **The socket never replays.** `sub` answers where the room's head is; a client
@@ -632,7 +679,7 @@ grants and log entries are integers.
 | `GET /v1/admin/me` | moderator | who the credential is |
 | `GET B/rooms` | moderator | `rooms` |
 | `GET B/rooms/{room}` | moderator | a room, and its `pins` |
-| `PATCH B/rooms/{room}` | moderator for `closed`, admin for the rest | the room |
+| `PATCH B/rooms/{room}` | moderator for `closed` and `slow_mode`, admin for the rest | the room |
 | `DELETE B/rooms/{room}` | admin | 204 |
 | `GET B/rooms/{room}/events` | moderator | as `GET R/events` in section 5, without `my_reactions` |
 | `POST B/rooms/{room}/events/{event}/redact` | moderator | `{ "event" }` |
@@ -641,6 +688,8 @@ grants and log entries are integers.
 | `GET B/filters` | moderator | `filters`, all of them |
 | `POST B/filters` | moderator | `filters`, those added |
 | `DELETE B/filters/{id}` | moderator | 204 |
+| `GET B/guard` | moderator | what the board does against abuse |
+| `PATCH B/guard` | admin | the same |
 | `GET B/usage` | moderator | usage |
 | `GET T/usage` | moderator | usage |
 | `GET T/grants` | moderator | `grants` |
@@ -652,6 +701,7 @@ grants and log entries are integers.
 | `GET T/participants` | moderator | `participants` |
 | `GET T/participants/{participant}` | moderator | one, with what is known of it |
 | `GET T/participants/{participant}/events` | moderator | `events` |
+| `POST T/participants/{participant}/purge` | moderator | how far it got |
 | `POST T/participants/{participant}/export` | admin | lines of JSON, everything about one |
 | `POST T/participants/{participant}/erase` | admin | how far it got |
 | `POST T/export` | admin | lines of JSON, the rooms and events of the tenant |
@@ -689,12 +739,12 @@ get another when a call answers `unauthenticated`. `id` is their holder id then.
 ```json
 { "board": "acme-blog", "room": "post-1",
   "head_seq": 42, "floor_seq": 1, "events": 42, "messages": 12, "bytes": 5120,
-  "write": "writers", "react": null, "moderation": null, "closed": false,
-  "effective": { "write": "writers", "react": "anyone", "moderation": "none" },
+  "write": "writers", "react": null, "moderation": null, "slow_mode": null, "closed": false,
+  "effective": { "write": "writers", "react": "anyone", "moderation": "none", "slow_mode": 0 },
   "created_at": "...", "last_activity": "..." }
 ```
 
-`write`, `react` and `moderation` are the room's overrides of its board's policy, null when it
+`write`, `react`, `moderation` and `slow_mode` are the room's overrides of its board's policy, null when it
 follows the board; `effective` is what comes of both. `events` counts everything in
 the log, reactions and redactions included; it is taken from the seqs, so where
 retention removed reactions and edits with their messages it is somewhat too high. `messages` is as in `counts` of section 5. `last_activity` is null when nothing was
@@ -704,7 +754,8 @@ written.
   `GET R` of section 5. The other calls that answer rooms do not.
 - `GET B/rooms?order=name|recent&prefix=&limit=&cursor=`. `order=name` is the
   default; `recent` has the last active first. `prefix` is of the name, in its case.
-- `PATCH` takes any of `{ "write": "anyone"|"users"|"writers"|null, "react": ..., "moderation": "none"|"hold_anonymous"|"hold_all"|"hold_links"|null, "closed": true|false }`.
+- `PATCH` takes any of `{ "write": "anyone"|"users"|"writers"|null, "react": ..., "moderation": "none"|"hold_anonymous"|"hold_all"|"hold_links"|null, "slow_mode": <seconds>|null, "closed": true|false }`.
+  `slow_mode` is 0 to 21600.
   A field that is absent stays as it is, and null goes back to the board's. A room
   that does not exist is created, so that it can be set up before anybody writes.
   An announcement room is `{ "write": "writers" }`.
@@ -717,7 +768,7 @@ written.
 `GET T/held?board=&room=&participant=|user=` lists what waits, the oldest first:
 
 ```json
-{ "id": 12, "board": "acme-blog", "room": "post-1", "cause": "policy" | "links" | "filter",
+{ "id": 12, "board": "acme-blog", "room": "post-1", "cause": "policy" | "links" | "filter" | "newcomer" | "flood" | "hook",
   "event": { "id": "0199c3f4-...", "seq": 0, "held": true, "ts": "<when it was sent>", ... } }
 ```
 
@@ -735,6 +786,9 @@ the message is about something that is gone meanwhile, such as the root of its t
 - What waits for 30 days is dropped. Deleting its room drops it, too, and so does deleting its
   board, after an hour or more.
 - A message hidden by reports is not in this list, but in the next.
+- `cause=` lists one cause only. **`cause=shadow`** has what shadow banned participants sent,
+  which does not wait and is not listed otherwise. It can be approved, which publishes it,
+  or rejected, which makes it go for its sender, too.
 
 ### Search by staff
 
@@ -778,6 +832,63 @@ syllable of Hangul was typed make no difference. The same pattern again gets the
 action. A board has 500 patterns at most (`too_large`), of 100 characters and 4 `*` each.
 What each action does, and where it looks, is in [moderation.md](moderation.md).
 
+### Guard
+
+What a board does against abuse; [moderation.md](moderation.md#against-abuse) says what comes of
+each. All of it is off by default. The directory may set it, and what staff set here wins.
+
+```
+GET B/guard
+{ "set": ["slow_mode", "hook"],
+  "guard": {
+    "slow_mode": 10, "daily_messages": 0,
+    "newcomers": { "minutes": 0, "anonymous": false, "links": "reject", "messages": "allow" },
+    "flood": { "writers": 0, "seconds": 60 },
+    "challenge": { "kind": "none", "difficulty": 18, "provider": "", "verify_url": "", "site_key": "", "has_secret": false },
+    "hook": { "url": "https://example.com/check", "timeout_ms": 800, "on_failure": "allow", "has_secret": true, "down": false } } }
+```
+
+`guard` is what is in effect, and `set` names what is from here rather than from the directory.
+`PATCH` takes any of the six fields. **Each is replaced as a whole**, with the default for what
+is left out, and null goes back to the directory's.
+
+| field | |
+| --- | --- |
+| `slow_mode` | seconds between two messages of a participant in a room, 0 to 21600; rooms may differ |
+| `daily_messages` | messages of a participant on the board in a UTC day; 0 is any number |
+| `newcomers` | who wrote for the first time less than `minutes` ago is new, and with `anonymous` everybody who did not sign in. `links`: `reject`, `hold` or `allow` a text of theirs with a link; `messages`: `hold` or `allow` the rest |
+| `flood` | hold a text once so many `writers` (2 to 20) sent it to a room within `seconds` (1 to 3600) |
+| `challenge` | `kind` is `none`, `pow` with a `difficulty` of 1 to 24, or `captcha` with `site_key`, `secret`, and a `provider` that is `turnstile` or `hcaptcha`, or else a `verify_url` |
+| `hook` | `url` is asked about each message, below; an empty one is none. `timeout_ms` is 50 to 3000, and `on_failure` is `allow` or `hold` |
+
+- `secret` of a `challenge` or a `hook` is never answered. Left out it stays as it is, that of a
+  captcha only for the same `verify_url`. A `hook` that has none gets one, which this one answer shows.
+- URLs are `https`, and lead to the internet, as those of webhooks do.
+- `down` says that the server that answers does not ask the hook for now.
+
+**The hook** is asked before a message, an edit or an event of a custom type is stored, once
+everything else on this page let it pass. Participants with a role are not asked about. It gets a
+`POST`, signed and with the headers of a webhook, of `kind` `message.check`:
+
+```json
+{ "id": "...", "kind": "message.check", "at": "...", "tenant": "acme", "board": "acme-blog", "room": "post-1",
+  "data": { "event": { "id": "...", "type": "m.message", "seq": 0, "sender": { ... }, "body": "...", ... }, "user": "42" } }
+```
+
+where `user` is the site's own id of the sender, or null. It answers with a 2xx and
+
+```json
+{ "action": "allow" }
+{ "action": "hold" }
+{ "action": "reject", "reason": "Be nice." }
+{ "action": "replace", "body": "another text" }
+```
+
+An empty answer allows. `reason` is told to the writer, 200 characters at most. Anything else, or
+nothing within `timeout_ms`, is a failure, and `on_failure` says what becomes of the message. It is not asked
+again. A message that is stored was asked about at least once; one that was asked about
+need not have been stored.
+
 ### Webhooks
 
 ```
@@ -796,10 +907,10 @@ URL is `https`. `PATCH` takes any of `url`, `secret`, `kinds` and `disabled`. A 
 | kind | when | `data` |
 | --- | --- | --- |
 | `message.created` | an `m.message` is in the log; for one that waited, when it is approved | `event` |
-| `message.held` | a message waits, or was hidden | `event`, `cause`: as above, or `reports` |
+| `message.held` | a message waits, or was hidden | `event`, `cause`: as above, or `reports`; or `shadow` for one of somebody who is shadow banned, which nobody waits for |
 | `report.opened` | the first report of an event since staff last looked | `event`, `participant`, `reason` |
 | `mention.created` | a message that mentions somebody is in the log; one for the message | `event` |
-| `ban.created` | staff banned or muted somebody. One for the whole tenant is only told to webhooks without a board | `ban` |
+| `ban.created` | staff banned, muted or shadow banned somebody. One for the whole tenant is only told to webhooks without a board | `ban` |
 | `room.closed` | staff closed a room | `room` |
 | `room.deleted` | staff deleted a room | |
 | `webhook.test` | staff asked for it; not for `kinds` | |
@@ -888,7 +999,7 @@ POST T/grants
 
 ```
 POST T/bans
-{ "participant": "p_...", "kind": "ban" | "mute", "board": "acme-blog", "room": "post-1",
+{ "participant": "p_...", "kind": "ban" | "mute" | "shadow", "board": "acme-blog", "room": "post-1",
   "reason": "spam", "expires_at": "2027-01-01T00:00:00Z" }
 
 { "id": 3, "participant": "p_...", "name": "...", "kind": "ban", "board": "acme-blog", "room": "post-1",
@@ -904,9 +1015,15 @@ POST T/bans
   are subscribed to it, and refuses the subscription from then on; the other rooms of
   the board stay open. A ban does not keep anybody from reading over HTTP with the
   session they have, or without one where the board is public.
+- A **shadow** ban is of a board or of the tenant, and takes no `room`. What the participant sends
+  is answered as ever, with a seq, and is shown to them alone, in the lists of a room and on
+  their own sockets. It is in no log: nobody else gets it by any call or frame, and it counts
+  nowhere. Their pins are `forbidden`, their reports and typing signals dropped. No frame tells
+  them, neither when it begins nor when it ends. What was sent meanwhile stays unseen after that.
+  How it can be found out is in [moderation.md](moderation.md#shadow-bans).
 - Another of the same kind for the same participant and scope replaces the first and
   keeps its `id`.
-- `GET T/bans?participant=|user=&board=&room=&kind=ban|mute` lists those in force, the
+- `GET T/bans?participant=|user=&board=&room=&kind=ban|mute|shadow` lists those in force, the
   latest first.
 
 ### Participants
@@ -929,6 +1046,23 @@ path-escaped: `T/participants/user:42/export`.
 - `GET T/participants/{participant}/events` lists
   `{ "board": "...", "room": "...", "event": { ... } }`, the latest first, with events of
   every type but reactions.
+
+`POST T/participants/{participant}/purge` removes what somebody sent, all at once:
+
+```
+{ "board": "acme-blog", "since": "2026-12-25T00:00:00Z", "reason": "spam",
+  "ban": { "kind": "ban", "board": "acme-blog", "reason": "spam", "expires_at": null } }
+
+{ "participant_id": "p_...", "done": true, "events": 120, "ban": { ... } }
+```
+
+- All of it is optional, and so is the body: without `board` it is all boards of the tenant,
+  and without `since` everything. `ban` is as in `POST T/bans`, without the participant, and
+  comes first.
+- Each event, reactions included, is redacted as by staff, the latest first, and what waits is
+  dropped. It works for some 20 seconds. **Call it again until `done`**; `events` are those
+  of this call.
+- Unlike an erasure it leaves the participant, and who sent what was removed.
 
 ### Personal data
 
@@ -1058,10 +1192,11 @@ without rooms is not in it, whatever the directory knows: the control plane's
 `by` is `staff/<id>` or `operator/<id>` of the credential. `by_name` is what they were called
 when they did it: the name, or else the alias, that the control plane has of them, or the name of
 a token in the file, which is its id too. It is null when nobody said, as in entries older than this field. `action` and `detail` are
-`set_room` (what was set of `write`, `react`, `moderation`, `closed`), `delete_room` (`head_seq`),
+`set_room` (what was set of `write`, `react`, `moderation`, `slow_mode`, `closed`), `set_guard` (what was set, never a secret), `purge` (`reason`, `since`; one for each call), `delete_room` (`head_seq`),
 `redact`, `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `pin` and `unpin` (null), `export` and `erase` (null; with a `participant`, unless all of the tenant was exported; one for each call), `add_filter` (`patterns`, `action`),
-`delete_filter` (`pattern`), `add_webhook`, `set_webhook` and `delete_webhook` (`id` and what was set, never the secret), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,
-`expires_at`), `unban` and `unmute` (null).
+`delete_filter` (`pattern`), `add_webhook`, `set_webhook` and `delete_webhook` (`id` and what was set, never the secret), `grant` and `revoke` (`role`), `ban`, `mute` and `shadow` (`reason`,
+`expires_at`), `unban`, `unmute` and `unshadow` (null). `hook_down` (`error`, `on_failure`) and `hook_up`
+are by `flux` itself: a server stopped asking the hook of a board, or asks it again (`node`).
 
 ### The process
 

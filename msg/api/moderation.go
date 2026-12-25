@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"net/http"
+	"time"
 
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/moderation"
@@ -23,6 +24,10 @@ const (
 	causeLinks   = "links"
 	causeFilter  = "filter"
 	causeReports = "reports"
+	// These three are of the guard of the board.
+	causeNewcomer = "newcomer"
+	causeFlood    = "flood"
+	causeHook     = "hook"
 )
 
 // repeatKey is a text of a participant.
@@ -48,7 +53,7 @@ func refuseText(reason, message string) error {
 
 // review looks at what a participant sends before it is stored. It may mask words of
 // the draft and of the participant's name. A cause is what the event is held for.
-func (s *Server) review(ctx context.Context, q *request, room *store.Room, d *store.Draft) (from *session.Participant, cause string, err error) {
+func (s *Server) review(ctx context.Context, q *request, g *directory.Guard, room *store.Room, d *store.Draft) (from *session.Participant, cause string, err error) {
 	from = q.participant()
 	if d.Type == store.TypeRedaction || trusted(from) {
 		return from, "", nil
@@ -114,6 +119,18 @@ func (s *Server) review(ctx context.Context, q *request, room *store.Room, d *st
 			return nil, "", refuseText("repeated", "you sent the same message too many times")
 		}
 	}
+	newcomer, err := s.welcome(ctx, q, &g.Newcomers, body)
+	if err != nil {
+		return nil, "", err
+	}
+	// Whatever becomes of this one, it counts for the next.
+	flood := d.Type == store.TypeMessage && s.limits.floods.add(q.key, from.ID, body, g.Flood, time.Now())
+	if cause == "" {
+		cause = newcomer
+	}
+	if cause == "" && flood {
+		cause = causeFlood
+	}
 	if cause != "" {
 		return from, cause, nil
 	}
@@ -129,7 +146,10 @@ func (s *Server) review(ctx context.Context, q *request, room *store.Room, d *st
 			cause = causeLinks
 		}
 	}
-	return from, cause, nil
+	if cause == "" { // staff look at the others anyway
+		cause, err = s.ask(ctx, q, &g.Hook, from, d)
+	}
+	return from, cause, err
 }
 
 func (s *Server) hold(ctx context.Context, k store.RoomKey, from *session.Participant, d store.Draft, cause string) (*store.Event, bool, error) {
@@ -154,14 +174,19 @@ func (s *Server) tellHeld(ctx context.Context, k store.RoomKey, e *store.Event, 
 // withdraw is for a redaction of what is not in the log: the sender may take back
 // what waits. Nothing is written then, so the answer has no seq.
 func (s *Server) withdraw(ctx context.Context, q *request, d store.Draft, notFound error) (*store.Event, bool, error) {
-	p := q.participant()
-	if ok, err := s.Store.Withdraw(ctx, q.key, p.ID, *d.Target); err != nil {
+	e, err := s.Store.Withdraw(ctx, q.key, q.participant(), d)
+	if err != nil {
 		return nil, false, err
-	} else if !ok {
+	}
+	if e == nil {
 		return nil, false, notFound
 	}
+	if e.Shadow { // to its sender it was in the log
+		s.tellOwn(ctx, q.key, e)
+		return e, false, nil
+	}
 	s.metrics.decided.Inc("withdrawn")
-	return store.Withdrawn(p, d), false, nil
+	return e, false, nil
 }
 
 // show makes events what the caller gets: it hides what only staff and the sender may
@@ -234,7 +259,14 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), opTimeout)
 	defer cancel()
-	if _, err := s.admit(ctx, q); err != nil {
+	if q, err = s.admit(ctx, q); err != nil {
+		return err
+	}
+	g, err := s.guardOf(ctx, q.board)
+	if err == nil {
+		err = s.proven(q, g)
+	}
+	if err != nil {
 		return err
 	}
 	// Like a redaction it does not count against the room.
@@ -246,6 +278,9 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) error {
 		return limited("you are reporting too much", wait)
 	}
 
+	if q.shadowed { // it would be a way to be heard, and to hide what others say
+		return nil
+	}
 	got, err := s.Store.Report(ctx, q.key, p, target, body.Reason)
 	if err != nil {
 		return err

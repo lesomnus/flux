@@ -36,6 +36,8 @@ boards:
     preset: chat
     anonymity: tenant
     features: { room_list: true, files: true }
+    # Against abuse, all off by default; docs/moderation.md has more of it.
+    # guard: { slow_mode: 10, newcomers: { minutes: 60 }, flood: { writers: 3 }, challenge: { kind: pow } }
     files: { upload: anyone }
 
   - id: demo-news

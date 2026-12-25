@@ -22,6 +22,9 @@ type serverMetrics struct {
 	decided  *metrics.Counter
 	reports  *metrics.Counter
 	filtered *metrics.Counter
+	hooked   *metrics.Counter
+	hookTime *metrics.Histogram
+	proofs   *metrics.Counter
 	hub      hubMetrics
 
 	searches   *metrics.Counter
@@ -46,6 +49,9 @@ func newServerMetrics(r *metrics.Registry) *serverMetrics {
 		decided:    r.Counter("flux_held_decided_total", "Messages that waited, by what became of them.", "result"),
 		reports:    r.Counter("flux_reports_total", "Reports made by participants."),
 		filtered:   r.Counter("flux_filter_hits_total", "Sends that the blocklist of a board changed the fate of, by action.", "action"),
+		hooked:     r.Counter("flux_hook_checks_total", "Messages that the hook of a board was to look at, by what it said, or failed, busy or skipped.", "result"),
+		hookTime:   r.Histogram("flux_hook_seconds", "Time that hooks took to answer, or not to.", metrics.Latencies),
+		proofs:     r.Counter("flux_challenges_total", "Challenges for anonymous writers: asked, proven, wrong, or unavailable when a captcha could not be verified.", "result"),
 		searches:   r.Counter("flux_searches_total", "Searches made: found, nothing, left when the client did not wait, or the code of the refusal.", "result"),
 		searchTime: r.Histogram("flux_search_seconds", "Time to search, of those that were not refused outright.", metrics.Latencies),
 		hub: hubMetrics{
@@ -65,6 +71,7 @@ func (s *Server) observe(r *metrics.Registry) {
 	r.Gauge("flux_sockets", "Open sockets.", hub(func(n, _, _ int) int { return n }))
 	r.Gauge("flux_subscriptions", "Subscriptions of the sockets to rooms.", hub(func(_, n, _ int) int { return n }))
 	r.Gauge("flux_subscribed_rooms", "Rooms with a subscribed socket.", hub(func(_, _, n int) int { return n }))
+	r.Gauge("flux_hooks_down", "Hooks of boards that this server does not ask for now, since they fail.", func() float64 { return float64(s.hooks.countDown()) })
 	r.Info("flux_build_info", "The process.", "version", buildVersion(), "go", runtime.Version(), "node", s.hub.node)
 
 	db := s.Store.PoolStat

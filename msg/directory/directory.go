@@ -88,6 +88,7 @@ type Board struct {
 	Features   Features
 	Moderation Moderation
 	Files      Files
+	Guard      Guard
 }
 
 // Retention bounds what a room keeps. Zero means no bound.
@@ -233,6 +234,9 @@ func (b *Board) Normalize() error {
 	}
 	if err := b.Files.normalize(); err != nil {
 		return fmt.Errorf("board %q: %w", b.ID, err)
+	}
+	if err := b.Guard.Normalize(); err != nil {
+		return fmt.Errorf("board %q: guard: %w", b.ID, err)
 	}
 	if b.Limits.Participant.IsZero() {
 		b.Limits.Participant = DefaultParticipantRate

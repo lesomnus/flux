@@ -57,6 +57,12 @@ type MessagesQuery struct {
 	Reader string
 }
 
+// At is the seq that the cursor is of.
+func (q *MessagesQuery) At() int64 {
+	_, seq, _ := parseCursor(q.Order, q.Cursor)
+	return seq
+}
+
 // MessagesPage is a page of messages with their summaries.
 type MessagesPage struct {
 	Events []*Event

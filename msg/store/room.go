@@ -28,6 +28,8 @@ type Room struct {
 	React directory.Access
 	// Moderation overrides the board's when it is not empty.
 	Moderation directory.ModerationMode
+	// SlowMode overrides the board's when it is not nil, in seconds.
+	SlowMode *int
 	// Closed rooms take nothing but redactions.
 	Closed  bool
 	Created time.Time
@@ -64,7 +66,7 @@ func (r *Room) Exists() bool { return r.ID != 0 }
 
 const (
 	roomColumns = `id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), coalesce(moderation, ''), closed, created_at,
-		messages, pins::text[], updated_at`
+		messages, pins::text[], updated_at, slow_mode`
 	selectRoom = `SELECT ` + roomColumns + ` FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`
 	// roomID resolves the room of a query whose first three arguments are its key.
 	roomID = `(SELECT id FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3)`
@@ -73,7 +75,7 @@ const (
 // fields are where the roomColumns go.
 func (r *Room) fields() []any {
 	return []any{&r.ID, &r.HeadSeq, &r.FloorSeq, &r.Write, &r.React, &r.Moderation, &r.Closed, &r.Created,
-		&r.Messages, &r.Pins, &r.Updated}
+		&r.Messages, &r.Pins, &r.Updated, &r.SlowMode}
 }
 
 // LastActivity is nil when nothing was ever written.
@@ -116,13 +118,19 @@ func (s *Store) RoomPolicy(ctx context.Context, k RoomKey) (Room, error) {
 func (s *Store) ForgetRoom(k RoomKey) { s.rooms.drop(k) }
 
 func (s *Store) ensureRoom(ctx context.Context, k RoomKey) (Room, error) {
+	return s.ensureRoomFor(ctx, k, false)
+}
+
+// ensureRoomFor makes a room that readers do not find in lists before somebody writes to
+// its log, when it is for a shadow: its name may be what is not to be seen.
+func (s *Store) ensureRoomFor(ctx context.Context, k RoomKey, shadow bool) (Room, error) {
 	r, err := s.RoomPolicy(ctx, k)
 	if err != nil || r.Exists() {
 		return r, err
 	}
 	if _, err := s.pool.Exec(ctx,
-		`INSERT INTO rooms (tenant, board, key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-		k.Tenant, k.Board, k.Room); err != nil {
+		`INSERT INTO rooms (tenant, board, key, shadow) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+		k.Tenant, k.Board, k.Room, shadow); err != nil {
 		return noRoom, explain(err)
 	}
 	return s.Room(ctx, k)

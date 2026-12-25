@@ -9,6 +9,8 @@ import (
 	"github.com/nats-io/nats-server/v2/server"
 
 	"github.com/lesomnus/flux/msg/bus/natsbus"
+
+	"github.com/lesomnus/flux/msg/store"
 )
 
 func serveNATS(t *testing.T, port int) *server.Server {
@@ -109,4 +111,23 @@ func TestNATSReconnect(t *testing.T) {
 	}
 	a.say("again")
 	b.hears("again")
+}
+
+// What a shadow banned participant sends reaches its own sockets on every server, and no
+// others.
+func TestShadowOverNATS(t *testing.T) {
+	ns := serveNATS(t, -1)
+	tenant := "nats-" + uuid.NewString()
+	one, two := startOnNATS(t, tenant, ns), startOnNATS(t, tenant, ns)
+	sly := one.anon("chat", "sly")
+	if _, err := one.api.Store.PutSanction(t.Context(), tenant, store.Sanction{
+		Participant: one.partOf(sly), Kind: store.Shadow, CreatedBy: "staff/x",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b, mine := two.join(two.anon("chat", "b"), "chat", "r"), two.join(two.anon("chat", "sly"), "chat", "r")
+	one.post("chat", "r", sly, "psst")
+	mine.hears("psst")
+	one.post("chat", "r", one.anon("chat", "a"), "hello")
+	b.hears("hello") // and nothing before it
 }

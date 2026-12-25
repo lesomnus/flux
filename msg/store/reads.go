@@ -100,7 +100,7 @@ func (s *Store) ReaderRooms(ctx context.Context, tenant, board string, rq Reader
 	}
 	sql := `SELECT ` + roomColumns + `, key, m.seq FROM rooms r` + join + `
 		(SELECT room_id, seq FROM read_markers WHERE participant_id = $3) m ON m.room_id = r.id
-		WHERE r.tenant = $1 AND r.board = $2`
+		WHERE r.tenant = $1 AND r.board = $2 AND NOT (r.shadow AND r.head_seq = 0)`
 	if rq.Which == RoomsUnread {
 		sql += ` AND r.head_seq > greatest(m.seq, r.floor_seq - 1)`
 	}

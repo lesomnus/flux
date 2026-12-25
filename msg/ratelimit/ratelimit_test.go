@@ -107,3 +107,17 @@ func BenchmarkAllow(b *testing.B) {
 		l.Allow(i%50_000, r)
 	}
 }
+
+func TestWait(t *testing.T) {
+	l, r := New[string](10), Rate{N: 1, Per: time.Minute, Burst: 1}
+	if l.Wait("a", r) != 0 || l.Wait("a", r) != 0 {
+		t.Error("looking takes something")
+	}
+	l.Allow("a", r)
+	if w := l.Wait("a", r); w < 59*time.Second || w > time.Minute {
+		t.Error(w)
+	}
+	if l.Wait("a", Off) != 0 {
+		t.Error("off")
+	}
+}

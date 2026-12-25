@@ -31,8 +31,10 @@ type RoomInfo struct {
 	React *directory.Access `json:"react"`
 	// Moderation is an override as well.
 	Moderation *directory.ModerationMode `json:"moderation"`
-	Closed     bool                      `json:"closed"`
-	CreatedAt  time.Time                 `json:"created_at"`
+	// SlowMode is one, too.
+	SlowMode  *int      `json:"slow_mode"`
+	Closed    bool      `json:"closed"`
+	CreatedAt time.Time `json:"created_at"`
 	// LastActivity is null when nothing was ever written.
 	LastActivity *time.Time `json:"last_activity"`
 
@@ -41,12 +43,12 @@ type RoomInfo struct {
 }
 
 const roomInfoColumns = `id, board, key, head_seq, floor_seq, greatest(head_seq - floor_seq + 1, 0), messages, bytes,
-	write_policy, react_policy, moderation, closed, created_at, updated_at`
+	write_policy, react_policy, moderation, closed, created_at, updated_at, slow_mode`
 
 func scanRoomInfo(row pgx.CollectableRow) (RoomInfo, error) {
 	var r RoomInfo
 	err := row.Scan(&r.id, &r.Board, &r.Room, &r.HeadSeq, &r.FloorSeq, &r.Events, &r.Messages, &r.Bytes,
-		&r.Write, &r.React, &r.Moderation, &r.Closed, &r.CreatedAt, &r.updated)
+		&r.Write, &r.React, &r.Moderation, &r.Closed, &r.CreatedAt, &r.updated, &r.SlowMode)
 	r.CreatedAt, r.updated = r.CreatedAt.UTC(), r.updated.UTC()
 	if r.HeadSeq > 0 {
 		r.LastActivity = &r.updated
@@ -141,6 +143,8 @@ type RoomPatch struct {
 	React      *directory.Access
 	Closed     *bool
 	Moderation *directory.ModerationMode
+	// SlowMode is in seconds, and goes back to the board's when it is negative.
+	SlowMode *int
 }
 
 // SetRoom changes a room, and creates it when nobody wrote to it yet, so that it
@@ -149,15 +153,18 @@ func (s *Store) SetRoom(ctx context.Context, k RoomKey, p RoomPatch, actor strin
 	var out RoomInfo
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			INSERT INTO rooms AS r (tenant, board, key, write_policy, react_policy, closed, moderation)
-			VALUES ($1, $2, $3, nullif($4::text, ''), nullif($5::text, ''), coalesce($6::boolean, false), nullif($7::text, ''))
+			INSERT INTO rooms AS r (tenant, board, key, write_policy, react_policy, closed, moderation, slow_mode)
+			VALUES ($1, $2, $3, nullif($4::text, ''), nullif($5::text, ''), coalesce($6::boolean, false), nullif($7::text, ''),
+				CASE WHEN $8::integer >= 0 THEN $8::integer END)
 			ON CONFLICT (tenant, board, key) DO UPDATE SET
 				write_policy = CASE WHEN $4::text IS NULL THEN r.write_policy ELSE excluded.write_policy END,
 				react_policy = CASE WHEN $5::text IS NULL THEN r.react_policy ELSE excluded.react_policy END,
 				closed = coalesce($6::boolean, r.closed),
-				moderation = CASE WHEN $7::text IS NULL THEN r.moderation ELSE excluded.moderation END
+				moderation = CASE WHEN $7::text IS NULL THEN r.moderation ELSE excluded.moderation END,
+				slow_mode = CASE WHEN $8::integer IS NULL THEN r.slow_mode ELSE excluded.slow_mode END,
+				shadow = false
 			RETURNING `+roomInfoColumns,
-			k.Tenant, k.Board, k.Room, (*string)(p.Write), (*string)(p.React), p.Closed, (*string)(p.Moderation))
+			k.Tenant, k.Board, k.Room, (*string)(p.Write), (*string)(p.React), p.Closed, (*string)(p.Moderation), p.SlowMode)
 		if err != nil {
 			return err
 		}
@@ -173,6 +180,9 @@ func (s *Store) SetRoom(ctx context.Context, k RoomKey, p RoomPatch, actor strin
 		}
 		if p.Moderation != nil {
 			detail["moderation"] = out.Moderation
+		}
+		if p.SlowMode != nil {
+			detail["slow_mode"] = out.SlowMode
 		}
 		if p.Closed != nil {
 			detail["closed"] = out.Closed
@@ -211,6 +221,16 @@ func (s *Store) DeleteRoom(ctx context.Context, k RoomKey, actor string) error {
 // was; the staff log does.
 var staff = session.Participant{
 	ID: "staff", Kind: session.KindStaff, Name: "staff", Roles: []string{session.RoleModerator},
+}
+
+// redactAs redacts anybody's event as staff, without a word in the log.
+func (s *Store) redactAs(ctx context.Context, k RoomKey, target string) (*Event, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
+	e, _, err := s.Append(ctx, k, &staff, Draft{ID: id.String(), Type: TypeRedaction, Target: &target})
+	return e, err
 }
 
 // RedactByStaff redacts anybody's event.

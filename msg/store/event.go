@@ -48,6 +48,9 @@ type Event struct {
 	Redacted  bool            `json:"redacted"`
 	// Held says that it waits for staff: only they and its sender get its text.
 	Held bool `json:"held,omitempty"`
+	// Shadow says that nobody but its sender knows of it, see [CauseShadow]. No answer
+	// tells of it.
+	Shadow bool `json:"-"`
 	// Files have no URL until somebody makes one for the reader.
 	Files      []File          `json:"files,omitempty"`
 	Reactions  json.RawMessage `json:"reactions"`
@@ -63,6 +66,16 @@ const eventColumns = `id::text, seq, type, ts, sender_id, sender_kind, sender_na
 	target::text, thread::text, reply_to::text, key, relates_to::text,
 	coalesce(mentions, '{}'), edited_seq, redacted, held AND NOT redacted, reactions, reply_count, score,
 	CASE WHEN redacted THEN NULL ELSE files END`
+
+// Preview is the event that a draft would make, before it has a seq.
+func (d *Draft) Preview(from *session.Participant) *Event {
+	return &Event{
+		ID: d.ID, Type: d.Type, TS: time.Now().UTC(), Sender: Sender{ID: from.ID, Kind: from.Kind, Name: from.Name},
+		Body: d.Body, Content: d.Content, Target: d.Target, Thread: d.Thread, ReplyTo: d.ReplyTo, Key: d.Key,
+		Mentions: append([]string{}, d.Mentions...), Files: append([]File(nil), d.Files...),
+		Reactions: json.RawMessage(`{}`),
+	}
+}
 
 func scanEvent(row pgx.CollectableRow) (*Event, error) { return scanEventAfter(row) }
 

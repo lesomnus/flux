@@ -29,7 +29,7 @@ type HeldItem struct {
 	ID    int64  `json:"id"`
 	Board string `json:"board"`
 	Room  string `json:"room"`
-	// Cause is what it is held by: policy, links or filter.
+	// Cause is what it is held by: policy, links, filter and so on, or [CauseShadow].
 	Cause string `json:"cause"`
 	// Event has no seq, and the time at which it was sent.
 	Event *Event `json:"event"`
@@ -39,7 +39,7 @@ type HeldItem struct {
 
 const (
 	heldColumns = `h.id, h.board, r.key, h.cause, h.event_id::text, h.type, h.sender_id, h.sender_kind,
-		h.sender_name, h.draft, h.created_at, h.rejected_at IS NOT NULL`
+		h.sender_name, h.draft, h.created_at, h.rejected_at IS NOT NULL, coalesce(h.seq, 0)`
 	fromHeld = ` FROM held h JOIN rooms r ON r.id = h.room_id `
 )
 
@@ -48,7 +48,10 @@ func scanHeld(row pgx.CollectableRow) (HeldItem, error) {
 	e := h.Event
 	var draft []byte
 	err := row.Scan(&h.ID, &h.Board, &h.Room, &h.Cause, &e.ID, &e.Type, &e.Sender.ID, &e.Sender.Kind,
-		&e.Sender.Name, &draft, &e.TS, &e.Redacted)
+		&e.Sender.Name, &draft, &e.TS, &e.Redacted, &e.Seq)
+	if h.Cause == CauseShadow {
+		e.Held, e.Shadow = false, true
+	}
 	if err == nil && draft != nil {
 		err = json.Unmarshal(draft, &h.draft)
 	}
@@ -77,12 +80,21 @@ func (s *Store) hold(ctx context.Context, k RoomKey, from *session.Participant, 
 		return HeldItem{Event: e}, dup, err
 	}
 	if _, _, _, err := s.prepare(ctx, k, from, d); err != nil {
-		return none, false, err
+		known, refusal := false, (*Refusal)(nil)
+		if cause == CauseShadow && errors.As(err, &refusal) && refusal.Code == "not_found" {
+			var failed error
+			if known, failed = s.ofShadow(ctx, k, from, d); failed != nil {
+				return none, false, failed
+			}
+		}
+		if !known {
+			return none, false, err
+		}
 	}
 	if err := s.ensureParticipant(ctx, k.Tenant, from); err != nil {
 		return none, false, err
 	}
-	room, err := s.ensureRoom(ctx, k)
+	room, err := s.ensureRoomFor(ctx, k, cause == CauseShadow)
 	if err != nil {
 		return none, false, err
 	}
@@ -92,10 +104,13 @@ func (s *Store) hold(ctx context.Context, k RoomKey, from *session.Participant, 
 	}
 	rows, err := s.pool.Query(ctx, `
 		WITH h AS (
-			INSERT INTO held (room_id, tenant, board, event_id, type, sender_id, sender_kind, sender_name, draft, cause)
-			SELECT $1::bigint, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::text, $8::text, $9::json, $10::text
-			WHERE (SELECT count(*) FROM held WHERE room_id = $1 AND sender_id = $6 AND rejected_at IS NULL) < $11
-				AND (SELECT count(*) FROM held WHERE tenant = $2 AND board = $3 AND rejected_at IS NULL) < $12
+			INSERT INTO held (room_id, tenant, board, event_id, type, sender_id, sender_kind, sender_name, draft, cause, seq)
+			SELECT $1::bigint, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::text, $8::text, $9::json, $10::text,
+				CASE WHEN $10 = 'shadow' THEN 1 + greatest((SELECT head_seq FROM rooms WHERE id = $1),
+					(SELECT max(seq) FROM held WHERE room_id = $1 AND sender_id = $6 AND cause = 'shadow')) END
+			WHERE $10 = 'shadow' OR (
+				(SELECT count(*) FROM held WHERE room_id = $1 AND sender_id = $6 AND rejected_at IS NULL AND cause <> 'shadow') < $11
+				AND (SELECT count(*) FROM held WHERE tenant = $2 AND board = $3 AND rejected_at IS NULL AND cause <> 'shadow') < $12)
 			ON CONFLICT DO NOTHING RETURNING *
 		), kept AS (
 			UPDATE files f SET room_id = h.room_id, event_id = h.event_id, remove_at = NULL FROM h
@@ -149,6 +164,7 @@ func (s *Store) Sent(ctx context.Context, k RoomKey, from *session.Participant, 
 func (s *Store) HeldBy(ctx context.Context, k RoomKey, participant string) ([]*Event, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+heldColumns+fromHeld+`
 		WHERE r.tenant = $1 AND r.board = $2 AND r.key = $3 AND h.sender_id = $4
+			AND h.cause <> 'shadow'
 		ORDER BY h.id DESC LIMIT $5`, k.Tenant, k.Board, k.Room, participant, listedHeld)
 	if err != nil {
 		return nil, err
@@ -159,27 +175,56 @@ func (s *Store) HeldBy(ctx context.Context, k RoomKey, participant string) ([]*E
 	})
 }
 
-// Withdraw takes back what its sender has waiting, and reports whether there was any.
-func (s *Store) Withdraw(ctx context.Context, k RoomKey, participant, id string) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM held
-		WHERE room_id = `+roomID+` AND event_id = $4 AND sender_id = $5 AND rejected_at IS NULL`,
-		k.Tenant, k.Board, k.Room, id, participant)
-	return tag.RowsAffected() > 0, err
+// Withdraw takes back what its sender has waiting, and returns the redaction that is
+// answered, which is stored nowhere, or nil when there was nothing.
+func (s *Store) Withdraw(ctx context.Context, k RoomKey, from *session.Participant, d Draft) (*Event, error) {
+	var (
+		cause, typ  string
+		target, key *string
+		seq         int64
+	)
+	err := s.pool.QueryRow(ctx, `
+		WITH gone AS (
+			DELETE FROM held WHERE room_id = `+roomID+` AND event_id = $4 AND sender_id = $5 AND rejected_at IS NULL
+			RETURNING *
+		) SELECT cause, type, draft ->> 'Target', draft ->> 'Key', 1 + greatest(gone.seq, r.head_seq,
+				(SELECT max(h.seq) FROM held h WHERE h.room_id = r.id AND h.sender_id = $5 AND h.cause = 'shadow'))
+			FROM gone JOIN rooms r ON r.id = gone.room_id`,
+		k.Tenant, k.Board, k.Room, *d.Target, from.ID).Scan(&cause, &typ, &target, &key, &seq)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	e := Withdrawn(from, d)
+	if cause == CauseShadow {
+		e.Held, e.Shadow, e.Seq = false, true, seq
+		if typ == TypeReaction {
+			e.RelatesTo, e.Key = target, key
+		}
+	}
+	return e, nil
 }
 
 type HeldQuery struct {
 	Board       string
 	Room        string
 	Participant string
-	Cursor      string
-	Limit       int
+	// Cause is [CauseShadow] for what does not wait, or empty for what does.
+	Cause  string
+	Cursor string
+	Limit  int
 }
 
 // Held lists what waits for the staff of a tenant, the oldest first.
 func (s *Store) Held(ctx context.Context, tenant string, hq HeldQuery) ([]HeldItem, string, error) {
 	q := &query{args: []any{tenant}}
 	sql := `SELECT ` + heldColumns + fromHeld + `WHERE h.tenant = $1 AND h.rejected_at IS NULL`
-	for column, v := range map[string]string{"h.board": hq.Board, "r.key": hq.Room, "h.sender_id": hq.Participant} {
+	if hq.Cause == "" {
+		sql += ` AND h.cause <> 'shadow'`
+	}
+	for column, v := range map[string]string{"h.board": hq.Board, "r.key": hq.Room, "h.sender_id": hq.Participant, "h.cause": hq.Cause} {
 		if v != "" {
 			sql += ` AND ` + column + ` = ` + q.arg(v)
 		}

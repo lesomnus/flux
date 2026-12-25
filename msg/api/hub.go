@@ -147,6 +147,14 @@ func (r *room) deliver(node string, payload []byte) {
 				c.enqueue(frame)
 			}
 		}
+	case signalOwn:
+		r.mu.RLock()
+		defer r.mu.RUnlock()
+		for c := range r.conns {
+			if slices.Contains(sig.To, c.participantID()) {
+				c.enqueue(frame)
+			}
+		}
 	case signalPresence:
 		if sig.Node == node {
 			return

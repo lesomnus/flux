@@ -13,6 +13,7 @@ type effective struct {
 	Write      directory.Access         `json:"write"`
 	React      directory.Access         `json:"react"`
 	Moderation directory.ModerationMode `json:"moderation"`
+	SlowMode   int                      `json:"slow_mode"`
 }
 
 // roomView is a room with the policy that its overrides make of the board's.
@@ -21,8 +22,8 @@ type roomView struct {
 	Effective effective `json:"effective"`
 }
 
-func viewRoom(b *directory.Board, r store.RoomInfo) roomView {
-	var room store.Room
+func viewRoom(b *directory.Board, g *directory.Guard, r store.RoomInfo) roomView {
+	room := store.Room{SlowMode: r.SlowMode}
 	if r.Write != nil {
 		room.Write = *r.Write
 	}
@@ -33,7 +34,7 @@ func viewRoom(b *directory.Board, r store.RoomInfo) roomView {
 		room.Moderation = *r.Moderation
 	}
 	write, react := policy(b, &room)
-	return roomView{r, effective{write, react, moderationOf(b, &room)}}
+	return roomView{r, effective{write, react, moderationOf(b, &room), slowOf(g, &room)}}
 }
 
 func (s *Server) adminRooms(ctx context.Context, c *staffCall) (any, error) {
@@ -49,9 +50,13 @@ func (s *Server) adminRooms(ctx context.Context, c *staffCall) (any, error) {
 	rooms, next, err := s.Store.Rooms(ctx, c.tenant, c.board.ID, store.RoomsQuery{
 		Order: order, Prefix: v.Get("prefix"), Cursor: v.Get("cursor"), Limit: limit,
 	})
+	if err != nil {
+		return nil, err
+	}
+	g, err := s.guardOf(ctx, c.board)
 	views := make([]roomView, len(rooms))
 	for i, r := range rooms {
-		views[i] = viewRoom(c.board, r)
+		views[i] = viewRoom(c.board, g, r)
 	}
 	return page("rooms", views, next, err)
 }
@@ -74,10 +79,14 @@ func (s *Server) adminRoom(ctx context.Context, c *staffCall) (any, error) {
 		return nil, err
 	}
 	s.link(c.board, pins...)
+	g, err := s.guardOf(ctx, c.board)
+	if err != nil {
+		return nil, err
+	}
 	return struct {
 		roomView
 		Pins []*store.Event `json:"pins"`
-	}{viewRoom(c.board, info), pins}, nil
+	}{viewRoom(c.board, g, info), pins}, nil
 }
 
 func (s *Server) adminSetRoom(ctx context.Context, c *staffCall) (any, error) {
@@ -90,6 +99,7 @@ func (s *Server) adminSetRoom(ctx context.Context, c *staffCall) (any, error) {
 		React      optional[directory.Access]         `json:"react"`
 		Closed     *bool                              `json:"closed"`
 		Moderation optional[directory.ModerationMode] `json:"moderation"`
+		SlowMode   optional[int]                      `json:"slow_mode"`
 	}
 	if err := c.decode(&body); err != nil {
 		return nil, err
@@ -123,17 +133,30 @@ func (s *Server) adminSetRoom(ctx context.Context, c *staffCall) (any, error) {
 		}
 		p.Moderation = f.v
 	}
+	if f := body.SlowMode; f.set { // like closing a room, for whoever is there when it burns
+		if f.v == nil {
+			f.v = new(int)
+			*f.v = -1 // back to the board's
+		} else if *f.v < 0 || *f.v > directory.MaxSlowMode {
+			return nil, refuse("invalid", "slow_mode is 0 to 21600 seconds, or null")
+		}
+		p.SlowMode = f.v
+	}
 	if p == (store.RoomPatch{}) {
-		return nil, refuse("invalid", "nothing to change: give write, react, moderation or closed")
+		return nil, refuse("invalid", "nothing to change: give write, react, moderation, slow_mode or closed")
+	}
+	g, err := s.guardOf(ctx, c.board)
+	if err != nil {
+		return nil, err
 	}
 	r, err := s.Store.SetRoom(ctx, k, p, c.caller.String())
 	if err != nil {
 		return nil, err
 	}
-	view := viewRoom(c.board, r)
+	view := viewRoom(c.board, g, r)
 	s.hub.tellRoom(ctx, k, roomFrame{
 		Op: "room", Board: k.Board, Room: k.Room,
-		Write: view.Effective.Write, React: view.Effective.React, Closed: r.Closed,
+		Write: view.Effective.Write, React: view.Effective.React, Closed: r.Closed, Slow: view.Effective.SlowMode,
 	})
 	if p.Closed != nil && *p.Closed {
 		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.RoomClosed, map[string]any{"room": view})
@@ -149,8 +172,12 @@ func (s *Server) adminDeleteRoom(ctx context.Context, c *staffCall) (any, error)
 	if err := s.Store.DeleteRoom(ctx, k, c.caller.String()); err != nil {
 		return nil, err
 	}
+	g, err := s.guardOf(ctx, c.board)
+	if err != nil {
+		g = &c.board.Guard // it is deleted, and people are to hear of it
+	}
 	s.hub.tellRoom(ctx, k, roomFrame{
-		Op: "room", Board: k.Board, Room: k.Room, Write: c.board.Write, React: c.board.React, Deleted: true,
+		Op: "room", Board: k.Board, Room: k.Room, Write: c.board.Write, React: c.board.React, Slow: g.SlowMode, Deleted: true,
 	})
 	s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.RoomDeleted, map[string]any{})
 	return nil, nil

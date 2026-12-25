@@ -45,6 +45,9 @@ type Session struct {
 	// session was opened. A room may override the policy, so it is not a gate.
 	CanWrite  bool
 	ExpiresAt time.Time
+	// Proven says that the participant did what the board asks of anonymous ones before
+	// they write, see [Issuer.Prove].
+	Proven bool
 }
 
 // Allowed reports whether the participant of the session passes the policy.
@@ -126,6 +129,8 @@ type OpenRequest struct {
 	Seed      string `json:"seed"`
 	UserToken string `json:"user_token"`
 	Name      string `json:"name"`
+	// Session is the token that this one follows, so that what was proven stays.
+	Session string `json:"session"`
 }
 
 // Open makes a session on a board. Errors match one of this package's, or those of
@@ -151,6 +156,7 @@ func (i *Issuer) Open(ctx context.Context, b *directory.Board, req OpenRequest) 
 		CanWrite:    allowed(p, b.Write),
 		ExpiresAt:   time.Now().Add(i.ttl).UTC().Truncate(time.Second),
 	}
+	s.Proven = i.provenBefore(req.Session, s)
 	token, err := i.sign(s)
 	return token, s, err
 }
@@ -240,6 +246,7 @@ type sessionClaims struct {
 	Name     string   `json:"nam,omitempty"`
 	Roles    []string `json:"rol,omitempty"`
 	CanWrite bool     `json:"cw,omitempty"`
+	Proven   bool     `json:"prv,omitempty"`
 }
 
 func (i *Issuer) sign(s *Session) (string, error) {
@@ -248,6 +255,7 @@ func (i *Issuer) sign(s *Session) (string, error) {
 		Tenant:           s.Tenant,
 		Board:            s.Board,
 		CanWrite:         s.CanWrite,
+		Proven:           s.Proven,
 	}
 	if p := s.Participant; p != nil {
 		c.Subject, c.PID, c.Kind, c.Name, c.Roles = p.Subject, p.ID, p.Kind, p.Name, p.Roles
@@ -303,7 +311,7 @@ func (i *Issuer) verify(token string) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: session token: %v", ErrUnauthenticated, err)
 	}
-	s := &Session{Tenant: c.Tenant, Board: c.Board, CanWrite: c.CanWrite, ExpiresAt: c.ExpiresAt.UTC()}
+	s := &Session{Tenant: c.Tenant, Board: c.Board, CanWrite: c.CanWrite, Proven: c.Proven, ExpiresAt: c.ExpiresAt.UTC()}
 	if c.PID != "" {
 		if c.Roles == nil {
 			c.Roles = []string{}

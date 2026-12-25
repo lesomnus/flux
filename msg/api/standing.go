@@ -26,13 +26,16 @@ const (
 	signalStanding = "standing"
 	// signalBan is a standing that changed for the worse: sockets are closed too.
 	signalBan = "ban"
+	// signalShadow is a standing that nobody but staff is to notice.
+	signalShadow = "shadow"
 	// signalRoom says that a room was changed or deleted. Its frame is for the
 	// sockets subscribed to the room.
 	signalRoom = "room"
-	// signalFilters and signalWebhooks say that a board's blocklist or a tenant's
-	// webhooks changed.
+	// signalFilters, signalWebhooks and signalGuard say that a board's blocklist, a tenant's
+	// webhooks or the guard of a board changed.
 	signalFilters  = "filters"
 	signalWebhooks = "webhooks"
+	signalGuard    = "guard"
 	// signalErased says that a participant was erased or, without one, that everything of
 	// a tenant was.
 	signalErased = "erased"
@@ -46,6 +49,7 @@ type roomFrame struct {
 	Write   directory.Access `json:"write"`
 	React   directory.Access `json:"react"`
 	Closed  bool             `json:"closed"`
+	Slow    int              `json:"slow_mode"`
 	Deleted bool             `json:"deleted"`
 }
 
@@ -105,12 +109,15 @@ func (s *Server) admit(ctx context.Context, q *request) (*request, error) {
 	if err := refuseSanction(st.Sanction(q.key.Board, q.key.Room)); err != nil {
 		return nil, err
 	}
-	granted := st.Roles(q.key.Board, q.key.Room)
-	if len(granted) == 0 {
+	granted, shadowed := st.Roles(q.key.Board, q.key.Room), st.Shadowed(q.key.Board)
+	if len(granted) == 0 && !shadowed {
 		return q, nil
 	}
 	out := *q
-	out.sess = withRoles(q.sess, granted)
+	out.shadowed = shadowed
+	if len(granted) > 0 {
+		out.sess = withRoles(q.sess, granted)
+	}
 	return &out, nil
 }
 
@@ -238,6 +245,10 @@ func (h *hub) onControl(payload []byte, own bool) {
 	case signalStanding, signalBan:
 		h.store.ForgetStanding(sig.Tenant, sig.Participant)
 		h.onStanding(sig)
+	case signalShadow:
+		h.store.ForgetStanding(sig.Tenant, sig.Participant)
+	case signalGuard:
+		h.store.ForgetGuard(sig.Tenant, sig.Board)
 	case signalFilters:
 		h.store.ForgetBlocklist(sig.Tenant, sig.Board)
 	case signalErased:

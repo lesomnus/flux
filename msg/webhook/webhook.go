@@ -77,6 +77,7 @@ type Sender struct {
 	store   *store.Store
 	log     *slog.Logger
 	client  *http.Client
+	asking  *http.Client // see Ask
 	private bool
 	retries []time.Duration
 	nudge   chan struct{}
@@ -94,10 +95,6 @@ func New(c Config) *Sender {
 	if c.Retries == nil {
 		c.Retries = DefaultRetries
 	}
-	d := &net.Dialer{Timeout: timeout}
-	if !c.Private {
-		d.Control = guard
-	}
 	c.Metrics.Gauge("flux_webhook_backlog", "Deliveries of the whole deployment that wait, or are on their way.", func() float64 {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
@@ -112,16 +109,26 @@ func New(c Config) *Sender {
 		off:   c.Metrics.Counter("flux_webhooks_disabled_total", "Webhooks turned off since they kept failing."),
 		store: c.Store, log: c.Log, private: c.Private, retries: c.Retries,
 		nudge: make(chan struct{}, 1), busy: map[int64]struct{}{},
-		client: &http.Client{
-			Timeout: timeout,
-			// No proxy: the guard would see its address and not the endpoint's.
-			Transport: &http.Transport{
-				DialContext: d.DialContext, TLSHandshakeTimeout: timeout, ForceAttemptHTTP2: true,
-				MaxIdleConns: 256, MaxIdleConnsPerHost: batch, IdleConnTimeout: 30 * time.Second,
-				MaxResponseHeaderBytes: 16 << 10,
-			},
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		client: newClient(c.Private, batch),
+		asking: newClient(c.Private, maxAsked),
+	}
+}
+
+// newClient connects to what is on the internet, or with private to anything.
+func newClient(private bool, perHost int) *http.Client {
+	d := &net.Dialer{Timeout: timeout}
+	if !private {
+		d.Control = guard
+	}
+	return &http.Client{
+		Timeout: timeout,
+		// No proxy: the guard would see its address and not the endpoint's.
+		Transport: &http.Transport{
+			DialContext: d.DialContext, TLSHandshakeTimeout: timeout, ForceAttemptHTTP2: true,
+			MaxIdleConns: 256, MaxIdleConnsPerHost: perHost, IdleConnTimeout: 30 * time.Second,
+			MaxResponseHeaderBytes: 16 << 10,
 		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
@@ -285,13 +292,7 @@ func (s *Sender) post(ctx context.Context, tenant string, h *store.Webhook, d *s
 	if err != nil {
 		return store.Outcome{Error: "the url is not good"}
 	}
-	at := strconv.FormatInt(time.Now().Unix(), 10)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "flux-webhook/1")
-	req.Header.Set("Flux-Delivery", d.ID)
-	req.Header.Set("Flux-Kind", d.Kind)
-	req.Header.Set("Flux-Timestamp", at)
-	req.Header.Set("Flux-Signature", "v1="+Sign(h.Secret, at, body))
+	sign(req, h.Secret, d.ID, d.Kind, body)
 	res, err := s.client.Do(req)
 	if err != nil {
 		return store.Outcome{Error: explain(err)}
@@ -303,6 +304,17 @@ func (s *Sender) post(ctx context.Context, tenant string, h *store.Webhook, d *s
 		o.Error = "answered " + strconv.Itoa(res.StatusCode)
 	}
 	return o
+}
+
+// sign sets the headers by which an endpoint knows what it gets, and from whom.
+func sign(req *http.Request, secret, id, kind string, body []byte) {
+	at := strconv.FormatInt(time.Now().Unix(), 10)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "flux-webhook/1")
+	req.Header.Set("Flux-Delivery", id)
+	req.Header.Set("Flux-Kind", kind)
+	req.Header.Set("Flux-Timestamp", at)
+	req.Header.Set("Flux-Signature", "v1="+Sign(secret, at, body))
 }
 
 // explain says to staff why there was no answer, in few words.

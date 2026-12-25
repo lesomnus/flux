@@ -6,6 +6,7 @@ package store
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -41,6 +42,8 @@ type Store struct {
 	usage      *usageCounter
 	blocklists *cache[boardKey, *moderation.Blocklist]
 	webhooks   *cache[string, []Webhook] // by tenant
+	guards     *cache[boardKey, json.RawMessage]
+	firstSeen  *cache[participantKey, time.Time]
 	searched   *cache[boardKey, searchedBoard]
 	searches   chan struct{} // of those under way
 	// searchTimeout is of each statement of a search.
@@ -74,6 +77,8 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		usage:        newUsageCounter(),
 		blocklists:   newCache[boardKey, *moderation.Blocklist](cacheSize, settingsCacheTTL),
 		webhooks:     newCache[string, []Webhook](cacheSize, settingsCacheTTL),
+		guards:       newCache[boardKey, json.RawMessage](cacheSize, settingsCacheTTL),
+		firstSeen:    newCache[participantKey, time.Time](cacheSize, participantCacheTTL),
 		searched:     newCache[boardKey, searchedBoard](cacheSize, searchedCacheTTL),
 		searches:     make(chan struct{}, max(1, pool.Config().MaxConns/4)),
 

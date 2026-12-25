@@ -523,6 +523,9 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	if err == nil {
 		err = c.srv.refuseBanned(rctx, q.sess, q.key.Room)
 	}
+	if err == nil {
+		room.HeadSeq, err = c.srv.headFor(rctx, q, room.HeadSeq)
+	}
 	if err != nil {
 		if fresh {
 			delete(c.rooms, r.subject)
@@ -554,6 +557,14 @@ func (c *conn) typing(ctx context.Context, f *clientFrame, q *request) error {
 	if wait, ok := c.typed.Take(c.srv.Limits.Typing, time.Now()); !ok {
 		c.srv.metrics.refused.Inc("typing")
 		return limited("too many typing signals", wait)
+	}
+	// A robot shows its name this way as well. Any signal may be lost, so nobody is told.
+	guard, err := c.srv.guardOf(ctx, q.board)
+	if err != nil {
+		return err
+	}
+	if in, err := c.srv.admit(ctx, q); err != nil || in.shadowed || c.srv.proven(in, guard) != nil {
+		return nil
 	}
 	if err := c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On); err != nil {
 		c.srv.Log.Debug("typing not published", "error", err) // it may be lost

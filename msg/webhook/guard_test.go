@@ -70,3 +70,23 @@ func TestRedirectIsNotFollowed(t *testing.T) {
 		t.Errorf("%+v", o)
 	}
 }
+
+func TestAskIsGuarded(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(`{}`)) }))
+	defer srv.Close()
+	guarded, open := New(Config{}), New(Config{Private: true})
+	if _, err := guarded.Ask(t.Context(), srv.URL, "s", "t", "b", "r", nil); err == nil || err.Error() != errInside.Error() {
+		t.Error(err)
+	}
+	if _, err := guarded.PostForm(t.Context(), srv.URL, nil); err == nil || err.Error() != errInside.Error() {
+		t.Error(err)
+	}
+	if got, err := open.Ask(t.Context(), srv.URL, "s", "t", "b", "r", nil); err != nil || string(got) != `{}` {
+		t.Error(string(got), err)
+	}
+	long := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write(make([]byte, maxVerdict+1)) }))
+	defer long.Close()
+	if _, err := open.Ask(t.Context(), long.URL, "s", "t", "b", "r", nil); err == nil {
+		t.Error("read an answer without end")
+	}
+}

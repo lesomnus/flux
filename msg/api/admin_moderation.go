@@ -34,6 +34,11 @@ func (s *Server) adminHeld(ctx context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	switch q.Cause = c.URL.Query().Get("cause"); q.Cause {
+	case "", causePolicy, causeLinks, causeFilter, causeNewcomer, causeFlood, causeHook, store.CauseShadow:
+	default:
+		return nil, refuse("invalid", "no message is held for this cause")
+	}
 	rows, next, err := s.Store.Held(ctx, c.tenant, q)
 	for _, h := range rows {
 		s.linkFiles(h.Board, false, h.Event)
