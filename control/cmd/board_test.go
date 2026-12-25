@@ -1,0 +1,215 @@
+package cmd_test
+
+import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"testing"
+
+	"google.golang.org/grpc/codes"
+
+	app "github.com/lesomnus/flux/control"
+)
+
+func TestABoardSaysEveryDefaultItWasGiven(t *testing.T) {
+	u := setup(t)
+
+	v, err := u.app.Board().Add(as(t, "@acme/admin"), app.BoardAddRequest_builder{Alias: "blog"}.Build())
+	u.NoError(err)
+	u.Equal(u.acme.Bytes(), v.GetTenant().GetId())
+	u.Equal(app.Preset_PRESET_COMMENTS, v.GetPreset())
+	u.Equal(app.Anonymity_ANONYMITY_BOARD, v.GetAnonymity())
+	u.Equal(app.Who_WHO_ANYONE, v.GetWrite())
+	u.Equal(app.Who_WHO_ANYONE, v.GetReact())
+	u.True(v.GetFeatures().HasTyping())
+	u.False(v.GetFeatures().GetTyping())
+
+	v, err = u.app.Board().Add(as(t, "@acme/admin"), app.BoardAddRequest_builder{
+		Alias: "lobby", Preset: app.Preset_PRESET_CHAT,
+		Features: app.Features_builder{Presence: new(false)}.Build(),
+	}.Build())
+	u.NoError(err)
+	u.True(v.GetFeatures().GetTyping())
+	u.False(v.GetFeatures().GetPresence())
+}
+
+func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
+	u := setup(t)
+	for name, req := range map[string]app.BoardAddRequest_builder{
+		"no alias":     {},
+		"alias":        {Alias: "Has Spaces"},
+		"a path":       {Alias: "a", Origins: app.Origins_builder{Items: []string{"https://a.test/x"}}.Build()},
+		"a scheme":     {Alias: "a", Origins: app.Origins_builder{Items: []string{"ftp://a.test"}}.Build()},
+		"no scheme":    {Alias: "a", Origins: app.Origins_builder{Items: []string{"a.test"}}.Build()},
+		"a slash":      {Alias: "a", Origins: app.Origins_builder{Items: []string{"https://a.test/"}}.Build()},
+		"no such who":  {Alias: "a", Write: 99},
+		"negative max": {Alias: "a", Retention: app.Retention_builder{MaxBytes: -1}.Build()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := u.app.Board().Add(as(t, "@acme/admin"), req.Build())
+			u.code(codes.InvalidArgument, err)
+		})
+	}
+}
+
+func TestAnUpdateChangesWhatItNames(t *testing.T) {
+	u := setup(t)
+	ctx := as(t, "@acme/admin")
+	b, err := u.app.Board().Add(ctx, app.BoardAddRequest_builder{
+		Alias: "blog", Name: "Blog", PublicRead: true,
+		Origins: app.Origins_builder{Items: []string{"HTTPS://A.test:443"}}.Build(),
+	}.Build())
+	u.NoError(err)
+	u.Equal([]string{"https://a.test"}, b.GetOrigins().GetItems())
+
+	by := app.BoardRef_builder{Id: b.GetId()}.Build()
+	v, err := u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{
+		Ref: by, DateUpdated: b.GetDateUpdated(),
+		Write:     new(app.Who_WHO_WRITERS),
+		Retention: app.Retention_builder{MaxEvents: 100}.Build(),
+	}.Build())
+	u.NoError(err)
+	u.Equal(app.Who_WHO_WRITERS, v.GetWrite())
+	u.Equal(uint32(100), v.GetRetention().GetMaxEvents())
+	u.Equal("Blog", v.GetName())
+	u.True(v.GetPublicRead())
+	u.Len(v.GetOrigins().GetItems(), 1)
+
+	// A list is emptied by naming it empty.
+	v, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Origins: &app.Origins{}}.Build())
+	u.NoError(err)
+	u.Empty(v.GetOrigins().GetItems())
+
+	// Written since it was read.
+	_, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, DateUpdated: b.GetDateUpdated(), Name: new("x")}.Build())
+	u.Error(err)
+	_, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Write: new(app.Who_WHO_UNSPECIFIED)}.Build())
+	u.code(codes.InvalidArgument, err)
+}
+
+func TestATenantSeesItsOwnBoardsAndKeysAlone(t *testing.T) {
+	u := setup(t)
+	acme, beta := as(t, "@acme/admin"), as(t, "@beta/admin")
+
+	b, err := u.app.Board().Add(acme, app.BoardAddRequest_builder{Alias: "blog"}.Build())
+	u.NoError(err)
+	k, err := u.app.OperatorKey().Issue(acme, app.OperatorKeyIssueRequest_builder{Alg: new(app.KeyAlg_KEY_ALG_HS256)}.Build())
+	u.NoError(err)
+
+	board := app.BoardRef_builder{Id: b.GetId()}.Build()
+	key := app.OperatorKeyRef_builder{Id: k.GetKey().GetId()}.Build()
+	_, err = u.app.Board().Get(beta, app.BoardGetRequest_builder{Ref: board}.Build())
+	u.code(codes.NotFound, err)
+	_, err = u.app.Board().Update(beta, app.BoardUpdateRequest_builder{Ref: board, Name: new("mine")}.Build())
+	u.code(codes.NotFound, err)
+	_, err = u.app.OperatorKey().Get(beta, app.OperatorKeyGetRequest_builder{Ref: key}.Build())
+	u.code(codes.NotFound, err)
+	_, err = u.app.OperatorKey().Rename(beta, app.OperatorKeyRenameRequest_builder{Ref: key, Name: new("mine")}.Build())
+	u.code(codes.NotFound, err)
+	_, err = u.app.OperatorKey().Erase(beta, key)
+	if err != nil {
+		u.code(codes.NotFound, err)
+	}
+	_, err = u.app.OperatorKey().Get(acme, app.OperatorKeyGetRequest_builder{Ref: key}.Build())
+	u.NoError(err)
+
+	vs, err := u.app.Board().List(beta, &app.BoardListRequest{})
+	u.NoError(err)
+	u.Empty(vs.GetItems())
+
+	// Nor writes into another by naming it.
+	_, err = u.app.Board().Add(beta, app.BoardAddRequest_builder{Tenant: tref(u.acme), Alias: "theirs"}.Build())
+	u.code(codes.NotFound, err)
+	_, err = u.app.OperatorKey().Issue(beta, app.OperatorKeyIssueRequest_builder{Tenant: tref(u.acme), Alg: new(app.KeyAlg_KEY_ALG_HS256)}.Build())
+	u.code(codes.NotFound, err)
+}
+
+func spki(t *testing.T, k any) string {
+	b, err := x509.MarshalPKIXPublicKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: b}))
+}
+
+func TestAKeyIsWhatItsAlgorithmNeeds(t *testing.T) {
+	u := setup(t)
+	ctx := as(t, "@acme/admin")
+	ed, _, _ := ed25519.GenerateKey(rand.Reader)
+	p256, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	p384, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	rsa2k, _ := rsa.GenerateKey(rand.Reader, 2048)
+	private, _ := x509.MarshalPKCS8PrivateKey(p256)
+
+	for _, tc := range []struct {
+		name string
+		alg  app.KeyAlg
+		key  string
+		ok   bool
+	}{
+		{"ed25519", app.KeyAlg_KEY_ALG_EDDSA, spki(t, ed), true},
+		{"p256", app.KeyAlg_KEY_ALG_ES256, spki(t, &p256.PublicKey), true},
+		{"rsa", app.KeyAlg_KEY_ALG_RS256, spki(t, &rsa2k.PublicKey), true},
+		{"another curve", app.KeyAlg_KEY_ALG_ES256, spki(t, &p384.PublicKey), false},
+		{"another kind", app.KeyAlg_KEY_ALG_EDDSA, spki(t, &p256.PublicKey), false},
+		{"nothing", app.KeyAlg_KEY_ALG_EDDSA, "", false},
+		{"a public key for a shared secret", app.KeyAlg_KEY_ALG_HS256, spki(t, ed), false},
+		{"no algorithm", app.KeyAlg_KEY_ALG_UNSPECIFIED, spki(t, ed), false},
+		{"a private key", app.KeyAlg_KEY_ALG_ES256, string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: private})), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v, err := u.app.OperatorKey().Issue(ctx, app.OperatorKeyIssueRequest_builder{Alg: &tc.alg, PublicKey: &tc.key}.Build())
+			if !tc.ok {
+				u.code(codes.InvalidArgument, err)
+				return
+			}
+			u.NoError(err)
+			u.Equal(str(v.GetKey().GetId()), v.GetKid())
+			u.Equal(tc.key, v.GetKey().GetPublicKey())
+			u.Empty(v.GetSecret())
+		})
+	}
+}
+
+func TestASharedSecretIsToldOnce(t *testing.T) {
+	u := setup(t)
+	ctx := as(t, "@acme/admin")
+
+	v, err := u.app.OperatorKey().Issue(ctx, app.OperatorKeyIssueRequest_builder{Name: new("site"), Alg: new(app.KeyAlg_KEY_ALG_HS256)}.Build())
+	u.NoError(err)
+	u.Regexp(`^fxs_[A-Za-z0-9_-]{43}$`, v.GetSecret())
+	u.Empty(v.GetKey().GetSecret())
+
+	got, err := u.app.OperatorKey().Get(ctx, app.OperatorKeyGetRequest_builder{
+		Ref:    app.OperatorKeyRef_builder{Id: v.GetKey().GetId()}.Build(),
+		Select: app.OperatorKeySelect_builder{All: new(true), Secret: new(true)}.Build(),
+	}.Build())
+	if err == nil {
+		u.Empty(got.GetSecret())
+	}
+
+	// And nobody makes one by hand, with a kid or a secret of their choosing.
+	_, err = u.app.OperatorKey().Add(ctx, app.OperatorKeyAddRequest_builder{Alg: app.KeyAlg_KEY_ALG_HS256, Secret: []byte("x")}.Build())
+	u.code(codes.Unimplemented, err)
+}
+
+func TestTheAnonymousSecretIsNobodysToRead(t *testing.T) {
+	u := setup(t)
+	ctx := as(t, "@acme/admin")
+
+	v, err := u.app.TenantSecret().Get(ctx, app.TenantSecretGetRequest_builder{
+		Ref: app.TenantSecretRef_builder{Of: app.TenantSecretRefByOf_builder{Tenant: tref(u.acme)}.Build()}.Build(),
+	}.Build())
+	if err == nil {
+		u.Empty(v.GetAnonymous())
+	}
+	_, err = u.app.TenantSecret().Add(ctx, app.TenantSecretAddRequest_builder{Tenant: tref(u.acme), Anonymous: []byte("mine")}.Build())
+	u.code(codes.Unimplemented, err)
+	_, err = u.app.TenantSecret().Patch(ctx, app.TenantSecretPatchRequest_builder{Anonymous: []byte("mine")}.Build())
+	u.code(codes.Unimplemented, err)
+}

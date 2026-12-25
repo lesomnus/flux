@@ -15,11 +15,12 @@ by both sides.
 | room | one event log, named by the site that embeds it (a post id, `lobby`, ...) | 1..200 bytes of UTF-8 without NUL, path-escaped in URLs; not `.` or `..` |
 | event id | chosen by the client, the idempotency key of a send | a UUID, lowercase canonical; UUIDv7 recommended |
 | seq | the position of an event in its room, assigned by the server | integer, 1.., gapless as written, see section 7 |
+| generation | which life of a room it is, see section 6 | an opaque string, or null while the room does not exist |
 | participant id | who wrote | `p_` + 26 chars, derived from (tenant, kind, subject) |
 
 A room does not exist until something is written to it. Reading a room nobody
 wrote to answers an empty room with `head_seq: 0` and `floor_seq: 1`, and stores
-nothing. `floor_seq > head_seq` always means that nothing is kept.
+nothing. Staff may set a room up before that (section 9). `floor_seq > head_seq` always means that nothing is kept.
 
 ## 2. Sessions
 
@@ -28,7 +29,7 @@ POST /v1/session
 { "board": "demo", "seed": "<secret kept by the browser>", "user_token": "<jwt>", "name": "hint" }
 
 200
-{ "token": "...", "expires_at": "...",
+{ "token": "...", "expires_at": "...", "expires_in": 3600,
   "participant": { "id": "p_...", "kind": "anon" | "user", "name": "...", "roles": [] },
   "can_write": true,
   "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...",
@@ -40,9 +41,14 @@ POST /v1/session
   anonymity is `session`.
 - The token is opaque to clients and is sent as `Authorization: Bearer <token>`.
   It lives one hour by default; a client asks again with the same inputs before
-  it ends. Nothing is revoked early: a ban is noticed when the token is renewed,
-  and by the process that holds the participant's connections as soon as it
-  hears of it.
+  it ends. No token is revoked early. A ban does not wait for it: it refuses sends and
+  renewals, and closes sockets, as soon as a process hears of it (section 9).
+- `expires_in` is the life left in whole seconds, as is that of `ready` (section 6).
+  Count from it: the visitor's clock may be wrong, and `expires_at` is by the server's.
+- A participant who is banned from the board gets 403 `banned` instead of a session.
+  Asking again without `seed` and `user_token` answers one that reads.
+- `roles` and `can_write` count what staff granted on the whole board, next to what
+  the user token says.
 
 - `user_token` wins over `seed` when both are given. A `user_token` that does not
   verify is 401; one good for another board or another tenant is 403.
@@ -89,7 +95,7 @@ A board says who may write, and a room may override it.
 | --- | --- |
 | `anyone` | every participant, anonymous ones included |
 | `users` | participants the site vouched for |
-| `writers` | participants with the role `writer` or `moderator` |
+| `writers` | participants with the role `writer` or `moderator`, from the user token or granted by staff (section 9) |
 
 `react` governs `m.reaction`; `write` governs every other type, except that either
 one is enough for `m.redaction`, so that whoever may react can take it back. An announcement
@@ -123,7 +129,8 @@ message are the server's summary of those events, current as of the read.
 
 `target`, `thread` and `reply_to` are event ids. Details of the effects:
 
-- `sender.name` is the name at the time of writing.
+- `sender.name` is the name at the time of writing. `sender.kind` is `anon`, `user`, or
+  `staff` for a redaction by staff, which is not by a participant.
 - `thread` names a top-level message; threads do not nest. `reply_count` counts
   the replies written, redacted ones included, since those are still listed.
   `reply_to` is stored without looking at what it names.
@@ -147,34 +154,54 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "write", "react", "read_seq" }` |
+| `GET R` | `{ "head_seq", "floor_seq", "generation", "write", "react", "closed", "can_write", "can_react", "read_seq" }`. The last three are about the caller: `can_write` and `can_react` count its roles, bans and mutes, and are false without a participant |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
 | `PUT R/read` | `{ "seq" }`; a participant's read-through position, which only moves forward and never past the head. Answers `{ "read_seq" }` |
 
-Both lists answer `{ "events": [...] }`. `view=log` adds the room's `head_seq` and
-`floor_seq`, and takes `after` or `before`, not both; with neither it starts at the
+Both lists answer `{ "events": [...], "head_seq": 42 }`. `view=log` adds the room's
+`floor_seq` and `generation`, and takes `after` or `before`, not both; with neither it starts at the
 oldest. `view=messages` adds `next` and is the default view, with `order=new` the
 default order. A cursor is good only for the `order` and `thread` it came from.
 With a session that has a participant, each event of `view=messages` also has
 `my_reactions`, `{ "👍": "<id of the reaction>" }`: what the caller put there and
 the ids to redact to take it back; absent when there are none. `read_seq` is null without a participant.
 
+`head_seq` of `view=messages` is of the same moment as the page: the summaries on it
+count every event up to that seq and none after it. So a client that hears of a
+reaction while the page is on its way adds it when its seq is higher, and not
+otherwise. `my_reactions` alone is read a moment later, and may have one that is not
+counted yet.
+
 `limit` is 50 when absent and at most 200. `floor_seq` is the oldest seq still
 kept (section 8); a reader asking below it gets what is left.
 
 A board with `public_read` answers the two `GET`s with no token, and marks them
-cacheable for a few seconds. Every other call needs a session, and a session is good
+cacheable for a few seconds (`Cache-Control: public, max-age=2`). Nothing else is ever
+cacheable: a `GET` with a token is answered with `Cache-Control: private, no-store`,
+on a public board as well, and an error with `no-store`. Both `GET`s have
+`Vary: Authorization`, so a cache does not hand the one to who asks for the other.
+Every other call needs a session, and a session is good
 for the board it was opened for (403 elsewhere).
 
 A board with `origins` refuses a request that carries any other `Origin` (403).
 
 Errors are the HTTP status and `{ "error": { "code", "message" } }`:
 `invalid` 400, `unauthenticated` 401, `forbidden` 403, `not_found` 404,
-`already` 409, `too_large` 413, `rate_limited` 429, `unavailable` 503. When `already`
+`already` 409, `too_large` 413, `rate_limited` 429, `unavailable` 503. `banned` and
+`muted` are 403, and have `until`, a time, unless it is for good. When `already`
 is about a reaction the caller has already made, the error has `event_id`, the id of
 that reaction. Sending an id that another participant used in the room is `already`.
+
+`rate_limited` and `unavailable` have `retry_after`, in whole seconds, which over HTTP
+is the `Retry-After` header as well; pages of other origins may read the header. For
+`unavailable` it is a guess of 1 to 3 seconds, so that clients do not all come back at
+once: wait longer each time. What is limited is what a participant sends to a board,
+what everybody sends to a room, the sessions and the sockets opened from an address,
+and the typing signals of a socket. A refused send stored nothing, and is sent again
+with the same `id`. A redaction does not count against its room, so that a flooded
+one can be cleaned.
 
 ## 6. WebSocket
 
@@ -185,7 +212,7 @@ Client to server:
 | op | fields | answer |
 | --- | --- | --- |
 | `hello` | `token` | `ready`. Must be first. Sent again later, it renews the session |
-| `sub` | `ref`, `board`, `room` | `sub` with `ref`, `board`, `room`, `head_seq`, `floor_seq` |
+| `sub` | `ref`, `board`, `room` | `sub` with `ref`, `board`, `room`, `head_seq`, `floor_seq`, `generation` |
 | `unsub` | `board`, `room` | |
 | `send` | `ref`, `board`, `room`, `event` | `ack` with `ref`, `event` and `duplicate`, or `err` |
 | `typing` | `board`, `room`, `on` | |
@@ -196,11 +223,12 @@ Server to client:
 
 | op | fields |
 | --- | --- |
-| `ready` | `participant`, `expires_at` |
+| `ready` | `participant`, `expires_at`, `expires_in` |
 | `event` | `board`, `room`, `event` |
 | `typing` | `board`, `room`, `participant`, `on` |
 | `presence` | `board`, `room`, `count` |
-| `err` | `ref` when it answers one, `code`, `message`, `event_id` as in section 5 |
+| `room` | `board`, `room`, `write`, `react`, `closed`, `deleted`: staff changed the room |
+| `err` | `ref` when it answers one, `code`, `message`, `event_id`, `retry_after` and `until` as in section 5 |
 | `bye` | `code`: `expired`, `slow`, `banned`, `shutdown`; the server closes after it |
 
 **The socket never replays.** `sub` answers where the room's head is; a client
@@ -208,8 +236,28 @@ that is behind reads `(its seq, head_seq]` over HTTP, and does the same when an
 `event` arrives whose seq is not the next one. Reconnecting is the same thing.
 Events may arrive before the `sub` that answers the subscription, and the sender's
 own sockets hear its events like any other.
+The server also sends a `sub` without a `ref`, unasked, when it may have missed
+events of a room that the connection is subscribed to: it says where the head is
+now, and a client that is behind fills the gap as above. One that is not behind
+ignores it.
 An `event` for a message's summary changing is not sent: the reaction, edit or
 redaction that changed it is.
+
+**A room may be deleted and written again** while a client is away, and its seqs start
+over then: the new head may well be past the client's. `generation` tells. It stays the
+same for as long as the room exists, and no two lives of a room have the same.
+
+- It comes with `sub`, `GET R` and `view=log`. A client that has one and is told
+  another, null included, drops what it has of the room and reads it anew.
+- Null is a room that nobody wrote to or set up. Going from null to a value is no
+  change: the room was created. Events do not carry it, so a client that subscribed
+  before that asks `GET R` once after the first event, or it could not tell this life
+  from the next.
+
+`room` says what became of a room: `write` and `react` are in effect from now on, so a
+client asks `GET R` again for what it may do itself. With `deleted` the room is empty
+and its next event has seq 1: a client drops what it has. The subscription stays.
+Like any frame it may be lost. A client ignores ops it does not know.
 
 `typing` and `presence` are not stored and may be lost. `presence.count` is how
 many sockets are subscribed to the room, as counted by the process the client is
@@ -217,13 +265,31 @@ connected to plus what it last heard from the others: an estimate.
 
 `typing` is not sent to the participant who is typing, and is dropped silently when
 the board has the feature off, or the sender may not write in the room or is not
-subscribed to it. Its `participant` is `{ "id", "kind", "name" }`.
+subscribed to it. Its `participant` is `{ "id", "kind", "name" }`. Too many signals
+are answered with `err: rate_limited`, without a `ref` unless the signal had one.
+
+The server keeps no time for `typing`: it passes signals on, and does not take one back
+for somebody who left. The clients do, all by the same numbers:
+
+| | |
+| --- | --- |
+| while somebody types | `on: true` at once, and again every 3 s |
+| after 5 s without a keystroke, and when the message is sent | `on: false` |
+| nothing heard of somebody for 6 s | the others take them for having stopped |
+
+So one lost signal shows only when it is the last. By default a socket may send 2
+signals a second, 10 at once, over all its rooms.
 
 A session is for one board, so one connection is too. A renewing `hello` names the
 same board; the participant may change, as it does when a visitor signs in. A first
 frame that is not a good `hello` gets `err` and the connection closes.
 
-A connection may hold 50 subscriptions. A client that does not read is sent
+`ref` is any JSON of 256 bytes at most; a longer one is `invalid`, without a `ref`. A
+frame over 256 KiB closes the connection. An upgrade refused for the rate of its
+address is an HTTP 429, which a browser shows only as a connection that failed.
+
+A connection may hold 50 subscriptions. A `sub` for one more is answered with `err`
+and the code `too_large`; those that are there stay, and `unsub` makes room. A client that does not read is sent
 `bye: slow` once 256 frames wait for it.
 
 ## 7. What is promised
@@ -242,15 +308,245 @@ A connection may hold 50 subscriptions. A client that does not read is sent
 ## 8. Retention
 
 A board may keep at most so much of a room: an age, a number of events, a number
-of bytes. A sweep removes the oldest events past any of them and moves the
-room's `floor_seq`. Between sweeps a room holds more than its limit. A message
-removed this way takes its reactions and edits with it; a reply to it stays and
-names a thread root nobody can read any more.
+of bytes of `body` and `content`. A sweep goes around the rooms, removes the oldest
+events past any of them, of whatever type, and moves the room's `floor_seq`.
+Between sweeps a room holds more than its limit.
+
+- `floor_seq` is the oldest seq still kept, or `head_seq + 1` when nothing is.
+  `head_seq` never goes back.
+- A message removed this way takes the reactions to it and its edits with it,
+  wherever they are in the log, however young. So **the log has holes above
+  `floor_seq`**: seqs between it and `head_seq` that no read answers, ever, and the
+  one at `head_seq` itself may be such a hole. A missing seq in what was read is not
+  a loss. A client that asked for `(its seq,
+  head_seq]` and read to the end has all there is and goes on from `head_seq`; it
+  must not ask again for what did not come. A page of `view=log` with fewer than
+  `limit` events is the last one.
+- What else named the message stays until its own turn: replies, redactions,
+  reactions taken back, and events of custom types. They name an event nobody can
+  read any more.
+- The replies of a thread whose root is gone are still listed by `thread=`. Nothing
+  new can name the root: a reply, a reaction, an edit or a redaction is `not_found`.
+- A message that is kept has a whole summary, since what it sums up is younger.
+- Asking below the floor is no error. `after` starts at what is left, `before`
+  answers an empty page, and an old cursor goes on with what is left.
+- Nobody is told of a sweep. A client hears of the new floor from its next `sub`,
+  `GET R` or `view=log`, and what it already shows stays until it reads again.
+- An event is remembered for the idempotency of its id for as long as it is kept.
+  The same `id` sent after that is a new event.
 
 ## 9. Administration
 
-`/v1/admin/...`, with a credential of the tenant's staff or of the deployment's
-operator instead of a session. It covers what the consoles need: listing rooms
-and participants, a room's policy override, redaction by staff, bans and mutes,
-roles granted to a participant, retention settings, deleting a room, usage. Its
-paths and bodies are written here by whoever implements it, before it is served.
+`/v1/admin/...` is for a tenant's staff, their backends, and the operator of the
+deployment. It is called with `Authorization: Bearer <credential>`, where the
+credential is one that the server knows ([msg.md](msg.md)), not a session token. Any
+web origin may call it; there are no cookies.
+
+| caller | may |
+| --- | --- |
+| staff, role `moderator` | read everything of its tenant but the log, close and reopen rooms, redact, ban and mute |
+| staff, role `admin` | that, and set policies, delete rooms, grant roles, read the log |
+| operator | the same over every tenant, by its role, which is `admin` for most; with `admin`, what is marked *operator* as well |
+
+These roles are not the `writer` and `moderator` of participants (section 3).
+
+Below, `T` is `/v1/admin/tenants/{tenant}` and `B` is `/v1/admin/boards/{board}`.
+A tenant or a board that is not the caller's is `not_found`, as if it did not exist;
+a role that does not suffice is `forbidden`. Errors look like those of section 5 and
+have the same codes: `invalid`, `unauthenticated`, `forbidden`, `not_found`,
+`already`, `too_large`, `unavailable`. Paths that are not listed here answer 404
+without a JSON body.
+
+Lists take `limit` (50 when absent, at most 200) and `cursor`, and answer
+`{ "<name>": [...], "next": "<cursor>" }` with `next` absent at the end. A field that
+does not apply is null rather than absent, unless it says otherwise. Ids of bans,
+grants and log entries are integers.
+
+| call | role | answers |
+| --- | --- | --- |
+| `GET /v1/admin/me` | moderator | who the credential is |
+| `GET B/rooms` | moderator | `rooms` |
+| `GET B/rooms/{room}` | moderator | a room |
+| `PATCH B/rooms/{room}` | moderator for `closed`, admin for the rest | the room |
+| `DELETE B/rooms/{room}` | admin | 204 |
+| `GET B/rooms/{room}/events` | moderator | as `GET R/events` in section 5, without `my_reactions` |
+| `POST B/rooms/{room}/events/{event}/redact` | moderator | `{ "event" }` |
+| `GET B/usage` | moderator | usage |
+| `GET T/usage` | moderator | usage |
+| `GET T/grants` | moderator | `grants` |
+| `POST T/grants` | admin | the grant |
+| `DELETE T/grants/{id}` | admin | 204 |
+| `GET T/bans` | moderator | `bans`, mutes included |
+| `POST T/bans` | moderator | the ban |
+| `DELETE T/bans/{id}` | moderator | 204 |
+| `GET T/participants` | moderator | `participants` |
+| `GET T/participants/{participant}` | moderator | one, with what is known of it |
+| `GET T/participants/{participant}/events` | moderator | `events` |
+| `GET T/log` | admin | `log` |
+| `GET /v1/admin/tenants` | *operator* | `tenants` |
+| `GET /v1/admin/usage` | *operator* | usage of the deployment |
+| `GET /v1/admin/stats` | *operator* | the process that answers |
+
+```
+GET /v1/admin/me
+{ "id": "ann", "operator": false, "tenant": "acme", "role": "admin" }
+```
+
+An operator has `"operator": true` and `"tenant": null`. Its `role` is `admin`, or
+`moderator` for one that the control plane lets moderate only.
+
+Where there is a control plane, the credential of its staff is a pass, which its
+`StaffService/Pass` gives ([control.md](control.md)) and which ends after 5 minutes:
+get another when a call answers `unauthenticated`. `id` is their holder id then.
+
+### Rooms
+
+```json
+{ "board": "acme-blog", "room": "post-1",
+  "head_seq": 42, "floor_seq": 1, "events": 42, "bytes": 5120,
+  "write": "writers", "react": null, "closed": false,
+  "effective": { "write": "writers", "react": "anyone" },
+  "created_at": "...", "last_activity": "..." }
+```
+
+`write` and `react` are the room's overrides of its board's policy, null when it
+follows the board; `effective` is what comes of both. `events` counts everything in
+the log, reactions and redactions included; it is taken from the seqs, so where
+retention removed reactions and edits with their messages it is somewhat too high. `last_activity` is null when nothing was
+written.
+
+- `GET B/rooms?order=name|recent&prefix=&limit=&cursor=`. `order=name` is the
+  default; `recent` has the last active first. `prefix` is of the name, in its case.
+- `PATCH` takes any of `{ "write": "anyone"|"users"|"writers"|null, "react": ..., "closed": true|false }`.
+  A field that is absent stays as it is, and null goes back to the board's. A room
+  that does not exist is created, so that it can be set up before anybody writes.
+  An announcement room is `{ "write": "writers" }`.
+- A closed room can be read, and takes nothing but redactions.
+- `DELETE` removes the room with its events, its overrides and its read positions.
+  Bans and grants that name it stay. Whoever writes to it again starts it over.
+
+### Redaction by staff
+
+`POST B/rooms/{room}/events/{event}/redact` with an optional `{ "reason": "..." }`
+appends an `m.redaction` whose sender is `{ "id": "staff", "kind": "staff", "name": "staff" }`.
+Who it was and the reason, 1000 bytes at most, are only in the log. `already` when it
+is redacted.
+
+### Roles
+
+```
+POST T/grants
+{ "participant": "p_...", "role": "writer" | "moderator", "board": "acme-blog", "room": "post-1" }
+
+{ "id": 7, "participant": "p_...", "name": "...", "role": "writer",
+  "board": "acme-blog", "room": "post-1", "created_by": "staff/ann", "created_at": "..." }
+```
+
+- `room` may be left out, for the whole board. A granted role adds to those in the
+  participant's user token, and works in sessions that are open already.
+- Instead of `participant`, `"user": "<sub>"` names a user the way the site does in
+  its user tokens. The user need not have been here yet. The same goes for bans, and
+  for `user=` in the queries below.
+- `name` is null for a participant who never wrote.
+- Granting the same again answers the same grant.
+- `GET T/grants?participant=|user=&board=&room=&role=`, the latest first.
+  `board` and `room` match grants that name exactly them.
+
+### Bans and mutes
+
+```
+POST T/bans
+{ "participant": "p_...", "kind": "ban" | "mute", "board": "acme-blog", "room": "post-1",
+  "reason": "spam", "expires_at": "2027-01-01T00:00:00Z" }
+
+{ "id": 3, "participant": "p_...", "name": "...", "kind": "ban", "board": "acme-blog", "room": "post-1",
+  "reason": "spam", "created_by": "staff/moe", "created_at": "...", "expires_at": "..." }
+```
+
+- Without `room` it is for the whole board, and without `board` for the whole tenant;
+  both are null in the answer then. Without `expires_at` it lasts until it is deleted.
+  `reason` is optional, 1000 bytes at most, and not shown to the participant.
+- A **mute** refuses every event the participant sends, with `muted`.
+- A **ban** refuses them with `banned`, refuses a new session on the board, and closes
+  the participant's sockets with `bye: banned`. A ban from one room closes those that
+  are subscribed to it, and refuses the subscription from then on; the other rooms of
+  the board stay open. A ban does not keep anybody from reading over HTTP with the
+  session they have, or without one where the board is public.
+- Another of the same kind for the same participant and scope replaces the first and
+  keeps its `id`.
+- `GET T/bans?participant=|user=&board=&room=&kind=ban|mute` lists those in force, the
+  latest first.
+
+### Participants
+
+```json
+{ "id": "p_...", "kind": "anon", "name": "...", "user": null,
+  "first_seen": "...", "last_seen": "..." }
+```
+
+`user` is the site's own id of a participant it vouched for. Those who only read are
+not known.
+
+- `GET T/participants?id=|user=&name=&kind=anon|user`. `name` is a prefix, in any case,
+  and lists in the order of names; without it the last seen come first.
+- `GET T/participants/{participant}` answers
+  `{ "participant": {...}, "bans": [...], "grants": [...], "events": [...] }` with the
+  20 latest events. `participant` is null for somebody who was banned or granted a role
+  and never wrote; `not_found` when nothing is known at all.
+- `GET T/participants/{participant}/events` lists
+  `{ "board": "...", "room": "...", "event": { ... } }`, the latest first, with events of
+  every type but reactions.
+
+### Usage
+
+`from` and `to` are UTC days, `YYYY-MM-DD`, both included: the last 30 days when absent,
+366 at most.
+
+```
+GET T/usage?from=&to=
+{ "tenant": "acme", "from": "2026-12-01", "to": "2026-12-30",
+  "totals": { "rooms": 12, "events": 340, "bytes": 51200, "last_activity": "..." },
+  "boards": [ { "board": "acme-blog", "rooms": 12, "events": 340, "bytes": 51200, "last_activity": "..." } ],
+  "days": [ { "day": "2026-12-25", "events": 20, "bytes": 3000, "active": 7 } ] }
+```
+
+`totals` and `boards` are what is stored now, `days` what was written on each day:
+`active` is how many different participants wrote, and a day without events is left
+out. `boards` has the boards with rooms, and is absent when there are none.
+`GET B/usage` is the same of one board, with `board` and without `boards`.
+`GET /v1/admin/usage` has `from`, `to` and `days` only, summed over all tenants.
+
+`GET /v1/admin/tenants` lists
+`{ "tenant": "acme", "rooms", "events", "bytes", "last_activity" }` by id. A tenant
+without rooms is not in it, whatever the directory knows: the control plane's
+`TenantService/List` has them all.
+
+### The log
+
+`GET T/log` lists every change staff made, the latest first:
+
+```json
+{ "id": 9, "at": "...", "by": "staff/moe", "action": "redact",
+  "board": "acme-blog", "room": "post-1", "participant": null, "event": "0199c3f4-...",
+  "detail": { "reason": "rude" } }
+```
+
+`by` is `staff/<id>` or `operator/<id>` of the credential. `action` and `detail` are
+`set_room` (what was set of `write`, `react`, `closed`), `delete_room` (`head_seq`),
+`redact` (`reason`), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,
+`expires_at`), `unban` and `unmute` (null).
+
+### The process
+
+```
+GET /v1/admin/stats
+{ "node": "...", "version": "...", "go": "go1.27", "bus": "local" | "nats",
+  "started_at": "...", "uptime_seconds": 3600, "goroutines": 120,
+  "connections": 100, "subscriptions": 140, "rooms": 30,
+  "database": { "max": 20, "total": 8, "in_use": 1, "idle": 7,
+                "acquires": 5000, "waited": 12, "acquire_ms": 340 } }
+```
+
+It is about the one process that answered; `node` tells processes apart. `rooms` are
+those it has sockets for. `waited` counts the acquires that found no idle connection,
+and `acquire_ms` is the time spent in all of them.

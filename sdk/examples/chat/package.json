@@ -1,0 +1,17 @@
+{
+  "name": "flux-example-chat",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@lesomnus/flux": "0.0.0",
+    "@lesomnus/flux-react": "0.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

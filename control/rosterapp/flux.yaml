@@ -1,0 +1,38 @@
+# What flux is at roster, for `roster app install --file`: what it calls there,
+# what it serves, and the roles it ships. Installed in each tenant that is a
+# customer, and in the operator's own.
+#
+# A release that has shipped is never edited; a change is a new entry.
+kind: App
+name: flux
+releases:
+  - allow:
+      # Whether somebody signed in still is (roster's `standing`), what they may
+      # do (`reach`), what they are called (`person`), the tenants flux is in
+      # (`tenancy`), and whose a staff key is.
+      - /roster.HolderService/Get
+      - /roster.HolderService/Portrait
+      - /roster.HolderService/Reaches
+      - /roster.SyncService/Watch
+      - /roster.EmailService/List
+      - /roster.EmailService/Get
+      - /roster.TenantService/Get
+      - /payday.TokenService/Introspect
+    serves:
+      - /flux.*/*
+    roles:
+      # Everything of the tenant's. In the operator's tenant it is running the
+      # deployment.
+      flux-admin:
+        - /flux.*/*
+      # Reads the boards and moderates them. Neither a board's settings nor a
+      # key is theirs to change.
+      flux-moderator:
+        - /flux.BoardService/Get
+        - /flux.BoardService/List
+        - /flux.BoardService/Watch
+        - /flux.TenantService/Get
+        - /flux.TenantService/List
+        - /flux.HolderService/Get
+        - /flux.HolderService/List
+        - /flux.Permission/Moderate

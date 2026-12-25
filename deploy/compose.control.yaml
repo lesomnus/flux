@@ -1,0 +1,206 @@
+# The control plane and everything it signs people in with, for development:
+#
+#   docker compose -f deploy/compose.control.yaml up --build -d
+#
+# Then https://acme.flux.localhost:18443 as `alice` (an administrator) or `mia` (a
+# moderator), and https://ops.flux.localhost:18443 as `olga`, who runs the
+# deployment. The password is "correct horse battery staple". A browser warns of
+# the certificate, which this stack makes for itself.
+#
+# Ports, all of loopback: 18443 for browsers, 18081 for the message server's
+# directory. Nothing here is a secret, so nothing here is for a network.
+name: flux-control
+
+x-roster: &roster
+  image: flux-control-roster:e0ef7941796f
+  build:
+    context: https://github.com/lesomnus/roster.git#e0ef7941796ff00a4e08d288e9a6e37ef6313f15
+    target: dev
+  environment: &roster-env
+    ROSTER_DB_DRIVER: pgx
+    ROSTER_DB_DSN: postgres://roster:roster@postgres:5432/roster?sslmode=disable
+    ROSTER_DB_MIGRATE: "true"
+    ROSTER_CONTROL_DB_DRIVER: pgx
+    ROSTER_CONTROL_DB_DSN: postgres://roster:roster@postgres:5432/roster_control?sslmode=disable
+    ROSTER_CONTROL_DB_MIGRATE: "true"
+    ROSTER_WATCH_BROKER: postgres
+    ROSTER_CONTROL_WATCH_BROKER: postgres
+    ROSTER_SPIN_LEASE: postgres
+    ROSTER_VOUCH_KEYS: '["dev:XfYoVszmos0DoMNUOSy1vJfaOLVOrq7x6QiNlqRr0G8="]'
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: roster
+      POSTGRES_PASSWORD: roster
+      POSTGRES_DB: roster
+    healthcheck:
+      # By address: while it runs init.sql it listens on its socket alone.
+      test: ["CMD-SHELL", "pg_isready -U roster -h 127.0.0.1"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./control/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  roster:
+    <<: *roster
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      <<: *roster-env
+      ROSTER_ROOT_USER: admin
+      ROSTER_ROOT_PASSWORD: operator-password
+      ROSTER_SERVER_ADDR: ":50051"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 50051"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    volumes:
+      - roster:/var/lib/roster
+
+  seed:
+    <<: *roster
+    depends_on:
+      roster: {condition: service_healthy}
+    entrypoint: ["/bin/sh", "/seed.sh"]
+    volumes:
+      - ./control/seed.sh:/seed.sh:ro
+      - ../control/rosterapp/flux.yaml:/flux.yaml:ro
+      - keys:/run/flux
+
+  hydra-migrate:
+    image: oryd/hydra:v26.2.0
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      DSN: postgres://roster:roster@postgres:5432/hydra?sslmode=disable
+    command: ["migrate", "sql", "-e", "--yes"]
+
+  hydra:
+    image: oryd/hydra:v26.2.0
+    depends_on:
+      hydra-migrate: {condition: service_completed_successfully}
+    environment:
+      DSN: postgres://roster:roster@postgres:5432/hydra?sslmode=disable
+      SECRETS_SYSTEM: a-development-secret-of-hydra
+      URLS_SELF_ISSUER: https://id.flux.localhost:18443
+      URLS_LOGIN: https://login.flux.localhost:18443/login
+      URLS_CONSENT: https://login.flux.localhost:18443/consent
+      URLS_LOGOUT: https://login.flux.localhost:18443/logout
+      URLS_POST_LOGOUT_REDIRECT: https://login.flux.localhost:18443/signed-out
+      LOG_LEVEL: warn
+    # `--dev` for plain HTTP behind Caddy.
+    command: ["serve", "all", "--dev"]
+
+  hydra-client:
+    image: oryd/hydra:v26.2.0
+    depends_on:
+      hydra: {condition: service_started}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until hydra list clients --endpoint http://hydra:4445 >/dev/null 2>&1; do sleep 1; done
+        hydra get client flux --endpoint http://hydra:4445 >/dev/null 2>&1 && exit 0
+        hydra import client --endpoint http://hydra:4445 /client.json
+    volumes:
+      - ./control/client.json:/client.json:ro
+
+  login:
+    <<: *roster
+    depends_on:
+      seed: {condition: service_completed_successfully}
+      hydra-client: {condition: service_completed_successfully}
+    entrypoint: ["roster", "login", "serve"]
+    command:
+      - --listen=:8091
+      - --roster=roster:50051
+      - --insecure
+      - --hydra=http://hydra:4445
+      - --deployment-key=$${file:/run/flux/login-app.key}
+      - --static=/usr/share/roster/login
+    environment: {}
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 8091"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - keys:/run/flux:ro
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "127.0.0.1:18443:18443"
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /data/caddy/pki/authorities/local/root.crt"]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - ./control/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    networks:
+      default:
+        # The control plane reaches the issuer by the name a browser does.
+        aliases: ["id.flux.localhost"]
+
+  control:
+    image: flux-control
+    build:
+      context: ../control
+    # Root, to read what root wrote in the two volumes of keys.
+    user: "0"
+    depends_on:
+      caddy: {condition: service_healthy}
+      seed: {condition: service_completed_successfully}
+      hydra-client: {condition: service_completed_successfully}
+    environment: &control-env
+      FLUX_DB_DRIVER: pgx
+      FLUX_DB_DSN: postgres://roster:roster@postgres:5432/flux?sslmode=disable
+      FLUX_DB_MIGRATE: "true"
+      FLUX_WATCH_BROKER: memory
+      FLUX_SPIN_LEASE: local
+      FLUX_SERVER_ADDR: ":50061"
+      FLUX_SERVER_HTTP_ADDR: ":18080"
+      FLUX_SERVER_HTTP_ALLOW_WEB: "true"
+      FLUX_DIRECTORY_ADDR: ":18081"
+      FLUX_DIRECTORY_TOKENS: '["development-directory-token-0000000"]'
+      FLUX_ROSTER_ADDR: roster:50051
+      FLUX_ROSTER_INSECURE: "true"
+      FLUX_ROSTER_KEY: $${file:/run/flux/roster.key}
+      FLUX_ROSTER_OPERATOR: ops
+      FLUX_ROSTER_ISSUER: https://id.flux.localhost:18443
+      FLUX_ROSTER_CLIENT_ID: flux
+      FLUX_ROSTER_CLIENT_SECRET: development-client-secret
+      FLUX_ROSTER_ORIGIN: https://{name}:18443
+      SSL_CERT_FILE: /caddy/caddy/pki/authorities/local/root.crt
+    ports:
+      - "127.0.0.1:18081:18081"
+    volumes:
+      - keys:/run/flux:ro
+      - caddy:/caddy:ro
+
+  # A board and a key to try it with, under ids that are the same every time.
+  demo:
+    image: flux-control
+    depends_on:
+      control: {condition: service_started}
+    restart: on-failure:10
+    environment: *control-env
+    command:
+      - seed
+      - --tenant=acme
+      - --board=demo
+      - --board-id=00000000-0000-8000-8007-000000000001
+      - --kid=00000000-0000-8000-8008-000000000001
+      - --secret=development-secret-of-the-demo-tenant
+
+volumes:
+  postgres:
+  roster:
+  keys:
+  caddy:

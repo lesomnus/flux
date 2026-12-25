@@ -1,0 +1,78 @@
+import { createHmac, randomUUID } from 'node:crypto';
+import { FakeServer } from './server.ts';
+
+/** The server a suite runs against. */
+export interface TestTarget {
+	url: string;
+	/** Set when it is the fake: only it can be made to misbehave or to forget. */
+	fake: FakeServer | null;
+	/** Anybody writes and reacts; typing and presence are on. */
+	chat: string;
+	/** Anybody writes and reacts; reads need no token. */
+	comments: string;
+	/** `write: writers`, `react: anyone`. */
+	news: string;
+	/** Signs a user token the server accepts. */
+	userToken(sub: string, claims?: { name?: string; roles?: string[] }): string;
+	stop(): Promise<void>;
+}
+
+/**
+ * Starts the fake, or points at a running server when `FLUX_TEST_URL` is set.
+ * That server needs three boards of one tenant, named by `FLUX_TEST_BOARD_CHAT`,
+ * `FLUX_TEST_BOARD_COMMENTS` and `FLUX_TEST_BOARD_NEWS` (by default `chat`,
+ * `comments` and `news`) and set up as {@link TestTarget} says, and an HS256 key
+ * `FLUX_TEST_KEY_ID` (`test`) with the secret `FLUX_TEST_KEY_SECRET`, taken as
+ * its UTF-8 bytes. Its anonymity must be `tenant` or `board`.
+ */
+export async function startTarget(): Promise<TestTarget> {
+	const env = process.env;
+	const kid = env['FLUX_TEST_KEY_ID'] ?? 'test';
+	const secret = env['FLUX_TEST_KEY_SECRET'] ?? 'a secret for tests, 32 bytes long';
+	const names = {
+		chat: env['FLUX_TEST_BOARD_CHAT'] ?? 'chat',
+		comments: env['FLUX_TEST_BOARD_COMMENTS'] ?? 'comments',
+		news: env['FLUX_TEST_BOARD_NEWS'] ?? 'news',
+	};
+	const userToken: TestTarget['userToken'] = (sub, claims = {}) =>
+		signUserToken(kid, secret, { sub, exp: Math.floor(Date.now() / 1000) + 600, ...claims });
+
+	const url = env['FLUX_TEST_URL'];
+	if (url) return { url, fake: null, ...names, userToken, stop: async () => {} };
+
+	const fake = await new FakeServer({
+		boards: [
+			{ id: names.chat, preset: 'chat' },
+			{ id: names.comments, preset: 'comments', publicRead: true },
+			{ id: names.news, preset: 'comments', write: 'writers' },
+		],
+		keys: { [kid]: secret },
+	}).start();
+	return { url: fake.url, fake, ...names, userToken, stop: () => fake.stop() };
+}
+
+export function signUserToken(kid: string, secret: string, claims: object): string {
+	const enc = (v: object) => Buffer.from(JSON.stringify(v)).toString('base64url');
+	const head = `${enc({ alg: 'HS256', typ: 'JWT', kid })}.${enc(claims)}`;
+	return `${head}.${createHmac('sha256', secret).update(head).digest('base64url')}`;
+}
+
+/** A room name no other test uses. */
+export function freshRoom(prefix = 'room'): string {
+	return `${prefix}/${randomUUID()}`;
+}
+
+/** Waits until `check` returns something other than false, null and undefined, and gives it. */
+export async function until<T>(
+	check: () => T | false | null | undefined,
+	what = 'the condition',
+	timeout = 8_000,
+): Promise<T> {
+	const end = Date.now() + timeout;
+	for (;;) {
+		const v = check();
+		if (v !== false && v !== null && v !== undefined) return v;
+		if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+		await new Promise((r) => setTimeout(r, 5));
+	}
+}

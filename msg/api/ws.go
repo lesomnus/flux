@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/lesomnus/flux/msg/ratelimit"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 )
@@ -18,6 +20,8 @@ const (
 	maxSubs = 50
 	// maxWaiting is how many frames may wait for a client before it is too slow.
 	maxWaiting = 256
+	// maxRef is of a ref, which comes back with every answer.
+	maxRef = 256
 
 	helloTimeout = 10 * time.Second
 	writeTimeout = 10 * time.Second
@@ -41,14 +45,16 @@ type (
 		Op          string               `json:"op"`
 		Participant *session.Participant `json:"participant"`
 		ExpiresAt   time.Time            `json:"expires_at"`
+		ExpiresIn   int64                `json:"expires_in"`
 	}
 	subFrame struct {
-		Op       string          `json:"op"`
-		Ref      json.RawMessage `json:"ref,omitempty"`
-		Board    string          `json:"board"`
-		Room     string          `json:"room"`
-		HeadSeq  int64           `json:"head_seq"`
-		FloorSeq int64           `json:"floor_seq"`
+		Op         string          `json:"op"`
+		Ref        json.RawMessage `json:"ref,omitempty"`
+		Board      string          `json:"board"`
+		Room       string          `json:"room"`
+		HeadSeq    int64           `json:"head_seq"`
+		FloorSeq   int64           `json:"floor_seq"`
+		Generation *string         `json:"generation"`
 	}
 	ackFrame struct {
 		Op        string          `json:"op"`
@@ -97,6 +103,7 @@ type conn struct {
 	sess  atomic.Pointer[session.Session]
 	timer *time.Timer      // of the hello, then of the session
 	rooms map[string]*room // by subject; the reader's own
+	typed ratelimit.Bucket // the reader's own
 
 	once    sync.Once
 	code    string // of the bye; empty closes without one
@@ -104,6 +111,10 @@ type conn struct {
 }
 
 func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
+	if err := s.limitAddress(s.limits.sockets, s.Limits.Sockets, r); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		// The board says which origins are good, and it is not known before the hello.
 		InsecureSkipVerify: true,
@@ -282,6 +293,10 @@ func (c *conn) participantID() string {
 }
 
 func (c *conn) handle(ctx context.Context, f *clientFrame) {
+	if len(f.Ref) > maxRef {
+		c.fail(nil, refuse("invalid", "ref is over 256 bytes"))
+		return
+	}
 	if c.sess.Load() == nil && f.Op != "hello" {
 		c.fail(f.Ref, refuse("unauthenticated", "hello comes first"))
 		return
@@ -317,9 +332,19 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 	if b.Tenant != s.Tenant {
 		return refuse("forbidden", "the session is for another board")
 	}
-	c.sess.Store(s)
+	// The session is in place before the bans are read, so that a ban made meanwhile
+	// finds either the socket or this.
+	old := c.sess.Swap(s)
+	if err := c.srv.refuseBanned(ctx, s, ""); err != nil {
+		if e := (*apiError)(nil); errors.As(err, &e) {
+			c.bye("banned")
+			return nil
+		}
+		c.sess.Store(old)
+		return err
+	}
 	c.timer.Reset(time.Until(s.ExpiresAt))
-	c.enqueue(encode(readyFrame{Op: "ready", Participant: s.Participant, ExpiresAt: s.ExpiresAt}))
+	c.enqueue(encode(readyFrame{Op: "ready", Participant: s.Participant, ExpiresAt: s.ExpiresAt, ExpiresIn: secondsLeft(s.ExpiresAt)}))
 	return nil
 }
 
@@ -367,7 +392,8 @@ func (c *conn) onRoom(ctx context.Context, f *clientFrame) error {
 }
 
 // sub joins the room first and reads its head after, so an event is either under
-// the head it answers or delivered.
+// the head it answers or delivered. The flush makes that true of events that other
+// processes take in.
 func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	r := c.rooms[subject(q.key)]
 	fresh := r == nil
@@ -380,10 +406,17 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 			return err
 		}
 		c.rooms[r.subject] = r
+		if err := c.srv.Bus.Flush(ctx); err != nil && ctx.Err() == nil {
+			c.srv.Log.Warn("bus flush", "error", err)
+			c.srv.hub.gaps.add(r.subject)
+		}
 	}
 	rctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
 	room, err := c.srv.Store.Room(rctx, q.key)
+	if err == nil {
+		err = c.srv.refuseBanned(rctx, q.sess, q.key.Room)
+	}
 	if err != nil {
 		if fresh {
 			delete(c.rooms, r.subject)
@@ -393,7 +426,7 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	}
 	c.enqueue(encode(subFrame{
 		Op: "sub", Ref: f.Ref, Board: q.key.Board, Room: q.key.Room,
-		HeadSeq: room.HeadSeq, FloorSeq: room.FloorSeq,
+		HeadSeq: room.HeadSeq, FloorSeq: room.FloorSeq, Generation: room.Generation(),
 	}))
 	if r.presence {
 		c.srv.hub.showPresence(c, r)
@@ -409,8 +442,14 @@ func (c *conn) typing(ctx context.Context, f *clientFrame, q *request) error {
 	if err != nil {
 		return err
 	}
-	if write, _ := policy(q.board, &room); !q.sess.Allowed(write) {
-		return nil
+	if may, _, err := c.srv.rights(ctx, q, &room); err != nil || !may {
+		return err
 	}
-	return c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On)
+	if wait, ok := c.typed.Take(c.srv.Limits.Typing, time.Now()); !ok {
+		return limited("too many typing signals", wait)
+	}
+	if err := c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On); err != nil {
+		c.srv.Log.Debug("typing not published", "error", err) // it may be lost
+	}
+	return nil
 }

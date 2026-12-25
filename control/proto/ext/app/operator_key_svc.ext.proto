@@ -1,0 +1,38 @@
+edition = "2023";
+
+package flux;
+
+import "app/operator_key.proto";
+import "google/protobuf/timestamp.proto";
+
+service OperatorKeyService {
+  // Issue registers a public key, or makes a shared secret.
+  rpc Issue(OperatorKeyIssueRequest) returns (OperatorKeyIssueResponse);
+  // Rename changes the label, which is all of a key that changes.
+  rpc Rename(OperatorKeyRenameRequest) returns (OperatorKey);
+}
+
+message OperatorKeyIssueRequest {
+  // The caller's own when unset.
+  TenantRef tenant = 1;
+  string name = 2;
+  KeyAlg alg = 3;
+  // PEM of a SubjectPublicKeyInfo ("PUBLIC KEY"), for every alg but HS256, with
+  // which it is refused: Ed25519, P-256, or RSA of 2048 bits and more.
+  string public_key = 4;
+}
+
+message OperatorKeyIssueResponse {
+  OperatorKey key = 1;
+  // The `kid` a token's header names the key by: `key.id` as a UUID string.
+  string kid = 2;
+  // With HS256, the secret, once: the HMAC key is the bytes of this text, as a
+  // JWT library that takes a string reads it.
+  string secret = 3;
+}
+
+message OperatorKeyRenameRequest {
+  OperatorKeyRef ref = 1;
+  string name = 2;
+  google.protobuf.Timestamp date_updated = 3;
+}

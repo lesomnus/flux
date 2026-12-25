@@ -19,10 +19,15 @@ import (
 // one bus subscription per room that has any.
 type hub struct {
 	bus      bus.Bus
+	store    *store.Store // whose memory of what staff change is dropped
 	log      *slog.Logger
 	node     string // names this process among those on the bus
 	interval time.Duration
 	stop     chan struct{}
+	gaps     *gaps
+
+	controlMu sync.Mutex
+	control   bus.Subscription
 
 	mu     sync.Mutex
 	closed bool
@@ -57,6 +62,12 @@ type signal struct {
 	From  string `json:"from,omitempty"`
 	Node  string `json:"node,omitempty"`
 	Count int    `json:"count,omitempty"`
+
+	// Of the signals about what staff changed.
+	Tenant      string `json:"tenant,omitempty"`
+	Participant string `json:"participant,omitempty"`
+	Board       string `json:"board,omitempty"`
+	Room        string `json:"room,omitempty"`
 }
 
 const (
@@ -65,11 +76,12 @@ const (
 	signalPresence = "presence"
 )
 
-func newHub(b bus.Bus, log *slog.Logger, interval time.Duration) *hub {
+func newHub(b bus.Bus, st *store.Store, log *slog.Logger, interval time.Duration) *hub {
 	h := &hub{
-		bus: b, log: log, node: rand.Text(), interval: interval, stop: make(chan struct{}),
+		bus: b, store: st, log: log, node: rand.Text(), interval: interval, stop: make(chan struct{}), gaps: newGaps(),
 		rooms: map[string]*room{}, conns: map[*conn]struct{}{},
 	}
+	h.listen()
 	go h.countPresence()
 	return h
 }
@@ -195,12 +207,14 @@ func (h *hub) leave(c *conn, r *room) {
 	}
 }
 
-func (h *hub) publishPresence(r *room, count int) {
+func (h *hub) publishPresence(r *room, count int) error {
 	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
 	defer cancel()
-	if err := h.publish(ctx, r.subject, signal{Kind: signalPresence, Node: h.node, Count: count}, nil); err != nil {
+	err := h.publish(ctx, r.subject, signal{Kind: signalPresence, Node: h.node, Count: count}, nil)
+	if err != nil {
 		h.log.Warn("presence not published", "error", err)
 	}
+	return err
 }
 
 // showPresence tells one socket the count as this process knows it now.
@@ -222,6 +236,7 @@ func (h *hub) countPresence() {
 			return
 		case <-t.C:
 		}
+		h.listen()
 		h.mu.Lock()
 		rooms := make([]*room, 0, len(h.rooms))
 		for _, r := range h.rooms {
@@ -231,6 +246,7 @@ func (h *hub) countPresence() {
 		}
 		h.mu.Unlock()
 
+		down := false
 		for _, r := range rooms {
 			r.mu.Lock()
 			local, n := len(r.conns), r.count(3*h.interval)
@@ -242,8 +258,8 @@ func (h *hub) countPresence() {
 				}
 			}
 			r.mu.Unlock()
-			if local > 0 {
-				h.publishPresence(r, local)
+			if local > 0 && !down {
+				down = h.publishPresence(r, local) != nil // one failure a round is enough to log
 			}
 		}
 	}
@@ -276,6 +292,7 @@ func (h *hub) shutdown(ctx context.Context) error {
 	}
 	h.closed = true
 	close(h.stop)
+	defer h.unlisten()
 	for c := range h.conns {
 		c.bye("shutdown")
 	}

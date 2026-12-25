@@ -5,10 +5,19 @@ checked, by whom, and how far the real number can be from the stated one.
 
 | limit | default | checked | how far off |
 | --- | --- | --- | --- |
-| life of a session | 1 h | when a call comes and by a timer on a socket | policy and origins are read anew on each call, but roles, names and the end of a user token or key are noticed only at renewal, up to 1 h later |
+| life of a session | 1 h | when a call comes and by a timer on a socket | policy and origins are read anew on each call, but roles and names in a user token, and the end of it or its key, are noticed only at renewal, up to 1 h later |
 | clocks of sites | 30 s | when a user token is verified | a token is good for 30 s after its `exp` |
 | strength of a seed | none | not checked | whoever guesses a seed is that participant; use 128 random bits |
 | directory file | read every 5 s | each server on its own | a change is in effect up to 5 s later; turning presence on or off waits until the room has no sockets on a server |
+| control plane: a change of a board, key or tenant | asked for every 5 s (`FLUX_DIRECTORY_INTERVAL`) | each server on its own | in effect at the first use after that, which waits for the new settings, 3 s at most. A change that the control plane took over 10 s to commit is not listed, and is in effect up to 5 min later and one call more |
+| control plane: something new | the same | the same | an id that was asked about before it existed is "not found" until the next poll, 30 s at most |
+| control plane: a tenant closed, a key erased | the same | the same | sessions already open are refused with `not_found` on their next call for a closed tenant, and go on until they end for an erased key. Sockets stay open and hear nothing new, as nobody can write |
+| control plane away | 24 h (`FLUX_DIRECTORY_STALE`) | each server | what a server has used before works as it was last known, that long after the last answer; a board, key or tenant it has not used, or all of them after a restart, are `unavailable`. A change made just before the outage may be missed until it is over. Every 5 s one call for each thing in use tries again, and whoever makes it may wait 3 s when it is known to have changed |
+| calls to the control plane | 64 at once, 3 s each | each server | more wait within their 3 s, and are `unavailable` then. Each id is asked about once at a time. Ids that are no UUIDs are not asked about |
+| what a server remembers of the control plane | 100,000 boards, tenants and keys each; 10,000 ids that do not exist | on insertion | past it one that was read long ago makes room; the ids that do not exist are all forgotten at once |
+| rates of boards of a control plane | the defaults, `120/m:20` and `6000/m:1000` | | it has no setting for them |
+| staff passes | remembered 1 min | each server | a pass ends by the control plane's clock, or up to 1 min later. What somebody may do is as it was when the pass was made, 5 min at most. With the control plane away a new pass is `unavailable`; static tokens work |
+| `GET /v1/admin/tenants` | | | only tenants with rooms. The control plane lists all |
 | room policy | remembered 10 s | each server, on sends and typing | an override made elsewhere is noticed up to 10 s later. A deleted room is noticed at the next send |
 | participant row | remembered 1 h | each server, on sends | `last_seen` is up to 1 h behind and more for who only reads, who has no row at all |
 | what a server remembers | 100,000 rooms and as many participants | on insertion | past it everything is forgotten at once, and the next sends each cost a lookup or two more |
@@ -20,11 +29,50 @@ checked, by whom, and how far the real number can be from the stated one.
 | `order=top` | | | scores move between pages, so a message may come twice or not at all. In a thread every reply is read to sort them |
 | public reads | cached 2 s | by browsers and CDNs | a redacted message may be served for that much longer |
 | CORS preflight | cached 10 min | by browsers | says yes to any origin; the request itself is refused |
-| subscriptions | 50 per connection | by the connection | exact. The number of connections is not limited |
+| subscriptions | 50 per connection | by the connection | exact. How many connections there are is not limited, only how fast an address opens them |
 | frames waiting for a client | 256 | on delivery | those in the kernel's and the network's buffers are not counted. The `bye: slow` itself is lost when the client does not read within 10 s |
 | time to say `hello` | 10 s | by a timer | |
 | a socket whose peer vanished | ping every 30 s, 10 s to answer | by a timer | counted in `presence` until then, 40 s at most |
-| presence | every 10 s | each server counts its own and adds what it heard from others | sockets, not people. 10 s behind, twice that across servers; a server that died is counted for 30 s |
-| delivery to sockets | at most once | not checked | an event stored right before a crash, or while the bus is down, is heard of when the next one shows the gap |
-| rate of requests | none yet | | |
-| retention | none yet | | a board's `retention` is read and not applied |
+| presence | every 10 s | each server counts its own and adds what it heard from others | sockets, not people. 10 s behind, twice that across servers; a server that died, or is cut off from NATS, is counted for 30 s, and a cut off one counts only its own after that |
+| delivery to sockets | at most once | not checked | an event stored right before a crash of the server that took it in is heard of when the next one shows the gap |
+| delivery across servers, NATS lost | tried again every 1 to 1.5 s | each server, by its connection | meanwhile a socket hears only what its own server takes in. About 1 s after a server is back, every server reads the heads of all rooms it has sockets for, 4 at a time, and tells the sockets; a room with thousands of others before it waits some seconds more. Until then a quiet room does not show that it is behind |
+| noticing that NATS is gone | ping every 10 s, 2 unanswered | each server | at once when the connection is closed, up to 30 s when it just goes silent. Up to 2 s of that a send may hang on a full buffer |
+| events waiting within a server | 8192 or 16 MiB a room | on arrival from NATS | more are dropped, and the sockets of the room are told its head about 1 s later. NATS and the publishers do not wait |
+| a subscription across servers | in effect when `sub` answers | by a round trip to NATS, 2 s at most | exact with one NATS server. In a NATS cluster the others learn of it a moment later, and an event published there in that moment is missed until the next one |
+| bans, mutes, granted roles | remembered 30 s | each server, on sends, subscriptions and new sessions | in effect at once on the server that made the change and on those that hear it over the bus. One that does not hear notices up to 30 s later, and leaves the sockets open until they send a `hello` again: a session's life, 1 h. The end of a ban goes by each server's clock |
+| a ban on an anonymous participant | | | whoever makes a new seed is somebody new. With anonymity `session` a ban lasts as long as the session |
+| what a ban stops | sends, sockets, new sessions | | reading over HTTP goes on until the session ends, and without one on a public board |
+| closing sockets of the banned | | by looking at every socket of the server | subscribing and connecting wait for that moment |
+| closed room, override by staff | | as `room policy` above | servers that hear it over the bus notice at once |
+| staff credentials | the directory file | each server, each call | one taken out works up to 5 s longer. Guesses are not counted or slowed down |
+| deleting a room | 1 min | | 0.5 s for 300,000 small events on a development machine with everything in memory. Sends to the room wait for it. One that takes over a minute answers `unavailable` and deletes nothing |
+| rooms by `order=recent` or `prefix` | | | reads all rooms of the board: 0.2 s for 100,000. Rooms move between pages while they are written to |
+| totals of usage | when asked | | reads the row of every room: 0.2 s for a million, all in memory. Over 10 s it answers `unavailable` |
+| number of events stored | | from the seqs, on reading | the holes that retention leaves count as events |
+| bytes stored | | | what was sent as `body` and `content`. A redaction does not lower it, and rows and indexes take several times as much on disk |
+| usage per day | written every 10 s | each server counts what it stored | 10 s behind. A server that is killed forgets its last 10 s; one that loses the database at the wrong moment may count them twice |
+| active participants per day | | | those who wrote anything, a reaction included. Exact but for the row above; a seed each is a participant each |
+| a sweep and the deletion of a room | | by the lock of the room | one waits for the other. A sweep that meets a room being deleted, and all rooms after it, wait up to the minute it may take |
+| recent events of a participant | | | reactions are left out. Those of deleted rooms and past retention are gone |
+| staff log | | in the transaction of the change | kept for good, nothing removes old entries |
+| stats | | | of the one server that answers; behind a balancer each call may ask another |
+| `ref` of a frame | 256 B | each frame | exact |
+| `retry_after` of `unavailable` | 1 to 3 s | | a guess, by chance. Nothing is known of when it is over |
+| typing | repeat 3 s, idle 5 s, gone after 6 s | by the clients | somebody who vanished is shown as typing for 6 s, and so is a lost `on: false` |
+| `my_reactions` of a page | | | read a moment after the page: it may have a reaction that the counts and `head_seq` do not |
+| generation of a room | when it was created, in microseconds | | a room deleted and written again has the same only if the database's clock was set back to that very microsecond. A client that subscribed before the room existed does not know it until it asks |
+| events of a participant | 120 a minute, 20 at once, by board | each server, on sends, in memory | N servers allow N times as much. Counted per board, and somebody with a new seed, or any new session where anonymity is `session`, is a new participant: only the rates of the room and of the address hold them back. Resending the same id and sends refused later count too |
+| events of a room | 6000 a minute, 1000 at once, by board | the same | N times with N servers. Redactions are not counted. One flooder can use up a room's rate for everybody |
+| sessions opened | 300 a minute, 100 at once, per address | each server, in memory | N times with N servers. People behind one NAT share it; an IPv6 /64 is one address. Behind a proxy it is everybody together until `FLUX_CLIENT_IP_HEADER` is set |
+| sockets opened | 300 a minute, 100 at once, per address | the same | the same. A renewing `hello` is not counted |
+| typing signals | 2 a second, 10 at once, per connection | by the connection | exact for a connection; a participant may have many |
+| burst | the second number of a rate | | in its first minute a full bucket lets through the rate and the burst together: 140 for 120/m:20 |
+| what a rate limiter remembers | 100,000 keys each | when a new key comes | full buckets are forgotten without loss, at most once a minute. When 100,000 are in use at once all are forgotten, and everybody has a new burst. A restart does the same |
+| reads | no limit | | leave them to the proxy or the CDN |
+| retention | none, by board | by one server at a time, 5000 rooms every 30 s in a circle | a room is over its limit until its next visit: rooms / 5000 x 30 s, longer when sweeps take longer than that, plus what is written meanwhile. A visit removes some 100,000 events at most, so a room that takes more than 3000 a second for long is never within its limits |
+| `max_age` | none | on a visit, by the database's clock | removed that much later, never earlier |
+| `max_events` | none | on a visit, by seq | counts events of every type. Reactions that went with their messages leave holes, which count as well, so fewer may be left |
+| `max_bytes` | none | on a visit, by the sizes as sent | without rows and indexes, a few hundred bytes each: a room of reactions is 0 bytes. An event larger than the limit does not survive a visit |
+| what a removed message leaves | | on a visit | reactions and edits go with it. Replies, redactions, taken-back reactions, custom events, and a reaction or an edit sent at the very moment stay until they are the oldest |
+| a sweep's transaction | about 1000 events | before removing | the reactions to one message and its edits go at once, however many. The room takes no sends meanwhile |
+| idempotency of an event id | as long as the event is kept | on the send | the same id sent after the sweep is a new event |

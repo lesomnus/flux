@@ -1,0 +1,435 @@
+import { asFluxError, FluxError } from './errors.ts';
+import { type Outgoing, outgoingView } from './outbox.ts';
+import { Derived, type Store } from './store.ts';
+import { TimelineState } from './timeline-state.ts';
+import type { FluxEvent, Message, Participant } from './types.ts';
+import { backoff, sleep } from './util.ts';
+
+/** What `room.timeline` holds. */
+export interface TimelineSnapshot {
+	/**
+	 * Messages in seq order, replies inside threads included, then the ones this
+	 * client is still sending. A message that did not change is the same object
+	 * as in the snapshot before, so a memoised row need not render.
+	 */
+	readonly messages: readonly Message[];
+	/**
+	 * `idle` before anybody subscribed. `live` when it follows the room.
+	 * `reconnecting` when it stopped for a while and will catch up. `error` when
+	 * it will not go on by itself.
+	 */
+	readonly status: 'idle' | 'loading' | 'live' | 'reconnecting' | 'error';
+	readonly error: FluxError | null;
+	/** Whether there is older history to page in. */
+	readonly hasMore: boolean;
+	readonly loadingMore: boolean;
+	/** The newest seq the timeline has applied; what to pass to `markRead`. */
+	readonly headSeq: number;
+}
+
+/** How a timeline is kept. */
+export interface TimelineOptions {
+	/** Events per page, both for the first one and for older ones. 50 by default, 200 at most. */
+	pageSize?: number;
+	/**
+	 * When more events than this were missed, the timeline does not fetch them all:
+	 * it starts over from the newest page. 2000 by default.
+	 */
+	maxCatchUp?: number;
+	/** When it holds more events than this it forgets the oldest tenth; they can be paged in again. 10000 by default. */
+	maxEvents?: number;
+	/** How long to wait for a late event before asking for it over HTTP, in ms. 100 by default. */
+	gapDelay?: number;
+}
+
+/** @internal A page of the log, ascending. */
+export interface LogPage {
+	events: FluxEvent[];
+	/** Where the room's head was when the page was read. */
+	head: number | null;
+}
+
+/** @internal What a timeline needs of its room. */
+export interface TimelineHost {
+	read(q: { after?: number; before?: number; limit: number }): Promise<LogPage>;
+	me(): Participant | null;
+	isMe(id: string | undefined): boolean;
+	outbox: Map<string, Outgoing>;
+	/** An event was applied; they come in seq order and once. */
+	applied(e: FluxEvent): void;
+	/** The room was deleted and began again: what was known of it is void. */
+	restarted(): void;
+}
+
+const FILL_PAGE = 200;
+/** A busy room renders once per frame, not once per event. */
+const FRAME_MS = 16;
+/** How often to ask again when the answer lacks events the socket spoke of. */
+const STALE_TRIES = 4;
+
+/** A room's messages, kept up to date while the room is subscribed. */
+export class Timeline implements Store<TimelineSnapshot> {
+	readonly #host: TimelineHost;
+	readonly #opts: Required<TimelineOptions>;
+	readonly #store: Derived<TimelineSnapshot>;
+
+	#state = new TimelineState();
+	#status: TimelineSnapshot['status'] = 'idle';
+	#error: FluxError | null = null;
+	/** Events in (lo, hi] are held. hi is null until the first page is in. */
+	#lo = 0;
+	#hi: number | null = null;
+	#floor = 0;
+	/** The newest seq heard of. */
+	#target = 0;
+	/** hi when the subscription was asked for. */
+	#asked = 0;
+	/** What the server said unasked before it answered the subscription. */
+	#early: { head: number; floor: number } | null = null;
+	/** Events past a gap. */
+	#ahead = new Map<number, FluxEvent>();
+	#live = false;
+	/** Bumped when what is being fetched is no longer wanted. */
+	#gen = 0;
+	#filling = false;
+	#gapTimer: ReturnType<typeof setTimeout> | undefined;
+	#more: Promise<void> | null = null;
+
+	/** @internal */
+	constructor(host: TimelineHost, opts: TimelineOptions) {
+		this.#host = host;
+		this.#opts = { pageSize: 50, maxCatchUp: 2_000, maxEvents: 10_000, gapDelay: 100, ...opts };
+		this.#store = new Derived(() => this.#compute(), FRAME_MS);
+		this.getSnapshot = this.#store.getSnapshot;
+		this.subscribe = this.#store.subscribe;
+	}
+
+	/** The timeline now. The same object until something changes. */
+	readonly getSnapshot: () => TimelineSnapshot;
+
+	/**
+	 * Calls `listener` when the snapshot changed. This only listens; it is
+	 * `room.subscribe()` that makes the timeline follow the room.
+	 */
+	readonly subscribe: (listener: () => void) => () => void;
+
+	/**
+	 * Reads older history in. Resolves when it is there; does nothing at the start
+	 * of the log. Never rejects: see `error` in the snapshot.
+	 */
+	loadMore(): Promise<void> {
+		if (this.#more) return this.#more;
+		if (this.#hi === null || !this.#hasMore()) return Promise.resolve();
+		const gen = this.#gen;
+		const run = async () => {
+			// A page may hold nothing but reactions: go on until there is something
+			// to show, within reason.
+			for (let i = 0; i < 5 && this.#hasMore(); i++) {
+				const lo = this.#lo;
+				const { events: page } = await this.#host.read({ before: lo + 1, limit: this.#opts.pageSize });
+				if (gen !== this.#gen || lo !== this.#lo) return;
+				const older = page.filter((e) => e.seq <= lo);
+				if (older.length === 0) {
+					this.#floor = lo + 1;
+					break;
+				}
+				this.#state.add(older, 'start');
+				this.#lo = older[0]!.seq - 1;
+				if (older.some((e) => e.type === 'm.message')) break;
+			}
+			if (this.#status !== 'error') this.#error = null;
+		};
+		this.#more = run()
+			.catch((e: unknown) => {
+				if (gen === this.#gen) this.#error = asFluxError(e);
+			})
+			.finally(() => {
+				this.#more = null;
+				this.#store.invalidate();
+			});
+		this.#store.invalidate();
+		return this.#more;
+	}
+
+	/** @internal */
+	invalidate(): void {
+		this.#store.invalidate();
+	}
+
+	/** @internal The viewer is somebody else now. */
+	viewerChanged(): void {
+		this.#state.touchAll();
+		for (const o of this.#host.outbox.values()) o.view = null;
+		this.#store.invalidate();
+	}
+
+	/** @internal Whether an event that was just written will be applied, but was not yet. */
+	awaits(seq: number): boolean {
+		return this.#status !== 'idle' && (this.#hi === null || seq > this.#hi);
+	}
+
+	/** @internal */
+	starting(): void {
+		if (this.#status === 'live') return;
+		this.#set(this.#hi === null ? 'loading' : 'reconnecting', null);
+	}
+
+	/** @internal */
+	asking(): void {
+		this.#asked = this.#hi ?? 0;
+		this.#early = null;
+	}
+
+	/** @internal The subscription is on and the room's head was at `head`. */
+	subscribed(head: number, floor: number): void {
+		this.#live = true;
+		// The answer may have been read before what came ahead of it.
+		if (this.#early && this.#early.head > head) ({ head, floor } = this.#early);
+		this.#early = null;
+		this.#floor = floor;
+		if (this.#hi === null) {
+			void this.#load(head);
+		} else if (head < this.#asked) {
+			this.#restart(head);
+		} else if (head - this.#hi > this.#opts.maxCatchUp) {
+			this.#skipTo(head);
+		} else {
+			this.#target = Math.max(this.#target, head);
+			if (this.#hi >= this.#target) this.#set('live', null);
+			else void this.#fill();
+		}
+	}
+
+	/**
+	 * @internal The server said unasked that the room's head is at `head`, since
+	 * events may have been lost on their way to it.
+	 */
+	told(head: number, floor: number): void {
+		if (!this.#live) {
+			if (!this.#early || head > this.#early.head) this.#early = { head, floor };
+			return;
+		}
+		// The frame may be older than what is known here, so nothing goes back.
+		if (floor > this.#floor) {
+			this.#floor = floor;
+			this.#store.invalidate();
+		}
+		if (this.#hi !== null && head - this.#hi > this.#opts.maxCatchUp) {
+			this.#skipTo(head);
+			return;
+		}
+		this.#target = Math.max(this.#target, head);
+		this.#fillSoon();
+	}
+
+	/** @internal The socket is gone, or nobody is subscribed any more. */
+	down(status: 'reconnecting' | 'idle' | 'error', error: FluxError | null = null): void {
+		this.#live = false;
+		this.#gen++;
+		this.#filling = false;
+		clearTimeout(this.#gapTimer);
+		this.#gapTimer = undefined;
+		if (status === 'idle') {
+			for (const [id, o] of this.#host.outbox) if (o.event) this.#host.outbox.delete(id);
+		}
+		this.#set(status, error);
+	}
+
+	/** @internal An event came: over the socket, or as the answer to a send. */
+	receive(e: FluxEvent): void {
+		if (this.#hi === null) {
+			if (this.#live) this.#ahead.set(e.seq, e);
+			return;
+		}
+		if (e.seq <= this.#hi) {
+			const known = this.#state.idAt(e.seq);
+			if (known !== undefined && known !== e.id) this.#restart(e.seq);
+			return;
+		}
+		this.#ahead.set(e.seq, e);
+		this.#target = Math.max(this.#target, e.seq);
+		this.#drain();
+		this.#fillSoon();
+	}
+
+	/** Fills a gap, if there is one after giving late events some time. */
+	#fillSoon(): void {
+		if (this.#hi === null || this.#hi >= this.#target) return;
+		if (!this.#live || this.#filling || this.#gapTimer !== undefined) return;
+		this.#gapTimer = setTimeout(() => {
+			this.#gapTimer = undefined;
+			void this.#fill();
+		}, this.#opts.gapDelay);
+	}
+
+	#compute(): TimelineSnapshot {
+		const me = this.#host.me();
+		const messages = this.#state.messages(me, this.#host.isMe);
+		for (const o of this.#host.outbox.values()) {
+			if (!this.#state.has(o.id)) messages.push(outgoingView(o, me));
+		}
+		return {
+			messages,
+			status: this.#status,
+			error: this.#error,
+			hasMore: this.#hasMore(),
+			loadingMore: this.#more !== null,
+			headSeq: this.#hi ?? 0,
+		};
+	}
+
+	#hasMore(): boolean {
+		return this.#hi !== null && this.#lo > 0 && this.#lo >= this.#floor;
+	}
+
+	#set(status: TimelineSnapshot['status'], error: FluxError | null): void {
+		if (this.#status === status && this.#error === error) return;
+		this.#status = status;
+		this.#error = error;
+		this.#store.invalidate();
+	}
+
+	#reset(): void {
+		this.#gen++;
+		this.#filling = false;
+		clearTimeout(this.#gapTimer);
+		this.#gapTimer = undefined;
+		this.#state = new TimelineState();
+		this.#lo = 0;
+		this.#hi = null;
+		this.#target = 0;
+		this.#ahead.clear();
+		this.#store.invalidate();
+	}
+
+	/** Too much is missing: forgets what is held and starts from the newest page. */
+	#skipTo(head: number): void {
+		// Events past `head` may have come already, and go with the reset.
+		const to = Math.max(head, this.#target);
+		this.#reset();
+		void this.#load(to);
+	}
+
+	#restart(head: number): void {
+		this.#reset();
+		this.#host.restarted();
+		if (this.#live) void this.#load(head);
+	}
+
+	/** Reads the newest page. */
+	async #load(head: number): Promise<void> {
+		this.#set('loading', null);
+		// Subscribing twice in a row answers twice; the later load is the one.
+		const gen = ++this.#gen;
+		for (let attempt = 0; ; attempt++) {
+			try {
+				const { events: page, head: at } =
+					head > 0
+						? await this.#host.read({ before: head + 1, limit: this.#opts.pageSize })
+						: { events: [], head: 0 };
+				if (gen !== this.#gen) return;
+				this.#lo = page.length > 0 ? page[0]!.seq - 1 : head;
+				// What the page lacks below the head is gone, if the page is not an old one.
+				const whole = page.length === 0 || (at !== null && at >= head);
+				this.#hi = whole ? head : page[page.length - 1]!.seq;
+				if (page.length === 0) this.#floor = head + 1;
+				this.#state.add(page, 'end');
+				this.#target = Math.max(head, this.#hi, this.#target, ...this.#ahead.keys());
+				this.#drain();
+				this.#store.invalidate();
+				if (this.#hi >= this.#target) this.#set('live', null);
+				else void this.#fill();
+				return;
+			} catch (e) {
+				if (gen !== this.#gen) return;
+				if (!(await this.#wait(e, attempt, gen))) return;
+			}
+		}
+	}
+
+	/** Reads what is missing up to the newest seq heard of. */
+	async #fill(): Promise<void> {
+		if (this.#filling || !this.#live || this.#hi === null || this.#hi >= this.#target) return;
+		this.#filling = true;
+		const gen = this.#gen;
+		let stale = 0;
+		let attempt = 0;
+		while (this.#hi < this.#target) {
+			const from: number = this.#hi;
+			let page: FluxEvent[];
+			let at: number | null;
+			try {
+				({ events: page, head: at } = await this.#host.read({ after: from, limit: FILL_PAGE }));
+				attempt = 0;
+			} catch (e) {
+				if (gen !== this.#gen || !(await this.#wait(e, attempt++, gen))) return;
+				continue;
+			}
+			if (gen !== this.#gen) return;
+			for (const e of page) if (e.seq > this.#hi) this.#ahead.set(e.seq, e);
+			// The page has everything up to its last event, and a short one up to the head.
+			const last = Math.max(page.at(-1)?.seq ?? 0, (page.length < FILL_PAGE && at) || 0);
+			if (last > from) {
+				stale = 0;
+				// A seq the page skips was written once, so it has been removed.
+				this.#drain(last);
+				continue;
+			}
+			// The socket may have brought what was missing in the meantime.
+			if (this.#hi === from) {
+				// Nothing after `from`, yet an event past it was announced: either a
+				// cache answered with an old page, or all of it has been removed.
+				if (stale++ < STALE_TRIES) {
+					await sleep(100 * 2 ** stale);
+					if (gen !== this.#gen) return;
+				} else {
+					this.#hi = Math.min(this.#target, ...[...this.#ahead.keys()].map((s) => s - 1));
+				}
+			}
+			this.#drain();
+		}
+		this.#filling = false;
+		this.#set('live', null);
+	}
+
+	/** After a failed read: waits to try again, or gives up and says false. */
+	async #wait(e: unknown, attempt: number, gen: number): Promise<boolean> {
+		const error = asFluxError(e);
+		if (!error.retryable) {
+			this.#filling = false;
+			this.#set('error', error);
+			return false;
+		}
+		await sleep(backoff(attempt, 1_000, 30_000));
+		return gen === this.#gen;
+	}
+
+	/** Applies what follows directly on what is held; up to `through` there may be holes. */
+	#drain(through = 0): void {
+		if (this.#hi === null) return;
+		const run: FluxEvent[] = [];
+		for (;;) {
+			const e = this.#ahead.get(this.#hi + 1);
+			if (e) run.push(e);
+			else if (this.#hi >= through) break;
+			this.#hi++;
+		}
+		for (const seq of this.#ahead.keys()) if (seq <= this.#hi) this.#ahead.delete(seq);
+		if (run.length > 0) {
+			this.#state.add(run, 'end');
+			if (this.#state.events.length > this.#opts.maxEvents && !this.#more) this.#trim();
+			for (const e of run) this.#host.applied(e);
+		}
+		for (const [id, o] of this.#host.outbox) {
+			if (o.event && o.event.seq <= this.#hi) this.#host.outbox.delete(id);
+		}
+		this.#store.invalidate();
+	}
+
+	#trim(): void {
+		const keep = this.#state.events.slice(-Math.ceil(this.#opts.maxEvents * 0.9));
+		this.#state = new TimelineState();
+		this.#state.add(keep, 'end');
+		this.#lo = keep[0]!.seq - 1;
+	}
+}

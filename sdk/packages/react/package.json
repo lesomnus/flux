@@ -1,0 +1,13 @@
+{
+  "name": "@lesomnus/flux-react",
+  "version": "0.0.0",
+  "description": "Headless React hooks for flux",
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/react" },
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "!dist/.tsbuildinfo"],
+  "peerDependencies": { "@lesomnus/flux": "0.0.0", "react": ">=18" }
+}

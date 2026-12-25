@@ -1,0 +1,46 @@
+edition = "2023";
+
+package flux;
+
+import "google/protobuf/timestamp.proto";
+
+option features.field_presence = IMPLICIT;
+option go_package = "github.com/lesomnus/flux/control";
+
+// StaffService is for a console to learn who it is showing itself to.
+service StaffService {
+  // Me is the caller. Whoever is signed in may ask.
+  rpc Me(StaffMeRequest) returns (StaffMeResponse);
+
+  // Pass is a token for the message server's administration (`/v1/admin`), which
+  // is another origin and never sees the session here. It says who the caller is
+  // and what they may do there, for five minutes, whatever changes meanwhile.
+  rpc Pass(StaffPassRequest) returns (StaffPassResponse);
+}
+
+message StaffPassRequest {}
+
+message StaffPassResponse {
+  // Sent as `Authorization: Bearer <pass>`.
+  string pass = 1;
+  google.protobuf.Timestamp date_expired = 2;
+}
+
+message StaffMeRequest {}
+
+message StaffMeResponse {
+  bytes holder = 1;
+  string holder_alias = 2;
+  string holder_name = 3;
+  bytes tenant = 4;
+  string tenant_alias = 5;
+  string tenant_name = 6;
+
+  // Whether the caller runs this deployment, and so sees every tenant.
+  bool operator = 7;
+
+  // What the caller may call, as roster answers it: full method names, or
+  // patterns such as `/flux.BoardService/*`. For deciding what to show; the
+  // server decides again.
+  repeated string methods = 8;
+}

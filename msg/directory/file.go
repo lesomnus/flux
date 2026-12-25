@@ -26,6 +26,7 @@ type snapshot struct {
 	boards  map[string]*Board
 	tenants map[string]*Tenant
 	keys    map[string]*Key
+	staff   staffTokens
 }
 
 // OpenFile reads the file once and fails when it is not right.
@@ -105,8 +106,10 @@ type fileDoc struct {
 			JWK       *JWK   `yaml:"jwk"`
 			Secret    string `yaml:"secret"`
 		} `yaml:"keys"`
+		Staff []staffDoc `yaml:"staff"`
 	} `yaml:"tenants"`
-	Boards []struct {
+	Operators []staffDoc `yaml:"operators"`
+	Boards    []struct {
 		ID         string    `yaml:"id"`
 		Tenant     string    `yaml:"tenant"`
 		Preset     Preset    `yaml:"preset"`
@@ -120,6 +123,7 @@ type fileDoc struct {
 			MaxEvents int64         `yaml:"max_events"`
 			MaxBytes  int64         `yaml:"max_bytes"`
 		} `yaml:"retention"`
+		Limits   Limits `yaml:"limits"`
 		Features struct {
 			Typing   *bool `yaml:"typing"`
 			Presence *bool `yaml:"presence"`
@@ -139,6 +143,10 @@ func parse(raw []byte) (*snapshot, error) {
 		boards:  map[string]*Board{},
 		tenants: map[string]*Tenant{},
 		keys:    map[string]*Key{},
+		staff:   staffTokens{},
+	}
+	if err := s.staff.addOperators(doc.Operators); err != nil {
+		return nil, err
 	}
 	for _, t := range doc.Tenants {
 		if t.ID == "" || len(t.Secret) < 16 {
@@ -148,6 +156,9 @@ func parse(raw []byte) (*snapshot, error) {
 			return nil, fmt.Errorf("tenant %q: listed twice", t.ID)
 		}
 		s.tenants[t.ID] = &Tenant{ID: t.ID, Secret: []byte(t.Secret)}
+		if err := s.staff.addTenant(t.ID, t.Staff); err != nil {
+			return nil, err
+		}
 
 		for _, k := range t.Keys {
 			key := &Key{ID: k.Kid, Tenant: t.ID, Alg: k.Alg}
@@ -176,7 +187,7 @@ func parse(raw []byte) (*snapshot, error) {
 		b := &Board{
 			ID: d.ID, Tenant: d.Tenant, Preset: d.Preset, Anonymity: d.Anonymity,
 			PublicRead: d.PublicRead, Write: d.Write, React: d.React, Origins: d.Origins,
-			Retention: Retention(d.Retention),
+			Retention: Retention(d.Retention), Limits: d.Limits,
 		}
 		if err := b.Normalize(); err != nil {
 			return nil, err

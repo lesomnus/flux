@@ -30,6 +30,8 @@ type Store struct {
 	pool         *pgxpool.Pool
 	rooms        *cache[RoomKey, Room]
 	participants *cache[participantKey, string] // to the name last written
+	standings    *cache[participantKey, *Standing]
+	usage        *usageCounter
 }
 
 // Open connects to the database and brings its schema up to date.
@@ -42,14 +44,22 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		pool.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	return &Store{
+	s := &Store{
 		pool:         pool,
 		rooms:        newCache[RoomKey, Room](cacheSize, RoomCacheTTL),
 		participants: newCache[participantKey, string](cacheSize, participantCacheTTL),
-	}, nil
+		standings:    newCache[participantKey, *Standing](cacheSize, StandingCacheTTL),
+		usage:        newUsageCounter(),
+	}
+	go s.countUsage()
+	return s, nil
 }
 
-func (s *Store) Close() { s.pool.Close() }
+// Close writes down the usage counted since the last time and disconnects.
+func (s *Store) Close() {
+	s.usage.close()
+	s.pool.Close()
+}
 
 func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
 
