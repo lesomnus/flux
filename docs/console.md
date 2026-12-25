@@ -12,7 +12,8 @@ database of its own. It calls two things from the browser:
 
 A pass is held in the page's memory, for 5 minutes, and is asked for again before
 it ends or when it is refused. No token is in the browser's storage; the chosen
-theme, the language and the time of the last sign-in are.
+theme, the language and the time of the last sign-in are. So is a `flux.seed` once
+somebody has tried a board out: it is who they are there as an anonymous visitor.
 
 It is in English and Korean: the first of the browser's languages that it has, or the
 one chosen at the bottom left, which that browser remembers. What a server says when it
@@ -27,7 +28,7 @@ their convenience: the two servers refuse it in any case.
 
 | screen | what for |
 | --- | --- |
-| Getting started | comes up once when there is no board, and can be skipped: make a board, copy its snippet, add a key if you have users to sign in, send a message as a visitor would and see it arrive. A board's overview leads back to it |
+| Getting started | comes up once when there is no board, and can be skipped: make a board, copy its snippet, add a key if you have users to sign in, write in the very tag that visitors get, comments or chat by the kind of the board, and see the message arrive as staff see it. A board's overview leads back to it |
 | Boards | make one, change every setting of it, files and search among them, copy its id and the snippet that embeds it (a tag, React or plain JavaScript), delete it |
 | Rooms of a board | look one up by the beginning of its name; set one up, for announcements or not, before anybody writes |
 | A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; pin and unpin; open the files of a message; its own rule for who writes, who reacts and what waits, with one button for announcements; close, reopen, delete |
@@ -56,6 +57,7 @@ one. They read, search, approve, reject, remove, pin, ban and mute, keep the blo
 and reopen rooms.
 
 ![Getting started](console/start.png)
+![Trying a chat](console/start-chat.png)
 ![A room](console/room.png)
 ![Search](console/search.png)
 ![Waiting messages](console/held.png)
@@ -135,8 +137,13 @@ docker run -e FLUX_CONSOLE_DIR=/usr/share/flux/console …
 Without `--build-context` the image has no console.
 
 The page comes with a `Content-Security-Policy` that lets it run its own scripts
-only, call its own origin and the message server's, and show images of those and of
-`console.files`. It cannot be framed.
+only, call its own origin and the message server's, WebSockets included, and show images
+of those, of `console.files` and of files about to be sent (`blob:`). It cannot be framed.
+
+The build has the tags in it, `/flux-elements.iife.js` and `/flux-elements.js`, for anybody
+to load, so the snippet of a board works on any page as it was copied. For a real site,
+copy the file to the site: then the comments do not depend on the control plane being up,
+and an upgrade does not change them unasked. A CDN will do once the packages are on npm.
 
 ## Working on it
 
@@ -171,6 +178,12 @@ language in use: read it while rendering and not at the top of a module, where i
 what it was. A message that is missing in Korean does not typecheck, and a test looks for
 empty and untranslated ones. Numbers, dates and durations go through `src/format.ts`.
 
+The client of the message server is `@lesomnus/flux-admin`, taken from its source in
+`sdk/packages/admin` (an alias in `vite.config.ts` and `paths` in `tsconfig.json`), and
+`npm run elements`, which `build` and `dev` run first, builds the tags from
+`sdk/packages/elements` into `public/`. Neither needs `npm ci` in `sdk/`. After a change of
+the tags while `npm run dev` runs, run `npm run elements` again.
+
 The client of the control plane is generated from `control/proto`:
 
 ```sh
@@ -192,18 +205,18 @@ cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool 
 | deciding on many messages | 100 a call, one after the other. When one fails the rest are still decided on, and the page says how many were not |
 | images in messages | loaded when somebody presses Show, at full size, as flux makes no small ones |
 | exports | go through the browser, which has to hold them: for many gigabytes use `flux export` on the server. The page has to stay open |
-| erasing a person, removing a tenant's messages | go on while the dialog is open. Somebody who writes meanwhile makes it longer |
+| erasing a person, removing a tenant's messages | go on while the dialog is open, and stop within a call when it is closed. Somebody who writes meanwhile makes it longer |
 | bans on a board with a new identity each session | an anonymous visitor is somebody else after a reload. The page says so where one bans |
 | search | what waits, was hidden or was removed is not found; a page may be short with more to come. The rest is in [search.md](search.md) |
-| the snippet of the tag | needs `flux-elements.js` copied to the site: there is no public address of it |
-| the test message | leaves a room `try-it`. It cannot be sent where the board does not allow the console's address or anonymous writing |
+| the script of the tag | loaded from the console by the snippet. It is asked for again on each page (`no-cache`, answered 304), and comments are missing while the control plane is away |
+| trying a board out | leaves a room `try-it` with what was written. It cannot be sent where the board does not allow the console's address or anonymous writing |
 | change history | which settings, not from what to what |
 | what waits on a deleted board | stays in the list until it is decided on or 30 days old |
 
 ## Not here
 
 - Making a tenant, inviting people, giving them their staff roles: at roster.
-- Writing a message, but for the test of the first steps. Staff take part through the site like anybody else.
+- Writing a message, but for trying a board out. Staff take part through the site like anybody else.
 - Changing the configuration of a server: it is shown and is changed in its file.
 - Graphs of a server over time.
 - Changing the address, the kinds or the secret of a webhook: add another and delete it.

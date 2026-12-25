@@ -143,10 +143,11 @@ try {
 	console.log('ok: the snippet works as it was copied, on a page of another origin');
 
 	// A chat has the other tag, and needs a socket.
-	await alice.evaluate(async () => {
+	const noLounge = () => alice.evaluate(async () => {
 		const call = async (method: string, body: unknown) => (await fetch(`/flux.${method}`, { method: 'POST', headers: { 'content-type': 'application/json', 'connect-protocol-version': '1' }, body: JSON.stringify(body) })).json();
 		for (const b of (await call('BoardService/List', {})).items ?? []) if (b.alias === 'lounge') await call('BoardService/Erase', { id: b.id });
 	});
+	await noLounge();
 	await alice.goto(`${new URL(alice.url()).origin}/boards/new`);
 	await alice.getByLabel('Alias').fill('lounge');
 	await alice.getByLabel('Name', { exact: true }).fill('The lounge');
@@ -165,6 +166,7 @@ try {
 	await alice.reload();
 	await alice.getByRole('alert').getByText(/WebSocket .* does not stay open/).waitFor();
 	await alice.unrouteAll();
+	await noLounge();
 	console.log('ok: a chat is tried in <flux-chat>, and the page says so when it has no socket');
 
 	// Files and search, which are read back as they were saved.

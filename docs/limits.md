@@ -151,3 +151,9 @@ checked, by whom, and how far the real number can be from the stated one.
 | the index of a board that is not in the directory | kept | | as its rooms are; it goes with them |
 | merging the search index | once 512 kB wait | on a send | that send and its room wait 15 to 50 ms, one in 1000 |
 | update of the database to 0005 | | at the start of the first new server | takes no time. A server of the version before does not index what it is sent, nor erase what is redacted there: turn search on when all are new |
+| SDK: pages that a search list reads | 5 empty ones for each call | in the browser | it stops then with nothing new and more to come (`hasMore`), and asks for the next five when told to |
+| `<flux-chat>`: how far it goes back to a message | 20 pages of 50, some 1000 events | when a found or quoted message is pressed | further back it says that the message is too far away. Reactions and edits are events as well, so it may be far fewer messages |
+| SDK: an upload that broke off | | on `retry` | starts from zero. The bytes that went are not used |
+| `<flux-chat>`: messages on the page | 10,000 events, then the oldest tenth goes | with each event | all that are loaded are drawn, those out of sight too. It should become slow after some thousands; not measured |
+| the tags: browsers | those with `light-dark()`: Chrome 123, Firefox 120, Safari 17.5 | not checked | colours are missing in older ones. Tried in Chromium only |
+| SDK: a mute made, or a role given, between the first read of a room and the opening of the socket | | not checked | not shown until the room is read again or a write is refused. The server refuses the write in any case |
