@@ -647,13 +647,17 @@ func TestExpiry(t *testing.T) {
 		t.Error(got)
 	}
 	e.want(200, "POST", roomPath("rich", "r")+"/events/"+reported["id"].(string)+"/report", e.anon("rich", "b"), nil)
-	e.exec(`UPDATE events SET expires_at = now() WHERE expires_at IS NOT NULL AND room_id IN (SELECT id FROM rooms WHERE tenant = $1)`, e.a)
+	e.exec(`UPDATE expiring SET expires_at = now() WHERE room_id IN (SELECT id FROM rooms WHERE tenant = $1)`, e.a)
 	sweep()
 	if got := e.one("rich", a, id); got["redacted"] != true || got["body"] != nil || got["expires_at"] != nil {
 		t.Error(got)
 	}
 	if got := e.one("rich", a, reported["id"].(string)); got["redacted"] != false {
 		t.Error(got)
+	}
+	sweep()
+	if n := e.scalar(`SELECT count(*) FROM expiring x JOIN rooms r ON r.id = x.room_id WHERE r.tenant = $1`, e.a); n != 1 { // the reported one
+		t.Error(n)
 	}
 	es := e.log("rich", a)
 	if last := es[len(es)-1]; last["type"] != "m.redaction" || last["content"].(obj)["reason"] != "expired" {

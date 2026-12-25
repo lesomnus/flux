@@ -232,7 +232,7 @@ func (s *Store) prepareContent(ctx context.Context, k RoomKey, from *session.Par
 		return func(b *pgx.Batch, room int64) {
 			// What was said before is over, and this as well if the message was redacted since.
 			// When staff take it away it does not come back.
-			b.Queue(`UPDATE events SET content = NULL WHERE room_id = $1 AND target = $2 AND type = 'm.preview'
+			b.Queue(`UPDATE events SET content = NULL WHERE room_id = $1 AND target = $2 AND type = 'm.preview' AND NOT redacted
 				AND (seq < (SELECT head_seq FROM rooms WHERE id = $1)
 					OR EXISTS (SELECT 1 FROM events e WHERE e.room_id = $1 AND e.id = $2 AND e.redacted))`, room, *d.Target)
 			b.Queue(`UPDATE events SET previews = CASE WHEN json_array_length($3::json -> 'previews') > 0 THEN $3::json -> 'previews' END,
@@ -439,11 +439,17 @@ func (s *Store) Expire(ctx context.Context, limit int) (int, error) {
 		RoomKey
 		ID string
 	}
+	// Those that are gone by now, the ones of the last time among them.
+	if _, err := s.pool.Exec(ctx, `DELETE FROM expiring x WHERE x.expires_at <= now() AND NOT EXISTS (
+			SELECT 1 FROM events e WHERE e.room_id = x.room_id AND e.id = x.event_id AND NOT e.redacted)`); err != nil {
+		return 0, err
+	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT r.tenant, r.board, r.key, e.id::text FROM events e JOIN rooms r ON r.id = e.room_id
-		WHERE e.expires_at <= now() AND NOT e.redacted AND NOT e.held AND NOT EXISTS (
+		SELECT r.tenant, r.board, r.key, e.id::text
+		FROM expiring x JOIN rooms r ON r.id = x.room_id JOIN events e ON e.room_id = x.room_id AND e.id = x.event_id
+		WHERE x.expires_at <= now() AND NOT e.redacted AND NOT e.held AND NOT EXISTS (
 			SELECT 1 FROM reports p WHERE p.tenant = r.tenant AND p.room_id = e.room_id AND p.event_id = e.id AND p.resolved_at IS NULL)
-		ORDER BY e.expires_at LIMIT $1`, limit)
+		ORDER BY x.expires_at LIMIT $1`, limit)
 	if err != nil {
 		return 0, err
 	}
