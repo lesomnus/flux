@@ -20,6 +20,8 @@ export interface ComposerOptions {
 	/** Whether a poll may go with it, where the board has them. */
 	polls?: boolean;
 	cancel?: () => void;
+	/** It is no new message, which slow mode is about. */
+	free?: boolean;
 	typing?: (on: boolean) => void;
 }
 
@@ -116,6 +118,9 @@ export class Composer {
 	};
 
 	async #send(): Promise<void> {
+		// What they wrote stays there until it can go.
+		const waits = this.options.free ? null : this.#host.waits;
+		if (waits) return this.#host.say(waits);
 		const body = this.text.trim();
 		const form = this.#polls ? this.#poll : null;
 		const poll = form?.draft;
@@ -123,6 +128,7 @@ export class Composer {
 		if (this.#lacks) return this.#host.update();
 		const files = this.#uploads?.take() ?? [];
 		if (!body && files.length === 0) return;
+		this.#host.interested(this);
 		this.#poll = null;
 		this.#picking = false;
 		const mentions = [...this.#named].filter(([name]) => body.includes(`@${name}`)).map(([, id]) => id);
@@ -137,19 +143,23 @@ export class Composer {
 		} catch (e) {
 			if (isFluxError(e, 'aborted') || isFluxError(e, 'closed')) return;
 			this.error = e as FluxError;
+			// The countdown says it.
+			const paced = this.#host.waits !== null && this.error.code === 'rate_limited';
 			this.#host.failed(this.error);
 			// What will be refused again is given back, to be written in other words. The
 			// rest stays where it is, with a button to try again.
-			if (!this.error.retryable && files.length === 0 && this.text === '') {
+			if ((!this.error.retryable || paced) && files.length === 0 && this.text === '') {
 				this.text = body;
 				this.#poll = form;
 				this.#host.drop(this.error);
 			}
+			if (paced) this.error = null;
 		}
 		this.#host.update();
 	}
 
 	#typed(field: HTMLTextAreaElement): void {
+		if (!this.text && field.value) this.#host.begun();
 		this.text = field.value;
 		this.options.typing?.(this.text !== '');
 		grow(field);
@@ -221,7 +231,7 @@ export class Composer {
 			'aria-activedescendant': offer && `${id}-person-${offer.at}`,
 			oninput: (e: Event) => this.#typed(e.target as HTMLTextAreaElement),
 			onkeydown: (e: KeyboardEvent) => this.#key(e),
-			onfocus: () => host.interested(),
+			onfocus: () => host.interested(this),
 			onblur: () => {
 				if (!this.#offer) return;
 				this.#offer = null;
@@ -279,11 +289,12 @@ export class Composer {
 				},
 			}),
 		];
-		const submit = h('button', { key: 'send', class: 'primary', part: 'button submit' }, button());
+		const submit = h('button', { key: 'send', class: 'primary', part: 'button submit', 'aria-disabled': !this.options.free && host.waits !== null ? 'true' : null }, button());
 		const people = offer && this.#people(offer);
 		const uploads = state && state.uploads.length > 0 && wide('uploading', this.#list(state.uploads));
 		const lacks = this.#lacks && wide('lacks', h('p', { class: 'error small', role: 'alert', part: 'error' }, host.t('pollNeeds')));
 		const wrong = problem && wide('wrong', h('p', { class: 'error small', role: 'alert', part: 'error' }, host.explain(problem)));
+		const said = [host.checks(this), !this.options.free && host.paces()];
 		return h(
 			'form',
 			{
@@ -298,7 +309,7 @@ export class Composer {
 			},
 			wide('above', above?.()),
 			people,
-			compact ? [h('div', { key: 'tools', class: 'tools' }, attach, tools), field, submit, poll, pick, uploads, lacks, wrong] : [field, poll, pick, uploads, lacks, wrong],
+			compact ? [h('div', { key: 'tools', class: 'tools' }, attach, tools), field, submit, poll, pick, uploads, lacks, wrong, said] : [field, poll, pick, uploads, lacks, wrong, said],
 			!compact &&
 				h(
 					'div',

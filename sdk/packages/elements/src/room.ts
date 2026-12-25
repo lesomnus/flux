@@ -27,6 +27,9 @@ const REASONS: Record<string, keyof Strings> = {
 	blocked_word: 'errBlockedWord',
 	too_many_links: 'errTooManyLinks',
 	repeated: 'errRepeated',
+	newcomer_link: 'errNewcomerLink',
+	challenge: 'errChallenge',
+	proof: 'errChallenge',
 	reaction_not_allowed: 'errReaction',
 	file_type: 'errFileType',
 	file_size: 'errFileSize',
@@ -115,6 +118,9 @@ export abstract class RoomElement extends FluxElement {
 		void this.push; // so that a browser that was turned on before stays so
 		this.watch(room.state);
 		this.watch(flux.session);
+		this.watch(flux.proof);
+		this.watch(room.wait);
+		this.writes();
 		this.onStop(flux.emoji.subscribe(() => this.redraw()));
 		this.fresh = this.initial !== null && room.prime(this.initial);
 		if (!this.fresh) room.info().catch(() => {}); // the state has the error
@@ -149,8 +155,53 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal The visitor is about to write: who they are is needed then, and what they may attach. */
-	interested(): void {
+	interested(form: Composer): void {
+		this.#asking = form;
+		this.writes();
 		if (this.flux?.session.getSnapshot().status === 'idle') this.flux.open().catch(() => {});
+	}
+
+	/** @internal They write: work that is asked of the device is begun, to be done by the time they send it. */
+	begun(): void {
+		const { flux } = this;
+		flux?.open().then(
+			() => {
+				if (flux.proof.getSnapshot().kind === 'pow') flux.prove().catch(() => {});
+			},
+			() => {},
+		);
+	}
+
+	/** Where the visitor wrote last. */
+	#asking: Composer | null = null;
+
+	/** @internal That it is being checked who writes, in the form that asked for it or else in the first. */
+	checks(form: Composer | null): Child {
+		const asking = this.state.canWrite ? (this.#asking && this.byId(this.#asking.options.id) ? this.#asking : this.main) : null;
+		const { status, kind, progress } = this.flux?.proof.getSnapshot() ?? {};
+		if (status !== 'working' || asking !== form) return null;
+		return h(
+			'div',
+			{ key: 'checks', class: 'wide checks small', part: 'checking' },
+			h('span', { id: 'checking', role: 'status' }, this.t(kind === 'pow' ? 'checking' : 'checkingCaptcha')),
+			kind === 'pow'
+				? h('progress', { value: progress, 'aria-labelledby': 'checking' })
+				: [h('slot', { name: 'captcha' }), this.dismiss && this.button('cancel', () => this.dismiss?.())],
+		);
+	}
+
+	/** @internal How long the visitor has to wait before the next message, in words; null when they need not. */
+	get waits(): string | null {
+		const left = this.inRoom?.wait.getSnapshot() ?? 0;
+		return left > 0 ? this.t(this.state.wait?.reason === 'daily' ? 'dailyWait' : 'slowWait', { time: this.lasts(left) }) : null;
+	}
+
+	/** @internal What to know of slow mode. */
+	paces(): Child {
+		const { slowMode } = this.state;
+		const text = this.waits ?? (slowMode > 0 && this.t('slowMode', { time: this.lasts(slowMode) }));
+		// It would be read out every second.
+		return text && h('p', { key: 'paces', class: 'wide muted small', part: 'pace' }, text);
 	}
 
 	/** @internal Tells the page of an error. */
@@ -203,6 +254,8 @@ export abstract class RoomElement extends FluxElement {
 	explain(error: FluxError | null): string {
 		if (!error) return this.t('errOther');
 		if (error.code === 'muted' || error.code === 'banned') return this.#refusal(error.code, error.until ?? null);
+		// The site has something to say about it.
+		if (error.reason === 'rejected') return error.message;
 		return this.t(REASONS[error.reason ?? ''] ?? REASONS[error.code] ?? 'errOther');
 	}
 
@@ -271,6 +324,7 @@ export abstract class RoomElement extends FluxElement {
 	protected notes(): Child {
 		return [
 			this.#problem && h('p', { key: 'problem', class: 'error small', part: 'error', role: 'alert' }, this.explain(this.#problem)),
+			this.checks(null),
 			h('div', { key: 'said', class: 'sr', 'aria-live': 'polite' }, h('span', { key: String(this.#said.n) }, this.#said.text)),
 		];
 	}
@@ -569,6 +623,7 @@ export abstract class RoomElement extends FluxElement {
 		const form = new Composer(this, {
 			id: `edit-${m.id}`,
 			label: () => this.t('edit'),
+			free: true,
 			button: () => this.t('save'),
 			enter: this.main.options.enter ?? false,
 			text: m.body,

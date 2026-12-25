@@ -76,6 +76,9 @@ p { margin: 0; }
 .uploads li { display: flex; align-items: center; gap: 6px; background: var(--_surface); border-radius: calc(var(--_radius) / 2); padding: 4px 4px 4px 8px; max-inline-size: 100%; }
 .uploads img { inline-size: 32px; block-size: 32px; object-fit: cover; border-radius: 4px; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 180px; }
+[aria-disabled="true"] { opacity: .5; cursor: default; }
+.checks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 6px; }
+p.wide { margin: 0; padding: 4px 6px; }
 progress { inline-size: 64px; block-size: 6px; accent-color: var(--_accent); }
 
 .message { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; }

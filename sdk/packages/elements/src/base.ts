@@ -1,4 +1,4 @@
-import { createFlux, type Flux, type FluxOptions, type Store } from '@lesomnus/flux';
+import { type CaptchaParams, createFlux, type Flux, type FluxOptions, type Store } from '@lesomnus/flux';
 import type { PushLike } from './bell.ts';
 import { adopt, type Child, patch } from './dom.ts';
 import { en, fill, ko, type Strings } from './strings.ts';
@@ -21,6 +21,12 @@ export interface Defaults {
 	 * whose site is told by a webhook.
 	 */
 	push?: ((flux: Flux) => PushLike) | undefined;
+	/**
+	 * Gets the token of a captcha, for boards that ask anonymous visitors for one: it shows the widget of
+	 * `provider` in `container`, which is in the page and not in a shadow tree, next to where they write. It
+	 * may be called again for another try. Proof of work needs none.
+	 */
+	captcha?: ((params: CaptchaParams & { container: HTMLElement }) => string | Promise<string>) | undefined;
 }
 
 // `<script src="…" data-url="…" data-board="…">` says it for the page. A module has no such script.
@@ -43,6 +49,8 @@ interface Shared {
 	uses: number;
 	push?: { by: Defaults['push']; made: PushLike | null };
 	end?: ReturnType<typeof setTimeout> | undefined;
+	/** Where the visitor wrote last, or could: a captcha shows there. */
+	writer?: FluxElement | undefined;
 }
 
 /** Elements for the same board and visitor share a client, and with it one socket. */
@@ -64,7 +72,19 @@ function take(o: Pick<FluxOptions, 'url' | 'board' | 'userToken' | 'name'>, any:
 		// Whoever was never here has nothing of their own on the page, so reading takes no
 		// session. For others it says which messages and reactions are theirs.
 		const known = userToken !== undefined || seen();
-		shared = { flux: createFlux({ ...o, publicRead: any || !(known || live) }), place, uses: 0 };
+		const made: Shared = {
+			flux: createFlux({
+				...o,
+				publicRead: any || !(known || live),
+				captcha: (params) => {
+					if (!made.writer || !defaults.captcha) throw new Error(`the board asks for a captcha of ${params.provider}: give configure() a \`captcha\``);
+					return made.writer.captcha(params, defaults.captcha);
+				},
+			}),
+			place,
+			uses: 0,
+		};
+		shared = made;
 		clients.set(key, shared);
 	}
 	shared.uses++;
@@ -208,6 +228,33 @@ export abstract class FluxElement extends Base {
 		return shared.push.made;
 	}
 
+	/** @internal The visitor is about to write in here. */
+	protected writes(): void {
+		if (this.#shared) this.#shared.writer = this;
+	}
+
+	/** @internal Ends the asking for a captcha, as the visitor wants to. */
+	protected dismiss: (() => void) | null = null;
+
+	/** @internal A place in the page for the widget, which the slot `captcha` shows. */
+	async captcha(params: CaptchaParams, ask: NonNullable<Defaults['captcha']>): Promise<string> {
+		const container = document.createElement('div');
+		container.slot = 'captcha';
+		this.append(container);
+		try {
+			return await new Promise<string>((resolve, reject) => {
+				this.dismiss = () => reject(new Error('dismissed'));
+				params.signal.addEventListener('abort', this.dismiss);
+				(async () => ask({ ...params, container }))().then(resolve, reject);
+				this.update();
+			});
+		} finally {
+			this.dismiss = null;
+			container.remove();
+			this.update();
+		}
+	}
+
 	/** Asks for the token again: call it when the visitor signed in or out. */
 	async renew(): Promise<void> {
 		await this.flux?.renew();
@@ -271,6 +318,7 @@ export abstract class FluxElement extends Base {
 
 	/** @internal */
 	protected halt(): void {
+		this.dismiss?.();
 		for (const stop of this.#stops.splice(0)) stop();
 		if (this.#shared) release(this.#shared);
 		this.#shared = null;
@@ -366,6 +414,12 @@ export abstract class FluxElement extends Base {
 	/** @internal */
 	number(n: number, style?: Intl.NumberFormatOptions): string {
 		return n.toLocaleString(this.#locale, style);
+	}
+
+	/** @internal "12 seconds", in the unit that says it well. */
+	lasts(seconds: number): string {
+		const [n, unit] = seconds < 100 ? [seconds, 'second'] : seconds < 6_000 ? [Math.ceil(seconds / 60), 'minute'] : [Math.ceil(seconds / 3_600), 'hour'];
+		return this.number(n, { style: 'unit', unit, unitDisplay: 'long' });
 	}
 
 	/** @internal */

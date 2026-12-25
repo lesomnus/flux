@@ -275,12 +275,15 @@ export class Sessions {
 
 	async #solve(c: Challenge & { kind: 'pow' }, signal: AbortSignal): Promise<string> {
 		const { solve } = await import('./pow.ts');
+		let told = 0;
 		return solve(c, {
 			signal,
 			worker: this.#identity.proofWorker,
 			onProgress: (tried) => {
+				if (signal.aborted || Date.now() - told < 100) return;
+				told = Date.now();
 				// How likely it was to be found by now.
-				if (!signal.aborted) this.proof.set({ status: 'working', kind: 'pow', progress: 1 - Math.exp(-tried / 2 ** c.difficulty), error: null });
+				this.proof.set({ status: 'working', kind: 'pow', progress: 1 - Math.exp(-tried / 2 ** c.difficulty), error: null });
 			},
 		});
 	}

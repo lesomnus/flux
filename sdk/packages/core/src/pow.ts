@@ -96,6 +96,9 @@ export function serve(make: typeof miner, scope: { onmessage: ((e: { data: [stri
 	};
 }
 
+/** With a list of allowed policies a page lets each be made once. */
+let policy: { createScriptURL(s: string): unknown } | undefined;
+
 /** @internal Has a page that forbids it say so with an error, for the way without. */
 function begin(file: string | undefined): { worker: WorkerLike; over: () => void } {
 	const g = globalThis as unknown as {
@@ -107,7 +110,8 @@ function begin(file: string | undefined): { worker: WorkerLike; over: () => void
 		if (!file) URL.revokeObjectURL(url);
 	};
 	try {
-		const trusted = g.trustedTypes?.createPolicy('flux', { createScriptURL: (s) => s }).createScriptURL(url) ?? url;
+		policy ??= g.trustedTypes?.createPolicy('flux', { createScriptURL: (s) => s });
+		const trusted = policy?.createScriptURL(url) ?? url;
 		return { worker: new g.Worker(trusted), over };
 	} catch (e) {
 		over();
