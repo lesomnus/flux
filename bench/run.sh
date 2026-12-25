@@ -8,20 +8,19 @@
 #   REPEAT=3        how often each run is made; the table has the medians
 #   DURATION=10s    what each run measures, after a warm-up of 2 s
 #   PROFILE=1       one more pass, kept out of the medians, that also writes what
-#                   PostgreSQL ran and waited for, and a CPU profile of the server
-#                   when PERF names a `perf` that may be used without root
+#                   PostgreSQL ran and waited for, and what the server's pprof says
 #   QUIET=60        seconds a run may be put off while the machine is busy
 #   SERVER_SRC=     another checkout to build the server from, to compare with
 #   OUT=            another directory for the results
 #   PG_ARGS=        more settings of PostgreSQL, e.g. "-c synchronous_commit=off"
 #   POOL=20         pool_max_conns of the server
-#   PG_PORT, PORT, NATS_PORT   55491, 18491 (and the one after it), 42491
+#   PG_PORT, PORT, DEBUG_PORT, NATS_PORT   55491, 18491, 16491 (and the ones after), 42491
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 src=$(cd "${SERVER_SRC:-$here/..}" && pwd)
 
 repeat=${REPEAT:-3} duration=${DURATION:-10s} pool=${POOL:-20}
-port=${PORT:-18491} pg_port=${PG_PORT:-55491} pg_name=flux-bench-pg-${PG_PORT:-55491} nats_port=${NATS_PORT:-42491}
+port=${PORT:-18491} pg_port=${PG_PORT:-55491} pg_name=flux-bench-pg-${PG_PORT:-55491} nats_port=${NATS_PORT:-42491} debug_port=${DEBUG_PORT:-16491}
 # The last commit that changed the server, not the bench.
 commit=$(git -C "$src" log -1 --format=%h -- msg cmd go.mod go.sum)
 out=${OUT:-$here/results/$(date -u +%Y-%m-%d)-$commit}
@@ -87,6 +86,7 @@ servers() {
 			FLUX_SESSION_SECRETS=bench:only-for-the-bench-0123456789abcdef \
 			FLUX_RATE_SESSIONS=off FLUX_RATE_SOCKETS=off FLUX_RATE_TYPING=off \
 			FLUX_BUS=$bus FLUX_NATS_URL="nats://127.0.0.1:$nats_port" \
+			FLUX_DEBUG_LISTEN="127.0.0.1:$((debug_port + n))" \
 			FLUX_LISTEN="127.0.0.1:$((port + n))" \
 			"$tmp/flux" serve 2>>"$out/server.log" &
 		server_pids+=($!)
@@ -138,7 +138,7 @@ run() {
 	shift 2
 	seq_no=$((seq_no + 1))
 	wanted "$label" || return 0
-	local dir=$out
+	local dir=$out kind
 	if [ "$pass" = profile ]; then
 		dir=$out/profile
 		mkdir -p "$dir"
@@ -151,28 +151,29 @@ run() {
 	if [ "$pass" = profile ]; then
 		rm -f "$tmp/mark"
 		"${cmd[@]}" -mark "$tmp/mark" 2>"$tmp/line" &
-		local bench=$! perf=''
+		local bench=$! profiler='' debug="http://127.0.0.1:$((debug_port + ${#server_pids[@]} - 1))"
 		while [ ! -e "$tmp/mark" ] && kill -0 "$bench" 2>/dev/null; do sleep 0.1; done
 		sql -c "SELECT pg_stat_statements_reset(), pg_stat_reset_shared('wal')" >/dev/null
 		echo "SELECT wait_event_type, wait_event, left(regexp_replace(query, '\s+', ' ', 'g'), 60)
 			FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid() AND state <> 'idle' \watch i=0.05" |
 			docker exec -i -e PGAPPNAME=sampler "$created" psql -h 127.0.0.1 -p "$pg_port" -U flux -d flux -qAt >"$tmp/waits" 2>/dev/null &
 		sampler=$!
-		if [ -n "${PERF:-}" ]; then
-			"$PERF" record -q -g -F 499 -e cpu-clock:u -p "$pids" -o "$tmp/perf.data" -- sleep 600 2>/dev/null &
-			perf=$!
-		fi
+		(
+			# Of the last server, which has the subscribers when there are two.
+			curl -fs "$debug/debug/pprof/profile?seconds=$((${duration%s} > 2 ? ${duration%s} - 1 : 1))" -o "$tmp/cpu"
+			[ "$scenario" != connect ] || curl -fs "$debug/debug/pprof/heap" -o "$tmp/heap"
+		) &
+		profiler=$!
 		wait "$bench" || echo "$label failed" >&2
 		cat "$tmp/line" >&2
-		if [ -n "${PERF:-}" ]; then
-			kill -INT "$perf" 2>/dev/null || true
-			wait "$perf" 2>/dev/null || true
-			"$PERF" report -i "$tmp/perf.data" --no-children --stdio -g none --percent-limit 0.5 2>/dev/null |
-				grep -v '^#' | grep . | cut -c1-140 | sed 's/ *$//' >"$dir/$label.cpu-self.txt" || true
-			"$PERF" report -i "$tmp/perf.data" --children --stdio -g none --percent-limit 1 2>/dev/null |
-				grep -v '^#' | grep . | cut -c1-140 | sed 's/ *$//' >"$dir/$label.cpu-with-children.txt" || true
-			rm -f "$tmp/perf.data"
-		fi
+		wait "$profiler" || true
+		curl -fs "$debug/metrics" >"$dir/$label.metrics.txt" || true
+		for kind in cpu heap; do
+			[ -s "$tmp/$kind" ] || continue
+			go tool pprof -top -nodecount=40 "$tmp/flux" "$tmp/$kind" 2>/dev/null | cut -c1-150 >"$dir/$label.$kind-self.txt" || true
+			go tool pprof -top -cum -nodecount=90 "$tmp/flux" "$tmp/$kind" 2>/dev/null | cut -c1-150 >"$dir/$label.$kind-with-children.txt" || true
+			rm -f "$tmp/$kind"
+		done
 		sql -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'sampler'" >/dev/null
 		wait "$sampler" 2>/dev/null || true
 		sampler=''
@@ -206,6 +207,7 @@ suite() {
 	run send-ws-single send-ws -rooms 1 -concurrency 1
 	run send-ws-rate200 send-ws -rooms 100 -concurrency 64 -rate 200
 	run fanout-100x50 fanout -subscribers 100 -senders 5 -rate 50
+	run fanout-300x50 fanout -subscribers 300 -senders 5 -rate 50
 	run fanout-1000x20 fanout -subscribers 1000 -senders 5 -rate 20
 	run fanout-1000x100 fanout -subscribers 1000 -senders 20 -rate 100
 	run many-rooms many-rooms -subscribers 2000 -subs 3 -rooms 2000 -senders 50 -rate 200
