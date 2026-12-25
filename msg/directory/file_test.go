@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lesomnus/flux/msg/ratelimit"
 )
 
 const base = `
@@ -83,11 +85,28 @@ func TestFileRefuses(t *testing.T) {
 		"unknown tenant": "boards: [{id: a, tenant: x}]",
 		"bad access":     base + "  - {id: x, tenant: acme, write: nobody}",
 		"twice":          base + "  - {id: talk, tenant: acme}",
+		"bad rate":       base + "  - {id: x, tenant: acme, limits: {room: fast}}",
 		"bad origin":     base + "  - {id: x, tenant: acme, origins: [example.com]}",
 	} {
 		if _, err := parse([]byte(s)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestLimits(t *testing.T) {
+	s, err := parse([]byte(base + `
+  - {id: plain, tenant: acme}
+  - {id: tuned, tenant: acme, limits: {participant: 5/s:7, room: off}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := s.boards["plain"].Limits; l.Participant != DefaultParticipantRate || l.Room != DefaultRoomRate {
+		t.Errorf("%+v", l)
+	}
+	if l := s.boards["tuned"].Limits; l.Participant != ratelimit.MustParse("5/s:7") || l.Room != ratelimit.Off {
+		t.Errorf("%+v", l)
 	}
 }
 

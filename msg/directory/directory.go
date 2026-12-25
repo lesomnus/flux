@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/lesomnus/flux/msg/ratelimit"
 )
 
 var (
@@ -82,6 +84,7 @@ type Board struct {
 	// Origins are the web origins that may use the board; empty means any.
 	Origins   []string
 	Retention Retention
+	Limits    Limits
 	Features  Features
 }
 
@@ -91,6 +94,20 @@ type Retention struct {
 	MaxEvents int64
 	MaxBytes  int64
 }
+
+// Limits are how fast a board takes events, on each server. A rate nobody set is
+// the default.
+type Limits struct {
+	// Participant is of what one participant sends to the board.
+	Participant ratelimit.Rate `yaml:"participant"`
+	// Room is of what everybody sends to one room.
+	Room ratelimit.Rate `yaml:"room"`
+}
+
+var (
+	DefaultParticipantRate = ratelimit.MustParse("120/m:20")
+	DefaultRoomRate        = ratelimit.MustParse("6000/m:1000")
+)
 
 type Features struct {
 	Typing   bool
@@ -157,6 +174,12 @@ func (b *Board) Normalize() error {
 	b.Origins = origins
 	if b.Retention.MaxAge < 0 || b.Retention.MaxEvents < 0 || b.Retention.MaxBytes < 0 {
 		return fmt.Errorf("board %q: negative retention", b.ID)
+	}
+	if b.Limits.Participant.IsZero() {
+		b.Limits.Participant = DefaultParticipantRate
+	}
+	if b.Limits.Room.IsZero() {
+		b.Limits.Room = DefaultRoomRate
 	}
 	return nil
 }

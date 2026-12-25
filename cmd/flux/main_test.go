@@ -21,3 +21,29 @@ func TestParseConfig(t *testing.T) {
 		t.Error("nothing is set and nothing is wrong")
 	}
 }
+
+func TestSoftConfig(t *testing.T) {
+	env := map[string]string{
+		"FLUX_DATABASE_URL": "postgres://x", "FLUX_DIRECTORY_FILE": "d.yaml",
+		"FLUX_RATE_SESSIONS": "off", "FLUX_RATE_TYPING": "1/s", "FLUX_SWEEP": "false",
+	}
+	getenv := func(k string) string { return env[k] }
+	c, err := parseConfig([]string{"-rate-typing", "3/s:4", "-sweep-interval", "1m"}, getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := c.soft; !s.limits.Sessions.Unlimited() || s.limits.Sockets.N != 300 || s.limits.Typing.Burst != 4 ||
+		s.sweep || s.sweepInterval != time.Minute || s.sweepRooms != 5000 {
+		t.Errorf("%+v", s)
+	}
+	for name, v := range map[string]string{
+		"FLUX_RATE_SOCKETS": "fast", "FLUX_SWEEP": "maybe", "FLUX_SWEEP_INTERVAL": "-1s", "FLUX_SWEEP_BATCH": "0",
+	} {
+		old := env[name]
+		env[name] = v
+		if _, err := parseConfig(nil, getenv); err == nil {
+			t.Errorf("%s=%s is accepted", name, v)
+		}
+		env[name] = old
+	}
+}

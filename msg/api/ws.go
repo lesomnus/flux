@@ -10,6 +10,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/lesomnus/flux/msg/ratelimit"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 )
@@ -18,6 +19,8 @@ const (
 	maxSubs = 50
 	// maxWaiting is how many frames may wait for a client before it is too slow.
 	maxWaiting = 256
+	// maxRef is of a ref, which comes back with every answer.
+	maxRef = 256
 
 	helloTimeout = 10 * time.Second
 	writeTimeout = 10 * time.Second
@@ -97,6 +100,7 @@ type conn struct {
 	sess  atomic.Pointer[session.Session]
 	timer *time.Timer      // of the hello, then of the session
 	rooms map[string]*room // by subject; the reader's own
+	typed ratelimit.Bucket // the reader's own
 
 	once    sync.Once
 	code    string // of the bye; empty closes without one
@@ -104,6 +108,10 @@ type conn struct {
 }
 
 func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
+	if err := s.limitAddress(s.limits.sockets, s.Limits.Sockets, r); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		// The board says which origins are good, and it is not known before the hello.
 		InsecureSkipVerify: true,
@@ -282,6 +290,10 @@ func (c *conn) participantID() string {
 }
 
 func (c *conn) handle(ctx context.Context, f *clientFrame) {
+	if len(f.Ref) > maxRef {
+		c.fail(nil, refuse("invalid", "ref is over 256 bytes"))
+		return
+	}
 	if c.sess.Load() == nil && f.Op != "hello" {
 		c.fail(f.Ref, refuse("unauthenticated", "hello comes first"))
 		return
@@ -411,6 +423,9 @@ func (c *conn) typing(ctx context.Context, f *clientFrame, q *request) error {
 	}
 	if write, _ := policy(q.board, &room); !q.sess.Allowed(write) {
 		return nil
+	}
+	if wait, ok := c.typed.Take(c.srv.Limits.Typing, time.Now()); !ok {
+		return limited("too many typing signals", wait)
 	}
 	return c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On)
 }
