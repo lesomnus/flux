@@ -1,0 +1,12 @@
+{
+  "name": "@lesomnus/flux-admin",
+  "version": "0.0.0",
+  "description": "Client of flux's administration API, for a site's backend and for consoles",
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/admin" },
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "!dist/.tsbuildinfo"]
+}

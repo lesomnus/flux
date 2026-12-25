@@ -6,6 +6,42 @@ tenants:
       - kid: test
         alg: HS256
         secret: a secret for tests, 32 bytes long
+      - kid: "test-eddsa"
+        alg: EdDSA
+        public_key: |
+          -----BEGIN PUBLIC KEY-----
+          MCowBQYDK2VwAyEAiN0Yqnl5J9sdYmN+WehHdOZF+kulKIkX7i6r2FsG/NY=
+          -----END PUBLIC KEY-----
+      - kid: "test-es256"
+        alg: ES256
+        public_key: |
+          -----BEGIN PUBLIC KEY-----
+          MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErCf6ocnl7QfMI8LMoA39txYgp/y5
+          wUff8uaxMgX36ohIaSEnXUVpZnB7zA03kkm8d+4jSSw8xYH0ItI8nV6DZg==
+          -----END PUBLIC KEY-----
+      - kid: "test-rs256"
+        alg: RS256
+        public_key: |
+          -----BEGIN PUBLIC KEY-----
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzdGb+9iFv7SVpVNCcOOn
+          BmbJZf1bIesU8cWy3k9ViUlby082DYhEjKrlXhxfGnQ5TwQBRfvIMCHgxBrNIP12
+          lFjt3k5a+dwn1f36gisiiV0H3RB4odgyj6EUZ/bFAQ6+Df4gvHdhU2zoy/oWMx9E
+          XaCaTneY7Qt/ZWZeFSSIMIdknl7zBOFXGw6b0VIrotAgv+aK0RUUVM7tlPPPcwzF
+          3X2NXGc4E0WYocHmKC6XM6FF3NrYuwd1HVwJA8NgAz+BZJAn0Z6h50Sm4knYcYgJ
+          x2wOROPWJeXihCUkCurTrfdzO1diKqNsQGk6qq89jHIG6SS7CxA+bvpg60EyiOtv
+          AwIDAQAB
+          -----END PUBLIC KEY-----
+    staff:
+      - name: ann
+        role: admin
+        token: only-for-tests-staff-admin-token
+      - name: moe
+        role: moderator
+        token: only-for-tests-staff-moderator-token
+
+operators:
+  - name: op
+    token: only-for-tests-operator-token-0123
 
 boards:
   - id: chat
