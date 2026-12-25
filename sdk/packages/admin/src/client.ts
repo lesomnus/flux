@@ -1,6 +1,6 @@
 import { FluxAdminError } from './errors.ts';
 import { Http, type Query, segment } from './http.ts';
-import { type Page, Pages } from './pages.ts';
+import { type Page, Pages, type SearchPage } from './pages.ts';
 import type {
 	AdminEvent,
 	AdminParticipant,
@@ -29,6 +29,7 @@ import type {
 	ParticipantDetails,
 	ParticipantsQuery,
 	PlacedEvent,
+	ProgressOptions,
 	Purged,
 	ReportedEvent,
 	ReportsQuery,
@@ -88,7 +89,7 @@ const eventOf = (e: AdminEvent): AdminEvent => ({
 	content: e.content ?? null,
 	held: e.held ?? false,
 	files: e.files ?? [],
-	 reactions: e.reactions ?? {},
+	reactions: e.reactions ?? {},
 });
 const placed = <T extends PlacedEvent>(p: T): T => ({ ...p, event: eventOf(p.event) });
 
@@ -238,6 +239,16 @@ export class TenantAdmin {
 		return this.#export(`${this.#path}/export`, options);
 	}
 
+	/**
+	 * Role `admin`. The bytes of an export as they come, of a participant or without one of
+	 * the tenant: to keep it the way the protocol has it. Nothing looks whether it is whole,
+	 * which it is when its last line has the `kind` `end`.
+	 */
+	exportBytes({ participant, signal }: CallOptions & { participant?: ParticipantRef } = {}): AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined> {
+		const of = participant === undefined ? '' : `/participants/${refOf(participant)}`;
+		return this.#http.bytes({ path: `${this.#path}${of}/export`, signal });
+	}
+
 	async *#export(path: string, { signal }: CallOptions): AsyncGenerator<ExportLine, void, undefined> {
 		let whole = false;
 		for await (const line of this.#http.lines<ExportLine>({ path, signal })) {
@@ -253,11 +264,12 @@ export class TenantAdmin {
 	 * it goes on for as long as they write: ban them first if they are not to. Bans and
 	 * roles stay, and so does what others wrote about them. After a failure call it again.
 	 */
-	async eraseParticipant(who: ParticipantRef, { signal }: CallOptions = {}): Promise<{ events: number }> {
+	async eraseParticipant(who: ParticipantRef, { signal, onProgress }: ProgressOptions<{ events: number }> = {}): Promise<{ events: number }> {
 		const path = `${this.#path}/participants/${refOf(who)}/erase`;
 		for (let events = 0; ; ) {
 			const w = await this.#http.call<{ done: boolean; events: number }>({ method: 'POST', path, signal, timeout: LONG_MS });
 			events += w.events;
+			onProgress?.({ events });
 			if (w.done) return { events };
 		}
 	}
@@ -267,7 +279,7 @@ export class TenantAdmin {
 	 * again until all is done. `tenant` is its id once more. Close the tenant first, or its
 	 * visitors go on writing.
 	 */
-	async purge(tenant: string, { signal }: CallOptions = {}): Promise<Purged> {
+	async purge(tenant: string, { signal, onProgress }: ProgressOptions<Purged> = {}): Promise<Purged> {
 		if (tenant !== this.id) throw new FluxAdminError('invalid', 'the id is of another tenant');
 		for (let rooms = 0, events = 0; ; ) {
 			const w = await this.#http.call<Purged & { done: boolean }>({
@@ -279,6 +291,7 @@ export class TenantAdmin {
 			});
 			rooms += w.rooms;
 			events += w.events;
+			onProgress?.({ rooms, events, files: w.files });
 			if (w.done) return { rooms, events, files: w.files };
 		}
 	}
@@ -288,8 +301,15 @@ export class TenantAdmin {
 	 * `search`. A page may have none and still have a `next`, which walking takes care of.
 	 * Common words over a large tenant may take too long (`unavailable`): name a board.
 	 */
-	search(query: SearchQuery): Pages<FoundEvent> {
-		return list(this.#http, 'results', `${this.#path}/search`, query, (r: FoundEvent) => ({ ...placed(r), matches: r.matches ?? [] }));
+	search({ signal, cursor, ...query }: SearchQuery): Pages<FoundEvent, SearchPage<FoundEvent>> {
+		return new Pages<FoundEvent, SearchPage<FoundEvent>>(async (cursor) => {
+			const { results, complete, next } = await this.#http.call<{ results: FoundEvent[]; complete: boolean; next?: string }>({
+				path: `${this.#path}/search`,
+				query: { ...query, cursor },
+				signal,
+			});
+			return { items: results.map((r) => ({ ...placed(r), matches: r.matches ?? [] })), complete, next: next || null };
+		}, cursor);
 	}
 
 	/** What waits for staff, the oldest first. */

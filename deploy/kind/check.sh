@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Puts the chart on a Kubernetes of its own (kind), uses it, replaces its servers and its
+# NATS while clients chat, and takes it all down.
+#
+#   deploy/kind/check.sh        KEEP=1 leaves the cluster, SECONDS_OF_LOAD=60
+#
+# Needs Docker, kind, kubectl, helm, curl, python3, Node 22.18 or later, a built SDK
+# (`cd sdk && npm ci && npm run build`) and the port PORT (18600) of loopback.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+cluster=${CLUSTER:-flux-check} port=${PORT:-18600} load=${SECONDS_OF_LOAD:-60}
+[ -f sdk/packages/core/dist/index.js ] || { echo "build the SDK first: cd sdk && npm ci && npm run build" >&2; exit 1; }
+if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo "port $port is in use" >&2; exit 1; fi
+
+tmp=$(mktemp -d)
+export KUBECONFIG=$tmp/kubeconfig
+finish() {
+	status=$?
+	if [ $status != 0 ]; then
+		kubectl get pods -o wide >&2 || true
+		kubectl logs -l app.kubernetes.io/component=server --prefix --tail 30 >&2 || true
+	fi
+	kill $(jobs -p) 2>/dev/null || true
+	if [ -n "${KEEP:-}" ]; then echo "KUBECONFIG=$KUBECONFIG; kind delete cluster --name $cluster" >&2
+	else kind delete cluster --name "$cluster" >&2; rm -rf "$tmp"; fi
+	exit $status
+}
+trap finish EXIT
+say() { printf '\n== %s\n' "$*"; }
+
+say "a cluster, and two versions"
+kind create cluster --name "$cluster" --wait 180s --config - <<YAML
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings: [{ containerPort: 30080, hostPort: $port, listenAddress: 127.0.0.1 }]
+YAML
+for v in one two; do
+	docker build -q --build-arg VERSION=$v -t "flux-check:$v" . >/dev/null
+	kind load docker-image --name "$cluster" "flux-check:$v"
+done
+
+say "three servers that begin at once, on an empty database"
+kubectl apply -f deploy/kind/postgres.yaml
+kubectl create secret generic flux-directory --from-file=directory.yaml=deploy/directory.example.yaml
+kubectl create secret generic flux \
+	--from-literal=database-url='postgres://flux:flux@postgres:5432/flux?sslmode=disable&pool_max_conns=10' \
+	--from-literal=session-secrets="k1:$(openssl rand -hex 32)" --from-literal=nats-password="$(openssl rand -hex 32)"
+kubectl rollout status deployment/postgres --timeout 180s
+chart() {
+	helm upgrade --install flux deploy/helm/flux --set image.repository=flux-check --set existingSecret=flux \
+		--set directory.file.existingSecret=flux-directory --set replicaCount=3 \
+		--set service.type=NodePort --set service.nodePort=30080 --wait --timeout 300s "$@" >/dev/null
+}
+chart --set image.tag=one
+kubectl get pods
+scripts/smoke.sh "http://localhost:$port"
+
+say "a client on each server"
+urls= n=0
+for pod in $(kubectl get pods -l app.kubernetes.io/component=server -o name); do
+	n=$((n + 1))
+	kubectl port-forward "$pod" :8080 >"$tmp/forward-$n" &
+	for _ in $(seq 50); do grep -q 127.0.0.1 "$tmp/forward-$n" && break; sleep 0.2; done
+	urls+=,http://localhost:$(sed -n 's/.*127.0.0.1:\([0-9]*\) .*/\1/p' "$tmp/forward-$n")
+done
+node deploy/kind/watch.mjs "${urls#,}" 10 "$n" 10
+kill $(jobs -p) 2>/dev/null || true
+
+say "every server replaced under load"
+node deploy/kind/watch.mjs "http://localhost:$port" "$load" 30 20 & watch=$!
+sleep 10
+time chart --set image.tag=two
+wait $watch
+
+say "NATS replaced under load"
+node deploy/kind/watch.mjs "http://localhost:$port" 40 30 20 & watch=$!
+sleep 10
+kubectl delete pod -l app.kubernetes.io/component=nats --wait=false
+wait $watch
+scripts/smoke.sh "http://localhost:$port" >/dev/null
+say "it works"

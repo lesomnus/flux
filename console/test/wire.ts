@@ -1,0 +1,159 @@
+// What the fake message server keeps and answers: the wire of section 9 of
+// docs/protocol.md, as far as these tests go. What the pages get is
+// `@lesomnus/flux-admin`'s, which names the fields its own way.
+
+type Who = 'anyone' | 'users' | 'writers';
+type Mode = 'none' | 'hold_anonymous' | 'hold_all' | 'hold_links';
+type Kind = 'anon' | 'user' | 'staff';
+
+interface Attachment {
+	id: string;
+	name: string;
+	size: number;
+	/** What the sender said. */
+	type: string;
+	width?: number;
+	height?: number;
+	/** Good for half an hour or more. Absent when the server has no place for files any more. */
+	url?: string;
+}
+
+export interface Room {
+	board: string;
+	room: string;
+	head_seq: number;
+	floor_seq: number;
+	events: number;
+	messages: number;
+	bytes: number;
+	write: Who | null;
+	react: Who | null;
+	moderation: Mode | null;
+	closed: boolean;
+	effective: { write: Who; react: Who; moderation: Mode };
+	created_at: string;
+	last_activity: string | null;
+	pins?: Event[];
+}
+
+export interface Event {
+	id: string;
+	seq: number;
+	type: string;
+	ts: string;
+	sender: { id: string; kind: Kind; name: string };
+	body?: string | null;
+	content?: unknown;
+	target?: string | null;
+	thread?: string | null;
+	reply_to?: string | null;
+	key?: string | null;
+	edited_seq?: number | null;
+	redacted?: boolean;
+	/** Waits for staff, or was hidden by reports. */
+	held?: boolean;
+	reactions?: Record<string, number> | null;
+	reply_count?: number;
+	files?: Attachment[];
+}
+
+export interface Grant {
+	id: number;
+	participant: string;
+	name: string | null;
+	role: 'writer' | 'moderator';
+	board: string;
+	room: string | null;
+	created_by: string;
+	created_at: string;
+}
+
+export interface Ban {
+	id: number;
+	participant: string;
+	name: string | null;
+	kind: 'ban' | 'mute';
+	board: string | null;
+	room: string | null;
+	reason: string | null;
+	created_by: string;
+	created_at: string;
+	expires_at: string | null;
+}
+
+export interface Found {
+	board: string;
+	room: string;
+	event: Event;
+	matches: [number, number][];
+}
+
+export interface LogEntry {
+	id: number;
+	at: string;
+	by: string;
+	/** What they were called when they did it, if anybody said. */
+	by_name: string | null;
+	action: string;
+	board: string | null;
+	room: string | null;
+	participant: string | null;
+	event: string | null;
+	detail: Record<string, unknown> | null;
+}
+
+export interface Held {
+	id: number;
+	board: string;
+	room: string;
+	cause: 'policy' | 'links' | 'filter';
+	event: Event;
+}
+
+export interface Reported {
+	board: string;
+	room: string;
+	count: number;
+	first_at: string;
+	last_at: string;
+	/** The latest 20. */
+	reports: { participant: string; name: string | null; reason: string; at: string }[];
+	event: Event;
+}
+
+type FilterAction = 'reject' | 'hold' | 'mask';
+
+export interface Filter {
+	id: number;
+	pattern: string;
+	action: FilterAction;
+	created_by: string;
+	created_at: string;
+}
+
+export interface Webhook {
+	id: number;
+	board: string | null;
+	url: string;
+	kinds: string[];
+	created_by: string;
+	created_at: string;
+	failing_since: string | null;
+	disabled: boolean;
+	disabled_by: string | null;
+	dropped: number;
+}
+
+export interface Delivery {
+	id: string;
+	kind: string;
+	board: string | null;
+	room: string | null;
+	created_at: string;
+	state: 'pending' | 'delivered' | 'failed' | 'dropped';
+	attempts: number;
+	next_at: string | null;
+	finished_at: string | null;
+	status: number | null;
+	error: string | null;
+}

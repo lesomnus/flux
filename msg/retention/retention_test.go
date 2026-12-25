@@ -219,3 +219,28 @@ func TestHeldOfGoneBoards(t *testing.T) {
 	time.Sleep(350 * time.Millisecond)
 	look(0)
 }
+
+// How far behind retention is goes back only when a circle ended.
+func TestAge(t *testing.T) {
+	e := start(t)
+	board := e.board(directory.Retention{})
+	for i := range 3 {
+		e.fill(e.tenant, board, fmt.Sprint(i), 1)
+	}
+	s := e.sweeper(1)
+	first := s.seen.Load()
+	for ended := 0; ended < 2; {
+		if r, err := s.Tick(t.Context()); err != nil || r.Busy {
+			t.Fatalf("%+v %v", r, err)
+		}
+		if s.cursor == 0 {
+			ended++
+		}
+		if ended < 2 && s.seen.Load() != first {
+			t.Fatal("it moved before the first circle that was begun after the start ended")
+		}
+	}
+	if s.seen.Load() <= first {
+		t.Error("two circles, and it did not move")
+	}
+}

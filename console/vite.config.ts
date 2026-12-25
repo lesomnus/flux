@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 // `npm run dev` against a control plane somewhere. Without a roster it believes
@@ -13,7 +14,12 @@ const target = { target: control, changeOrigin: true, secure: false, headers };
 export default defineConfig({
 	plugins: [react()],
 	// `gen` is a link to what control/ generates, and finds its imports here.
-	resolve: { preserveSymlinks: true },
+	resolve: {
+		preserveSymlinks: true,
+		// The source of the package in this repository: it has no dependencies, so it needs no
+		// `npm ci` and no build of its own.
+		alias: { '@lesomnus/flux-admin': fileURLToPath(new URL('../sdk/packages/admin/src/index.ts', import.meta.url)) },
+	},
 	server: { proxy: { '^/flux\\.': target, '/oidc': target, '/console.json': target } },
 	build: { target: 'es2023', chunkSizeWarningLimit: 700 },
 	test: {

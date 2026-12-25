@@ -1,0 +1,6 @@
+# For compose.observe.yaml, in two places: a data source and where dashboards are.
+apiVersion: 1
+datasources:
+  - { name: Prometheus, uid: prometheus, type: prometheus, url: "http://prometheus:9090", isDefault: true, jsonData: { timeInterval: 5s } }
+providers:
+  - { name: flux, type: file, options: { path: /var/lib/grafana/dashboards } }

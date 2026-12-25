@@ -1,4 +1,4 @@
-import type { Day, Usage } from '../api/admin.ts';
+import type { Totals, Usage, UsageDay } from '@lesomnus/flux-admin';
 import { useAdmin, useArea } from '../context.tsx';
 import { compact, count, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
@@ -16,9 +16,9 @@ export function lastDays(n: number, now = new Date()): { from: string; to: strin
 }
 
 /** Every day from the first to the last, those that were left out for having nothing too. */
-export function filled(u: Pick<Usage, 'from' | 'to' | 'days'>): Day[] {
+export function filled(u: Pick<Usage, 'from' | 'to' | 'days'>): UsageDay[] {
 	const by = new Map(u.days.map((d) => [d.day, d]));
-	const days: Day[] = [];
+	const days: UsageDay[] = [];
 	const end = Date.parse(u.to);
 	for (let t = Date.parse(u.from); t <= end && days.length < 400; t += 86_400_000) {
 		const day = iso(new Date(t));
@@ -33,7 +33,7 @@ export function useRange() {
 	return { days: Number(days), pick: <Segments label={t.usage.range} options={ranges.map((v) => ({ value: v, label: t.usage.days(Number(v)) }))} value={days} onChange={(v) => setQ({ days: v === '30' ? '' : v })} /> };
 }
 
-export function UsageCharts({ usage }: { usage: Usage }) {
+export function UsageCharts({ usage }: { usage: Usage & { totals?: Totals } }) {
 	const days = filled(usage);
 	const written = usage.days.reduce((n, d) => n + d.events, 0);
 	return (
@@ -43,7 +43,7 @@ export function UsageCharts({ usage }: { usage: Usage }) {
 					<Stat label={t.common.rooms} value={compact(usage.totals.rooms)} />
 					<Stat label={t.usage.eventsStored} value={compact(usage.totals.events)} />
 					<Stat label={t.usage.contentStored} value={size(usage.totals.bytes)} />
-					<Stat label={t.usage.filesStored} value={size(usage.totals.file_bytes ?? 0)} note={t.usage.fileCount(usage.totals.files ?? 0, count(usage.totals.files ?? 0))} />
+					<Stat label={t.usage.filesStored} value={size(usage.totals.fileBytes ?? 0)} note={t.usage.fileCount(usage.totals.files ?? 0, count(usage.totals.files ?? 0))} />
 					<Stat label={t.usage.written(days.length)} value={compact(written)} />
 				</div>
 			)}
@@ -62,12 +62,12 @@ export function UsageCharts({ usage }: { usage: Usage }) {
 }
 
 /** How many files there are and what they take, in one cell. */
-export const filesOf = (v?: { files?: number; file_bytes?: number }) => (v?.files ? t.usage.filesOf(count(v.files), size(v.file_bytes ?? 0)) : count(0));
+export const filesOf = (v?: { files?: number; fileBytes?: number }) => (v?.files ? t.usage.filesOf(count(v.files), size(v.fileBytes ?? 0)) : count(0));
 
 export function BoardUsage({ board }: { board: string }) {
 	const admin = useAdmin();
 	const range = useRange();
-	const usage = useLoad(`usage ${board} ${range.days}`, () => admin.boardUsage(board, lastDays(range.days)));
+	const usage = useLoad(`usage ${board} ${range.days}`, () => admin.board(board).usage(lastDays(range.days)));
 	return (
 		<>
 			<div>{range.pick}</div>
@@ -80,7 +80,7 @@ export function TenantUsage() {
 	const admin = useAdmin();
 	const { id, base, boardName, gone } = useArea();
 	const range = useRange();
-	const usage = useLoad(`usage of ${id} ${range.days}`, () => admin.tenantUsage(id, lastDays(range.days)));
+	const usage = useLoad(`usage of ${id} ${range.days}`, () => admin.tenant(id).usage(lastDays(range.days)));
 	return (
 		<>
 			<Title actions={range.pick}>{t.usage.title}</Title>
@@ -101,7 +101,7 @@ export function TenantUsage() {
 											<td className="num">{size(b.bytes)}</td>
 											<td className="num">{filesOf(b)}</td>
 											<td className="num">
-												<Time at={b.last_activity} />
+												<Time at={b.lastActivity} />
 											</td>
 										</tr>
 									))}

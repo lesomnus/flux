@@ -1,0 +1,27 @@
+{{- if .Values.autoscaling.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "flux.name" . }}
+  labels: {{- include "flux.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ include "flux.name" . }} }
+  minReplicas: {{ .Values.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ .Values.autoscaling.targetCPU }} }
+    {{- with .Values.autoscaling.targetSockets }}
+    - type: Pods
+      pods:
+        metric: { name: flux_sockets }
+        target: { type: AverageValue, averageValue: {{ . | quote }} }
+    {{- end }}
+  behavior:
+    # Each pod that goes has all of its clients connect again.
+    scaleDown:
+      stabilizationWindowSeconds: 600
+      policies: [{ type: Pods, value: 1, periodSeconds: 120 }]
+{{- end }}

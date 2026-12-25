@@ -1,8 +1,9 @@
 import { create } from '@bufbuild/protobuf';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Anonymity, FeaturesSchema, OriginsSchema, Who } from '../gen/app/board_pb.js';
+import { uuid } from '../src/api/ids.ts';
 import { Start } from '../src/start.tsx';
 import { acme, ann, type As, blog, type Fakes, fakes, message } from './fakes.ts';
 
@@ -499,9 +500,10 @@ describe('personal data', () => {
 		await user.click(dialog().getByRole('button', { name: 'Erase this person' }));
 		await screen.findByText('Erased so far: 1,000.');
 		await user.click(dialog().getByRole('button', { name: 'Cancel' }));
-		const n = f.steps;
+		const calls = () => f.asked.filter((v) => v.endsWith('/erase')).length;
+		const n = calls();
 		await new Promise((r) => setTimeout(r, 700));
-		expect(f.steps).toBe(n);
+		expect(calls()).toBe(n);
 	});
 	it('is not a moderator’s to take or erase', async () => {
 		open(`/participants/${ann}`, 'moderator');
@@ -584,6 +586,8 @@ describe('search', () => {
 });
 
 describe('the first steps', () => {
+	beforeAll(() => customElements.define('flux-comments', class extends HTMLElement {}));
+
 	it('lead from nothing to a message that arrived, once', async () => {
 		const { f, user } = open('/', 'admin', (f) => {
 			f.boards = [];
@@ -592,13 +596,26 @@ describe('the first steps', () => {
 		await screen.findByRole('heading', { name: 'Getting started' });
 		await user.type(screen.getByLabelText('Name'), 'My Blog!');
 		await user.click(screen.getByRole('button', { name: 'Create the board' }));
-		expect((await screen.findByText(/<flux-comments/)).textContent).toContain('url="https://msg.test"');
+		const snippet = (await screen.findByText(/<flux-comments room=/)).textContent;
+		expect(snippet).toContain(`src="${window.location.origin}/flux-elements.iife.js"`);
+		expect(snippet).toContain('data-url="https://msg.test"');
+		expect(snippet).toContain(`data-board="${uuid(f.boards[0]!.id)}"`);
 		expect(f.did[0]).toMatchObject(['add', { alias: 'my-blog', name: 'My Blog!', publicRead: true }]);
 		await user.click(screen.getByRole('button', { name: 'React' }));
 		expect(screen.getByText(/useMessages\(room/)).toBeTruthy();
-		await user.click(screen.getByRole('button', { name: 'Send as a visitor' }));
+		// The tag itself is tried in e2e/; here it only says that something was sent.
+		const tag = await waitFor(() => {
+			const at = document.querySelector('flux-comments');
+			if (!at) throw new Error('no tag yet');
+			return at;
+		});
+		expect(tag.getAttribute('url')).toBe('https://msg.test');
+		expect(tag.getAttribute('room')).toBe('try-it');
+		const event = message(1, 'Hello from the tag!');
+		f.events.push(event);
+		fireEvent(tag, new CustomEvent('flux-message', { detail: { event: { ...event, held: false }, mine: true } }));
 		await screen.findByText('It arrived');
-		await screen.findByText('Hello from the console!');
+		await screen.findByText('Hello from the tag!');
 		await user.click(screen.getByRole('link', { name: 'Done' }));
 		await screen.findByRole('heading', { name: 'Boards' });
 	});
@@ -615,6 +632,6 @@ describe('the first steps', () => {
 			f.boards[0]!.origins = create(OriginsSchema, { items: ['https://a.example'] });
 		});
 		await screen.findByText(/only takes visitors from the sites in its settings/);
-		expect(screen.queryByRole('button', { name: 'Send as a visitor' })).toBeNull();
+		expect(document.querySelector('flux-comments')).toBeNull();
 	});
 });

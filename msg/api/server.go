@@ -64,6 +64,8 @@ type Server struct {
 	started time.Time
 }
 
+const pagePattern = "GET /v1/boards/{board}/rooms/{room}/events"
+
 func New(c Config) *Server {
 	if c.Log == nil {
 		c.Log = slog.Default()
@@ -97,7 +99,7 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("POST /v1/session", s.openSession)
 	s.mux.HandleFunc("GET "+room, s.getRoom)
-	s.mux.HandleFunc("GET "+room+"/events", s.listEvents)
+	s.mux.HandleFunc(pagePattern, s.listEvents)
 	s.mux.HandleFunc("POST "+room+"/events", s.postEvent)
 	s.mux.HandleFunc("PUT "+room+"/read", s.putRead)
 	s.mux.HandleFunc("POST "+room+"/events/{event}/report", s.postReport)
@@ -125,6 +127,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rec := &recorder{ResponseWriter: w}
 	s.mux.ServeHTTP(rec, r)
 	s.metrics.request(r.Pattern, rec.status)
+	if r.Pattern == pagePattern {
+		s.metrics.pages.Observe(time.Since(start))
+	}
 
 	level := slog.LevelDebug
 	if rec.status >= 500 {

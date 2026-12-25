@@ -5,3 +5,4 @@ dist/
 /bin/
 coverage/
 .DS_Store
+console/public/flux-elements*

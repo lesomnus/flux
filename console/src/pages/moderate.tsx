@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Anonymity } from '../../gen/app/board_pb.js';
-import type { Ban, Event, Grant, Subject } from '../api/admin.ts';
+import type { AdminEvent, Ban, Grant, Subject } from '@lesomnus/flux-admin';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useArea } from '../context.tsx';
 import { t } from '../i18n/index.ts';
@@ -56,13 +56,12 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 	const eachSession = scope === 'tenant' ? sessions.length > 0 : sessions.includes(board);
 	const act = useAction(async () => {
 		const expires = lasts === 'custom' ? new Date(until) : lasts ? new Date(Date.now() + Number(lasts) * 1000) : undefined;
-		const b = await admin.ban(id, {
+		const b = await admin.tenant(id)[kind]({
 			...subject(who),
-			kind,
 			...(scope === 'tenant' ? {} : { board }),
 			...(scope === 'room' ? { room: at.room } : {}),
 			...(reason ? { reason } : {}),
-			...(expires ? { expires_at: expires.toISOString() } : {}),
+			...(expires ? { expiresAt: expires } : {}),
 		});
 		say(kind === 'ban' ? t.moderate.banned : t.moderate.muted);
 		onDone?.(b);
@@ -154,7 +153,7 @@ export function GrantDialog({ of, name, at = {}, onClose, onDone }: { of?: strin
 	const [room, setRoom] = useState(at.room ?? '');
 	const [wrong, setWrong] = useState<{ who?: string; board?: string }>({});
 	const act = useAction(async () => {
-		const g = await admin.grant(id, { ...subject(who), role, board, ...(room ? { room } : {}) });
+		const g = await admin.tenant(id).grant({ ...subject(who), role, board, ...(room ? { room } : {}) });
 		say(t.moderate.granted);
 		onDone?.(g);
 		onClose();
@@ -202,7 +201,7 @@ export function GrantDialog({ of, name, at = {}, onClose, onDone }: { of?: strin
 	);
 }
 
-export function RedactDialog({ board, room, event, onClose, onDone }: { board: string; room: string; event: Event; onClose: () => void; onDone: () => void }) {
+export function RedactDialog({ board, room, event, onClose, onDone }: { board: string; room: string; event: AdminEvent; onClose: () => void; onDone: () => void }) {
 	const admin = useAdmin();
 	const [reason, setReason] = useState('');
 	return (
@@ -211,7 +210,7 @@ export function RedactDialog({ board, room, event, onClose, onDone }: { board: s
 			act={t.rooms.remove}
 			onClose={onClose}
 			does={async () => {
-				await admin.redact(board, room, event.id, reason || undefined);
+				await admin.board(board).room(room).redact(event, { reason: reason || undefined });
 				say(t.moderate.removed);
 				onDone();
 			}}
@@ -233,7 +232,7 @@ export function LiftDialog({ ban, onClose, onDone }: { ban: Ban; onClose: () => 
 			danger={false}
 			onClose={onClose}
 			does={async () => {
-				await admin.lift(id, ban.id);
+				await admin.tenant(id).unban(ban);
 				say(t.moderate.lifted);
 				onDone();
 			}}
@@ -252,7 +251,7 @@ export function RevokeDialog({ grant, onClose, onDone }: { grant: Grant; onClose
 			act={t.moderate.revokeAct}
 			onClose={onClose}
 			does={async () => {
-				await admin.revoke(id, grant.id);
+				await admin.tenant(id).revoke(grant);
 				say(t.moderate.revoked);
 				onDone();
 			}}

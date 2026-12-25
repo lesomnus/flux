@@ -1,0 +1,27 @@
+# A PostgreSQL for deploy/kind/check.sh, gone with its pod. Not for anything else.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: postgres }
+spec:
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - { name: POSTGRES_USER, value: flux }
+            - { name: POSTGRES_PASSWORD, value: flux }
+            - { name: POSTGRES_DB, value: flux }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: [pg_isready, -q, -h, 127.0.0.1, -U, flux] }
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres }
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]

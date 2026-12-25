@@ -4,10 +4,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardSchema, Preset, Who } from '../gen/app/board_pb.js';
-import { createAdmin, isWhole } from '../src/api/admin.ts';
 import { covers, everything } from '../src/api/control.ts';
+import { isWhole, keep } from '../src/api/export.ts';
 import { failure } from '../src/api/failure.ts';
 import { bytes, uuid } from '../src/api/ids.ts';
+import { messageServer } from '../src/api/messages.ts';
 import { passes } from '../src/api/pass.ts';
 import { draftOf, mistakes, newDraft, toAdd, toUpdate } from '../src/draft.ts';
 import { ago, compact, duration, size } from '../src/format.ts';
@@ -44,61 +45,56 @@ describe('passes', () => {
 		let n = 0;
 		const ask = vi.fn(async () => ({ pass: `p${++n}`, expires: now + 300_000 }));
 		const t = passes(ask, () => now);
-		expect(await Promise.all([t.get(), t.get()])).toEqual(['p1', 'p1']);
+		expect(await Promise.all([t(), t()])).toEqual(['p1', 'p1']);
 		now = 200_000;
-		expect(await t.get()).toBe('p1');
+		expect(await t()).toBe('p1');
 		now = 260_000;
-		expect(await t.get()).toBe('p2');
-		t.drop('p1');
-		expect(await t.get()).toBe('p2');
-		t.drop('p2');
-		expect(await t.get()).toBe('p3');
+		expect(await t()).toBe('p2');
+		expect(await t('p1')).toBe('p2');
+		expect(await t('p2')).toBe('p3');
 		expect(ask).toHaveBeenCalledTimes(3);
 	});
 	it('asks again after a failure', async () => {
 		const ask = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue({ pass: 'p', expires: Number.MAX_SAFE_INTEGER });
 		const t = passes(ask);
-		await expect(t.get()).rejects.toThrow('down');
-		expect(await t.get()).toBe('p');
+		await expect(t()).rejects.toThrow('down');
+		expect(await t()).toBe('p');
 	});
 });
 
-describe('the administration client', () => {
-	const token = () => ({ get: vi.fn(async () => 'pass'), drop: vi.fn() });
-	const answer = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
+describe('what the message server refuses', () => {
+	const of = (send: typeof globalThis.fetch) =>
+		messageServer('https://msg.test', 'pass', send)
+			.tenant('t')
+			.unban(1)
+			.then(() => undefined, failure);
 
-	it('escapes what a room is called and leaves out what was not said', async () => {
-		const fetch = vi.fn(async (..._: Parameters<typeof globalThis.fetch>) => answer(200, { rooms: [], next: 'c' }));
-		const admin = createAdmin({ url: 'https://msg.test/', token: token(), fetch });
-		await admin.room('b', 'a/b?c');
-		expect(fetch.mock.calls[0]?.[0]).toBe('https://msg.test/v1/admin/boards/b/rooms/a%2Fb%3Fc');
-		expect(await admin.rooms('b', { prefix: '', order: 'name' })).toEqual({ items: [], next: 'c' });
-		expect(fetch.mock.calls[1]?.[0]).toBe('https://msg.test/v1/admin/boards/b/rooms?order=name');
-		expect(fetch.mock.calls[1]?.[1]?.headers).toEqual({ authorization: 'Bearer pass' });
+	it('is told by its code, whoever answered', async () => {
+		expect(await of(async () => new Response(null, { status: 204 }))).toBeUndefined();
+		expect(await of(async () => Response.json({ error: { code: 'forbidden', message: 'admins' } }, { status: 403 }))).toMatchObject({ code: 'forbidden', message: 'admins', server: true });
+		expect(await of(async () => new Response('<h1>proxy</h1>', { status: 502 }))).toMatchObject({ code: 'http_502', server: false });
 	});
-	it('sends null for going back to the board', async () => {
-		const fetch = vi.fn(async (..._: Parameters<typeof globalThis.fetch>) => answer(200, {}));
-		await createAdmin({ url: 'https://msg.test', token: token(), fetch }).setRoom('b', 'r', { write: null });
-		expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: 'PATCH', body: '{"write":null}' });
+	it('names the server that did not answer', async () => {
+		const e = await of(async () => {
+			throw new TypeError('Failed to fetch');
+		});
+		expect(e).toMatchObject({ code: 'network', server: false });
+		expect(e?.message).toContain('https://msg.test');
 	});
-	it('tries once more with another pass when one is refused, and no more than once', async () => {
-		const t = token();
-		const refused = { error: { code: 'unauthenticated', message: 'no' } };
-		const fetch = vi.fn(async () => answer(401, refused));
-		await expect(createAdmin({ url: 'https://msg.test', token: t, fetch }).stats()).rejects.toMatchObject({ code: 'unauthenticated', message: 'no' });
-		expect(fetch).toHaveBeenCalledTimes(2);
-		expect(t.drop).toHaveBeenCalledWith('pass');
-	});
-	it('says what is wrong by its code, whoever answered', async () => {
-		const at = (fetch: typeof globalThis.fetch) => createAdmin({ url: 'https://msg.test', token: token(), fetch }).lift('t', 1);
-		await expect(at(async () => answer(204))).resolves.toBeUndefined();
-		await expect(at(async () => answer(403, { error: { code: 'forbidden', message: 'admins' } }))).rejects.toMatchObject({ code: 'forbidden' });
-		await expect(at(async () => new Response('<h1>proxy</h1>', { status: 502 }))).rejects.toMatchObject({ code: 'http_502' });
-		await expect(
-			at(async () => {
-				throw new TypeError('Failed to fetch');
-			}),
-		).rejects.toMatchObject({ code: 'network' });
+});
+
+describe('an export', () => {
+	const parts = async function* (texts: string[], fails = false) {
+		for (const v of texts) yield new TextEncoder().encode(v);
+		if (fails) throw new Error('gone');
+	};
+	it('is kept as it came, up to where it broke off', async () => {
+		const sizes: number[] = [];
+		const all = await keep(parts(['{"kind":"export"}\n{"kind"', ':"end"}\n']), (n) => sizes.push(n));
+		expect([await all.file.text(), all.whole, sizes]).toEqual(['{"kind":"export"}\n{"kind":"end"}\n', true, [25, 33]]);
+		const some = await keep(parts(['{"kind":"export"}\n'], true), () => {});
+		expect([await some.file.text(), some.whole]).toEqual(['{"kind":"export"}\n', false]);
+		await expect(keep(parts([], true), () => {})).rejects.toThrow('gone');
 	});
 });
 

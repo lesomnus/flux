@@ -408,13 +408,16 @@ was redacted.
 
 ```ts
 for await (const line of acme.exportParticipant({ user: '42' })) file.write(`${JSON.stringify(line)}\n`);
-await acme.eraseParticipant({ user: '42' }); // resolves when all is erased
+await acme.eraseParticipant({ user: '42' }, { onProgress: ({ events }) => console.log(events) }); // resolves when all is erased
 ```
 
 Both take a participant's id or, as here, the site's own id of the user, and the role
 `admin`. An export that breaks off throws at the end: what was read is not whole then, so
-ask for it again. `acme.export()` is the whole tenant. The operator's
-`admin.tenant('acme').purge('acme')` removes **everything** of a tenant for good.
+ask for it again. `acme.export()` is the whole tenant, and `acme.exportBytes()` either of them
+as the bytes that came, to be saved without being parsed; it is whole only when its last line
+has the `kind` `end`. The operator's `admin.tenant('acme').purge('acme')` removes
+**everything** of a tenant for good. It takes `onProgress` and a `signal` too; stopped, it
+can be called again to go on.
 
 ### A webhook receiver
 

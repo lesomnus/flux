@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Totals } from '../api/admin.ts';
+import type { Totals } from '@lesomnus/flux-admin';
 import { byId, dateOf, everything, type Tenant } from '../api/control.ts';
 import { failure } from '../api/failure.ts';
 import { uuid } from '../api/ids.ts';
@@ -21,9 +21,9 @@ export function Tenants() {
 		const by = new Map<string, Totals>();
 		let cursor: string | undefined;
 		do {
-			const v = await admin?.tenants({ limit: 200, cursor });
+			const v = await admin?.tenants({ limit: 200, cursor }).page();
 			for (const of of v?.items ?? []) by.set(of.tenant, of);
-			cursor = v?.next;
+			cursor = v?.next ?? undefined;
 		} while (cursor && by.size < mostTotals);
 		return { by, more: cursor !== undefined };
 	});
@@ -39,7 +39,7 @@ export function Tenants() {
 				<td className="num">{totals.data ? count(v?.events ?? 0) : '…'}</td>
 				<td className="num">{totals.data ? size(v?.bytes ?? 0) : '…'}</td>
 				<td className="num">{totals.data ? filesOf(v) : '…'}</td>
-				<td className="num">{totals.data ? <Time at={v?.last_activity} /> : '…'}</td>
+				<td className="num">{totals.data ? <Time at={v?.lastActivity} /> : '…'}</td>
 			</>
 		);
 	};
@@ -103,7 +103,7 @@ export function TenantOverview({ tenant }: { tenant: Loaded<Tenant> }) {
 	const { control, admin } = useApp();
 	const { id, alias } = useArea();
 	const range = useRange();
-	const usage = useLoad(`tenant usage ${id} ${range.days}`, async () => admin?.tenantUsage(id, lastDays(range.days)));
+	const usage = useLoad(`tenant usage ${id} ${range.days}`, async () => admin?.tenant(id).usage(lastDays(range.days)));
 	const secret = useLoad(`secret ${id}`, () =>
 		control.secret.get({ ref: { key: { case: 'of', value: { tenant: byId(id) } } } }).catch((e) => {
 			if (['not_found', 'permission_denied'].includes(failure(e).code)) return null;
@@ -269,17 +269,17 @@ function Process() {
 							<Stat label={t.operator.connections} value={compact(s.connections)} />
 							<Stat label={t.operator.subscriptions} value={compact(s.subscriptions)} />
 							<Stat label={t.operator.roomsOpen} value={compact(s.rooms)} />
-							<Stat label={t.operator.database} value={t.operator.inUse(s.database.in_use, s.database.max)} />
+							<Stat label={t.operator.database} value={t.operator.inUse(s.database.inUse, s.database.max)} />
 						</div>
 						<Facts
 							items={[
 								[t.operator.node, s.node],
 								[t.operator.version, s.version || t.common.unknown],
-								[t.operator.uptime, duration(s.uptime_seconds)],
+								[t.operator.uptime, duration(s.uptimeSeconds)],
 								[t.operator.bus, s.bus === 'nats' ? t.operator.nats : t.operator.local],
 								[t.operator.goroutines, count(s.goroutines)],
 								[t.operator.waited, t.operator.waitedOf(count(s.database.waited), count(s.database.acquires))],
-								[t.operator.acquire, s.database.acquires ? t.operator.average((s.database.acquire_ms / s.database.acquires).toFixed(2)) : t.common.unknown],
+								[t.operator.acquire, s.database.acquires ? t.operator.average((s.database.acquireMs / s.database.acquires).toFixed(2)) : t.common.unknown],
 								[t.operator.goVersion, s.go],
 							]}
 						/>

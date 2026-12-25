@@ -1,0 +1,39 @@
+# NOT FOR PRODUCTION: Grafana lets everybody in as its administrator.
+#
+# Prometheus and Grafana, with the dashboard and the alerts of this directory. Goes on top of
+# any of compose.yaml, compose.nats.yaml and compose.full.yaml, last:
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.observe.yaml up --build
+#
+# http://localhost:3000 is the dashboard, http://localhost:9090/alerts the alerts.
+# FLUX_GRAFANA_PORT and FLUX_PROMETHEUS_PORT for other ports.
+services:
+  flux:
+    environment:
+      FLUX_METRICS_LISTEN: ":9464" # of this network; not published
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FLUX_PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./prometheus/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yaml:/etc/prometheus/alerts.yaml:ro
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FLUX_GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/flux.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/provisioning.yaml:/etc/grafana/provisioning/datasources/flux.yaml:ro
+      - ./grafana/provisioning.yaml:/etc/grafana/provisioning/dashboards/flux.yaml:ro
+      - ./grafana/flux.json:/var/lib/grafana/dashboards/flux.json:ro

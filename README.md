@@ -15,7 +15,8 @@ and does not federate.
 | --- | --- | --- |
 | [`msg/`](msg), [`cmd/flux`](cmd/flux) | the **message server**: rooms and logs in PostgreSQL, HTTP and WebSocket, NATS between servers when there are several | [docs/msg.md](docs/msg.md) |
 | [`control/`](control) | the **control plane**: customers, their boards and keys, and who signs in to look after them, on [payday](https://github.com/lesomnus/payday) and [roster](https://github.com/lesomnus/roster) | [docs/control.md](docs/control.md) |
-| [`sdk/`](sdk) | the **SDK**: `@lesomnus/flux` for TypeScript and `@lesomnus/flux-react` | [sdk/README.md](sdk/README.md) |
+| [`console/`](console) | the **consoles**, for customers' staff and for the operator, in English and Korean, served by the control plane | [docs/console.md](docs/console.md) |
+| [`sdk/`](sdk) | the **SDK**: `<flux-comments>` and `<flux-chat>` to paste into a page, `@lesomnus/flux` for TypeScript, React hooks, and packages for a site's backend and for administration | [sdk/README.md](sdk/README.md) |
 | [`deploy/`](deploy) | compose files | below |
 
 The message server does not need the control plane: for one site, a YAML file of
@@ -28,6 +29,13 @@ promised. flux checks its limits cheaply and may let through more than they say;
 page has how much more, for each. Read it before relying on one.
 
 ## Try it
+
+To run it for real: [docs/deploy.md](docs/deploy.md) (Kubernetes chart, sizing, proxies),
+[docs/operations.md](docs/operations.md) (backups, rotating secrets, upgrades, outages) and
+[docs/security.md](docs/security.md) (what to change before going live).
+
+**[docs/quickstart.md](docs/quickstart.md) goes from nothing to comments and a chat on a page
+of your own in about ten minutes.** The short of it:
 
 The message server alone, with three boards from
 [a file](deploy/directory.example.yaml), at `http://localhost:8080`:
@@ -48,7 +56,8 @@ Everything: PostgreSQL, NATS, roster and Hydra to sign in with, the control plan
 the message server. The first build takes some minutes.
 
 ```sh
-docker compose -f deploy/compose.full.yaml up --build -d
+(cd console && npm ci && npm run build)
+docker compose -f deploy/compose.full.yaml -f console/compose.yaml up --build -d
 ```
 
 Then sign in at `https://acme.flux.localhost:18443` as `alice`, with
@@ -57,21 +66,39 @@ others. The board `00000000-0000-8000-8007-000000000001` is there from the start
 `deploy/check-full.sh` tries the whole of it out and cleans up.
 
 Both are for development: their secrets are in this repository.
+[docs/security.md](docs/security.md#before-anybody-uses-it) has what to set before anybody
+uses a deployment.
 
 ## Where it stands
 
 It works and is tested against real PostgreSQL and NATS, and nobody runs it in
 production yet. There is no release, and the protocol may still change.
 
-- The consoles, for the operator and for customers, are in `console/` and are served
-  by the control plane ([docs/console.md](docs/console.md)). They are in English only.
-- The SDK is not on npm.
+What is there, beside rooms, threads, reactions, edits, pins, mentions and unread counts:
+
+- **Moderation**: messages that wait for approval, reports, blocklists, bans and mutes,
+  roles, a log of what staff did ([docs/moderation.md](docs/moderation.md)).
+- **Files** in messages, in a bucket or a directory ([docs/files.md](docs/files.md)), and
+  **search**, Korean included ([docs/search.md](docs/search.md)). Both are off until a board
+  turns them on.
+- **Webhooks**, and **personal data**: export and erasure of a person, export and removal of
+  a tenant ([the protocol](docs/protocol.md#personal-data)).
+- **Numbers**: [docs/bench.md](docs/bench.md) has what one server does and where it stops, on
+  a shared arm64 board.
+- **Security**: [docs/security.md](docs/security.md) has a review of the code, what it left
+  open, and what to set.
+
+What is not, or was not tried:
+
+- The packages of the SDK are not on npm, and have no licence yet.
+- There is no end-to-end encryption, and flux sends no e-mail or push: a site can, from a
+  webhook.
+- There are compose files for development, and nothing for deploying it yet.
 - The control plane runs as one process, with sign-ins in its memory. The message
   server does not depend on it being up.
-- Rates per board can be set in the directory file only; boards of the control plane
-  have the defaults.
-- There are no attachments, no search, no notifications and no end-to-end encryption.
-- There are compose files for development, and nothing for deploying it yet.
+- The consoles and the tags were tried in headless Chromium only, and by no person yet.
+- Files were tried with MinIO and a directory, not with AWS S3 or R2.
+- The workflows of GitHub Actions have not run yet. The tests were run by hand.
 
 ## Working on it
 
@@ -82,4 +109,5 @@ in [issue #1](https://github.com/lesomnus/flux/issues/1).
 scripts/test.sh                       # the message server; needs Docker
 (cd control && go test ./...)         # the control plane
 (cd sdk && npm ci && npm test)        # the SDK
+(cd console && npm ci && npm test)    # the consoles
 ```

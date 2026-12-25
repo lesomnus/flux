@@ -88,6 +88,7 @@ main:focus { outline: none; }
 .card.flush > .note, .card.flush > .loading { margin: 16px 20px; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
 .narrow { max-width: 720px; }
+.tried { max-width: 720px; --flux-accent: var(--accent); --flux-height: 24rem; }
 .prose { display: flex; flex-direction: column; gap: 10px; }
 
 /* Buttons and inputs */

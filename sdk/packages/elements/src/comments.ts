@@ -39,7 +39,7 @@ export class FluxComments extends RoomElement {
 		super.start(flux);
 		const sort = this.getAttribute('sort') as Order;
 		this.#order = ORDERS.includes(sort) ? sort : 'new';
-		this.#counts = this.watch(flux.countList([this.room!.name]));
+		this.#counts = this.watch(flux.countList([this.inRoom!.name]));
 		this.#told = null;
 		void this.#counts.refresh();
 		this.#read();
@@ -54,7 +54,7 @@ export class FluxComments extends RoomElement {
 	#stopList: (() => void) | undefined;
 	#read(): void {
 		this.#stopList?.();
-		this.#list = this.room!.list({ order: this.#order, limit: PAGE });
+		this.#list = this.inRoom!.list({ order: this.#order, limit: PAGE });
 		this.#stopList = this.#list.subscribe(() => this.update());
 		const list = this.#list;
 		void list.load().then(() => {
@@ -76,7 +76,7 @@ export class FluxComments extends RoomElement {
 	}
 
 	async #send(draft: Parameters<Composer['options']['submit']>[0]): Promise<void> {
-		const event = await this.room!.send(draft);
+		const event = await this.inRoom!.send(draft);
 		this.say(this.t(event.held ? 'postedHeld' : 'posted'));
 		this.tell('flux-message', { event, mine: true });
 	}
@@ -90,7 +90,7 @@ export class FluxComments extends RoomElement {
 	#open(root: string): Thread {
 		let thread = this.#threads.get(root);
 		if (!thread) {
-			const list = this.room!.list({ order: 'old', thread: root, limit: PAGE });
+			const list = this.inRoom!.list({ order: 'old', thread: root, limit: PAGE });
 			const made: Thread = {
 				list,
 				stop: list.subscribe(() => this.update()),
@@ -114,7 +114,7 @@ export class FluxComments extends RoomElement {
 					},
 				}),
 			};
-			made.form.uploads = this.room!.uploadList();
+			made.form.uploads = this.inRoom!.uploadList();
 			void list.load();
 			this.#threads.set(root, (thread = made));
 		}

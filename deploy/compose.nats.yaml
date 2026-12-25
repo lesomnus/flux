@@ -26,6 +26,7 @@ services:
     environment: &environment
       FLUX_BUS: nats
       FLUX_NATS_URL: nats://nats:4222
+      FLUX_METRICS_LISTEN: ":9464" # for compose.observe.yaml; not published
       # Caddy writes it; without it everybody shares the proxy's address and its rates.
       FLUX_CLIENT_IP_HEADER: X-Forwarded-For
 

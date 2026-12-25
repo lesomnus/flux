@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import type { Interceptor, Transport } from '@connectrpc/connect';
-import { createAdmin } from './api/admin.ts';
 import { controlTransport, createControl, dateOf } from './api/control.ts';
 import { Failure, failure } from './api/failure.ts';
-import { fixed, passes } from './api/pass.ts';
+import { messageServer } from './api/messages.ts';
+import { passes } from './api/pass.ts';
 import { Console } from './app.tsx';
 import { abilities, type App, AppProvider, type Info } from './context.tsx';
 import { t, useLanguage } from './i18n/index.ts';
@@ -61,12 +61,12 @@ export function Start({ transport }: { transport?: Transport }) {
 		try {
 			const me = await control.staff.me({});
 			const token = import.meta.env.DEV && import.meta.env.VITE_FLUX_STAFF_TOKEN
-				? fixed(import.meta.env.VITE_FLUX_STAFF_TOKEN)
+				? import.meta.env.VITE_FLUX_STAFF_TOKEN
 				: passes(async () => {
 						const v = await control.staff.pass({});
 						return { pass: v.pass, expires: dateOf(v.dateExpired)?.getTime() ?? 0 };
 					});
-			return { info, me, can: abilities(me), control, admin: info.messageServer ? createAdmin({ url: info.messageServer, token }) : undefined };
+			return { info, me, can: abilities(me), control, admin: info.messageServer ? messageServer(info.messageServer, token) : undefined };
 		} catch (e) {
 			if (failure(e).code !== 'unauthenticated' || !info.signIn) throw e;
 			if (justSignedIn()) return 'nobody';

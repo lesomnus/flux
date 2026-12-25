@@ -41,7 +41,7 @@ export class FluxChat extends RoomElement {
 	/** @internal */
 	protected override start(flux: Flux): void {
 		super.start(flux);
-		const room = this.room!;
+		const room = this.inRoom!;
 		this.#replyTo = null;
 		this.#stuck = true;
 		this.#seen = this.#line = 0;
@@ -67,7 +67,7 @@ export class FluxChat extends RoomElement {
 		void room.info().then(
 			({ readSeq }) => {
 				// The first page may have been drawn, and read, before this came.
-				if (this.room === room && this.#line === 0) this.#line = readSeq;
+				if (this.inRoom === room && this.#line === 0) this.#line = readSeq;
 				look();
 			},
 			() => {},
@@ -95,7 +95,7 @@ export class FluxChat extends RoomElement {
 			compact: true,
 			enter: true,
 			people: () => this.people(),
-			typing: (on) => this.room?.setTyping(on),
+			typing: (on) => this.inRoom?.setTyping(on),
 			above: () =>
 				this.#replyTo &&
 				h(
@@ -108,7 +108,7 @@ export class FluxChat extends RoomElement {
 				const to = this.#replyTo;
 				this.#replyTo = null;
 				this.#stuck = true;
-				return this.room!.send({ ...draft, ...(to ? { replyTo: to.id, ...(to.thread ? { thread: to.thread } : {}) } : {}) });
+				return this.inRoom!.send({ ...draft, ...(to ? { replyTo: to.id, ...(to.thread ? { thread: to.thread } : {}) } : {}) });
 			},
 		});
 	}
@@ -121,7 +121,7 @@ export class FluxChat extends RoomElement {
 
 	/** @internal */
 	protected shown(): Iterable<Message> {
-		return this.room?.timeline.getSnapshot().messages ?? [];
+		return this.inRoom?.timeline.getSnapshot().messages ?? [];
 	}
 
 	// Where the visitor is.
@@ -136,7 +136,7 @@ export class FluxChat extends RoomElement {
 	protected override drawn(): void {
 		super.drawn();
 		const log = this.#log;
-		const first = this.room?.timeline.getSnapshot().messages[0]?.id;
+		const first = this.inRoom?.timeline.getSnapshot().messages[0]?.id;
 		if (log?.isConnected) {
 			if (this.#stuck) log.scrollTop = log.scrollHeight;
 			else if (first !== this.#top.first) log.scrollTop = this.#top.at + (log.scrollHeight - this.#top.height);
@@ -147,7 +147,7 @@ export class FluxChat extends RoomElement {
 	}
 
 	#read(): void {
-		const { status, headSeq } = this.room!.timeline.getSnapshot();
+		const { status, headSeq } = this.inRoom!.timeline.getSnapshot();
 		if (status !== 'live' || !this.state.info || headSeq <= this.#seen) return;
 		const looks = this.#stuck && this.#visible && !this.#search && document.visibilityState !== 'hidden';
 		if (!looks) {
@@ -159,7 +159,7 @@ export class FluxChat extends RoomElement {
 			return;
 		}
 		this.#seen = headSeq;
-		if (this.session.participant) this.room!.markRead(headSeq).catch(() => {});
+		if (this.session.participant) this.inRoom!.markRead(headSeq).catch(() => {});
 	}
 
 	readonly #scrolled = (): void => {
@@ -169,8 +169,8 @@ export class FluxChat extends RoomElement {
 		if (log.scrollHeight - log.scrollTop - log.clientHeight < NEAR) this.#stuck = true;
 		else if (log.scrollTop < this.#place) this.#stuck = false;
 		this.#place = log.scrollTop;
-		const { hasMore, loadingMore, error } = this.room!.timeline.getSnapshot();
-		if (log.scrollTop < NEAR && hasMore && !loadingMore && !error && !this.#stuck) void this.room!.timeline.loadMore();
+		const { hasMore, loadingMore, error } = this.inRoom!.timeline.getSnapshot();
+		if (log.scrollTop < NEAR && hasMore && !loadingMore && !error && !this.#stuck) void this.inRoom!.timeline.loadMore();
 		if (was !== this.#stuck) this.update();
 	};
 
@@ -181,7 +181,7 @@ export class FluxChat extends RoomElement {
 
 	/** Shows a message, which may have to be read first. */
 	async #jump(id: string): Promise<void> {
-		const { timeline } = this.room!;
+		const { timeline } = this.inRoom!;
 		const turn = ++this.#jumping;
 		const there = () => timeline.getSnapshot().messages.some((m) => m.id === id);
 		for (let n = 0; n < JUMP_PAGES && !there() && timeline.getSnapshot().hasMore; n++) {
@@ -204,7 +204,7 @@ export class FluxChat extends RoomElement {
 
 	/** @internal */
 	protected view(): Child[] {
-		const room = this.room!;
+		const room = this.inRoom!;
 		const here = room.presence.getSnapshot();
 		const away = room.timeline.getSnapshot().status === 'reconnecting';
 		const typing = room.typing.getSnapshot();
@@ -262,7 +262,7 @@ export class FluxChat extends RoomElement {
 							'li',
 							{ key: m.id },
 							h('button', { type: 'button', class: 'quote', dir: 'auto', onclick: () => void this.#jump(m.id) }, `${this.nameOf(m.sender)}: ${this.#gist(m)}`),
-							this.state.canPin && this.button('unpin', () => this.act(this.room?.unpin(m))),
+							this.state.canPin && this.button('unpin', () => this.act(this.inRoom?.unpin(m))),
 						),
 					),
 				),
@@ -275,7 +275,7 @@ export class FluxChat extends RoomElement {
 	}
 
 	#stage(): VNode {
-		const { messages, status, error, hasMore, loadingMore, headSeq } = this.room!.timeline.getSnapshot();
+		const { messages, status, error, hasMore, loadingMore, headSeq } = this.inRoom!.timeline.getSnapshot();
 		const byId = new Map(messages.map((m) => [m.id, m]));
 		const rows: Child[] = [];
 		let last: Message | undefined;
@@ -316,7 +316,7 @@ export class FluxChat extends RoomElement {
 						o.observe(el.querySelector('ol')!);
 					},
 				},
-				hasMore && h('p', { key: 'older', class: 'center' }, this.button('older', () => void this.room!.timeline.loadMore(), { disabled: loadingMore })),
+				hasMore && h('p', { key: 'older', class: 'center' }, this.button('older', () => void this.inRoom!.timeline.loadMore(), { disabled: loadingMore })),
 				error && h('p', { key: 'error', class: 'notice', role: 'alert' }, error.code === 'banned' ? this.explain(error) : this.t('loadFailed')),
 				messages.length === 0 && status === 'loading' && h('p', { key: 'loading', class: 'muted center' }, this.t('loading')),
 				messages.length === 0 && status === 'live' && h('p', { key: 'none', class: 'muted center' }, this.t('noMessages')),
@@ -400,7 +400,7 @@ export class FluxChat extends RoomElement {
 	// Search.
 
 	#beginSearch(): void {
-		const list = this.flux!.searchList({ room: this.room!.name });
+		const list = this.flux!.searchList({ room: this.inRoom!.name });
 		this.#search = { list, text: '', stop: list.subscribe(() => this.update()) };
 		this.focusOn('query');
 	}

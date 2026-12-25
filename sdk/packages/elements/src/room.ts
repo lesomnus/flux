@@ -35,8 +35,8 @@ const PICTURE_PX = 300;
 
 /** A room on a page: what comments and chat have in common. */
 export abstract class RoomElement extends FluxElement {
-	/** @internal */
-	protected room: Room | null = null;
+	/** @internal Not `room`: React sets what an element has a property for in place of the attribute. */
+	protected inRoom: Room | null = null;
 	/** @internal */
 	protected state!: RoomSnapshot;
 	/** @internal */
@@ -71,7 +71,7 @@ export abstract class RoomElement extends FluxElement {
 		const place = JSON.stringify([this.getAttribute('url'), this.getAttribute('board'), name]);
 		if (this.#in !== place) this.main.text = '';
 		this.#in = place;
-		this.room = room;
+		this.inRoom = room;
 		this.editing = this.opened = this.#sure = this.#problem = null;
 		this.#reported.clear();
 		this.#links.clear();
@@ -84,8 +84,8 @@ export abstract class RoomElement extends FluxElement {
 
 	/** @internal */
 	protected override beforeDraw(): void {
-		if (!this.room) return;
-		this.state = this.room.state.getSnapshot();
+		if (!this.inRoom) return;
+		this.state = this.inRoom.state.getSnapshot();
 		this.session = this.flux?.session.getSnapshot() ?? this.session;
 	}
 
@@ -112,7 +112,7 @@ export abstract class RoomElement extends FluxElement {
 
 	/** @internal Takes away the message that failed for this. */
 	drop(error: FluxError): void {
-		for (const m of this.shown()) if (m.error === error) this.room?.discard(m.id);
+		for (const m of this.shown()) if (m.error === error) this.inRoom?.discard(m.id);
 	}
 
 	/** @internal Does something, and shows the error when it fails. */
@@ -213,7 +213,7 @@ export abstract class RoomElement extends FluxElement {
 		if (this.editing?.id === m.id) return this.editing.form.view();
 		const state = (text: string) => h('p', { key: 'state', class: 'state' }, text);
 		// It has no text any more, and counts as redacted.
-		if (m.status === 'rejected') return [state(this.t('rejected')), this.button('dismiss', () => this.room?.discard(m.id))];
+		if (m.status === 'rejected') return [state(this.t('rejected')), this.button('dismiss', () => this.inRoom?.discard(m.id))];
 		if (m.redacted) return state(this.t('deleted'));
 		if (m.hidden && !m.mine) return state(this.t('hidden'));
 		return [
@@ -225,18 +225,18 @@ export abstract class RoomElement extends FluxElement {
 					m.files.map((f) => this.#file(f)),
 				),
 			m.hidden && state(this.t('hiddenMine')),
-			m.status === 'held' && [state(this.t('held')), this.button('withdraw', () => this.act(this.room?.redact(m)))],
+			m.status === 'held' && [state(this.t('held')), this.button('withdraw', () => this.act(this.inRoom?.redact(m)))],
 			m.status === 'pending' && [
 				h('p', { key: 'sending', class: 'sr' }, this.t('sending')),
-				m.files.some((f) => f.upload) && this.button('cancel', () => this.room?.discard(m.id)),
+				m.files.some((f) => f.upload) && this.button('cancel', () => this.inRoom?.discard(m.id)),
 			],
 			m.status === 'failed' &&
 				h(
 					'div',
 					{ key: 'failed', class: 'row' },
 					h('span', { class: 'error small' }, `${this.t('failed')} ${this.explain(m.error)}`),
-					this.button('tryAgain', () => this.act(this.room?.retry(m.id))),
-					this.button('dismiss', () => this.room?.discard(m.id)),
+					this.button('tryAgain', () => this.act(this.inRoom?.retry(m.id))),
+					this.button('dismiss', () => this.inRoom?.discard(m.id)),
 				),
 		];
 	}
@@ -281,7 +281,7 @@ export abstract class RoomElement extends FluxElement {
 			this.update();
 		};
 		if (tried) return keep(null);
-		this.room?.fileUrl(f.id).then(keep, () => keep(null));
+		this.inRoom?.fileUrl(f.id).then(keep, () => keep(null));
 	}
 
 	#size(bytes: number): string {
@@ -313,7 +313,7 @@ export abstract class RoomElement extends FluxElement {
 					'aria-pressed': String(m.myReactions.includes(key)),
 					'aria-label': n > 0 ? this.t('reacted', { key, n: this.number(n) }) : this.t('reactWith', { key }),
 					disabled: !this.state.canReact,
-					onclick: () => this.act(this.room?.toggleReaction(m, key)),
+					onclick: () => this.act(this.inRoom?.toggleReaction(m, key)),
 				},
 				n > 0 ? `${key} ${this.number(n)}` : key,
 			);
@@ -328,7 +328,7 @@ export abstract class RoomElement extends FluxElement {
 		const pinned = pins.some((p) => p.id === m.id);
 		const erase = () => {
 			this.#sure = null;
-			this.act(this.room?.redact(m));
+			this.act(this.inRoom?.redact(m));
 		};
 		if (this.#sure === m.id) {
 			return [
@@ -343,7 +343,7 @@ export abstract class RoomElement extends FluxElement {
 		}
 		return [
 			reply && canWrite && this.button('reply', reply),
-			canPin && !m.hidden && this.button(pinned ? 'unpin' : 'pin', () => this.act(pinned ? this.room?.unpin(m) : this.room?.pin(m))),
+			canPin && !m.hidden && this.button(pinned ? 'unpin' : 'pin', () => this.act(pinned ? this.inRoom?.unpin(m) : this.inRoom?.pin(m))),
 			m.mine && canWrite && this.button('edit', () => this.#edit(m)),
 			(m.mine || moderates) &&
 				this.button(
@@ -364,7 +364,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	#report(m: Message): void {
-		const asked = this.room?.report(m).then(() => {
+		const asked = this.inRoom?.report(m).then(() => {
 			this.#reported.add(m.id);
 			this.version++;
 			this.say(this.t('reported'));
@@ -378,7 +378,7 @@ export abstract class RoomElement extends FluxElement {
 			this.version++;
 			this.update();
 		};
-		const { room } = this;
+		const { inRoom: room } = this;
 		const form = new Composer(this, {
 			id: `edit-${m.id}`,
 			label: () => this.t('edit'),

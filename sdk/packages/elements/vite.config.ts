@@ -1,12 +1,13 @@
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import type { UserConfig } from 'vite';
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 // Two files with everything in them, next to the modules that tsc makes: one for
-// `import`, one for a plain <script>.
-export default defineConfig({
+// `import`, one for a plain <script>. The console builds with this too, with a Vite of its
+// own (`npm run elements` there), so nothing here may import what sdk/node_modules has.
+export default {
 	resolve: { alias: { '@lesomnus/flux': at('../core/src/index.ts') } },
 	build: {
 		target: 'es2022',
@@ -31,4 +32,4 @@ export default defineConfig({
 			},
 		},
 	],
-});
+} satisfies UserConfig;

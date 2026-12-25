@@ -16,6 +16,7 @@ type serverMetrics struct {
 	requests *metrics.Counter
 	sends    *metrics.Counter
 	latency  *metrics.Histogram
+	pages    *metrics.Histogram
 	refused  *metrics.Counter
 	held     *metrics.Counter
 	decided  *metrics.Counter
@@ -39,6 +40,7 @@ func newServerMetrics(r *metrics.Registry) *serverMetrics {
 		requests:   r.Counter("flux_http_requests_total", "Requests answered, by route and status. A socket counts when it closes.", "route", "code"),
 		sends:      r.Counter("flux_sends_total", "Events sent, by what became of them: stored, held, duplicate or an error code.", "result"),
 		latency:    r.Histogram("flux_send_seconds", "Time to store an event, of those stored.", metrics.Latencies),
+		pages:      r.Histogram("flux_page_seconds", "Time to answer a GET of the events of a room.", metrics.Latencies),
 		refused:    r.Counter("flux_rate_limited_total", "Refusals for a rate, by whose it was.", "limit"),
 		held:       r.Counter("flux_held_total", "Messages kept back for staff or hidden until they look, by cause.", "cause"),
 		decided:    r.Counter("flux_held_decided_total", "Messages that waited, by what became of them.", "result"),

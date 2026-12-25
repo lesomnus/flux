@@ -2,7 +2,7 @@
 // and what it does not, is docs/search.md.
 
 import { useState } from 'react';
-import type { Found } from '../api/admin.ts';
+import type { FoundEvent } from '@lesomnus/flux-admin';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useArea } from '../context.tsx';
 import { t } from '../i18n/index.ts';
@@ -84,8 +84,8 @@ function Results(q: { q: string; board: string; room: string; user: string; part
 	const admin = useAdmin();
 	const { id, base, boardName, gone } = useArea();
 	const [complete, setComplete] = useState(true);
-	const list = usePages<Found>(`search ${id} ${JSON.stringify(q)}`, async (cursor) => {
-		const v = await admin.search(id, { ...q, cursor });
+	const list = usePages<FoundEvent>(`search ${id} ${JSON.stringify(q)}`, async (cursor) => {
+		const v = await admin.tenant(id).search({ q: q.q, board: q.board || undefined, room: q.room || undefined, user: q.user || undefined, participant: q.participant || undefined, cursor }).page();
 		setComplete(v.complete);
 		return v;
 	});

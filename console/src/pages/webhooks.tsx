@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { type Delivery, type Webhook, webhookKinds } from '../api/admin.ts';
+import type { Delivery, Webhook, WebhookKind } from '@lesomnus/flux-admin';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useArea } from '../context.tsx';
 import { count } from '../format.ts';
@@ -9,9 +9,11 @@ import { navigate } from '../router.tsx';
 import { useStaff } from '../staff.ts';
 import { Badge, Button, Card, Check, Confirm, Copy, Dialog, Empty, Facts, Link, Loading, More, Note, Problem, Read, say, SelectField, Snippet, Table, TextField, Time, Title } from '../ui/index.tsx';
 
+const webhookKinds: readonly WebhookKind[] = ['message.created', 'message.held', 'report.opened', 'mention.created', 'ban.created', 'room.closed', 'room.deleted'];
+
 function State({ of }: { of: Webhook }) {
-	if (of.disabled) return <Badge tone={of.disabled_by === 'failing' ? 'bad' : 'plain'}>{of.disabled_by === 'failing' ? t.webhooks.offFailing : t.common.off}</Badge>;
-	return of.failing_since ? <Badge tone="warn">{t.webhooks.failing}</Badge> : <Badge tone="good">{t.webhooks.on}</Badge>;
+	if (of.disabled) return <Badge tone={of.disabledBy === 'failing' ? 'bad' : 'plain'}>{of.disabledBy === 'failing' ? t.webhooks.offFailing : t.common.off}</Badge>;
+	return of.failingSince ? <Badge tone="warn">{t.webhooks.failing}</Badge> : <Badge tone="good">{t.webhooks.on}</Badge>;
 }
 
 const scope = (w: Webhook, name: (id: string) => string) => (w.board ? name(w.board) : t.people.allBoards);
@@ -19,7 +21,7 @@ const scope = (w: Webhook, name: (id: string) => string) => (w.board ? name(w.bo
 export function Webhooks() {
 	const admin = useAdmin();
 	const { id, base, boardName } = useArea();
-	const hooks = useLoad(`webhooks ${id}`, () => admin.webhooks(id));
+	const hooks = useLoad(`webhooks ${id}`, () => admin.tenant(id).webhooks());
 	const [adding, setAdding] = useState(false);
 	return (
 		<>
@@ -68,11 +70,11 @@ function AddDialog({ onClose, onMade }: { onClose: () => void; onMade: () => voi
 	const { id, boards } = useArea();
 	const [url, setUrl] = useState('');
 	const [board, setBoard] = useState('');
-	const [kinds, setKinds] = useState<string[]>(['message.held', 'report.opened']);
+	const [kinds, setKinds] = useState<WebhookKind[]>(['message.held', 'report.opened']);
 	const [wrong, setWrong] = useState<{ url?: string; kinds?: string }>({});
 	const [made, setMade] = useState<string>();
 	const add = useAction(async () => {
-		const w = await admin.addWebhook(id, { url: url.trim(), kinds, ...(board ? { board } : {}) });
+		const w = await admin.tenant(id).addWebhook({ url: url.trim(), kinds, ...(board ? { board } : {}) });
 		setMade(w.secret);
 		onMade();
 	});
@@ -142,7 +144,7 @@ function Outcome({ of }: { of: Delivery }) {
 			<Badge tone={tones[of.state] ?? 'plain'}>{t.webhooks.states[of.state] ?? of.state}</Badge>
 			{of.status !== null && <div className="hint">HTTP {of.status}</div>}
 			{of.error && <div className="hint">{of.error}</div>}
-			{of.state === 'pending' && of.next_at && of.attempts > 0 && <div className="hint">{t.webhooks.nextTry(<Time at={of.next_at} />)}</div>}
+			{of.state === 'pending' && of.nextAt && of.attempts > 0 && <div className="hint">{t.webhooks.nextTry(<Time at={of.nextAt} />)}</div>}
 		</>
 	);
 }
@@ -152,18 +154,18 @@ export function WebhookPage({ id: hook }: { id: number }) {
 	const { id, base, boardName } = useArea();
 	const staff = useStaff();
 	// There is no call for one; a tenant has 20 at most.
-	const hooks = useLoad(`webhooks ${id}`, () => admin.webhooks(id));
-	const list = usePages(`deliveries ${id} ${hook}`, (cursor) => admin.deliveries(id, hook, { cursor, limit: 50 }));
+	const hooks = useLoad(`webhooks ${id}`, () => admin.tenant(id).webhooks());
+	const list = usePages(`deliveries ${id} ${hook}`, (cursor) => admin.tenant(id).deliveries(hook, { cursor, limit: 50 }).page());
 	useEvery(20_000, () => (list.items?.length ?? 0) <= 50 && !list.loading && list.reload());
 	const [deleting, setDeleting] = useState(false);
 	const w = hooks.data?.find((v) => v.id === hook);
 	const test = useAction(async () => {
-		const d = await admin.testWebhook(id, hook);
+		const d = await admin.tenant(id).testWebhook(hook);
 		say(d.state === 'delivered' ? t.webhooks.testWorked : t.webhooks.testFailed(d.error ?? ''));
 		list.reload();
 	});
 	const turn = useAction(async (disabled: boolean) => {
-		await admin.setWebhook(id, hook, { disabled });
+		await admin.tenant(id).setWebhook(hook, { disabled });
 		hooks.reload();
 		say(t.common.saved);
 	});
@@ -195,16 +197,16 @@ export function WebhookPage({ id: hook }: { id: number }) {
 				{w.url}
 			</Title>
 			<Problem error={test.error ?? turn.error} />
-			{w.disabled && <Note tone="warn">{w.disabled_by === 'failing' ? t.webhooks.offFailingHint : t.webhooks.offHint}</Note>}
+			{w.disabled && <Note tone="warn">{w.disabledBy === 'failing' ? t.webhooks.offFailingHint : t.webhooks.offHint}</Note>}
 			<Card>
 				<Facts
 					items={[
 						[t.common.board, scope(w, boardName)],
 						[t.webhooks.kinds, w.kinds.map((k) => t.webhooks.kindNames[k] ?? k).join(', ')],
-						[t.webhooks.failingSince, w.failing_since ? <Time at={w.failing_since} /> : t.webhooks.notFailing],
+						[t.webhooks.failingSince, w.failingSince ? <Time at={w.failingSince} /> : t.webhooks.notFailing],
 						[t.webhooks.dropped, count(w.dropped)],
-						[t.common.by, staff(w.created_by)],
-						[t.common.created, <Time at={w.created_at} />],
+						[t.common.by, staff(w.createdBy)],
+						[t.common.created, <Time at={w.createdAt} />],
 					]}
 				/>
 				<p className="hint">{t.webhooks.droppedHint}</p>
@@ -226,7 +228,7 @@ export function WebhookPage({ id: hook }: { id: number }) {
 						{list.items.map((d) => (
 							<tr key={d.id}>
 								<td className="num">
-									<Time at={d.created_at} />
+									<Time at={d.createdAt} />
 								</td>
 								<td title={d.kind}>{t.webhooks.kindNames[d.kind] ?? d.kind}</td>
 								<td className="name">{d.board ? `${boardName(d.board)}${d.room ? ` / ${d.room}` : ''}` : <span className="faint">{t.people.allBoards}</span>}</td>
@@ -251,7 +253,7 @@ export function WebhookPage({ id: hook }: { id: number }) {
 					act={t.webhooks.deleteAct}
 					onClose={() => setDeleting(false)}
 					does={async () => {
-						await admin.deleteWebhook(id, hook);
+						await admin.tenant(id).deleteWebhook(hook);
 						say(t.webhooks.deleted);
 						navigate(`${base}/webhooks`);
 					}}

@@ -1,7 +1,7 @@
 // Taking data along and having it gone: of one participant, and of a tenant.
 
 import { useEffect, useRef, useState } from 'react';
-import type { Exported } from '../api/admin.ts';
+import { keep } from '../api/export.ts';
 import { useAdmin, useArea } from '../context.tsx';
 import { count, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
@@ -17,7 +17,7 @@ function save(file: Blob, name: string) {
 	setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }
 
-export function ExportCard({ title, hint, name, act }: { title: string; hint: string; name: string; act: (onSize: (bytes: number) => void, signal: AbortSignal) => Promise<Exported> }) {
+export function ExportCard({ title, hint, name, act }: { title: string; hint: string; name: string; act: (signal: AbortSignal) => AsyncIterable<Uint8Array<ArrayBuffer>> }) {
 	const [got, setGot] = useState<number>();
 	const [came, setCame] = useState<{ whole: boolean; size: number }>();
 	const abort = useRef<AbortController>(undefined);
@@ -30,7 +30,7 @@ export function ExportCard({ title, hint, name, act }: { title: string; hint: st
 		// Many small pieces come: the page is not drawn for each.
 		let drawn = 0;
 		try {
-			const { file, whole } = await act((bytes) => {
+			const { file, whole } = await keep(act(mine.signal), (bytes) => {
 				if (Date.now() - drawn < 200) return;
 				drawn = Date.now();
 				setGot(bytes);
@@ -68,26 +68,11 @@ export function ExportCard({ title, hint, name, act }: { title: string; hint: st
 	);
 }
 
-/** Calls again until there is no more to do, or whoever asked has gone. */
-async function untilDone<T extends { done: boolean }>(call: () => Promise<T>, onStep: (v: T) => void, stopped: () => boolean): Promise<boolean> {
-	for (;;) {
-		const v = await call();
-		onStep(v);
-		if (v.done || stopped()) return v.done;
-		await new Promise((r) => setTimeout(r, 500));
-		if (stopped()) return false;
-	}
-}
-
-function useStopped() {
-	const stopped = useRef(false);
-	useEffect(() => {
-		stopped.current = false;
-		return () => {
-			stopped.current = true;
-		};
-	}, []);
-	return () => stopped.current;
+/** What aborts when whoever asked has gone. */
+function useLeaving() {
+	const abort = useRef<AbortController>(undefined);
+	useEffect(() => () => abort.current?.abort(), []);
+	return () => (abort.current = new AbortController()).signal;
 }
 
 /** As it is shown, which is how it can be typed. */
@@ -97,7 +82,7 @@ export function EraseDialog({ participant, name, banned, onClose, onDone }: { pa
 	const admin = useAdmin();
 	const { id } = useArea();
 	const [events, setEvents] = useState<number>();
-	const stopped = useStopped();
+	const leaving = useLeaving();
 	return (
 		<Confirm
 			title={t.data.eraseTitle(name)}
@@ -106,17 +91,13 @@ export function EraseDialog({ participant, name, banned, onClose, onDone }: { pa
 			onClose={onClose}
 			does={async () => {
 				setEvents((n) => n ?? 0);
-				let all = events ?? 0;
+				const before = events ?? 0;
+				const signal = leaving();
 				try {
-					const done = await untilDone(
-						() => admin.eraseParticipant(id, participant),
-						(v) => {
-							all += v.events;
-							setEvents(all);
-						},
-						stopped,
-					);
-					if (done) say(t.data.erased(count(all)));
+					const v = await admin.tenant(id).eraseParticipant(participant, { signal, onProgress: (v) => setEvents(before + v.events) });
+					say(t.data.erased(count(before + v.events)));
+				} catch (e) {
+					if (!signal.aborted) throw e;
 				} finally {
 					onDone();
 				}
@@ -143,7 +124,7 @@ export function EraseDialog({ participant, name, banned, onClose, onDone }: { pa
 export function PurgeDialog({ tenant, name, open, onClose, onDone }: { tenant: string; name: string; open?: boolean; onClose: () => void; onDone: () => void }) {
 	const admin = useAdmin();
 	const [did, setDid] = useState<{ rooms: number; events: number }>();
-	const stopped = useStopped();
+	const leaving = useLeaving();
 	return (
 		<Confirm
 			title={t.purge.titleOf(name)}
@@ -151,20 +132,14 @@ export function PurgeDialog({ tenant, name, open, onClose, onDone }: { tenant: s
 			word={tenant}
 			onClose={onClose}
 			does={async () => {
-				let all = did ?? { rooms: 0, events: 0 };
-				setDid(all);
-				let files = 0;
+				const before = did ?? { rooms: 0, events: 0 };
+				setDid(before);
+				const signal = leaving();
 				try {
-					const done = await untilDone(
-						() => admin.purge(tenant),
-						(v) => {
-							all = { rooms: all.rooms + v.rooms, events: all.events + v.events };
-							files = v.files;
-							setDid(all);
-						},
-						stopped,
-					);
-					if (done) say(files ? t.purge.doneFiles(count(files)) : t.purge.done);
+					const { files } = await admin.tenant(tenant).purge(tenant, { signal, onProgress: (v) => setDid({ rooms: before.rooms + v.rooms, events: before.events + v.events }) });
+					say(files ? t.purge.doneFiles(count(files)) : t.purge.done);
+				} catch (e) {
+					if (!signal.aborted) throw e;
 				} finally {
 					onDone();
 				}
@@ -193,7 +168,7 @@ export function Data() {
 	return (
 		<>
 			<Title sub={t.data.sub}>{t.data.title}</Title>
-			<ExportCard title={t.data.all} hint={t.data.allHint} name={`flux-${alias}`} act={(onSize, signal) => admin.exportTenant(id, onSize, signal)} />
+			<ExportCard title={t.data.all} hint={t.data.allHint} name={`flux-${alias}`} act={(signal) => admin.tenant(id).exportBytes({ signal })} />
 			<Card title={t.data.format}>
 				<p>{t.data.formatHint}</p>
 				<ul>

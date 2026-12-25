@@ -91,6 +91,8 @@ checked, by whom, and how far the real number can be from the stated one.
 | pins of a room | 10 | before the pin, without a lock | those who pin at the same moment can each add one more. `GET R` has all of them in full, so 10 of the largest are 800 KB |
 | mentions of a message | 20 | each send | exact, as sent. Nobody looks whether they exist, or may read the room |
 | `mention` and `read` frames | at most once | not checked | as delivery to sockets above. Every server hears those of all participants and drops what is not for its sockets, so they do not get cheaper with more servers. What was missed is in `mentions` and `unread`; no `sub` tells of it |
+| the end of a server | 10 s (`FLUX_SHUTDOWN_GRACE`), after `FLUX_SHUTDOWN_DELAY` | by itself | sockets are told 2000 a second, and what is left when the time is up is cut off without a `bye`. An `ack` of a send under way may be lost, not the event. Webhooks under way are sent again by another server |
+| waiting for a lock, in an update of the database | 10 s for each lock | at the start of a server | while it waits, whatever else wants the table waits as well. It fails then, and is tried again when the server is started again. How long the update itself takes once it has the lock is not limited |
 | metrics | since the start of the process | each server | of the one that is asked. A socket is in `flux_http_requests_total` only once it is closed |
 | update of the database to 0003 | | at the start of the first new server | counts what is there, about a minute for a million events, while nothing can be read or written |
 | messages that wait for staff | 20 of a participant in a room, 10,000 on a board | before the insert, without a lock | those who send at the same moment can each add one more. Somebody with many seeds can fill the 10,000, and then nobody's message can wait there: it is refused until staff decide |
@@ -154,3 +156,9 @@ checked, by whom, and how far the real number can be from the stated one.
 | the index of a board that is not in the directory | kept | | as its rooms are; it goes with them |
 | merging the search index | once 512 kB wait | on a send | that send and its room wait 15 to 50 ms, one in 1000 |
 | update of the database to 0005 | | at the start of the first new server | takes no time. A server of the version before does not index what it is sent, nor erase what is redacted there: turn search on when all are new |
+| SDK: pages that a search list reads | 5 empty ones for each call | in the browser | it stops then with nothing new and more to come (`hasMore`), and asks for the next five when told to |
+| `<flux-chat>`: how far it goes back to a message | 20 pages of 50, some 1000 events | when a found or quoted message is pressed | further back it says that the message is too far away. Reactions and edits are events as well, so it may be far fewer messages |
+| SDK: an upload that broke off | | on `retry` | starts from zero. The bytes that went are not used |
+| `<flux-chat>`: messages on the page | 10,000 events, then the oldest tenth goes | with each event | all that are loaded are drawn, those out of sight too. It should become slow after some thousands; not measured |
+| the tags: browsers | those with `light-dark()`: Chrome 123, Firefox 120, Safari 17.5 | not checked | colours are missing in older ones. Tried in Chromium only |
+| SDK: a mute made, or a role given, between the first read of a room and the opening of the socket | | not checked | not shown until the room is read again or a write is refused. The server refuses the write in any case |

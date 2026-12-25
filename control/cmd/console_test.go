@@ -57,8 +57,8 @@ func TestTheConsoleIsServedFromItsDirectory(t *testing.T) {
 		res, body := get(t, v.URL+p)
 		x.Equal(200, res.StatusCode)
 		x.Equal("the console", body)
-		x.Contains(res.Header.Get("Content-Security-Policy"), "connect-src 'self' https://msg.example.com;")
-		x.Contains(res.Header.Get("Content-Security-Policy"), "img-src 'self' data: https://msg.example.com https://files.example.com;")
+		x.Contains(res.Header.Get("Content-Security-Policy"), "connect-src 'self' https://msg.example.com wss://msg.example.com;")
+		x.Contains(res.Header.Get("Content-Security-Policy"), "img-src 'self' data: blob: https://msg.example.com https://files.example.com;")
 		x.Contains(res.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'")
 		x.Equal("nosniff", res.Header.Get("X-Content-Type-Options"))
 	}
@@ -70,6 +70,13 @@ func TestTheConsoleIsServedFromItsDirectory(t *testing.T) {
 	x.Equal("https://msg.example.com/flux", info["messageServer"])
 	x.Equal("https://{tenant}.id.example.com", info["roster"])
 	x.Equal(false, info["signIn"])
+}
+
+func TestAConsoleMayOpenASocketWithoutTLSWhereTheServerHasNone(t *testing.T) {
+	x := pdtest.NewX(t)
+	v := pages(t, func(c *cmd.Config) { c.Console.MessageServer = "http://localhost:8080" })
+	res, _ := get(t, v.URL)
+	x.Contains(res.Header.Get("Content-Security-Policy"), "connect-src 'self' http://localhost:8080 ws://localhost:8080;")
 }
 
 func TestWithoutAConsoleAPageSaysSo(t *testing.T) {

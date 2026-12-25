@@ -1,0 +1,19 @@
+{{- if .Values.metrics.podMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "flux.name" . }}
+  labels:
+    {{- include "flux.labels" . | nindent 4 }}
+    {{- with .Values.metrics.podMonitor.labels }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  # `job` is what the dashboard and the alerts tell deployments apart by.
+  jobLabel: app.kubernetes.io/name
+  selector:
+    matchLabels:
+      {{- include "flux.selector" . | nindent 6 }}
+      app.kubernetes.io/component: server
+  podMetricsEndpoints:
+    - port: metrics
+      interval: {{ .Values.metrics.podMonitor.interval }}
+{{- end }}

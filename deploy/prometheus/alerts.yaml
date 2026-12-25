@@ -1,0 +1,144 @@
+# Alerts for the message server. `job` must be "flux", as in prometheus.yaml here and in the
+# chart's PodMonitor. What to do is in each `do`, and at more length under the alert's name in
+# docs/operations.md. `page` is for waking somebody, `ticket` for the next working day.
+#
+#   promtool check rules deploy/prometheus/alerts.yaml
+#
+# For the Prometheus operator, put `groups` under the `spec` of a PrometheusRule.
+groups:
+  - name: flux
+    rules:
+      - alert: FluxDown
+        expr: absent(up{job="flux"} == 1)
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: No message server answers Prometheus
+          do: See whether the servers run and why the last one ended; they do not start without the database, NATS and a readable directory file.
+
+      - alert: FluxServerDown
+        expr: up{job="flux"} == 0
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.instance }} does not answer Prometheus"
+          do: The others have its clients by now. Read its log, and replace it.
+
+      - alert: FluxRestarts
+        expr: changes(process_start_time_seconds{job="flux"}[30m]) > 3
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.instance }} started {{ $value }} times in 30 minutes"
+          do: Look at how it ended. Killed for memory means more sockets than its limit is for, some 50 KiB each.
+
+      - alert: FluxSendsFail
+        expr: |
+          sum(rate(flux_sends_total{job="flux",result="unavailable"}[5m]))
+            / sum(rate(flux_sends_total{job="flux"}[5m])) > 0.02
+        for: 3m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of sends are answered `unavailable`"
+          do: It is the database, its disk, or the control plane for boards not in memory. The log of any server says which.
+
+      - alert: FluxErrors
+        expr: |
+          sum(rate(flux_http_requests_total{job="flux",code=~"5.."}[5m]))
+            / sum(rate(flux_http_requests_total{job="flux"}[5m])) > 0.02
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of HTTP answers are errors of the server"
+          do: "Which calls: sum by (route) (rate(flux_http_requests_total{code=~\"5..\"}[5m])). Then the log, where each is a warning."
+
+      - alert: FluxSlow
+        expr: |
+          histogram_quantile(0.99, sum by (le) (rate(flux_send_seconds_bucket{job="flux"}[5m]))) > 1
+          or histogram_quantile(0.99, sum by (le) (rate(flux_page_seconds_bucket{job="flux"}[5m]))) > 1
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "One in a hundred sends or pages takes over {{ $value | humanizeDuration }}"
+          do: Look at the wait for a connection first, then at the CPU and the disk of PostgreSQL. One room under a flood does this to all.
+
+      - alert: FluxPoolFull
+        expr: |
+          rate(flux_db_acquire_seconds_total{job="flux"}[5m])
+            / rate(flux_db_acquires_total{job="flux"}[5m]) > 0.05
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.instance }} waits {{ $value | humanizeDuration }} for each database connection"
+          do: See whether one room is busy (docs/operations.md, a hot room). If not, raise pool_max_conns as far as max_connections allows, or find what makes PostgreSQL slow.
+
+      - alert: FluxBusDown
+        expr: flux_bus_connected{job="flux"} == 0
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.instance }} has no connection to NATS"
+          do: Bring NATS back, and do not restart servers meanwhile, as they would not start. Messages are stored; clients of other servers see them late.
+
+      - alert: FluxBusGaps
+        expr: increase(flux_bus_gaps_total{job="flux"}[30m]) > 10
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.instance }} may have missed events {{ $value | humanize }} times in 30 minutes"
+          do: The connection to NATS comes and goes, or the server gets too little CPU to empty its queues. Clients make up for it with reads.
+
+      - alert: FluxSlowClients
+        expr: |
+          sum(increase(flux_socket_byes_total{job="flux",code="slow"}[10m]))
+            > 20 + 0.05 * sum(flux_sockets{job="flux"})
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value | humanize }} sockets closed in 10 minutes for not keeping up"
+          do: A room is busier than its readers can follow, or a server is short of CPU. Lower the rate of the room, or add CPU.
+
+      - alert: FluxDirectoryAway
+        expr: flux_directory_age_seconds{job="flux"} > 300
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.instance }} has had no news of its boards for {{ $value | humanizeDuration }}"
+          do: Bring the control plane back, or mend the directory file that the log complains of. What was in use goes on for 24 h; do not restart servers, which forget it.
+
+      - alert: FluxDirectoryEnds
+        # Half of FLUX_DIRECTORY_STALE. A file that does not parse has no end like that.
+        expr: |
+          flux_directory_age_seconds{job="flux"} > 43200
+            and on (instance) sum by (instance) (flux_directory_calls_total{job="flux"}) > 0
+        labels: { severity: page }
+        annotations:
+          summary: "All boards end when the control plane is away for 24 h, and it is for {{ $value | humanizeDuration }}"
+          do: Bring the control plane back. If that takes longer, raise FLUX_DIRECTORY_STALE only with a restart in mind, which forgets everything.
+
+      - alert: FluxRetentionStopped
+        expr: min(flux_sweep_age_seconds{job="flux"}) > 6 * 3600
+        labels: { severity: ticket }
+        annotations:
+          summary: "Some rooms were not looked at by retention for {{ $value | humanizeDuration }}"
+          do: Look for "sweep" in the logs. With millions of rooms raise FLUX_SWEEP_ROOMS.
+
+      - alert: FluxWebhooksWait
+        expr: max(flux_webhook_backlog{job="flux"}) > 1000
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value | humanize }} webhook deliveries wait"
+          do: Most likely one tenant's endpoint is down, and it is turned off by itself after 6 h. The table `deliveries` says whose; tell them.
+
+      - alert: FluxFilesStay
+        expr: max(flux_files_backlog{job="flux"}) > 0 and sum(increase(flux_files_removed_total{job="flux",result="failed"}[30m])) > 0
+        for: 1h
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value | humanize }} files that nobody may see any more are still in their store"
+          do: The bucket is away or refuses to delete. The log has its answer; the key needs s3:DeleteObject.
+
+      - alert: FluxSearchBehind
+        expr: max(flux_search_backlog_boards{job="flux"}) > 0
+        for: 12h
+        labels: { severity: ticket }
+        annotations:
+          summary: "The search index of {{ $value | humanize }} boards is not ready for 12 hours"
+          do: Some 1500 messages are done a second, so a large board may take that long. If the log has "search index" errors, mend those; `flux reindex` is faster.

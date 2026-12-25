@@ -1,0 +1,65 @@
+{{- if .Values.nats.enabled }}
+{{- $name := printf "%s-nats" (include "flux.name" .) }}
+# NATS Core: it keeps nothing, so there is no volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "flux.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # Two of them side by side would not know of each other, and split the servers.
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      {{- include "flux.selector" . | nindent 6 }}
+      app.kubernetes.io/component: nats
+  template:
+    metadata:
+      # Not the version, or each update of flux would restart it.
+      labels:
+        {{- include "flux.selector" . | nindent 8 }}
+        app.kubernetes.io/component: nats
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: nats
+          image: {{ .Values.nats.image }}
+          args: ["--user", "flux", "--pass", "$(NATS_PASSWORD)", "-m", "8222"]
+          env:
+            - name: NATS_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: nats-password } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          ports: [{ name: nats, containerPort: 4222 }, { name: monitor, containerPort: 8222 }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: monitor }
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: { path: /healthz, port: monitor }
+            periodSeconds: 10
+            failureThreshold: 6
+          resources: {{- toYaml .Values.nats.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "flux.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "flux.selector" . | nindent 4 }}
+    app.kubernetes.io/component: nats
+  ports: [{ name: nats, port: 4222, targetPort: nats }]
+{{- end }}

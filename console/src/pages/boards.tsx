@@ -181,9 +181,15 @@ export function Embed({ board: b }: { board: Board }) {
 					onChange={setWay}
 				/>
 			</div>
-			{way === 'tag' && <Snippet label={t.boards.withTag} code={tagSnippet(url, id, b)} />}
+			{way === 'tag' && (
+				<>
+					<Snippet label={t.boards.withTag} code={tagSnippet(url, id, b)} />
+					<p className="hint">{t.boards.tagFile(<a href={elementsFile} download>{elementsFile.slice(1)}</a>)}</p>
+				</>
+			)}
 			{way === 'react' && <Snippet label={t.boards.withReact} code={reactSnippet(url, id, b)} />}
 			{way === 'plain' && <Snippet label={t.boards.withoutReact} code={plainSnippet(url, id, b)} />}
+			{way !== 'tag' && <p className="hint">{t.boards.notOnNpm}</p>}
 			{b.preset === Preset.CHAT && <p className="hint">{t.boards.chatSocket}</p>}
 			{!info.messageServer && <Note tone="warn">{t.boards.noServer(url)}</Note>}
 			{b.anonymity === Anonymity.OFF && <Note>{t.boards.needsToken}</Note>}
@@ -202,20 +208,35 @@ function moderationText({ moderation: m }: Board): string {
 		.join(', ');
 }
 
+const asksToken = (b: Board) => b.anonymity === Anonymity.OFF || b.write !== Who.ANYONE;
+
 const options = (url: string, id: string, b: Board, indent: string) =>
-	[`url: '${url}'`, `board: '${id}'`, ...(b.publicRead ? ['publicRead: true'] : []), ...(b.anonymity === Anonymity.OFF || b.write !== Who.ANYONE ? ["userToken: () => fetch('/api/flux-token').then((r) => (r.ok ? r.text() : null))"] : [])]
+	[`url: '${url}'`, `board: '${id}'`, ...(b.publicRead ? ['publicRead: true'] : []), ...(asksToken(b) ? ["userToken: () => fetch('/api/flux-token').then((r) => (r.ok ? r.text() : null))"] : [])]
 		.map((v) => `${indent}${v},\n`)
 		.join('');
 
-/** Of @lesomnus/flux-elements. */
-export function tagSnippet(url: string, id: string, b: Board): string {
-	const chat = b.preset === Preset.CHAT;
-	const tag = chat ? 'flux-chat' : 'flux-comments';
-	return `<!-- A copy of dist/flux-elements.js of @lesomnus/flux-elements, on your own site -->
-<script type="module" src="/flux-elements.js"></script>
+/** The tags of @lesomnus/flux-elements, which the console's own server has at this path (`npm run elements`). */
+export const elementsFile = '/flux-elements.iife.js';
+export const tagOf = (b: Board) => (b.preset === Preset.CHAT ? 'flux-chat' : 'flux-comments');
 
-<${tag} url="${url}" board="${id}" room="${chat ? 'lobby' : 'post-42'}"></${tag}>
+export function tagSnippet(url: string, id: string, b: Board): string {
+	const tag = tagOf(b);
+	const signed = `
+<!-- Who the visitor is: the token that your backend signs -->
+<script type="module">
+  FluxElements.configure({
+    userToken: () => fetch('/api/flux-token').then((r) => (r.ok ? r.text() : null)),
+  });
+</script>
 `;
+	return `<!-- Once on the page -->
+<script defer src="${window.location.origin}${elementsFile}"
+  data-url="${url}"
+  data-board="${id}"></script>
+
+<!-- Where it goes, with a room for each post or channel -->
+<${tag} room="${b.preset === Preset.CHAT ? 'lobby' : 'post-42'}"></${tag}>
+${asksToken(b) ? signed : ''}`;
 }
 
 export function reactSnippet(url: string, id: string, b: Board): string {

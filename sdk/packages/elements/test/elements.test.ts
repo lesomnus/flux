@@ -4,6 +4,8 @@ import { configure, type FluxChat, type FluxComments, type FluxElement } from '@
 import { FakeServer, freshRoom, signUserToken, until } from '@lesomnus/flux-testing';
 import { fireEvent, within } from '@testing-library/dom';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { WebSocket } from 'ws';
 
 const secret = 'a secret for tests, 32 bytes long';
@@ -331,6 +333,17 @@ describe('a page', () => {
 		document.body.replaceChildren();
 		expect(a.el.flux).toBeNull();
 		await until(() => flux!.connection.getSnapshot().status !== 'open');
+	});
+
+	it('takes its attributes from React, which sets a property where there is one', async () => {
+		const at = document.body.appendChild(document.createElement('div'));
+		const root = createRoot(at);
+		root.render(createElement('flux-comments', { url: server.url, board: 'blog', room: 'by-react', name: 'Ann', theme: 'dark', label: 'Talk', lang: 'ko', sort: 'old', 'user-token': '' }));
+		await until(() => at.firstElementChild);
+		const el = at.firstElementChild as FluxComments;
+		expect(Object.fromEntries([...el.attributes].map((a) => [a.name, a.value]))).toMatchObject({ url: server.url, board: 'blog', room: 'by-react', name: 'Ann', theme: 'dark', label: 'Talk', lang: 'ko', sort: 'old' });
+		await until(() => el.flux);
+		root.unmount();
 	});
 
 	it('says in the console what is missing', async () => {

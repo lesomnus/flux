@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/lesomnus/flux/msg/admin"
@@ -83,7 +84,8 @@ type Remote struct {
 	keys    *lookup[Key]
 	staff   *passes
 
-	since string // the `next` of the last GetChanges; Watch's own
+	since string       // the `next` of the last GetChanges; Watch's own
+	told  atomic.Int64 // when that was, in Unix nanoseconds
 }
 
 // NewRemote does not call the control plane; [Remote.Check] does.
@@ -100,6 +102,7 @@ func NewRemote(o RemoteOptions) (*Remote, error) {
 		client: o.Client, log: o.Log, slots: make(chan struct{}, maxCalls),
 		passed: make(chan struct{}, maxStaffCalls), staff: newPasses(),
 	}
+	r.told.Store(time.Now().UnixNano())
 	if r.log == nil {
 		r.log = slog.Default()
 	}
@@ -379,6 +382,10 @@ func (r *Remote) Watch(ctx context.Context, interval time.Duration) {
 	}
 }
 
+// Age is how long ago the control plane last said what changed. Before it ever did it is
+// that of the process.
+func (r *Remote) Age() time.Duration { return time.Since(time.Unix(0, r.told.Load())) }
+
 // Poll asks what changed since the last time and has it read again when it is next
 // needed. It must not be called concurrently with itself.
 func (r *Remote) Poll(ctx context.Context) error {
@@ -406,6 +413,7 @@ func (r *Remote) Poll(ctx context.Context) error {
 	r.keys.changed(at, a.Keys, a.Tenants, all)
 	r.tenants.changed(at, a.Tenants, nil, all)
 	r.since = a.Next
+	r.told.Store(at.UnixNano())
 	return nil
 }
 

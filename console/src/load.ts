@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Page } from './api/admin.ts';
 import { type Failure, failure } from './api/failure.ts';
 
 export interface Loaded<T> {
@@ -39,6 +38,12 @@ export function useLoad<T>(key: string, read: () => Promise<T>): Loaded<T> {
 	return { ...mine, reload, set };
 }
 
+/** What a list is read in: of the message server as `@lesomnus/flux-admin` has it, and of the control plane. */
+export interface Page<T> {
+	readonly items: readonly T[];
+	readonly next?: string | null;
+}
+
 export interface Paged<T> {
 	items?: T[];
 	error?: Failure;
@@ -52,7 +57,7 @@ export interface Paged<T> {
 /** A list read a page at a time, each after the one before. */
 export function usePages<T>(key: string, read: (cursor?: string) => Promise<Page<T>>): Paged<T> {
 	const first = useLoad(key, () => read());
-	const [after, setAfter] = useState<{ of?: Page<T>; items: T[]; next?: string; read?: boolean; loading: boolean; error?: Failure }>({ items: [], loading: false });
+	const [after, setAfter] = useState<{ of?: Page<T>; items: readonly T[]; next?: string | null; read?: boolean; loading: boolean; error?: Failure }>({ items: [], loading: false });
 	const { data } = first;
 
 	// What was read after a first page that is not the one shown any more is void.
@@ -63,7 +68,7 @@ export function usePages<T>(key: string, read: (cursor?: string) => Promise<Page
 		items: data && [...data.items, ...rest.items],
 		error: first.error ?? rest.error,
 		loading: first.loading || rest.loading,
-		more: next !== undefined,
+		more: !!next,
 		loadMore() {
 			if (!data || !next || rest.loading) return;
 			setAfter({ ...rest, of: data, loading: true, error: undefined });
@@ -75,7 +80,7 @@ export function usePages<T>(key: string, read: (cursor?: string) => Promise<Page
 		reload: first.reload,
 		replace(match, by) {
 			if (!data) return;
-			const swap = (vs: T[]) => vs.flatMap((v) => (match(v) ? (by === undefined ? [] : [by]) : [v]));
+			const swap = (vs: readonly T[]) => vs.flatMap((v) => (match(v) ? (by === undefined ? [] : [by]) : [v]));
 			const page = { ...data, items: swap(data.items) };
 			first.set(page);
 			setAfter({ ...rest, of: page, items: swap(rest.items) });
