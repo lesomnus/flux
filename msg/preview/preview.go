@@ -51,8 +51,6 @@ type Config struct {
 	// URL is where browsers reach flux for images: https://files.example.com. Without it
 	// boards that have them come through flux have none.
 	URL string
-	// Secrets sign the URLs of images, the first of them, and all are good.
-	Secrets [][]byte
 	// Private lets pages be at any address and port. It is for tests.
 	Private bool
 }
@@ -277,7 +275,10 @@ func (s *Service) look(ctx context.Context, b *directory.Board, link string) (*P
 		case directory.ImagesNone:
 			p.Image = nil
 		case directory.ImagesProxied:
-			if p.Image.URL = s.images.url(b.ID, p.Image.URL); p.Image.URL == "" {
+			if p.Image.URL, err = s.ImageURL(ctx, b, p.Image.URL); err != nil {
+				return nil, 0, err
+			}
+			if p.Image.URL == "" {
 				p.Image = nil
 			}
 		}

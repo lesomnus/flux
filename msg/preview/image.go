@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/ratelimit"
 )
@@ -41,7 +42,6 @@ var (
 // images signs the URLs of images, so that nobody has flux get others.
 type images struct {
 	base  string
-	keys  [][]byte
 	slots chan struct{}
 	hosts *ratelimit.Limiter[string]
 	count *metrics.Counter
@@ -52,23 +52,33 @@ func newImages(c Config) *images {
 		base: strings.TrimRight(c.URL, "/"), slots: make(chan struct{}, maxImages), hosts: ratelimit.New[string](10_000),
 		count: c.Metrics.Counter("flux_preview_images_total", "Images of previews asked for: shown, refused, busy or failed.", "result"),
 	}
-	for _, secret := range c.Secrets {
-		h := hmac.New(sha256.New, secret)
-		h.Write([]byte("flux preview images"))
-		i.keys = append(i.keys, h.Sum(nil))
-	}
 	return i
 }
 
-func (i *images) url(board, image string) string {
-	if i.base == "" || len(i.keys) == 0 {
-		return ""
+// imageKey is made of the secret of the tenant, and not of those of sessions: the URLs are
+// written down in messages, and have to be good for as long as those are.
+func (s *Service) imageKey(ctx context.Context, b *directory.Board) ([]byte, error) {
+	t, err := s.Directory.Tenant(ctx, b.Tenant)
+	if err != nil {
+		return nil, err
 	}
-	return i.base + "/v1/boards/" + board + "/preview-image?" + url.Values{"url": {image}, "sig": {signature(i.keys[0], board, image)}}.Encode()
+	h := hmac.New(sha256.New, t.Secret)
+	h.Write([]byte("flux preview images\x00" + b.Tenant))
+	return h.Sum(nil), nil
 }
 
-// ImageURL is where a board has the image at another URL from, or empty.
-func (s *Service) ImageURL(board, image string) string { return s.images.url(board, image) }
+// ImageURL is where a board has the image at another URL from. It is empty when flux does
+// not know where browsers reach it.
+func (s *Service) ImageURL(ctx context.Context, b *directory.Board, image string) (string, error) {
+	if s.images.base == "" {
+		return "", nil
+	}
+	key, err := s.imageKey(ctx, b)
+	if err != nil {
+		return "", err
+	}
+	return s.images.base + "/v1/boards/" + b.ID + "/preview-image?" + url.Values{"url": {image}, "sig": {signature(key, b.ID, image)}}.Encode(), nil
+}
 
 func signature(key []byte, board, image string) string {
 	h := hmac.New(sha256.New, key)
@@ -76,21 +86,16 @@ func signature(key []byte, board, image string) string {
 	return base64.RawURLEncoding.EncodeToString(h.Sum(nil)[:16])
 }
 
-func (i *images) signed(board, image, sig string) bool {
-	for _, key := range i.keys {
-		if hmac.Equal([]byte(sig), []byte(signature(key, board, image))) {
-			return true
-		}
-	}
-	return false
-}
-
 // ServeImage gets the image of a preview from where it is and passes it on. Nothing was
 // written when it returns an error.
-func (s *Service) ServeImage(w http.ResponseWriter, r *http.Request, board string) (err error) {
+func (s *Service) ServeImage(w http.ResponseWriter, r *http.Request, b *directory.Board) (err error) {
 	q := r.URL.Query()
 	image := q.Get("url")
-	if !s.images.signed(board, image, q.Get("sig")) {
+	key, err := s.imageKey(r.Context(), b)
+	if err != nil {
+		return err
+	}
+	if !hmac.Equal([]byte(q.Get("sig")), []byte(signature(key, b.ID, image))) {
 		s.images.count.Inc("refused")
 		return ErrSignature
 	}

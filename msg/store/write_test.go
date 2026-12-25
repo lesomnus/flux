@@ -47,7 +47,8 @@ func (b *blocker) caught() {
 	b.Helper()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
 		var n int
-		if err := b.s.pool.QueryRow(b.Context(), `SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`,
+		if err := b.s.pool.QueryRow(b.Context(), `SELECT count(*) FROM pg_stat_activity
+			WHERE $1 = ANY(pg_blocking_pids(pid)) AND query LIKE '%INSERT INTO events%'`, // other packages use the database as well
 			b.tx.Conn().PgConn().PID()).Scan(&n); err != nil {
 			b.Fatal(err)
 		}

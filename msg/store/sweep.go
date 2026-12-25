@@ -217,7 +217,7 @@ func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Reten
 		}
 		if len(targets) > 0 {
 			for _, which := range []string{`type = 'm.reaction' AND NOT redacted`, `type = 'm.edit'`,
-				`type = 'm.vote' AND NOT redacted`, `type = 'm.preview'`} {
+				`type = 'm.vote' AND NOT redacted`, `type = 'm.preview' AND NOT redacted`} {
 				rows, err := tx.Query(ctx, `
 					DELETE FROM events WHERE room_id = $1 AND target = ANY($2::uuid[]) AND `+which+`
 					RETURNING size`, room, targets)

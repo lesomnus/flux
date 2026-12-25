@@ -41,6 +41,25 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
 
 ## What is left as it is
 
+- **Whoever writes has flux ask a page**, on boards with previews. It asks `http` and `https` on ports
+  80 and 443, without cookies, credentials or a proxy, and only addresses of the internet: the guard is that of
+  webhooks, so private, loopback, link-local and shared ranges and the metadata services it knows are out. It looks
+  at the address at the moment of connecting, after the name was resolved and for each redirect again, so a name that
+  changes its mind (DNS rebinding) has nothing to gain. That is by how it is made: the tests try
+  addresses in many spellings, and none runs a name server that lies. What is left: a page learns the
+  address of your server, public addresses of yours that are not meant for strangers need a
+  firewall as with webhooks, and 60 pages a minute can be asked of a host by each server. `FLUX_PREVIEWS=false` ends it.
+- **Images of previews are loaded from where they are**, by default. A writer can so learn the address and
+  browser of all who read, and when. `preview_images: proxy` or `none` prevents it, as leaving
+  `images` off does for the markup. The avatar of a message of the site is loaded the same way, but the site chose it.
+- **The URL of an image through flux does not end.** It is signed with a key made of the tenant's secret, for one image
+  and one board, and gives who has it that image and nothing else, private board or not. Only a new secret of the tenant ends
+  them, or `preview_images` set to something else.
+- **Messages of the site skip every check**: policies, closed rooms, rates, blocklists, moderation. An
+  `admin` token that leaks can so write anything to all, in the site's name. Each one is in the staff log.
+- **The name of a `system` sender is free text**, and may be that of a user. No visitor can be the
+  sender of one, so the pages have to show `sender.kind`, or a bot named "Ann" looks like Ann.
+- **Spoilers are for politeness.** The text is in every read, webhook and export; only notifications leave it out.
 - **Messages are not end-to-end encrypted**, direct ones neither: the operator, exports, webhooks and
   backups have them as text. What staff see of them is a setting ([private-rooms.md](private-rooms.md)).
 - **Somebody let in to a private room by their user token** stays until their session ends.

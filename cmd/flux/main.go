@@ -263,11 +263,7 @@ func serve(ctx context.Context, args []string) error {
 	go hooks.Run(ctx)
 	var previews *preview.Service
 	if c.previews {
-		keys := make([][]byte, len(secrets))
-		for i, s := range secrets {
-			keys[i] = s.Key
-		}
-		previews = preview.New(preview.Config{Store: st, Directory: dir, Log: log, Metrics: reg, URL: cmp.Or(c.previewsURL, c.files.url), Secrets: keys})
+		previews = preview.New(preview.Config{Store: st, Directory: dir, Log: log, Metrics: reg, URL: cmp.Or(c.previewsURL, c.files.url)})
 		go previews.Run(ctx)
 	}
 	notices := push.New(push.Config{

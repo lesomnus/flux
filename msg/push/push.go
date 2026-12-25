@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/markup"
 	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
@@ -427,6 +428,7 @@ func (s *Service) notice(ctx context.Context, d store.DueNotice, present bool) (
 		return "", err
 	}
 	return s.Store.SendNotice(ctx, d, &b.Notifications, b.Access, hooks, webhook.Notify, func(n *store.Missed) (push, hook []byte, err error) {
+		n.Text = textOf(b, n.Event)
 		if push, err = json.Marshal(payloadOf(n, b.Notifications.Snippet)); err != nil {
 			return nil, nil, err
 		}
@@ -454,12 +456,21 @@ func payloadOf(n *store.Missed, snippet bool) payload {
 		V: 1, Board: n.Key.Board, Room: n.Key.Room, Event: n.Event.ID, Seq: n.Event.Seq, Reason: n.Reason, Count: n.Count,
 	}
 	if snippet {
-		p.From = n.Event.Sender.Name
-		if n.Event.Body != nil {
-			p.Text = cut(*n.Event.Body, snippetSize)
-		}
+		p.From, p.Text = n.Event.Sender.Name, n.Text
 	}
 	return p
+}
+
+// textOf is how a message begins, in plain words and with what is a spoiler left out.
+func textOf(b *directory.Board, e *store.Event) string {
+	if e.Body == nil {
+		return ""
+	}
+	text := *e.Body
+	if b.Content.Format == directory.FormatMarkdown {
+		text = markup.Text(text)
+	}
+	return cut(text, snippetSize)
 }
 
 // cut is the first characters of a text.
@@ -659,8 +670,9 @@ func (s *Service) digestBoard(ctx context.Context, at store.BoardOf, now time.Ti
 		}
 		for _, id := range who {
 			compose := func(d *store.Digest) ([]byte, error) {
-				for _, v := range d.Items {
+				for i, v := range d.Items {
 					s.ways.Link(store.RoomKey{Tenant: at.Tenant, Board: at.Board, Room: v.Room}, v.Event)
+					d.Items[i].Text = textOf(b, v.Event)
 				}
 				return json.Marshal(d)
 			}

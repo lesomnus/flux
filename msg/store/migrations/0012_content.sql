@@ -9,11 +9,19 @@ ALTER TABLE events
     ADD COLUMN previews json,
     ADD COLUMN expires_at timestamptz;
 
--- One standing vote per (sender, poll).
-CREATE UNIQUE INDEX events_vote ON events (room_id, target, sender_id)
-    WHERE type = 'm.vote' AND NOT redacted;
-CREATE INDEX events_preview ON events (room_id, target) WHERE type = 'm.preview';
-CREATE INDEX events_expire ON events (expires_at) WHERE expires_at IS NOT NULL AND NOT redacted;
+-- One standing vote per (sender, poll), and the previews of a message, of which there may be
+-- several. It is one index since every insert pays for each there is, whatever it is of.
+CREATE UNIQUE INDEX events_about ON events (room_id, target, sender_id, (CASE WHEN type = 'm.preview' THEN seq ELSE 0 END))
+    WHERE type IN ('m.vote', 'm.preview') AND NOT redacted;
+
+-- Messages that end. For the same reason this is no index of events.
+CREATE TABLE expiring (
+    room_id    bigint NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
+    event_id   uuid   NOT NULL,
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY (room_id, event_id)
+);
+CREATE INDEX expiring_due ON expiring (expires_at);
 
 -- Messages whose links are to be looked at.
 CREATE TABLE preview_jobs (

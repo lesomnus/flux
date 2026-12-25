@@ -232,7 +232,7 @@ func (s *Store) prepareContent(ctx context.Context, k RoomKey, from *session.Par
 		return func(b *pgx.Batch, room int64) {
 			// What was said before is over, and this as well if the message was redacted since.
 			// When staff take it away it does not come back.
-			b.Queue(`UPDATE events SET content = NULL WHERE room_id = $1 AND target = $2 AND type = 'm.preview'
+			b.Queue(`UPDATE events SET content = NULL WHERE room_id = $1 AND target = $2 AND type = 'm.preview' AND NOT redacted
 				AND (seq < (SELECT head_seq FROM rooms WHERE id = $1)
 					OR EXISTS (SELECT 1 FROM events e WHERE e.room_id = $1 AND e.id = $2 AND e.redacted))`, room, *d.Target)
 			b.Queue(`UPDATE events SET previews = CASE WHEN json_array_length($3::json -> 'previews') > 0 THEN $3::json -> 'previews' END,
@@ -337,11 +337,36 @@ func (s *Store) standingVote(ctx context.Context, k RoomKey, from *session.Parti
 	return &Refusal{Code: "already", Message: "already voted; take that back first", EventID: id}
 }
 
-// myVote is a column of a query of events, with the argument of who reads.
-func myVote(reader string) string {
-	return `CASE WHEN tally IS NOT NULL THEN (SELECT json_build_object('id', v.id, 'options', v.extra #> '{vote,options}') FROM events v
-		WHERE v.room_id = events.room_id AND v.target = events.id AND v.sender_id = ` + reader + `
-			AND v.type = 'm.vote' AND NOT v.redacted) END`
+// addMyVotes fills in what the reader voted. It is asked apart, and only when there is a
+// poll with votes among the events: in the statement of a page it cost PostgreSQL 15 % more
+// for every page.
+func (s *Store) addMyVotes(ctx context.Context, k RoomKey, events []*Event, reader string) error {
+	polls := map[string]*Event{}
+	var ids []string
+	for _, e := range events {
+		if e.Poll != nil && e.Poll.Voters > 0 {
+			polls[e.ID] = e
+			ids = append(ids, e.ID)
+		}
+	}
+	if len(ids) == 0 || reader == "" {
+		return nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT target::text, id::text, extra -> 'vote' -> 'options' FROM events
+		WHERE room_id = `+roomID+` AND target = ANY($4::uuid[]) AND sender_id = $5 AND type = 'm.vote' AND NOT redacted`,
+		k.Tenant, k.Board, k.Room, ids, reader)
+	if err != nil {
+		return err
+	}
+	var (
+		target string
+		v      MyVote
+	)
+	_, err = pgx.ForEachRow(rows, []any{&target, &v.ID, &v.Options}, func() error {
+		polls[target].voted(&MyVote{ID: v.ID, Options: slices.Clone(v.Options)})
+		return nil
+	})
+	return err
 }
 
 func (e *Event) voted(v *MyVote) {
@@ -352,21 +377,19 @@ func (e *Event) voted(v *MyVote) {
 
 // PollOf reads a message that is a poll, with the vote of the reader if there is one.
 func (s *Store) PollOf(ctx context.Context, k RoomKey, id, reader string) (*Event, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+myVote("$5")+`, `+eventColumns+` FROM events
-		WHERE room_id = `+roomID+` AND id = $4`, k.Tenant, k.Board, k.Room, id, reader)
+	rows, err := s.pool.Query(ctx, `SELECT `+eventColumns+` FROM events
+		WHERE room_id = `+roomID+` AND id = $4`, k.Tenant, k.Board, k.Room, id)
 	if err != nil {
 		return nil, err
 	}
-	e, err := pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (*Event, error) {
-		var mine *MyVote
-		e, err := scanEventAfter(row, &mine)
-		e.voted(mine)
-		return e, err
-	})
+	e, err := pgx.CollectExactlyOneRow(rows, scanEvent)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && e.Poll == nil {
 		return nil, refuse("not_found", "no such poll in the room")
 	}
-	return e, err
+	if err != nil {
+		return nil, err
+	}
+	return e, s.addMyVotes(ctx, k, []*Event{e}, reader)
 }
 
 // ListedVote is a vote with whose it is.
@@ -439,11 +462,17 @@ func (s *Store) Expire(ctx context.Context, limit int) (int, error) {
 		RoomKey
 		ID string
 	}
+	// Those that are gone by now, the ones of the last time among them.
+	if _, err := s.pool.Exec(ctx, `DELETE FROM expiring x WHERE x.expires_at <= now() AND NOT EXISTS (
+			SELECT 1 FROM events e WHERE e.room_id = x.room_id AND e.id = x.event_id AND NOT e.redacted)`); err != nil {
+		return 0, err
+	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT r.tenant, r.board, r.key, e.id::text FROM events e JOIN rooms r ON r.id = e.room_id
-		WHERE e.expires_at <= now() AND NOT e.redacted AND NOT e.held AND NOT EXISTS (
+		SELECT r.tenant, r.board, r.key, e.id::text
+		FROM expiring x JOIN rooms r ON r.id = x.room_id JOIN events e ON e.room_id = x.room_id AND e.id = x.event_id
+		WHERE x.expires_at <= now() AND NOT e.redacted AND NOT e.held AND NOT EXISTS (
 			SELECT 1 FROM reports p WHERE p.tenant = r.tenant AND p.room_id = e.room_id AND p.event_id = e.id AND p.resolved_at IS NULL)
-		ORDER BY e.expires_at LIMIT $1`, limit)
+		ORDER BY x.expires_at LIMIT $1`, limit)
 	if err != nil {
 		return 0, err
 	}

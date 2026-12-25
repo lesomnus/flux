@@ -651,7 +651,7 @@ A push message is encrypted to the browser (RFC 8291) and has this JSON:
 
 `event` is the latest message of the strongest reason, in the order of the table above, and `count`
 how many messages there are, 200 at most. `from` and `text`, the first 200 characters, are there only
-when the board says so. A client ignores a `v` it does not know. It may be lost, come late, by a day at most, or come twice.
+when the board says so. On a `markdown` board `text` is without its marks: a spoiler is `▒▒▒`, and a participant `@…`. A client ignores a `v` it does not know. It may be lost, come late, by a day at most, or come twice.
 
 ### Search
 
@@ -1128,7 +1128,7 @@ URL is `https`. `PATCH` takes any of `url`, `secret`, `kinds` and `disabled`. A 
 | `ban.created` | staff banned, muted or shadow banned somebody. One for the whole tenant is only told to webhooks without a board | `ban` |
 | `room.closed` | staff closed a room | `room` |
 | `room.deleted` | staff deleted a room | |
-| `notify` | a participant that the site vouched for is told of messages they missed, as in "Notifications" of section 5 | `participant`, `reason`, `count`, `event` |
+| `notify` | a participant that the site vouched for is told of messages they missed, as in "Notifications" of section 5 | `participant`, `reason`, `count`, `text`, `event` |
 | `notify.digest` | once a day for each such participant with unread mentions and replies | `participant`, `count`, `items` |
 | `webhook.test` | staff asked for it; not for `kinds` | |
 
@@ -1147,10 +1147,10 @@ flux sends a `POST` with this JSON, where `board` and `room` may be null:
 ```json
 { "kind": "notify", "board": "acme-blog", "room": "post-1", "data": {
   "participant": { "id": "p_...", "user": "42", "name": "Ann" },
-  "reason": "reply", "count": 3, "event": { ... } } }
+  "reason": "reply", "count": 3, "text": "Did you ...", "event": { ... } } }
 { "kind": "notify.digest", "board": "acme-blog", "room": null, "data": {
   "participant": { "id": "p_...", "user": "42", "name": "Ann" }, "count": 25,
-  "items": [ { "room": "post-1", "reason": "mention", "event": { ... } } ] } }
+  "items": [ { "room": "post-1", "reason": "mention", "text": "...", "event": { ... } } ] } }
 ```
 
 - `user` is the site's own id of them. There are none for anonymous participants, nor for a
@@ -1159,6 +1159,8 @@ flux sends a `POST` with this JSON, where `board` and `room` may be null:
 - They are for boards with the feature `notifications`, and only for who wants them: a `level`
   of `off` ends both. `notify` is the same notification that a browser gets, by the same rules
   and out of the same 20 a day.
+- `text` is what a push message has: 200 characters, without markup and spoilers. The `body` of `event` is
+  as it was sent, so on a `markdown` board show `text`, or render the body yourself.
 - `data`, and each of the `items`, has `private` and `direct` of a room for members as above.
 - A digest has mentions, replies and conversations only, at the hour the board says, in UTC. It leaves out what was read, and each message is in one digest at most.
   `items` are the latest 20 and `count` how many there are. It is not told whether

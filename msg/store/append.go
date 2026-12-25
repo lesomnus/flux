@@ -158,6 +158,9 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 				e.TS = e.TS.UTC()
 				return err
 			})
+		if expires != nil {
+			batch.Queue(`INSERT INTO expiring (room_id, event_id, expires_at) VALUES ($1, $2, $3)`, room.ID, d.ID, expires)
+		}
 		if effect != nil {
 			effect(batch, room.ID)
 		}
@@ -353,7 +356,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 				)
 				UPDATE rooms r SET messages = greatest(r.messages + CASE WHEN $3 THEN -1 ELSE 1 END, 0)
 				FROM changed WHERE r.id = $1 AND changed.type = 'm.message'`, room, *other, hold)
-			for _, of := range []string{`'m.edit'`, `'m.preview'`} { // each has an index of its own
+			for _, of := range []string{`'m.edit'`, `'m.preview' AND NOT redacted`} { // each has an index of its own
 				b.Queue(`UPDATE events SET held = $3 WHERE room_id = $1 AND target = $2 AND type = `+of, room, *other, hold)
 			}
 			if !hold {
@@ -408,7 +411,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 			b.Queue(`
 				UPDATE events SET redacted = true, body = NULL, content = NULL
 				WHERE room_id = $1 AND target = $2 AND type = 'm.edit'`, room, *other)
-			b.Queue(`UPDATE events SET content = NULL WHERE room_id = $1 AND target = $2 AND type = 'm.preview'`, room, *other)
+			b.Queue(`UPDATE events SET content = NULL WHERE room_id = $1 AND target = $2 AND type = 'm.preview' AND NOT redacted`, room, *other)
 		}
 		b.Queue(resolveReports, room, *other)
 		// Whether the board is searched or not: it may have been until a moment ago.

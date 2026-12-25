@@ -245,6 +245,8 @@ type Missed struct {
 	// Reason is the strongest there is: mention, reply, direct or follow.
 	Reason string `json:"reason"`
 	Count  int    `json:"count"`
+	// Text is how the message begins, without its markup. Whoever composes sets it.
+	Text string `json:"text"`
 	// Event is the latest message with that reason.
 	Event *Event `json:"event"`
 }
@@ -403,6 +405,7 @@ type DigestItem struct {
 	Room string `json:"room"`
 	placeKind
 	Reason string `json:"reason"`
+	Text   string `json:"text"`
 	Event  *Event `json:"event"`
 }
 

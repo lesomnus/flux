@@ -314,7 +314,7 @@ func (s *Server) servePreviewImage(w http.ResponseWriter, r *http.Request) {
 		if s.Previews == nil || b.Content.Previews == 0 || b.Content.PreviewImages != directory.ImagesProxied {
 			return refuse("not_found", "no such image")
 		}
-		switch err := s.Previews.ServeImage(w, r, b.ID); {
+		switch err := s.Previews.ServeImage(w, r, b); {
 		case errors.Is(err, preview.ErrSignature):
 			return refuse("forbidden", "the link is not a good one")
 		case errors.Is(err, preview.ErrBusy):

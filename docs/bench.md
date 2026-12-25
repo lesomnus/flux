@@ -140,6 +140,28 @@ Three runs each, after the above. 20 is the default now; before it went by the C
 
 All ranges overlap, so it matters little. PostgreSQL spends 13 to 29 % more on a send with 40 than with 10.
 
+### What polls, previews and the like cost who does not use them
+
+`38dcaea`, before them, and the end of the work on them, with all of it off. In turns, each first every other time.
+Six runs each for sends and three for the page, 8 s long.
+
+| CPU for one | flux, before | after | PostgreSQL, before | after |
+| --- | ---: | ---: | ---: | ---: |
+| send, one room, 32 sockets | 231 µs | 238 µs | 312 µs (298..354) | 333 µs (286..349) |
+| send, 100 rooms, 32 sockets | 391 µs | 411 µs | 750 µs (725..918) | 808 µs (767..842) |
+| send, 100 rooms, 128 sockets | 304 µs | 313 µs | 628 µs (622..662) | 681 µs (644..714) |
+| page of 50 messages with a session | 908 µs | 943 µs | 804 µs (791..813) | 806 µs (805..809) |
+
+- The neighbours took a core more in the runs of after than in those of before (3.8 and 3.1 cores, 3.1 and 2.0 for the first two
+  in 100 rooms), and a send costs PostgreSQL more the fuller the machine is. Runs with the same neighbours
+  are 2 to 5 % apart. Sends/s fell for the same reason and are no measure here: 2349 and 2271 in one room, 3365 and 2699 in 100.
+- The statement of a send alone, in turns of 2 s with one connection and no wait for the disk: 372 µs before, 381 after, 2.5 % (25 turns;
+  1.5 and 3.5 % in 30 others, by the medians and by pairs).
+- It was more at first. **Every insert pays for each index of its table, also for one that the row is not in**:
+  three of them made the statement 4 to 6 % slower. Votes and previews share one now, and messages that end are in a table of their own.
+- **The vote of the reader in the statement of a page** made it cost PostgreSQL 15 % more (1833 and 2115 µs, ranges apart), polls or not. It is
+  a statement of its own now, for pages that have a poll with votes.
+
 ### What did not help, and is not there
 
 - **`events_top_score` only for messages with reactions**, and the others by seq from
