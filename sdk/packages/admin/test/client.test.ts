@@ -40,7 +40,7 @@ async function all<T>(lines: AsyncIterable<T>): Promise<T[]> {
 
 describe('calls', () => {
 	it('go where the protocol says', async () => {
-		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [] }]);
+		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [], members: [] }]);
 		const t = admin.tenant('acme');
 		const b = admin.board('blog');
 		const r = b.room('한글/방 ?');
@@ -66,6 +66,10 @@ describe('calls', () => {
 			[() => r.messages({ order: 'top', thread: 'x' }).page(), `GET ${at}/events?order=top&thread=x&view=messages`],
 			[() => r.events().page(), `GET ${at}/events?view=log&after=0&limit=50`],
 			[() => r.events({ before: 9, limit: 500 }).page(), `GET ${at}/events?view=log&before=9&limit=200`],
+			[() => r.members({ limit: 5 }).page(), `GET ${at}/members?limit=5`],
+			[() => r.setMembers({ add: ['user:42'], role: 'owner' }), `POST ${at}/members`, { add: ['user:42'], role: 'owner' }],
+			[() => r.set({ access: 'members', history: 'since_join', title: 'Plans' }), `PATCH ${at}`, { access: 'members', history: 'since_join', title: 'Plans' }],
+			[() => b.openDirect(['user:42', 'user:7']), 'POST /boards/blog/direct', { people: ['user:42', 'user:7'] }],
 			[() => r.redact({ id: 'e1' }, { reason: 'rude' }), `POST ${at}/events/e1/redact`, { reason: 'rude' }],
 			[() => t.grants({ user: 'ada', role: 'writer' }).page(), `GET ${T}/grants?user=ada&role=writer`],
 			[() => t.grant({ user: 'ada', role: 'writer', board: 'blog' }), `POST ${T}/grants`, { user: 'ada', role: 'writer', board: 'blog' }],
@@ -157,6 +161,17 @@ describe('lists', () => {
 		{ rooms: [{ room: 'c' }], next: 'n2' },
 		{ rooms: [] },
 	];
+
+	it('are one page of a conversation of which staff read only what was reported', async () => {
+		const { admin, asked } = client([{ events: [{ id: 'a', seq: 3 }, { id: 'b', seq: 4 }], only_reported: true }]);
+		const room = admin.board('b').room('~dm-x');
+		// The answer is the same whatever is asked for, so a walk that went on would never end.
+		expect((await all(room.events({ limit: 2 }))).map((e) => e.seq)).toEqual([3, 4]);
+		expect(await room.messages().page()).toMatchObject({ onlyReported: true, next: null });
+		expect(asked).toHaveLength(2);
+		const { admin: other } = client([{ events: [] }]);
+		expect((await other.board('b').room('r').messages().page()).onlyReported).toBe(false);
+	});
 
 	it('are walked item by item, page by page, and only as far as asked', async () => {
 		const all = client(three());

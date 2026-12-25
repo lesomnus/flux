@@ -40,10 +40,56 @@ export interface AdminRoom {
 	readonly closed: boolean;
 	readonly moderation: Moderation | null;
 	/** What comes of the room's policy and the board's. */
-	readonly effective: { readonly write: Policy; readonly react: Policy; readonly moderation: Moderation };
+	readonly effective: { readonly write: Policy; readonly react: Policy; readonly moderation: Moderation; readonly access: RoomAccess };
+	/** Who gets to know anything of the room; null when it follows its board. */
+	readonly access: RoomAccess | null;
+	/** `since_join` when members read from where they joined. */
+	readonly history: History;
+	/** A name to show, `''` when it has none. */
+	readonly title: string;
+	/** For how many people a conversation was opened; null for a room that is none. */
+	readonly direct: number | null;
 	readonly createdAt: string;
 	/** Null when nothing was ever written. */
 	readonly lastActivity: string | null;
+}
+
+/** `open` for whoever reads the board, `members` for the members of the room and staff. */
+export type RoomAccess = 'open' | 'members';
+
+export type History = 'all' | 'since_join';
+
+/** Somebody in a room for members. */
+export interface RoomMember {
+	readonly id: string;
+	/** Null, as `name` is, for who was never here. */
+	readonly kind: 'user' | 'anon' | null;
+	readonly name: string | null;
+	readonly role: MemberRole;
+	readonly joinedAt: string;
+}
+
+export type MemberRole = 'member' | 'owner';
+
+/** Whom to add and to take out, 1000 at most together: participants by id, or `user:` and the site's own id. */
+export interface MemberChange {
+	add?: readonly string[];
+	remove?: readonly string[];
+	/** Of all in `add`. Without it those new are members, and the others keep theirs. */
+	role?: MemberRole;
+}
+
+/** The ids of the participants for whom something changed. */
+export interface MembersChanged {
+	readonly added: readonly string[];
+	readonly removed: readonly string[];
+}
+
+/** A conversation that was found or begun. */
+export interface Conversation {
+	readonly room: string;
+	readonly created: boolean;
+	readonly people: readonly RoomMember[];
 }
 
 /** What to change of a room. What is left out stays, and null goes back to the board's policy. */
@@ -52,6 +98,10 @@ export interface RoomPatch {
 	react?: Policy | null;
 	/** Which messages wait for staff. */
 	moderation?: Moderation | null;
+	/** Not of a conversation, as `history`. */
+	access?: RoomAccess | null;
+	history?: History;
+	title?: string;
 	closed?: boolean;
 }
 
@@ -467,7 +517,9 @@ export type LogEntry =
 	| Logged<'import', { readonly events: number }>
 	| Logged<'delete_room', { readonly headSeq: number }>
 	| Logged<'redact' | 'reject' | 'dismiss', { readonly reason: string }>
-	| Logged<'pin' | 'unpin' | 'approve' | 'export' | 'erase' | 'post' | 'remove_previews' | 'close_poll', null>
+	| Logged<'set_members', MemberChange>
+	| Logged<'open_direct', { readonly people: readonly string[] }>
+	| Logged<'read_direct' | 'pin' | 'unpin' | 'approve' | 'export' | 'erase' | 'post' | 'remove_previews' | 'close_poll', null>
 	| Logged<'set_emoji' | 'delete_emoji', { readonly name: string }>
 	| Logged<'add_filter', { readonly patterns: readonly string[]; readonly action: FilterAction }>
 	| Logged<'delete_filter', { readonly pattern: string }>
