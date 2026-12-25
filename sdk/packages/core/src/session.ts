@@ -186,6 +186,7 @@ export class Sessions {
 						search: w.board.features?.search ?? false,
 						roomList: w.board.features?.room_list ?? false,
 						files: w.board.features?.files ?? false,
+						notifications: w.board.features?.notifications ?? false,
 					},
 					files: w.board.files
 						? { maxBytes: w.board.files.max_bytes, maxCount: w.board.files.max_count, types: w.board.files.types }

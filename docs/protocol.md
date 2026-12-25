@@ -33,7 +33,7 @@ POST /v1/session
   "participant": { "id": "p_...", "kind": "anon" | "user", "name": "...", "roles": [] },
   "can_write": true,
   "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...",
-             "features": { "typing": true, "presence": true, "room_list": false, "search": false, "files": true },
+             "features": { "typing": true, "presence": true, "room_list": false, "search": false, "files": true, "notifications": false },
              "files": { "max_bytes": 10485760, "max_count": 10, "types": ["image/*", "application/pdf"] } } }
 ```
 
@@ -57,6 +57,8 @@ POST /v1/session
   a room allows is in `GET R`.
 - `features.files` says whether messages of the board may carry files, and `files` what
   this participant may attach; it is null when that is nothing. "Files" in section 5.
+- `features.notifications` says whether participants can be told of what they miss.
+  "Notifications" in section 5.
 - `name` names an anonymous participant only. Without it the server makes one from
   the subject (`anon-7f3a`). A participant the site vouches for is named by the
   token's `name` claim, or `user-7f3a`. Names are cut at 80 characters, and lose
@@ -194,6 +196,10 @@ message are the server's summary of those events, current as of the read.
 | `GET /v1/boards/{board}/rooms?mine=1&order=recent\|name&cursor=&limit=` | rooms, below |
 | `GET /v1/boards/{board}/unread?cursor=&limit=` | the caller's rooms with something new in them, below |
 | `GET /v1/boards/{board}/mentions?cursor=&limit=` | the messages that mention the caller, below |
+| `GET /v1/boards/{board}/notifications`, `PUT` | what the caller wants to be told of, below |
+| `GET /v1/boards/{board}/follows?cursor=&limit=` | the rooms the caller follows, below |
+| `GET R/follow`, `PUT` | `{ "following" }`: whether the caller follows the room, below |
+| `POST /v1/boards/{board}/push`, `DELETE` | a browser to push to, or no more, below |
 | `GET R/search?q=&before=&limit=` | the messages of the room with certain words, below |
 | `GET /v1/boards/{board}/search?q=&room=&before=&limit=` | the same over the board, or in the room named |
 
@@ -422,6 +428,74 @@ The messages of the board that mention the caller, the newest first, for as long
 are kept and not redacted. `read` says whether the caller's read position is past it. It
 needs a participant (403).
 
+### Notifications
+
+For who is not looking at the page. Where the board has the feature `notifications`; 403
+elsewhere. All of it needs a participant (403), and one that lasts: an anonymous one of a board
+with the anonymity `session` gets 403. Only `DELETE .../push` is for every session, a reader's too, and on every board.
+
+A participant is told of a message of somebody else that
+
+| `reason` | |
+| --- | --- |
+| `mention` | mentions them |
+| `reply` | has a message of theirs as its `reply_to` or its `thread` |
+| `follow` | is in a room they follow |
+
+and of nothing else: no reactions, edits or pins. Never of one that waits, is hidden or is
+redacted, nor in a room they are banned from.
+
+```
+GET /v1/boards/demo/notifications
+{ "level": "off" | "mentions" | "all", "default": "all", "auto_follow": false,
+  "push": { "key": "BNcRd..." } }
+```
+
+- `level` is what they are told of: nothing, mentions and replies, or also the rooms they follow.
+  `PUT` with `{ "level": "mentions" }` changes it, and `{ "level": null }` goes back to the
+  board's `default`. Both answer what `GET` does.
+- `push.key` is the `applicationServerKey` for `PushManager.subscribe`, in base64url. It is of the
+  tenant: the same on all of its boards, and never that of another tenant. `push` is null when the
+  server sends no push messages; the rest works, for the site's webhooks (section 9).
+- `PUT R/follow` with `{ "following": true }` follows a room, which need not exist yet, and
+  `false` stops. A participant follows 1000 rooms of a board at most (`too_large`). With
+  `auto_follow` whoever writes a message in a room follows it from then on, unless they stopped
+  following it before.
+- `GET .../follows` answers `{ "follows": [ { "room": "post-1", "since": "..." } ], "next" }` by name.
+
+**Several become one.** A participant hears of a room once some time after the first
+message (a minute, or as the board says), with all that came until then. As long as they do
+not read the room, the next comes 10 minutes after that at the earliest, with what is new since. What they have read by then does
+not count, and there is none when nothing is left, or when a socket of theirs is subscribed
+to the room at that moment. There are 20 a day on a board at most. All of this is approximate:
+[limits.md](limits.md).
+
+```
+POST /v1/boards/demo/push
+{ "endpoint": "https://fcm.googleapis.com/...", "keys": { "p256dh": "...", "auth": "..." } }
+
+200
+{ "subscribed": true }
+```
+
+The body is a browser's `PushSubscription` as JSON. The same `endpoint` again is no second one, and belongs to
+whoever registered it last: register it again after signing in or out, and whenever a
+page is opened, as browsers replace theirs now and then. A participant has 10 on a board; one more takes the place of
+the one registered longest ago. An endpoint of a push service that the server does not
+know is `invalid`. `DELETE` with `{ "endpoint" }` removes it, whoever it belongs to, as after signing out, and answers
+`{ "subscribed": false }`, also when it was not there.
+
+A push message is encrypted to the browser (RFC 8291) and has this JSON:
+
+```json
+{ "v": 1, "board": "demo", "room": "post-1", "event": "0199c3f4-...", "seq": 42,
+  "reason": "mention" | "reply" | "follow", "count": 3, "from": "Ann", "text": "Did you ..." }
+```
+
+`event` is the latest message of the strongest reason, in the order of the table above, and `count`
+how many messages there are, 200 at most. `from` and `text`, the first 200 characters, are there only
+when the board says so. A client ignores a `v` it does not know. It may be lost, come late, by a day at most, or come twice.
+
 ### Search
 
 ```
@@ -529,7 +603,7 @@ missed it learns from its next refusal.
 subscribed to the room or not; one that is gets the message as an `event` as well. They
 may be lost like any frame: `GET R`, `unread` and `mentions` have what they said. A `read`
 may come late, so a client keeps the higher `read_seq`. No other way of telling somebody
-who is not there exists here: flux sends no mail and no push messages.
+who is not there is on the socket: that is what "Notifications" in section 5 is for.
 
 `typing` and `presence` are not stored and may be lost. `presence.count` is how
 many sockets are subscribed to the room, as counted by the process the client is
@@ -818,6 +892,8 @@ URL is `https`. `PATCH` takes any of `url`, `secret`, `kinds` and `disabled`. A 
 | `ban.created` | staff banned or muted somebody. One for the whole tenant is only told to webhooks without a board | `ban` |
 | `room.closed` | staff closed a room | `room` |
 | `room.deleted` | staff deleted a room | |
+| `notify` | a participant that the site vouched for is told of messages they missed, as in "Notifications" of section 5 | `participant`, `reason`, `count`, `event` |
+| `notify.digest` | once a day for each such participant with unread mentions and replies | `participant`, `count`, `items` |
 | `webhook.test` | staff asked for it; not for `kinds` | |
 
 flux sends a `POST` with this JSON, where `board` and `room` may be null:
@@ -826,6 +902,27 @@ flux sends a `POST` with this JSON, where `board` and `room` may be null:
 { "id": "7b0c...", "kind": "message.created", "at": "...", "tenant": "acme",
   "board": "acme-blog", "room": "post-1", "data": { "event": { ... } } }
 ```
+
+`notify` and `notify.digest` are for a site to send mail or push messages to its app:
+
+```json
+{ "kind": "notify", "board": "acme-blog", "room": "post-1", "data": {
+  "participant": { "id": "p_...", "user": "42", "name": "Ann" },
+  "reason": "reply", "count": 3, "event": { ... } } }
+{ "kind": "notify.digest", "board": "acme-blog", "room": null, "data": {
+  "participant": { "id": "p_...", "user": "42", "name": "Ann" }, "count": 25,
+  "items": [ { "room": "post-1", "reason": "mention", "event": { ... } } ] } }
+```
+
+- `user` is the site's own id of them. There are none for anonymous participants, nor for a
+  user who was only mentioned, and never wrote, followed or chose a `level`: flux does not know
+  whose id that is.
+- They are for boards with the feature `notifications`, and only for who wants them: a `level`
+  of `off` ends both. `notify` is the same notification that a browser gets, by the same rules
+  and out of the same 20 a day.
+- A digest has mentions and replies only, at the hour the board says, in UTC. It leaves out what was read, and each message is in one digest at most.
+  `items` are the latest 20 and `count` how many there are. It is not told whether
+  `notify` told of them before.
 
 | header | |
 | --- | --- |
@@ -932,8 +1029,8 @@ POST T/bans
   "first_seen": "...", "last_seen": "..." }
 ```
 
-`user` is the site's own id of a participant it vouched for. Those who only read are
-not known. `{participant}` in a path is an id, or `user:` and the site's own id of a user,
+`user` is the site's own id of a participant it vouched for. Those who only read, and
+asked for no notifications, are not known. `{participant}` in a path is an id, or `user:` and the site's own id of a user,
 path-escaped: `T/participants/user:42/export`.
 
 - `GET T/participants?id=|user=&name=&kind=anon|user`. `name` is a prefix, in any case,
@@ -963,6 +1060,9 @@ For a visitor who asks for what a site has of them, or wants it gone.
 { "kind": "file", "board": "...", "room": "...", "file": { "id": "5b1e...", "name": "cat.png", ... }, "at": "..." }
 { "kind": "read", "board": "...", "room": "...", "read_seq": 40, "at": "..." }
 { "kind": "mention", "board": "...", "room": "...", "event_id": "0199c3f4-...", "seq": 12, "at": "..." }
+{ "kind": "notifications", "board": "...", "level": "mentions", "at": "..." }
+{ "kind": "follow", "board": "...", "room": "...", "following": true, "at": "..." }
+{ "kind": "push", "board": "...", "service": "fcm.googleapis.com", "at": "...", "seen_at": "..." }
 { "kind": "report", "board": "...", "room": "...", "event_id": "...", "reason": "...", "at": "...", "resolved_at": null }
 { "kind": "end", "lines": 1234 }
 ```
@@ -979,6 +1079,9 @@ For a visitor who asks for what a site has of them, or wants it gone.
 - `mention` names a message by somebody else that mentions them, without its text, which
   is not theirs. Bans and grants are those in force, and bans include mutes with the
   reasons that staff gave: read it before you hand it on.
+- `push` is a browser that push messages go to, by the host of its push service: the
+  rest of the endpoint is what lets somebody send there. `follow` with `following: false` is a room they
+  stopped following.
 - For one of whom nothing is known, only the first line and the last come.
 - What is not in it: the log of what staff did, and in which events of others the
   participant is mentioned, replied to or quoted beyond the `mention` lines.
@@ -997,7 +1100,7 @@ again after that is harmless, and erases what was written since.
   staff with the `content` `{ "reason": "erased" }`, so counts and open pages follow, and the text goes
   as with any redaction. Everything they wrote, their own redactions and pins included,
   gets the sender `{ "id": "erased", "name": "erased" }` with the `kind` it had.
-- Their read positions, mentions, reports, waiting messages, uploads and the participant itself are
+- Their read positions, mentions, reports, follows, browsers to push to, the level they chose, waiting messages, uploads and the participant itself are
   deleted. The bytes of files, sent or not, go within a minute. The same user or visitor who writes again is somebody new to flux, under the same id, which is
   derived: nothing of before is theirs.
 - **What stays**: replies to them and quotes of them, which others wrote, with the names
@@ -1021,7 +1124,7 @@ again after that is harmless, and erases what was written since.
 
 A `room` has the fields of a room above, but for `effective`. Files are listed by the events that
 carry them, with a `url` as in the export of a participant; the bytes are not in it. It is no snapshot: what is
-written while it runs may be in it or not. Not in it are read positions, mentions,
+written while it runs may be in it or not. Not in it are read positions, mentions, follows, browsers to push to,
 reports, messages that wait, blocklists, webhooks, usage, analytics and the staff log. There is no
 going on from the middle: one that broke off is started over.
 

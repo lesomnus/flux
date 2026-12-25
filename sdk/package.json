@@ -10,9 +10,9 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "tsc -b packages/core packages/react packages/admin packages/server packages/elements && npm run bundle -w @lesomnus/flux-elements",
-    "build:examples": "npm run build -w flux-example-comments -w flux-example-chat -w flux-example-vue -w flux-example-svelte",
-    "typecheck": "tsc -b packages/core packages/react packages/admin packages/server packages/elements && tsc -p tsconfig.check.json",
+    "build": "tsc -b packages/core packages/react packages/admin packages/server packages/push packages/elements && npm run bundle -w @lesomnus/flux-elements",
+    "build:examples": "npm run build -w flux-example-comments -w flux-example-chat -w flux-example-vue -w flux-example-svelte -w flux-example-push",
+    "typecheck": "tsc -b packages/core packages/react packages/admin packages/server packages/push packages/elements && tsc -p tsconfig.check.json",
     "test": "vitest run",
     "test:real": "scripts/test-real.sh",
     "fake": "node packages/testing/src/cli.ts",

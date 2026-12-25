@@ -83,6 +83,8 @@ What is there, beside rooms, threads, reactions, edits, pins, mentions and unrea
   turns them on.
 - **Webhooks**, and **personal data**: export and erasure of a person, export and removal of
   a tenant ([the protocol](docs/protocol.md#personal-data)).
+- **Notifications** for who is not looking: push messages in the browser, webhooks and a daily
+  digest ([docs/notifications.md](docs/notifications.md)). Off until a board turns them on.
 - **Numbers**: [docs/bench.md](docs/bench.md) has what one server does and where it stops, on
   a shared arm64 board.
 - **Security**: [docs/security.md](docs/security.md) has a review of the code, what it left

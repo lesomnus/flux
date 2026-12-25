@@ -16,6 +16,7 @@ import (
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/files"
 	"github.com/lesomnus/flux/msg/metrics"
+	"github.com/lesomnus/flux/msg/push"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 	"github.com/lesomnus/flux/msg/webhook"
@@ -50,6 +51,9 @@ type Config struct {
 	Search Searcher
 	// Files is where what messages carry is kept. Without it no board takes files.
 	Files *files.Service
+	// Push tells participants of what they miss. Somebody has to run it for anything to
+	// be told.
+	Push *push.Service
 }
 
 // Server is the handler of the whole protocol. Close it with [Server.Shutdown].
@@ -61,6 +65,7 @@ type Server struct {
 	metrics *serverMetrics
 	outbox  *outbox
 	pages   *pages
+	present *present
 	started time.Time
 }
 
@@ -77,6 +82,9 @@ func New(c Config) *Server {
 	if c.Webhooks == nil {
 		c.Webhooks = webhook.New(webhook.Config{Store: c.Store, Log: c.Log})
 	}
+	if c.Push == nil {
+		c.Push = push.New(push.Config{Store: c.Store, Directory: c.Directory, Log: c.Log})
+	}
 	if c.Search == nil {
 		c.Search = c.Store
 	}
@@ -86,6 +94,8 @@ func New(c Config) *Server {
 	}
 	s.pages = newPages()
 	s.outbox = newOutbox(s.publishStored)
+	s.present = newPresent(s.hub)
+	c.Push.Use(push.Ways{Present: s.present.ask, Link: s.exportLinks(context.Background())})
 	c.Store.OnStored(s.stored)
 	s.observe(c.Metrics)
 	c.Bus.OnGap(func(subject string) {
@@ -109,6 +119,7 @@ func New(c Config) *Server {
 	s.readRoutes()
 	s.searchRoutes()
 	s.fileRoutes()
+	s.notifyRoutes()
 	s.adminRoutes()
 	return s
 }
@@ -116,6 +127,7 @@ func New(c Config) *Server {
 // Shutdown says goodbye to every socket and waits for them to close. Requests are
 // the business of the [http.Server], and [Server.Flush] comes after them.
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.present.close()
 	return s.hub.shutdown(ctx)
 }
 

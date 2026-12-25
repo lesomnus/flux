@@ -89,6 +89,7 @@ message DirectoryBoard {
   string restricted = 17;
   // The tenant's, as DirectoryTenant has it.
   bool webhooks = 18;
+  DirectoryNotifications notifications = 19;
 }
 
 // Rates as `120/m:20`, or `off`. Empty is for the message server's default.
@@ -122,6 +123,20 @@ message DirectoryFeatures {
   bool room_list = 3;
   bool files = 4;
   bool search = 5;
+  bool notifications = 6;
+}
+
+// How participants are told of what they miss, where the feature is on. 0 and empty are
+// for the message server's defaults, but for the hour.
+message DirectoryNotifications {
+  // off, mentions, all
+  string level = 1;
+  bool auto_follow = 2;
+  uint32 window_seconds = 3;
+  uint32 pause_seconds = 4;
+  uint32 daily = 5;
+  bool snippet = 6;
+  uint32 digest_hour = 7;
 }
 
 // What messages may carry, where the feature is on. 0 and empty are for the message
