@@ -126,9 +126,11 @@ type SearchQuery struct {
 	Room  string
 	// Participant is who wrote it, when not empty.
 	Participant string
-	Query       *search.Query
-	Cursor      string
-	Limit       int
+	// Reader is who asks. Rooms that are not for them have nothing to be found.
+	Reader Reader
+	Query  *search.Query
+	Cursor string
+	Limit  int
 }
 
 // Found is a message that a search found.
@@ -185,6 +187,11 @@ func (s *Store) Search(ctx context.Context, sq SearchQuery) (*SearchPage, error)
 		room = r.ID
 	}
 
+	// Those hidden are not to be told by where a page ends, either.
+	private, err := s.hasPrivate(ctx, sq.Tenant, sq.Board, sq.Reader)
+	if err != nil {
+		return nil, err
+	}
 	select {
 	case s.searches <- struct{}{}:
 		defer func() { <-s.searches }()
@@ -205,9 +212,9 @@ func (s *Store) Search(ctx context.Context, sq SearchQuery) (*SearchPage, error)
 		)
 		err := s.bounded(ctx, func(tx pgx.Tx) (err error) {
 			if recent {
-				keys, end, older, err = searchLatest(ctx, tx, &sq, s.searchRecent, boards[0], room, from, want)
+				keys, end, older, err = searchLatest(ctx, tx, &sq, private, s.searchRecent, boards[0], room, from, want)
 			} else {
-				keys, err = searchIndex(ctx, tx, &sq, boards, room, from, want)
+				keys, err = searchIndex(ctx, tx, &sq, private, boards, room, from, want)
 				end = len(keys) < want
 			}
 			if err != nil {
@@ -329,7 +336,7 @@ func collectKeys(ctx context.Context, tx pgx.Tx, sql string, q *query, each func
 
 // searchLatest looks at the next messages, as many as the window. With end it got through
 // them, and the last key is where when there may be older ones.
-func searchLatest(ctx context.Context, tx pgx.Tx, sq *SearchQuery, window int, board int32, room int64, from *searchKey, limit int) (keys []searchKey, end, older bool, err error) {
+func searchLatest(ctx context.Context, tx pgx.Tx, sq *SearchQuery, private bool, window int, board int32, room int64, from *searchKey, limit int) (keys []searchKey, end, older bool, err error) {
 	q := &query{}
 	var where, order string
 	if room != 0 {
@@ -340,6 +347,10 @@ func searchLatest(ctx context.Context, tx pgx.Tx, sq *SearchQuery, window int, b
 	if from != nil {
 		where += olderThan(q, room, from)
 	}
+	seen := ``
+	if private {
+		seen = q.seen(sq.Reader)
+	}
 	var last int64
 	// The one that ends the window is told as well, whatever it says.
 	keys, err = collectKeys(ctx, tx, `
@@ -347,10 +358,15 @@ func searchLatest(ctx context.Context, tx pgx.Tx, sq *SearchQuery, window int, b
 			SELECT *, row_number() OVER (ORDER BY `+order+`) AS n FROM (
 				SELECT * FROM search_messages WHERE `+where+` ORDER BY `+order+` LIMIT `+q.arg(window)+`
 			) m
-		) m WHERE grams @@ `+q.arg(strings.Join(sq.needles(), " & "))+`::tsquery OR n = `+q.arg(window)+`
+		) m WHERE grams @@ `+q.arg(strings.Join(sq.needles(), " & "))+`::tsquery`+seen+` OR n = `+q.arg(window)+`
 		ORDER BY n LIMIT `+q.arg(limit), q, func(n int64) { last = n })
 	older = last == int64(window)
 	return keys, older || len(keys) < limit, older, err
+}
+
+// seen is [query.visible] of the messages m of the index.
+func (q *query) seen(who Reader) string {
+	return ` AND EXISTS (SELECT 1 FROM rooms r WHERE r.id = m.room_id AND ` + q.visible(who, "r", "m.seq") + `)`
 }
 
 func olderThan(q *query, room int64, k *searchKey) string {
@@ -361,7 +377,7 @@ func olderThan(q *query, room int64, k *searchKey) string {
 }
 
 // searchIndex finds the next places that have all the needles.
-func searchIndex(ctx context.Context, tx pgx.Tx, sq *SearchQuery, boards []int32, room int64, from *searchKey, limit int) ([]searchKey, error) {
+func searchIndex(ctx context.Context, tx pgx.Tx, sq *SearchQuery, private bool, boards []int32, room int64, from *searchKey, limit int) ([]searchKey, error) {
 	q := &query{}
 	var in []string
 	for _, b := range boards {
@@ -375,7 +391,10 @@ func searchIndex(ctx context.Context, tx pgx.Tx, sq *SearchQuery, boards []int32
 	if from != nil {
 		where += olderThan(q, room, from)
 	}
-	source := `search_messages`
+	if private {
+		where += q.seen(sq.Reader)
+	}
+	source := `search_messages m`
 	if sq.Participant != "" {
 		// By the index on senders, which bitmaps do not get in the way of then: that of
 		// the words has all that anybody wrote.
@@ -398,14 +417,15 @@ func readFound(ctx context.Context, tx pgx.Tx, sq *SearchQuery, keys []searchKey
 	for i, k := range keys {
 		rooms[i], seqs[i] = k.room, k.seq
 	}
+	q := &query{args: []any{sq.Tenant, rooms, seqs}}
 	rows, err := tx.Query(ctx, `
 		SELECT placed_board, placed_room, placed_id, `+eventColumns+` FROM (
 			SELECT e.*, k.n AS placed_n, r.board AS placed_board, r.key AS placed_room, r.id AS placed_id
 			FROM unnest($2::bigint[], $3::bigint[]) WITH ORDINALITY AS k (room_id, seq, n)
 			JOIN events e ON e.room_id = k.room_id AND e.seq = k.seq
 			JOIN rooms r ON r.id = k.room_id AND r.tenant = $1
-			WHERE NOT e.redacted AND NOT e.held
-		) AS events ORDER BY placed_n`, sq.Tenant, rooms, seqs)
+			WHERE NOT e.redacted AND NOT e.held AND `+q.visible(sq.Reader, "r", "e.seq")+`
+		) AS events ORDER BY placed_n`, q.args...)
 	if err != nil {
 		return nil, err
 	}

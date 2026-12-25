@@ -173,6 +173,9 @@ boards:
       max_count: 10          # in one message
       types: ["image/*", "audio/*", "video/*", "application/pdf", "text/plain"]
       upload: users          # writers, or anyone: who, of those who may write
+    access: open             # members: rooms are for their members unless they say. private-rooms.md
+    member_rooms: { create: off, max: 20 } # who makes rooms for members: anyone, users or writers
+    direct: { from: off, anonymous: false, max_people: 8, staff: reported } # direct messages: users, shared or staff
     content:                 # content.md says what comes of these
       format: plain          # or markdown: what clients take bodies for
       images: false          # markdown shows images by their URL
@@ -217,7 +220,7 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
   `operators` and `staff` count, and its boards and keys do not exist. An operator there
   sees every tenant.
 - What a control plane does not know of a board, one of an earlier version, is the default:
-  the rates above, no `room_list`, and no `moderation`.
+  the rates above, no `room_list`, no `moderation`, and no [private rooms](private-rooms.md).
 - A board there has its `features`, `files` and `search` among them, and the rules for its
   files, `maxBytes`, `maxCount`, `types` and `upload`, where what is absent is the
   default. Files take a store here as well, `FLUX_FILES`.
@@ -294,7 +297,7 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_send_seconds` | histogram: from a checked session to the event stored, HTTP and sockets alike |
 | `flux_page_seconds` | histogram: to answer a `GET` of the events of a room |
 | `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
-| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search`, `restricted` (a board that takes no writes for now, not a rate) |
+| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search`, `members`, `restricted` (a board that takes no writes for now, not a rate) |
 | `flux_searches_total{result}` | `found`, `nothing`, `left` when the client did not wait, or the code of the refusal: `unavailable` are those that took too long |
 | `flux_search_seconds` | histogram: how long they took, those that were stopped included |
 | `flux_search_filled_total` | messages of before that this server added to the search index |
@@ -307,6 +310,9 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_held_decided_total{result}` | `approved`, `rejected`, `withdrawn` by the sender, and `restored` after being hidden |
 | `flux_filter_hits_total{action}` | sends that a blocklist had a say in: `reject`, `hold`, `mask`; one for each send, the strongest |
 | `flux_reports_total` | reports made |
+| `flux_member_changes_total{change}` | `created` rooms, `direct` conversations begun, participants that `joined` or `left`, `blocked`, `unblocked` |
+| `flux_not_member_total` | calls and frames refused since the room is for its members |
+| `flux_subscriptions_ended_total` | subscriptions that flux ended for the same reason |
 | `flux_polls_total{what}` | `created`, `voted`, `closed` by somebody |
 | `flux_system_messages_total` | messages that backends of sites posted |
 | `flux_preview_pages_total{result}` | links looked at: `found`, `nothing`, `failed`, `remembered`, `blocked` by the words of the board, `delayed` for the sake of the host |

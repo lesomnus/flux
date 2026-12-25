@@ -96,7 +96,7 @@ func (s *Server) adminApprove(ctx context.Context, c *staffCall) (any, error) {
 			return nil, err
 		}
 		s.metrics.decided.Inc("approved")
-		s.linkFiles(k.Board, s.isPublic(ctx, k.Board), e)
+		s.linkFiles(k.Board, s.isPublic(ctx, k), e)
 		s.notify(ctx, k, e)
 		return e, nil
 	})

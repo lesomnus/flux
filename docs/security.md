@@ -41,6 +41,9 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
 
 ## What is left as it is
 
+- **Messages are not end-to-end encrypted**, direct ones neither: the operator, exports, webhooks and
+  backups have them as text. What staff see of them is a setting ([private-rooms.md](private-rooms.md)).
+- **Somebody let in to a private room by their user token** stays until their session ends.
 - **A file can be replaced for 15 minutes** by its sender, with a bucket: also after staff
   approved the message. The upload link is the bucket's and cannot be taken back. With a
   directory it ends with the message.

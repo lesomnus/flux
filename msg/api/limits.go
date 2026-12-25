@@ -40,6 +40,7 @@ type limiters struct {
 	searches     *ratelimit.Limiter[participantKey]
 	searchers    *ratelimit.Limiter[netip.Prefix]
 	files        *ratelimit.Limiter[participantKey]
+	changes      *ratelimit.Limiter[participantKey]
 
 	hintProxy sync.Once
 }
@@ -57,6 +58,7 @@ func newLimiters() *limiters {
 		searches:     ratelimit.New[participantKey](maxBuckets),
 		searchers:    ratelimit.New[netip.Prefix](maxBuckets),
 		files:        ratelimit.New[participantKey](maxBuckets),
+		changes:      ratelimit.New[participantKey](maxBuckets),
 	}
 }
 

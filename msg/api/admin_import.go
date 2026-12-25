@@ -30,9 +30,11 @@ const (
 
 // importedLine is a line of an export, as far as an import reads it.
 type importedLine struct {
-	Kind        string `json:"kind"`
-	Board       string `json:"board"`
-	Room        string `json:"room"`
+	Kind  string `json:"kind"`
+	Board string `json:"board"`
+	Room  string `json:"room"`
+	// Access is of a line `room`.
+	Access      directory.RoomAccess `json:"access"`
 	Participant struct {
 		ID   string       `json:"id"`
 		Kind session.Kind `json:"kind"`
@@ -82,7 +84,7 @@ func (s *Server) adminImport(ctx context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	events, err := readImport(tenant, raw)
+	events, private, err := readImport(tenant, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +100,7 @@ func (s *Server) adminImport(ctx context.Context, c *staffCall) (any, error) {
 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), importTimeout)
 	defer cancel()
-	out, err := s.Store.Import(ctx, k, events, c.caller.String())
+	out, err := s.Store.Import(ctx, k, events, private || strings.HasPrefix(k.Room, ownNames), c.caller.String())
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +117,7 @@ func atLine(n int, err error) error {
 	return err
 }
 
-func readImport(tenant *directory.Tenant, raw []byte) ([]store.ImportEvent, error) {
+func readImport(tenant *directory.Tenant, raw []byte) (_ []store.ImportEvent, private bool, _ error) {
 	type numbered struct {
 		n int
 		importedLine
@@ -132,32 +134,34 @@ func readImport(tenant *directory.Tenant, raw []byte) ([]store.ImportEvent, erro
 			continue
 		}
 		if n > maxImportLines {
-			return nil, refuse("too_large", "over 1000 lines")
+			return nil, false, refuse("too_large", "over 1000 lines")
 		}
 		var l importedLine
 		if err := unmarshal(text, &l); err != nil {
-			return nil, atLine(n, err)
+			return nil, false, atLine(n, err)
 		}
 		switch l.Kind {
 		case "participant":
 			if p := l.Participant; p.Kind == session.KindUser && p.User != "" {
 				if err := checkUser(p.User); err != nil {
-					return nil, atLine(n, err)
+					return nil, false, atLine(n, err)
 				}
 				in.users[p.ID] = p.User
 			}
 		case "event":
 			if place != nil && (place.Board != l.Board || place.Room != l.Room) {
-				return nil, atLine(n, refuse("invalid", "events of more than one room"))
+				return nil, false, atLine(n, refuse("invalid", "events of more than one room"))
 			}
 			place = &l
 			if staysBehind(&l) {
 				continue
 			}
 			lines = append(lines, numbered{n, l})
-		case "export", "room", "ban", "grant", "end":
+		case "room":
+			private = private || l.Access == directory.RoomMembers
+		case "export", "member", "block", "ban", "grant", "end":
 		default:
-			return nil, atLine(n, refuse("invalid", "kind is not one of an export"))
+			return nil, false, atLine(n, refuse("invalid", "kind is not one of an export"))
 		}
 	}
 	// Once all are read, since the participants may come after.
@@ -165,12 +169,12 @@ func readImport(tenant *directory.Tenant, raw []byte) ([]store.ImportEvent, erro
 	for i := range lines {
 		e, err := in.event(&lines[i].importedLine)
 		if err != nil {
-			return nil, atLine(lines[i].n, err)
+			return nil, false, atLine(lines[i].n, err)
 		}
 		e.Line = lines[i].n
 		events[i] = e
 	}
-	return events, nil
+	return events, private, nil
 }
 
 func checkUser(user string) error {

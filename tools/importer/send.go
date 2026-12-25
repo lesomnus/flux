@@ -100,7 +100,11 @@ func (t *Target) Import(ctx context.Context, room string, lines [][]byte) (Resul
 }
 
 func (t *Target) call(ctx context.Context, method, room, path, kind string, body []byte, out any) error {
-	to := strings.TrimRight(t.URL, "/") + "/v1/admin/boards/" + url.PathEscape(t.Board) + "/rooms/" + url.PathEscape(room) + path
+	return t.callBoard(ctx, method, "/rooms/"+url.PathEscape(room)+path, kind, body, out)
+}
+
+func (t *Target) callBoard(ctx context.Context, method, path, kind string, body []byte, out any) error {
+	to := strings.TrimRight(t.URL, "/") + "/v1/admin/boards/" + url.PathEscape(t.Board) + path
 	wait := t.Wait
 	if wait == 0 {
 		wait = time.Second
@@ -117,6 +121,16 @@ func (t *Target) call(ctx context.Context, method, room, path, kind string, body
 		}
 		wait *= 2
 	}
+}
+
+// refusal is an answer that is not 200.
+type refusal struct {
+	status        int
+	code, message string
+}
+
+func (r *refusal) Error() string {
+	return strings.TrimSpace(fmt.Sprintf("flux answers %d %s: %s", r.status, r.code, r.message))
 }
 
 // once makes a call. It is worth another try when the duration, which the server may ask
@@ -150,7 +164,7 @@ func (t *Target) once(ctx context.Context, method, to, kind string, body []byte,
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(raw, &e)
-	err = errors.New(strings.TrimSpace(fmt.Sprintf("flux answers %d %s: %s", res.StatusCode, e.Error.Code, e.Error.Message)))
+	err = &refusal{res.StatusCode, e.Error.Code, e.Error.Message}
 	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500 {
 		after, _ := strconv.Atoi(res.Header.Get("Retry-After"))
 		return time.Duration(max(after, 0)) * time.Second, err

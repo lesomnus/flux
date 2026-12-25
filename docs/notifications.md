@@ -9,11 +9,12 @@ It is off until the board has the feature `notifications`.
 ## Who is told, and of what
 
 Somebody is told of a message of somebody else that mentions them, that answers a message
-of theirs, or that is in a room they follow. Nobody is told of
+of theirs, that is in a direct message of theirs, or that is in a room they follow. Nobody is told of
 
 - what they did themselves, reactions, edits and pins;
 - a message that waits for staff, was hidden or was removed. One that staff show again after it was hidden is
   not told of anew;
+- a room for members that they are not in, or are in only by their user token ([private-rooms.md](private-rooms.md));
 - a room that they have open. That is known from the socket of the page, so on a page of comments without
   `live` somebody who is reading may be told all the same;
 - what they read before the notification was due.
@@ -21,7 +22,7 @@ of theirs, or that is in a room they follow. Nobody is told of
 A room is told of once, a minute after the first message, with the number of messages; then not
 again for 10 minutes unless they read the room meanwhile. Nobody gets more than 20 a day of a board.
 
-Each person chooses `off`, `mentions` (mentions and replies) or `all` (also the rooms they follow), and
+Each person chooses `off`, `mentions` (mentions, replies and direct messages) or `all` (also the rooms they follow), and
 follows or stops following each room. That needs somebody who stays the same: it
 does not work for anonymous visitors of a board whose `anonymity` is `session`.
 

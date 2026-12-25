@@ -100,7 +100,7 @@ func (s *Server) publishStored(k store.RoomKey, e *store.Event) {
 	defer cancel()
 	e.ConcealVote("", false) // its sender has the answer
 	if len(e.Files) > 0 {
-		s.linkFiles(k.Board, s.isPublic(ctx, k.Board), e)
+		s.linkFiles(k.Board, s.isPublic(ctx, k), e)
 	}
 	if err := s.hub.publishEvent(ctx, k, e); err != nil {
 		// It is stored, so it was sent. Subscribers find it by the gap.
@@ -108,6 +108,11 @@ func (s *Server) publishStored(k store.RoomKey, e *store.Event) {
 	}
 	s.Push.Stored(k, e)
 	if len(e.Mentions) > 0 && !e.Silent {
-		s.hub.tellPeople(ctx, k, e.Mentions, mentionFrame{Op: "mention", Board: k.Board, Room: k.Room, Event: e})
+		to, err := s.insiders(ctx, k, e.Mentions)
+		if err != nil {
+			s.Log.Warn("participants not told", "error", err)
+		} else if len(to) > 0 {
+			s.hub.tellPeople(ctx, k, to, mentionFrame{Op: "mention", Board: k.Board, Room: k.Room, Event: e})
+		}
 	}
 }

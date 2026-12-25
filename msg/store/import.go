@@ -50,14 +50,15 @@ type importedState struct {
 // none. Those whose id is in the room are left out. The room ends up as if they had been
 // sent, but for what a send does to the world outside of it: no mention is listed, nobody
 // has read anything, no usage is counted, and [Store.OnStored] does not hear of it.
-func (s *Store) Import(ctx context.Context, k RoomKey, events []ImportEvent, actor string) (Imported, error) {
+// With private a room that is made for it is for members, and has none.
+func (s *Store) Import(ctx context.Context, k RoomKey, events []ImportEvent, private bool, actor string) (Imported, error) {
 	searched, err := s.searchedBoard(ctx, k.Tenant, k.Board)
 	if err != nil {
 		return Imported{}, err
 	}
 	var out Imported
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
-		out, err = importEvents(ctx, tx, k, events, searched.id, actor)
+		out, err = importEvents(ctx, tx, k, events, private, searched.id, actor)
 		return err
 	})
 	var pg *pgconn.PgError
@@ -74,9 +75,9 @@ func (s *Store) Import(ctx context.Context, k RoomKey, events []ImportEvent, act
 	return out, nil
 }
 
-func importEvents(ctx context.Context, tx pgx.Tx, k RoomKey, events []ImportEvent, board int32, actor string) (out Imported, err error) {
-	if _, err := tx.Exec(ctx, `INSERT INTO rooms (tenant, board, key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-		k.Tenant, k.Board, k.Room); err != nil {
+func importEvents(ctx context.Context, tx pgx.Tx, k RoomKey, events []ImportEvent, private bool, board int32, actor string) (out Imported, err error) {
+	if _, err := tx.Exec(ctx, `INSERT INTO rooms (tenant, board, key, access)
+		VALUES ($1, $2, $3, CASE WHEN $4 THEN 'members' END) ON CONFLICT DO NOTHING`, k.Tenant, k.Board, k.Room, private); err != nil {
 		return out, err
 	}
 	// The room before its events, as a send does. Sends wait until this is over.

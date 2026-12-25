@@ -96,7 +96,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | messages of a room (`messages`) | | counted with each send, redaction and sweep, under the lock of the room | exact, but for what a server of the version before 0003 took in after the first new one had updated the database: those messages are missing from it for good, and nothing counts again. A cache on a public board may add its 2 s |
 | rooms of one `counts` | 100 | each call | exact. With long names the URL gets long, and a proxy may refuse it before flux does: many take 8 KB |
 | `unread` | | from the seqs, on reading | never less than the unread messages. Reactions, edits, redactions, the reader's own events and what retention or a redaction took out of the middle count as well |
-| rooms of a participant | | on each `mine` and `unread` | reads all rooms the participant is in: 4 ms for 400. A position is kept for as long as the room, and nobody can leave a room |
+| rooms of a participant | | on each `mine` and `unread` | reads all rooms the participant is in: 4 ms for 400. A position is kept for as long as the room, and only a room for members can be left |
 | who is in a room | from the first message or `read` | on sends, remembered 1 h | a reaction does not count. A position that a first message made is at that message, so what came before is not unread |
 | `features.room_list` | off | | reads all rooms of the board for `order=recent`: up to 0.2 s for 100,000, and without a session on a public board. Meant for boards with channels, not for one with a room for each post |
 | pins of a room | 10 | before the pin, without a lock | those who pin at the same moment can each add one more. `GET R` has all of them in full, so 10 of the largest are 800 KB |
@@ -195,6 +195,25 @@ checked, by whom, and how far the real number can be from the stated one.
 | `live` comments, `hold` | after more than 2000 events missed, only those of the newest page of 50 are known | on reconnecting | the others show on a reload, and the counts of comments on the page may be off until then. The same for more than 50 events between the first read and the opening of the socket |
 | the tags: what a screen reader is told | every 5 s at most, up to 3 messages in full | in the browser | of more only how many they are |
 | SDK: a mute made, or a role given, between the first read of a room and the opening of the socket | | not checked | not shown until the room is read again or a write is refused. The server refuses the write in any case |
+| who is in a room | remembered 30 s | each server, on each call on a room for members | in effect at once on the server that made the change and on those that hear it over the bus. One that does not hear notices up to 30 s later |
+| ending subscriptions of the removed | at once, and every minute | each server, for its sockets | an event published in the moment of the removal may still arrive. A server that did not hear of it ends them a minute and a half later at most; until then they hear the room. The look each minute is one or two queries for each room with sockets, one after another |
+| `access` of a room | remembered 10 s, as `room policy` above | the same | the same. Making a room private does not call back what browsers and CDNs have: 2 s |
+| `access` of a board | with the directory | at each call; sockets each minute | sockets in rooms that were open hear them for up to a minute more |
+| `rooms` of a user token | 50 names, 2048 bytes | when the session is opened | exact. **Good until the session ends**, 1 h by default, whatever the site says meanwhile. No `mention` frames for those who are in a room only by it |
+| notifications of private rooms | | when one is made | only to members by a row, not to those let in by a token. What waits for somebody who is removed is dropped; a push message that is being sent in that moment still arrives |
+| importing rooms for members | | | a line `room` with `access` null, of a board that was `access: members`, does not say that the room was private: set the board here to the same first. `flux import` takes a room with members for private in any case |
+| links to files of a room for members | 30 min to 1 h | by the signature | work until then for whoever has one, removed or not |
+| members of a room | 10,000 | when some are added, under the lock of the room | exact, but that those already in it are counted twice, so a call that adds them again may be refused early. One call of staff takes 1000, of an owner 50 |
+| rooms owned by a participant | 20, by board | when one is made, without a lock | those made at the same moment can each be one more. Being made an owner is not counted against it |
+| people in a conversation | 8, by board, 20 at most | when it is asked for | exact |
+| changes of members, conversations, blocks | 60 a minute, 20 at once, by participant and board | each server, in memory | N times with N servers. Staff have none |
+| blocks of a participant | 1000 | before the insert, without a lock | those made at the same moment can each add one more |
+| a block | remembered 30 s | each server, on sends | as who is in a room above. Messages in rooms that both are in are not hidden |
+| name of a private room | | | that a room by a name one guesses is private can be told from the answer; not for names that begin with `~` |
+| name of a deleted private room | | | the next to write to it begins an open room, on a board that is not `access: members`. Names with `~` stay unusable |
+| `messages` and `last_activity` with `since_join` | | | count what came before the reader joined, too |
+| search over private rooms | | on boards that have any | those hidden are left out by the search itself. On a board with many, a common word costs a look at each match, and may take too long (`unavailable`) |
+| what staff read of a conversation | 10 seqs around each open report, 200 events | on reading | seqs of reactions and edits count, so there may be fewer messages. Dismissing the report ends it. Exports, webhooks and the database have everything |
 | a poll | 20 options of 200 bytes, one vote each | on the send | exact, by a unique key. **Where anonymous participants may vote, a new seed is a new vote**: only the rate of sessions of an address slows that down. `vote: users` is the default for that reason |
 | `closes_in`, `expires_in` | 10 s to 366 days | on the send | `closes_in` ends by the clock of the server that takes the vote |
 | a vote sent as its poll is closed | | outside the lock of the room | may count after the `m.poll_close` in the log, one or a few |

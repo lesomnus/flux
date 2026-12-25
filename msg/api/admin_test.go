@@ -82,7 +82,7 @@ boards:
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.api.Directory, e.api.Admin, e.api.Sessions = dir, dir, issuer // nobody has called yet
+	e.api.Directory, e.api.Admin, e.api.Sessions, e.api.hub.boards = dir, dir, issuer, dir // nobody has called yet
 	return e
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -27,6 +28,8 @@ type request struct {
 	key   store.RoomKey
 	// staff reads what is held, too.
 	staff bool
+	// member is what the caller is in a room for members, as [Server.enter] found.
+	member store.Membership
 }
 
 func (q *request) participant() *session.Participant {
@@ -44,7 +47,10 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, read bool) (*reque
 		return nil, err
 	}
 	q.key.Room = r.PathValue("room")
-	return q, checkRoom(q.key.Room)
+	if err := checkRoom(q.key.Room); err != nil {
+		return nil, err
+	}
+	return q, s.enter(r.Context(), q)
 }
 
 // openBoard is [Server.open] for a call that is about no single room.
@@ -129,7 +135,8 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 			"id": b.ID, "preset": b.Preset, "write": b.Write, "react": b.React,
 			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence, "room_list": b.Features.RoomList, "search": b.Features.Search, "files": s.takesFiles(b), "notifications": b.Features.Notifications},
 			"files":    s.filePolicy(b, sess.Allowed),
-			"content":  contentPolicy(b, sess.Allowed),
+			"access":   b.Access, "member_rooms": memberRoomsFor(b, sess), "direct": directFor(b, sess),
+			"content": contentPolicy(b, sess.Allowed),
 		},
 	})
 }
@@ -162,12 +169,12 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	pins, err := s.Store.Pinned(r.Context(), &room)
+	pins, err := s.Store.Pinned(r.Context(), &room, q.member.Floor)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.link(q.board, pins...)
+	s.link(r.Context(), q.board, q.key.Room, pins...)
 	mayPin, err := s.mayPin(r.Context(), q, mayWrite)
 	if err != nil {
 		s.fail(w, r, err)
@@ -178,9 +185,15 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	facts, err := s.roomFacts(r.Context(), q, &room)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	canWrite, canReact := policy(q.board, &room)
 	reply(w, map[string]any{
-		"head_seq": room.HeadSeq, "floor_seq": room.FloorSeq, "generation": room.Generation(),
+		"access": facts.Access, "history": facts.History, "title": facts.Title, "direct": facts.Direct, "role": facts.Role,
+		"head_seq": room.HeadSeq, "floor_seq": max(room.FloorSeq, q.member.Floor), "generation": room.Generation(),
 		"write": canWrite, "react": canReact, "read_seq": read,
 		"closed": room.Closed, "can_write": mayWrite, "can_react": mayReact, "can_pin": mayPin,
 		"messages": room.Messages, "last_activity": room.LastActivity(), "pins": pins,
@@ -250,20 +263,21 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		if after == nil {
 			after = new(int64)
 		}
-		room, events, err := s.Store.Log(r.Context(), q.key, *after, before, limit)
+		room, events, err := s.Store.Log(r.Context(), q.key, max(*after, q.member.Floor-1), before, limit)
 		if err != nil {
 			return nil, err
 		}
-		s.show(q, events)
+		events = slices.DeleteFunc(events, func(e *store.Event) bool { return e.Seq < q.member.Floor })
+		s.show(r.Context(), q, events)
 		return struct {
 			Events     []*store.Event `json:"events"`
 			HeadSeq    int64          `json:"head_seq"`
 			FloorSeq   int64          `json:"floor_seq"`
 			Generation *string        `json:"generation"`
-		}{orEmpty(events), room.HeadSeq, room.FloorSeq, room.Generation()}, nil
+		}{orEmpty(events), room.HeadSeq, max(room.FloorSeq, q.member.Floor), room.Generation()}, nil
 
 	case "", "messages":
-		mq := store.MessagesQuery{Order: store.OrderNew, Cursor: v.Get("cursor"), Limit: limit}
+		mq := store.MessagesQuery{Order: store.OrderNew, Cursor: v.Get("cursor"), Limit: limit, Floor: q.member.Floor}
 		if o := v.Get("order"); o != "" {
 			mq.Order = store.Order(o)
 		}
@@ -281,7 +295,7 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			s.show(q, page.Events)
+			s.show(ctx, q, page.Events)
 			return struct {
 				Events     []*store.Event `json:"events"`
 				HeadSeq    int64          `json:"head_seq"`
