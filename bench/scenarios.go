@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -181,18 +182,33 @@ func prefill(ctx context.Context, o *options, rooms []string) ([][]string, error
 
 func runRead(ctx context.Context, o *options, r *Result) error {
 	rooms := roomNames(o)
-	if _, err := prefill(ctx, o, rooms); err != nil {
+	ids, err := prefill(ctx, o, rooms)
+	if err != nil {
 		return err
 	}
 	tokens := make([]string, o.concurrency)
 	if o.auth {
-		var err error
 		if tokens, err = sessions(ctx, o.client, o.concurrency); err != nil {
 			return err
 		}
 	}
+	if o.auth && o.react {
+		for _, token := range tokens {
+			for i, room := range rooms {
+				like := &Draft{ID: uuid7(), Type: "m.reaction", Target: ids[i][o.prefill-1], Key: "👍"}
+				if _, err := o.client.Post(ctx, token, room, like); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	hot, stop := context.WithCancel(ctx)
 	defer stop()
+	if o.writes > 0 {
+		if err := writeTo(hot, o, rooms); err != nil {
+			return err
+		}
+	}
 	if err := sendHot(hot, o); err != nil {
 		return err
 	}
@@ -212,6 +228,29 @@ func runRead(ctx context.Context, o *options, r *Result) error {
 	r.CPU = cpu
 	t.fill(r, took)
 	r.Params["page_bytes"] = size.Load()
+	return nil
+}
+
+// writeTo sends -writes messages a second to the rooms in turns, by one who reads none.
+func writeTo(ctx context.Context, o *options, rooms []string) error {
+	tokens, err := sessions(ctx, o.client, 1)
+	if err != nil {
+		return err
+	}
+	go func() {
+		t := time.NewTicker(time.Duration(float64(time.Second) / o.writes))
+		defer t.Stop()
+		for i := 0; ; i++ {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			if _, err := o.client.Post(ctx, tokens[0], rooms[i%len(rooms)], message(body(o.payload))); err != nil && ctx.Err() == nil {
+				fmt.Fprintln(os.Stderr, "a write failed:", err)
+			}
+		}
+	}()
 	return nil
 }
 

@@ -215,6 +215,10 @@ suite() {
 	run many-rooms many-rooms -subscribers 2000 -subs 3 -rooms 2000 -senders 50 -rate 200
 	run read-messages read -view messages -concurrency 32
 	run read-messages-auth read -view messages -concurrency 32 -auth
+	run read-messages-auth-own read -view messages -concurrency 32 -auth -react
+	run read-messages-auth-writes5 read -view messages -concurrency 32 -auth -writes 5
+	run read-messages-auth-writes100 read -view messages -concurrency 32 -auth -writes 100
+	run read-messages-auth-cold read -view messages -concurrency 32 -auth -rooms 3000 -prefill 55
 	run read-top read -view messages -order top -concurrency 32
 	run read-top-auth read -view messages -order top -auth -concurrency 32
 	run read-log read -view log -concurrency 32

@@ -31,8 +31,10 @@ type request struct {
 	// shadowed says that nobody else is to see what the participant sends. It is known
 	// after [Server.admit].
 	shadowed bool
-	// member is what the caller is in a room for members, as [Server.enter] found.
+	// member is what the caller is in a room for members, as [Server.enter] found, and open
+	// says that the room is none.
 	member store.Membership
+	open   bool
 }
 
 func (q *request) participant() *session.Participant {
@@ -243,7 +245,7 @@ func (s *Server) listEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if page, ok := out.(*encodedPage); ok {
-		if page.kept {
+		if page.kept && q.sess == nil {
 			w.Header().Set("Cache-Control", keptPage)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -322,29 +324,34 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		if p := q.participant(); p != nil {
 			mq.Reader = p.ID
 		}
-		read := func(ctx context.Context) (any, error) {
-			page, err := s.Store.Messages(ctx, q.key, mq)
-			if err != nil {
-				return nil, err
+		// What everybody who comes by asks for.
+		if q.open && !q.staff && mq.Cursor == "" && mq.Thread == nil {
+			if page, err := s.sharedPage(r.Context(), q, mq); page != nil || err != nil {
+				return page, err
 			}
-			s.show(ctx, q, page.Events)
-			if err := s.addToMessages(ctx, q, &mq, page); err != nil {
-				return nil, err
-			}
-			return struct {
-				Events     []*store.Event `json:"events"`
-				HeadSeq    int64          `json:"head_seq"`
-				Generation *string        `json:"generation"`
-				Next       string         `json:"next,omitempty"`
-			}{orEmpty(page.Events), page.HeadSeq, page.Generation, page.Next}, nil
 		}
-		// What everybody who comes by asks for, and nobody's own.
-		if q.sess == nil && !q.staff && mq.Cursor == "" && mq.Thread == nil {
-			return s.pages.get(r.Context(), pageKey{q.key, mq.Order, limit}, read)
+		page, err := s.Store.Messages(r.Context(), q.key, mq)
+		if err != nil {
+			return nil, err
 		}
-		return read(r.Context())
+		s.show(r.Context(), q, page.Events)
+		if err := s.addToMessages(r.Context(), q, &mq, page); err != nil {
+			return nil, err
+		}
+		return messagesOf(page), nil
 	}
 	return nil, refuse("invalid", "view is log or messages")
+}
+
+type messagesAnswer struct {
+	Events     []*store.Event `json:"events"`
+	HeadSeq    int64          `json:"head_seq"`
+	Generation *string        `json:"generation"`
+	Next       string         `json:"next,omitempty"`
+}
+
+func messagesOf(p *store.MessagesPage) messagesAnswer {
+	return messagesAnswer{orEmpty(p.Events), p.HeadSeq, p.Generation, p.Next}
 }
 
 // orEmpty keeps an empty page from being null.

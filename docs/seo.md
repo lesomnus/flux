@@ -150,4 +150,4 @@ result, and not for each visitor, as nothing in it is theirs:
 - A page with a nonce can only be cached together with its policy header. Give a hash or leave the
   nonce out: with no exception for styles the comments show without them until the script is there.
 - What flux itself answers without a session has `Cache-Control: public, max-age=2`, and the first page of a
-  busy room comes out of its memory for a second. That is for bursts, and replaces no cache of yours.
+  room that is read much comes out of its memory for a second. That is for bursts, and replaces no cache of yours.

@@ -16,7 +16,7 @@ func TestPagesAreMadeOnce(t *testing.T) {
 	k := pageKey{room: store.RoomKey{Room: "r"}}
 	var made atomic.Int64
 	let := make(chan struct{})
-	read := func(context.Context) (any, error) { <-let; return made.Add(1), nil }
+	read := func(context.Context) (any, store.PageMark, error) { <-let; return made.Add(1), store.PageMark{}, nil }
 
 	// The one that began it leaves, and the others get it all the same.
 	leaving, leave := context.WithCancel(t.Context())
@@ -33,9 +33,9 @@ func TestPagesAreMadeOnce(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			if page := got.(*encodedPage); string(page.body) != "1\n" {
-				t.Errorf("%s", page.body)
-			} else if page.kept {
+			if string(got.body) != "1\n" {
+				t.Errorf("%s", got.body)
+			} else if got.kept {
 				kept.Add(1)
 			}
 		})
@@ -57,7 +57,7 @@ func TestPagesAreMadeOnce(t *testing.T) {
 	}
 
 	no := errors.New("no")
-	if _, err := p.get(t.Context(), k, func(context.Context) (any, error) { return nil, no }); err != no {
+	if _, err := p.get(t.Context(), k, func(context.Context) (any, store.PageMark, error) { return nil, store.PageMark{}, no }); err != no {
 		t.Error(err)
 	}
 	if p.waiting() != 0 {
@@ -69,13 +69,13 @@ func TestPagesAreMadeOnce(t *testing.T) {
 func TestDroppedPagesAreNotKept(t *testing.T) {
 	p := newPages()
 	k := pageKey{room: store.RoomKey{Room: "r"}}
-	if _, err := p.get(t.Context(), k, func(context.Context) (any, error) { p.drop(k.room); return 1, nil }); err != nil {
+	if _, err := p.get(t.Context(), k, func(context.Context) (any, store.PageMark, error) { p.drop(k.room); return 1, store.PageMark{}, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if p.waiting() != 0 {
 		t.Error("it is kept")
 	}
-	p.get(t.Context(), k, func(context.Context) (any, error) { return 2, nil })
+	p.get(t.Context(), k, func(context.Context) (any, store.PageMark, error) { return 2, store.PageMark{}, nil })
 	if p.drop(k.room); p.waiting() != 0 || p.size != 0 {
 		t.Errorf("%d pages of %d bytes are left", p.waiting(), p.size)
 	}

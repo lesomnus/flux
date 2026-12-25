@@ -566,6 +566,7 @@ func TestImageShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.api.Files = nil
+	e.api.pages.drop(store.RoomKey{Tenant: e.a, Board: "pics", Room: "r"}) // it has the links of before
 	e.want(403, "POST", roomPath("pics", "r")+"/files", ann, obj{"name": "x.png", "type": "image/png", "size": 1})
 	if got := filesOf(e.events("pics", "r", ann, "")[0])[0].(obj); got["url"] != nil {
 		t.Error(got)

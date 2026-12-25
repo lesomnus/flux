@@ -28,7 +28,7 @@ cd bench && go run . fanout -url http://127.0.0.1:8080 -board demo -subscribers 
 | `send-http`, `send-ws` | sends to `-rooms` rooms; over a socket one at a time, waiting for the ack |
 | `fanout` | `-senders` write to one room that `-subscribers` listen to |
 | `many-rooms` | the same with `-subs` rooms per socket out of `-rooms` |
-| `read` | pages of `view=messages` or `view=log`, with `-auth` or as the public |
+| `read` | pages of `view=messages` or `view=log`, with `-auth` or as the public. `-react` has each reader react to a message of the page, and `-writes` has messages come to the rooms meanwhile |
 | `mixed` | 85 % page reads, 3 % `GET R`, 8 % sends, 4 % reactions, rooms by Zipf |
 | `connect` | opens `-connections` sockets, holds them, and reads the server's memory |
 

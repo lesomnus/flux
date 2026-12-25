@@ -81,10 +81,11 @@ func (o *outbox) wait(ctx context.Context) error {
 
 // stored hears of what was written to the log before whoever sent it is answered.
 func (s *Server) stored(k store.RoomKey, es []*store.Event) {
-	// What was redacted, hidden or edited is not shown any more, not by this server.
+	// What was redacted, hidden or edited is not shown any more, nor a closed poll as open,
+	// not by this server.
 	if slices.ContainsFunc(es, func(e *store.Event) bool {
 		switch e.Type {
-		case store.TypeRedaction, store.TypeEdit, store.TypeHold, store.TypeRelease:
+		case store.TypeRedaction, store.TypeEdit, store.TypeHold, store.TypeRelease, store.TypePollClose:
 			return true
 		}
 		return false

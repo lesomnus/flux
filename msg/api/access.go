@@ -39,7 +39,8 @@ func (s *Server) enter(ctx context.Context, q *request) error {
 	if err != nil {
 		return err
 	}
-	if q.staff || !isPrivate(q.board, q.key, &room) {
+	q.open = !isPrivate(q.board, q.key, &room)
+	if q.staff || q.open {
 		return nil
 	}
 	if q.sess == nil {

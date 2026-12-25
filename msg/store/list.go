@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -159,6 +160,62 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*Mess
 		return nil, err
 	}
 	return page, nil
+}
+
+// PageMark tells of a page that was read for no reader in particular what it takes to know
+// whether somebody would get the same.
+type PageMark struct {
+	head       int64
+	generation *string
+	// rated and polls are the ids of messages with reactions, and with votes.
+	rated, polls []string
+	// held are the senders of messages that are hidden from the others.
+	held []string
+}
+
+// Mark is to be taken before [Event.Conceal].
+func (p *MessagesPage) Mark() PageMark {
+	m := PageMark{head: p.HeadSeq, generation: p.Generation}
+	for _, e := range p.Events {
+		if e.Score > 0 {
+			m.rated = append(m.rated, e.ID)
+		}
+		if e.Poll != nil && e.Poll.Voters > 0 {
+			m.polls = append(m.polls, e.ID)
+		}
+		if e.Held {
+			m.held = append(m.held, e.Sender.ID)
+		}
+	}
+	return m
+}
+
+// CheckPage reports whether the log is where it was when the page was read, and whether the
+// reader, which may be empty, has something of its own on the page: a reaction, a vote, a
+// message that is hidden from others, or anything in the room that only it knows of.
+func (s *Store) CheckPage(ctx context.Context, k RoomKey, m *PageMark, reader string) (same, own bool, err error) {
+	if reader != "" && slices.Contains(m.held, reader) {
+		return false, true, nil
+	}
+	// One look at an index for each message, by LATERAL and LIMIT. Asked with target = ANY,
+	// PostgreSQL reads the index of the whole room instead.
+	of := func(ids, typ string) string {
+		return ` OR EXISTS (SELECT 1 FROM unnest(` + ids + `::uuid[]) AS t (id), LATERAL (SELECT 1 FROM events e
+			WHERE e.room_id = r.id AND e.target = t.id AND e.sender_id = $4 AND e.type = '` + typ + `' AND NOT e.redacted LIMIT 1) one)`
+	}
+	var (
+		head    int64
+		created *time.Time
+	)
+	err = s.pool.QueryRow(ctx, `SELECT head_seq, created_at,
+			EXISTS (SELECT 1 FROM held h WHERE h.room_id = r.id AND h.sender_id = $4 AND h.cause = 'shadow')`+
+		of("$5", TypeReaction)+of("$6", TypeVote)+`
+		FROM rooms r WHERE tenant = $1 AND board = $2 AND key = $3`,
+		k.Tenant, k.Board, k.Room, reader, m.rated, m.polls).Scan(&head, &created, &own)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, false, err
+	}
+	return head == m.head && deref(generation(created)) == deref(m.generation), own, nil
 }
 
 func makeCursor(o Order, e *Event) string {

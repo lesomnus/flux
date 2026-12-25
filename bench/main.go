@@ -37,6 +37,8 @@ type options struct {
 	serverPID, sendURL             string
 	pg, mark                       string
 	hotSenders, hotRooms           int
+	writes                         float64
+	react                          bool
 
 	client       *Client
 	senderClient *Client // of fanout and many-rooms
@@ -152,6 +154,8 @@ func runScenario(ctx context.Context, name string, s scenario, args []string) er
 	fs.StringVar(&o.pg, "pg-container", "", "id of PostgreSQL's container on this machine, to read its CPU")
 	fs.StringVar(&o.mark, "mark", "", "a file to make when the warm-up is over, for a profiler to start at")
 	fs.IntVar(&o.hotSenders, "hot-senders", 0, "read: sockets that meanwhile send to other rooms as fast as they can")
+	fs.Float64Var(&o.writes, "writes", 0, "read: messages per second that meanwhile come to the rooms that are read")
+	fs.BoolVar(&o.react, "react", false, "read: with -auth, each reader has a reaction on the page")
 	fs.IntVar(&o.hotRooms, "hot-rooms", 1, "read: how many rooms those are")
 	_ = fs.Parse(args)
 	if o.label == "" {
