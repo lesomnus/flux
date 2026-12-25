@@ -297,3 +297,17 @@ func TestS3(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// What fails is logged, and a signed URL is good for whoever reads the log.
+func TestErrorsHaveNoSignedURL(t *testing.T) {
+	s, err := NewS3(S3Config{URL: "http://127.0.0.1:1/bucket", AccessKey: "a", SecretKey: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, size := s.Size(t.Context(), "b/id")
+	for _, err := range []error{s.Check(t.Context()), size, s.Delete(t.Context(), "b/id")} {
+		if err == nil || strings.Contains(err.Error(), "X-Amz") {
+			t.Error(err)
+		}
+	}
+}
