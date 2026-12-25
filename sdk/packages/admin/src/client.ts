@@ -10,6 +10,7 @@ import type {
 	Ban,
 	BanInput,
 	BansQuery,
+	BoardGuard,
 	BoardUsage,
 	BusyRooms,
 	BusyTenants,
@@ -26,7 +27,10 @@ import type {
 	Grant,
 	GrantInput,
 	GrantsQuery,
+	Guard,
+	GuardPatch,
 	HeldItem,
+	HeldQuery,
 	HeldResult,
 	Imported,
 	ImportLine,
@@ -42,6 +46,7 @@ import type {
 	PostInput,
 	ProgressOptions,
 	Purged,
+	PurgeOptions,
 	ReportedEvent,
 	ReportsQuery,
 	RoomMember,
@@ -49,7 +54,6 @@ import type {
 	RoomsQuery,
 	SearchQuery,
 	Stats,
-	SubjectQuery,
 	TenantTotals,
 	TenantUsage,
 	TopQuery,
@@ -105,6 +109,18 @@ const eventOf = (e: AdminEvent): AdminEvent => ({
 	reactions: e.reactions ?? {},
 });
 const placed = <T extends PlacedEvent>(p: T): T => ({ ...p, event: eventOf(p.event) });
+
+/** What is `set` are names of the protocol, as the fields of the guard are here. */
+const guardOf = (w: { set: readonly string[]; guard: Guard }): BoardGuard => ({
+	...w,
+	set: w.set.map((k) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()) as keyof Guard),
+});
+
+/** Settings with the names of the protocol. There is none of somebody's own data in them. */
+const wire = (v: unknown): unknown =>
+	typeof v === 'object' && v !== null
+		? Object.fromEntries(Object.entries(v).map(([k, x]) => [k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`), wire(x)]))
+		: v;
 
 function days({ from, to }: UsageQuery): Query {
 	const day = (d: string | Date | undefined) => (d instanceof Date ? d.toISOString().slice(0, 10) : d);
@@ -209,7 +225,7 @@ export class TenantAdmin {
 		await this.#http.call({ method: 'DELETE', path: `${this.#path}/grants/${segment(id)}`, signal });
 	}
 
-	/** The bans and mutes in force, the latest first. */
+	/** The bans, mutes and shadow bans in force, the latest first. */
 	bans(query: BansQuery = {}): Pages<Ban> {
 		return list(this.#http, 'bans', `${this.#path}/bans`, query);
 	}
@@ -227,7 +243,15 @@ export class TenantAdmin {
 		return this.#restrict('mute', input, options);
 	}
 
-	/** Lifts a ban or a mute. */
+	/**
+	 * Shows what a participant sends to nobody but them, and does not tell them. It is of a board or of
+	 * the tenant, not of a room. What they send meanwhile is in `held({ cause: 'shadow' })`.
+	 */
+	shadowBan(input: BanInput & { room?: undefined }, options: CallOptions = {}): Promise<Ban> {
+		return this.#restrict('shadow', input, options);
+	}
+
+	/** Lifts a ban, a mute or a shadow ban. */
 	async unban(ban: number | Ban, { signal }: CallOptions = {}): Promise<void> {
 		const id = typeof ban === 'number' ? ban : ban.id;
 		await this.#http.call({ method: 'DELETE', path: `${this.#path}/bans/${segment(id)}`, signal });
@@ -299,6 +323,32 @@ export class TenantAdmin {
 	}
 
 	/**
+	 * Removes what a participant wrote, on one board or all, as a moderator would one by one, and resolves
+	 * to how many events that were. It asks again until all is done. Unlike an erasure it leaves
+	 * who they are. After a failure call it again, without the `ban` if that is there.
+	 */
+	async purgeParticipant(who: ParticipantRef, { board, since, reason, ban, signal, onProgress }: PurgeOptions = {}): Promise<{ events: number; ban: Ban | null }> {
+		const time = (t: Date | string | undefined) => (t instanceof Date ? t.toISOString() : t);
+		const path = `${this.#path}/participants/${refOf(who)}/purge`;
+		const body = { board, since: time(since), reason };
+		const first = ban && { ban: { kind: ban.kind ?? 'ban', board: ban.board, room: ban.room, reason: ban.reason, expires_at: time(ban.expiresAt) } };
+		let banned: Ban | null = null;
+		for (let events = 0, again = false; ; again = true) {
+			const w = await this.#http.call<{ done: boolean; events: number; ban: Ban | null }>({
+				method: 'POST',
+				path,
+				body: again ? body : { ...body, ...first },
+				signal,
+				timeout: LONG_MS,
+			});
+			banned ??= w.ban;
+			events += w.events;
+			onProgress?.({ events });
+			if (w.done) return { events, ban: banned };
+		}
+	}
+
+	/**
 	 * Operator only. Removes EVERYTHING that is stored for the tenant, for good, and asks
 	 * again until all is done. `tenant` is its id once more. Close the tenant first, or its
 	 * visitors go on writing.
@@ -337,7 +387,7 @@ export class TenantAdmin {
 	}
 
 	/** What waits for staff, the oldest first. */
-	held(query: SubjectQuery = {}): Pages<HeldItem> {
+	held(query: HeldQuery = {}): Pages<HeldItem> {
 		return list(this.#http, 'held', `${this.#path}/held`, query, placed);
 	}
 
@@ -480,6 +530,16 @@ export class BoardAdmin {
 		return list(this.#http, 'rooms', `${this.#path}/rooms`, query);
 	}
 
+	/** What the board does against abuse. */
+	async guard({ signal }: CallOptions = {}): Promise<BoardGuard> {
+		return guardOf(await this.#http.call({ path: `${this.#path}/guard`, signal }));
+	}
+
+	/** Role `admin`. Changes that, for good or until it is changed again. */
+	async setGuard(patch: GuardPatch, { signal }: CallOptions = {}): Promise<BoardGuard> {
+		return guardOf(await this.#http.call({ method: 'PATCH', path: `${this.#path}/guard`, body: wire(patch), signal }));
+	}
+
 	/** The blocklist. */
 	async filters({ signal }: CallOptions = {}): Promise<Filter[]> {
 		return (await this.#http.call<{ filters: Filter[] }>({ path: `${this.#path}/filters`, signal })).filters;
@@ -575,7 +635,7 @@ export class RoomAdmin {
 	 * before anybody writes. `write`, `react` and `moderation` take the role `admin`.
 	 */
 	set(patch: RoomPatch, { signal }: CallOptions = {}): Promise<AdminRoom> {
-		return this.#http.call({ method: 'PATCH', path: this.#path, body: patch, signal });
+		return this.#http.call({ method: 'PATCH', path: this.#path, body: wire(patch), signal });
 	}
 
 	/** Has the room take nothing but redactions. It can still be read. */

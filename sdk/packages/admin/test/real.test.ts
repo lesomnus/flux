@@ -448,6 +448,58 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		await until(() => room.timeline.getSnapshot().status === 'live');
 	});
 
+	it('guards a board and a room, and changes both back', async () => {
+		const board = ann.board(target.guarded);
+		expect(await moe.board(target.guarded).guard()).toMatchObject({ set: [], guard: { newcomers: { anonymous: true, links: 'reject' }, flood: { writers: 2 }, challenge: { kind: 'none', hasSecret: false } } });
+		await expect(moe.board(target.guarded).setGuard({ slowMode: 1 })).rejects.toMatchObject({ code: 'forbidden' });
+		const { set, guard } = await board.setGuard({ slowMode: 20, newcomers: null, challenge: { kind: 'pow', difficulty: 8 }, hook: { url: 'https://example.com/check', timeoutMs: 100, onFailure: 'hold' } });
+		expect(set).toEqual(expect.arrayContaining(['challenge', 'hook', 'slowMode']));
+		expect(guard).toMatchObject({ slowMode: 20, hook: { url: 'https://example.com/check', timeoutMs: 100, onFailure: 'hold', hasSecret: true } });
+		expect(guard.hook.secret).toBeTruthy();
+		expect((await board.guard()).guard.hook.secret).toBeUndefined();
+		expect((await people.log().take(5)).find((l) => l.action === 'set_guard')).toMatchObject({ board: target.guarded, detail: { slowMode: 20 } });
+		await board.setGuard({ hook: null });
+
+		// Everybody who comes now works for it.
+		const flux = visitor({ board: target.guarded });
+		await flux.open();
+		expect(flux.proof.getSnapshot()).toMatchObject({ status: 'needed', kind: 'pow' });
+		const room = flux.room(freshRoom());
+		await room.info();
+		await room.subscribe().ready;
+		await room.send('hello');
+		expect(room.wait.getSnapshot()).toBeGreaterThan(10);
+		expect(await moe.board(target.guarded).room(room.name).set({ slowMode: 0 })).toMatchObject({ slowMode: 0, effective: { slowMode: 0 } });
+		await until(() => room.state.getSnapshot().wait === null);
+		expect(await board.setGuard({ slowMode: null, challenge: null, newcomers: null, flood: null })).toMatchObject({ set: [], guard: { slowMode: 0 } });
+	});
+
+	it('shadow bans somebody, who sees no difference, and purges them', async () => {
+		const name = freshRoom();
+		const [troll, other] = [visitor(), visitor()];
+		const participant = await idOf(troll);
+		await troll.room(name).send('before');
+		const ban = await people.shadowBan({ participant, board: target.chat });
+		expect(ban).toMatchObject({ kind: 'shadow', room: null });
+		await expect.poll(async () => {
+			await troll.room(name).send('unseen');
+			return (await people.held({ cause: 'shadow', participant }).take(9)).length;
+		}).toBeGreaterThan(0);
+		expect((await troll.room(name).messages()).messages.map((m) => m.body)).toContain('unseen');
+		expect((await other.room(name).messages()).messages.map((m) => m.body)).not.toContain('unseen');
+		expect(troll.room(name).state.getSnapshot().restriction).toBeNull();
+		expect((await people.bans({ kind: 'shadow', participant }).take(9)).map((b) => b.id)).toEqual([ban.id]);
+		await people.unban(ban);
+
+		const purged = await moe.tenant(target.staff!.tenant).purgeParticipant(participant, { board: target.chat, reason: 'spam', ban: { board: target.chat } });
+		expect(purged.events).toBeGreaterThan(0);
+		expect(purged.ban).toMatchObject({ kind: 'ban', participant });
+		expect((await other.room(name).messages()).messages.every((m) => m.redacted)).toBe(true);
+		const log = (await people.log().take(8)).map((l) => l.action);
+		expect(log).toEqual(expect.arrayContaining(['purge', 'shadow', 'unshadow', 'ban']));
+		await people.unban(purged.ban!);
+	});
+
 	it('says who is in a room, and closes it to the others', async () => {
 		const name = freshRoom();
 		const room = ann.board(target.chat).room(name);

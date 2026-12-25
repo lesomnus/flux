@@ -144,6 +144,29 @@ it('useTimeline follows the room while mounted, and filters threads', async () =
 	await waitFor(() => expect(flux.connection.getSnapshot().status).toBe('idle'));
 });
 
+it('useSend proves what the board asks for, and counts slow mode down', async () => {
+	const { wrapper } = client({ board: target.pow });
+	const seen = new Set<string>();
+	const { result } = renderHook(() => {
+		const out = useSend('proven');
+		seen.add(out.proof.status);
+		return out;
+	}, { wrapper });
+	await act(async () => expect(await result.current.send('hello')).toBeTruthy());
+	expect(seen).toContain('working');
+	expect(result.current).toMatchObject({ proof: { status: 'none' }, wait: 0 });
+
+	const slow = client({ board: target.slow });
+	const name = freshRoom();
+	const second = renderHook(() => ({ out: useSend(name), room: useRoom(name) }), { wrapper: slow.wrapper });
+	await waitFor(() => expect(second.result.current.room.info?.slowMode).toBe(2));
+	await act(() => second.result.current.out.send('one'));
+	expect(second.result.current.out.wait).toBe(2);
+	await act(() => second.result.current.out.send('two'));
+	expect(second.result.current.out.error).toMatchObject({ code: 'rate_limited', reason: 'slow_mode' });
+	await waitFor(() => expect(second.result.current.out.wait).toBe(0), { timeout: 4_000 });
+});
+
 it('useSend reports a failure instead of rejecting, and retries', async () => {
 	const name = freshRoom();
 	const { net, wrapper } = client();

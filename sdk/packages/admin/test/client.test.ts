@@ -40,7 +40,7 @@ async function all<T>(lines: AsyncIterable<T>): Promise<T[]> {
 
 describe('calls', () => {
 	it('go where the protocol says', async () => {
-		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [], members: [], emoji: [] }]);
+		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [], members: [], emoji: [], set: [], done: true }]);
 		const t = admin.tenant('acme');
 		const b = admin.board('blog');
 		const r = b.room('한글/방 ?');
@@ -83,6 +83,20 @@ describe('calls', () => {
 				{ participant: 'p_a', board: 'blog', kind: 'ban', expires_at: '1970-01-01T00:00:00.000Z' },
 			],
 			[() => t.mute({ participant: 'p_a', reason: 'spam' }), `POST ${T}/bans`, { participant: 'p_a', kind: 'mute', reason: 'spam' }],
+			[() => t.shadowBan({ participant: 'p_a', board: 'blog' }), `POST ${T}/bans`, { participant: 'p_a', board: 'blog', kind: 'shadow' }],
+			[() => t.held({ cause: 'shadow' }).page(), `GET ${T}/held?cause=shadow`],
+			[() => b.guard(), 'GET /boards/blog/guard'],
+			[
+				() => b.setGuard({ slowMode: 5, flood: null, hook: { url: 'https://x', timeoutMs: 300, onFailure: 'hold' } }),
+				'PATCH /boards/blog/guard',
+				{ slow_mode: 5, flood: null, hook: { url: 'https://x', timeout_ms: 300, on_failure: 'hold' } },
+			],
+			[() => r.set({ slowMode: null }), `PATCH ${at}`, { slow_mode: null }],
+			[
+				() => t.purgeParticipant('p_a', { board: 'blog', since: new Date(0), reason: 'spam', ban: { board: 'blog' } }),
+				`POST ${T}/participants/p_a/purge`,
+				{ board: 'blog', since: '1970-01-01T00:00:00.000Z', reason: 'spam', ban: { kind: 'ban', board: 'blog' } },
+			],
 			[() => t.unban(3), `DELETE ${T}/bans/3`],
 			[() => t.participants({ name: 'an', kind: 'anon' }).page(), `GET ${T}/participants?name=an&kind=anon`],
 			[() => t.participant('p_a'), `GET ${T}/participants/p_a`],

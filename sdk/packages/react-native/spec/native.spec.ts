@@ -66,6 +66,20 @@ it('has none of the globals of a browser that the core might lean on', () => {
 	expect(() => realm.lib.createNativeFlux({ url: 'http://x', board: 'b', storage: null })).toThrow(/getRandomValues/);
 });
 
+it('does proof of work in pieces, where there is no worker, and keeps what came of it', async () => {
+	const { flux, storage } = app({ board: target.pow });
+	const name = freshRoom();
+	let progress = 0;
+	flux.proof.subscribe(() => (progress = Math.max(progress, flux.proof.getSnapshot().progress)));
+	expect((await flux.room(name).send('hello')).seq).toBe(1);
+	expect(flux.proof.getSnapshot().status).toBe('none');
+	expect(progress).toBeGreaterThan(0);
+	const next = app({ board: target.pow, storage }).flux;
+	await next.open();
+	expect(next.proof.getSnapshot().status).toBe('none');
+	expect((await next.room(name).send('again')).seq).toBe(2);
+});
+
 it('talks, reacts, reads lists and counts', async () => {
 	const [a, b] = [app(), app()];
 	const name = freshRoom('방 1/가?&=');
