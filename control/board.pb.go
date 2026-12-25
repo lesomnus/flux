@@ -500,9 +500,9 @@ type Board_builder struct {
 	// `https://www.example.com`. Empty is any. A soft guard: anything that is not
 	// a browser sends whatever origin it likes.
 	//
-	// WORKAROUND(payday#?): a message holding a list and not a list, since the
-	// generated Patch reads an empty `repeated` as "leave it", and a board has to
-	// be able to go back to any origin.
+	// A message holding a list, and not a list, so that an update can tell one that
+	// empties it from one that says nothing of it: a generated Patch reads an empty
+	// `repeated` as unsaid.
 	Origins *Origins
 	// What a room keeps. Replaced whole by an Update that names it.
 	Retention *Retention
