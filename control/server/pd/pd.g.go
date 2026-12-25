@@ -21,6 +21,7 @@ import (
 	entArchived "github.com/lesomnus/flux/control/internal/ent/archived"
 	entAudit "github.com/lesomnus/flux/control/internal/ent/audit"
 	entBoard "github.com/lesomnus/flux/control/internal/ent/board"
+	entEntitlement "github.com/lesomnus/flux/control/internal/ent/entitlement"
 	entHolder "github.com/lesomnus/flux/control/internal/ent/holder"
 	entOperatorKey "github.com/lesomnus/flux/control/internal/ent/operatorkey"
 	entOutbox "github.com/lesomnus/flux/control/internal/ent/outbox"
@@ -30,12 +31,14 @@ import (
 	entStoreMark "github.com/lesomnus/flux/control/internal/ent/storemark"
 	entTenant "github.com/lesomnus/flux/control/internal/ent/tenant"
 	entTenantSecret "github.com/lesomnus/flux/control/internal/ent/tenantsecret"
+	entTenantUsage "github.com/lesomnus/flux/control/internal/ent/tenantusage"
 	bare "github.com/lesomnus/flux/control/server/bare"
 	log "github.com/lesomnus/otx/log"
 	access "github.com/lesomnus/payday/access"
 	admission "github.com/lesomnus/payday/admission"
 	asset "github.com/lesomnus/payday/asset"
 	audit "github.com/lesomnus/payday/audit"
+	entitle "github.com/lesomnus/payday/entitle"
 	frame "github.com/lesomnus/payday/frame"
 	gate "github.com/lesomnus/payday/gate"
 	grpcx "github.com/lesomnus/payday/grpcx"
@@ -143,6 +146,7 @@ const (
 	ArchivedDomain     pdid.Domain = 5   // "archived"
 	AuditDomain        pdid.Domain = 3   // "audit"
 	BoardDomain        pdid.Domain = 7   // "board"
+	EntitlementDomain  pdid.Domain = 11  // "entitlement"
 	HolderDomain       pdid.Domain = 2   // "holder"
 	OperatorKeyDomain  pdid.Domain = 8   // "operator-key"
 	OutboxDomain       pdid.Domain = 4   // "outbox"
@@ -151,6 +155,7 @@ const (
 	StoreMarkDomain    pdid.Domain = 253 // "store-mark"
 	TenantDomain       pdid.Domain = 1   // "tenant"
 	TenantSecretDomain pdid.Domain = 9   // "tenant-secret"
+	TenantUsageDomain  pdid.Domain = 10  // "tenant-usage"
 )
 
 func init() {
@@ -158,6 +163,7 @@ func init() {
 	pdid.Register("flux.Archived", ArchivedDomain, "archived")
 	pdid.Register("flux.Audit", AuditDomain, "audit")
 	pdid.Register("flux.Board", BoardDomain, "board")
+	pdid.Register("flux.Entitlement", EntitlementDomain, "entitlement")
 	pdid.Register("flux.Holder", HolderDomain, "holder")
 	pdid.Register("flux.OperatorKey", OperatorKeyDomain, "operator-key")
 	pdid.Register("flux.Outbox", OutboxDomain, "outbox")
@@ -166,6 +172,7 @@ func init() {
 	pdid.Register("flux.StoreMark", StoreMarkDomain, "store-mark")
 	pdid.Register("flux.Tenant", TenantDomain, "tenant")
 	pdid.Register("flux.TenantSecret", TenantSecretDomain, "tenant-secret")
+	pdid.Register("flux.TenantUsage", TenantUsageDomain, "tenant-usage")
 
 	pdid.RegisterTenant(TenantDomain)
 }
@@ -177,6 +184,7 @@ var Domains = map[string]pdid.Domain{
 	"flux.Archived":     ArchivedDomain,
 	"flux.Audit":        AuditDomain,
 	"flux.Board":        BoardDomain,
+	"flux.Entitlement":  EntitlementDomain,
 	"flux.Holder":       HolderDomain,
 	"flux.OperatorKey":  OperatorKeyDomain,
 	"flux.Outbox":       OutboxDomain,
@@ -185,6 +193,7 @@ var Domains = map[string]pdid.Domain{
 	"flux.StoreMark":    StoreMarkDomain,
 	"flux.Tenant":       TenantDomain,
 	"flux.TenantSecret": TenantSecretDomain,
+	"flux.TenantUsage":  TenantUsageDomain,
 }
 
 // TableRenames are the tables of this schema's entities that an earlier
@@ -213,6 +222,7 @@ var Tables = []tables.Table{
 	{Name: "archived", Domain: ArchivedDomain, Of: tables.OfPayday},
 	{Name: "audit", Domain: AuditDomain, Of: tables.OfPayday},
 	{Name: "board", Domain: BoardDomain, Of: tables.OfTenant},
+	{Name: "entitlement", Domain: EntitlementDomain, Of: tables.OfTenant},
 	{Name: "holder", Domain: HolderDomain, Of: tables.OfTenant},
 	{Name: "operatorkey", Domain: OperatorKeyDomain, Of: tables.OfTenant},
 	{Name: "outbox", Domain: OutboxDomain, Of: tables.OfPayday},
@@ -220,6 +230,7 @@ var Tables = []tables.Table{
 	{Name: "rowseal", Domain: RowSealDomain, Of: tables.OfPayday},
 	{Name: "storemark", Domain: StoreMarkDomain, Of: tables.OfPayday},
 	{Name: "tenantsecret", Domain: TenantSecretDomain, Of: tables.OfTenant},
+	{Name: "tenantusage", Domain: TenantUsageDomain, Of: tables.OfTenant},
 	{Name: "tenant", Domain: TenantDomain, Of: tables.OfTenant},
 }
 
@@ -327,6 +338,20 @@ func (wall) BoardScope(ctx context.Context) (predicate.Board, error) {
 	return entBoard.TenantIdIn(vs...), nil
 }
 
+// EntitlementScope: a row belongs to the tenant its "tenant" reaches.
+func (wall) EntitlementScope(ctx context.Context) (predicate.Entitlement, error) {
+	if _, ok := frame.AccountOf(ctx); ok {
+		return nothing[predicate.Entitlement](), nil
+	}
+
+	vs, all, err := frame.Narrow(ctx)
+	if all || err != nil {
+		return nil, err
+	}
+
+	return entEntitlement.TenantIdIn(vs...), nil
+}
+
 // HolderScope: a row belongs to the tenant its "tenant" reaches.
 func (wall) HolderScope(ctx context.Context) (predicate.Holder, error) {
 	if _, ok := frame.AccountOf(ctx); ok {
@@ -422,6 +447,20 @@ func (wall) TenantSecretScope(ctx context.Context) (predicate.TenantSecret, erro
 	}
 
 	return entTenantSecret.TenantIdIn(vs...), nil
+}
+
+// TenantUsageScope: a row belongs to the tenant its "tenant" reaches.
+func (wall) TenantUsageScope(ctx context.Context) (predicate.TenantUsage, error) {
+	if _, ok := frame.AccountOf(ctx); ok {
+		return nothing[predicate.TenantUsage](), nil
+	}
+
+	vs, all, err := frame.Narrow(ctx)
+	if all || err != nil {
+		return nil, err
+	}
+
+	return entTenantUsage.TenantIdIn(vs...), nil
 }
 
 // Sink is the server the stack is built on: the generated CRUD servers,
@@ -5382,6 +5421,10 @@ func (relationsScope) BoardScope(ctx context.Context) (predicate.Board, error) {
 	}
 }
 
+func (relationsScope) EntitlementScope(ctx context.Context) (predicate.Entitlement, error) {
+	return nil, nil
+}
+
 func (relationsScope) HolderScope(ctx context.Context) (predicate.Holder, error) {
 	out, only, limited := pdDecisionOf(ctx).of("flux.Holder")
 	// Never the identifier of no row, whatever was decided: it is what a
@@ -5515,6 +5558,36 @@ func (relationsScope) TenantSecretScope(ctx context.Context) (predicate.TenantSe
 		return ps[0], nil
 	default:
 		return entTenantSecret.And(ps...), nil
+	}
+}
+
+func (relationsScope) TenantUsageScope(ctx context.Context) (predicate.TenantUsage, error) {
+	out, only, limited := pdDecisionOf(ctx).of("flux.TenantUsage")
+	// Never the identifier of no row, whatever was decided: it is what a
+	// name of no row is sent on as, so a row that holds it -- written
+	// around the servers, or before pdid.Mint refused it -- would be the
+	// row every such name landed on.
+	ps := []predicate.TenantUsage{entTenantUsage.IdNEQ(pdid.None(TenantUsageDomain).Uuid())}
+	if len(out) > 0 {
+		ks := make([]uuid.UUID, len(out))
+		for i, v := range out {
+			ks[i] = v.Uuid()
+		}
+		ps = append(ps, entTenantUsage.IdNotIn(ks...))
+	}
+	if limited {
+		// None is IN () -- FALSE -- and matches nothing.
+		ks := make([]uuid.UUID, len(only))
+		for i, v := range only {
+			ks[i] = v.Uuid()
+		}
+		ps = append(ps, entTenantUsage.IdIn(ks...))
+	}
+	switch len(ps) {
+	case 1:
+		return ps[0], nil
+	default:
+		return entTenantUsage.And(ps...), nil
 	}
 }
 
@@ -6883,6 +6956,8 @@ func described(key pdid.Id) (protoreflect.MessageDescriptor, []protoreflect.Fiel
 		return describedAudit.md, describedAudit.secret, describedAudit.personal
 	case BoardDomain:
 		return describedBoard.md, describedBoard.secret, describedBoard.personal
+	case EntitlementDomain:
+		return describedEntitlement.md, describedEntitlement.secret, describedEntitlement.personal
 	case HolderDomain:
 		return describedHolder.md, describedHolder.secret, describedHolder.personal
 	case OperatorKeyDomain:
@@ -6899,6 +6974,8 @@ func described(key pdid.Id) (protoreflect.MessageDescriptor, []protoreflect.Fiel
 		return describedTenant.md, describedTenant.secret, describedTenant.personal
 	case TenantSecretDomain:
 		return describedTenantSecret.md, describedTenantSecret.secret, describedTenantSecret.personal
+	case TenantUsageDomain:
+		return describedTenantUsage.md, describedTenantUsage.secret, describedTenantUsage.personal
 	}
 
 	return nil, nil, nil
@@ -6936,6 +7013,9 @@ var (
 	describedBoard = describe((*control.Board)(nil),
 		[]protoreflect.FieldNumber{},
 		[]protoreflect.FieldNumber{})
+	describedEntitlement = describe((*control.Entitlement)(nil),
+		[]protoreflect.FieldNumber{},
+		[]protoreflect.FieldNumber{})
 	describedHolder = describe((*control.Holder)(nil),
 		[]protoreflect.FieldNumber{},
 		[]protoreflect.FieldNumber{4, 5, 6, 7})
@@ -6959,6 +7039,9 @@ var (
 		[]protoreflect.FieldNumber{})
 	describedTenantSecret = describe((*control.TenantSecret)(nil),
 		[]protoreflect.FieldNumber{8},
+		[]protoreflect.FieldNumber{})
+	describedTenantUsage = describe((*control.TenantUsage)(nil),
+		[]protoreflect.FieldNumber{},
 		[]protoreflect.FieldNumber{})
 )
 
@@ -7052,6 +7135,33 @@ func subject(ctx context.Context, s bare.Server, key pdid.Id, image proto.Messag
 
 	case BoardDomain:
 		row, ok := image.(*control.Board)
+		if !ok {
+			return uuid.Nil(), []byte{}, nil
+		}
+
+		b := []byte{}
+		if keep {
+			kept := row
+			v, err := proto.Marshal(kept)
+			if err != nil {
+				return uuid.Nil(), nil, err
+			}
+			b = v
+		}
+
+		if !row.HasTenant() {
+			return uuid.Nil(), b, nil
+		}
+
+		k, err := entuuid.FromBytes(row.GetTenant().GetId())
+		if err != nil {
+			return uuid.Nil(), nil, err
+		}
+
+		return k, b, nil
+
+	case EntitlementDomain:
+		row, ok := image.(*control.Entitlement)
 		if !ok {
 			return uuid.Nil(), []byte{}, nil
 		}
@@ -7218,6 +7328,8 @@ func left(ctx context.Context, s bare.Server, key pdid.Id, image proto.Message) 
 	switch key.Domain() {
 	case BoardDomain:
 		vs, err = rowsBoard(ctx, s.Db, entBoard.IdEQ(uuid.UUID(key)))
+	case EntitlementDomain:
+		vs, err = rowsEntitlement(ctx, s.Db, entEntitlement.IdEQ(uuid.UUID(key)))
 	case HolderDomain:
 		vs, err = rowsHolder(ctx, s.Db, entHolder.IdEQ(uuid.UUID(key)))
 	case OperatorKeyDomain:
@@ -7226,6 +7338,8 @@ func left(ctx context.Context, s bare.Server, key pdid.Id, image proto.Message) 
 		vs, err = rowsTenant(ctx, s.Db, entTenant.IdEQ(uuid.UUID(key)))
 	case TenantSecretDomain:
 		vs, err = rowsTenantSecret(ctx, s.Db, entTenantSecret.IdEQ(uuid.UUID(key)))
+	case TenantUsageDomain:
+		vs, err = rowsTenantUsage(ctx, s.Db, entTenantUsage.IdEQ(uuid.UUID(key)))
 	default:
 		return nil, nil
 	}
@@ -7587,9 +7701,14 @@ func Digests(ctx context.Context, db *ent.Client, d *audit.Digest, p trail.Polic
 		archived = archivedDigests(n)
 	}
 
-	out := audit.Rows{Skipped: []audit.Skipped{}}
+	out := audit.Rows{Skipped: []audit.Skipped{
+		{Kind: "tenant-usage", Why: "a reading of what the message server counts, taken anew every few minutes; nobody decided anything"},
+	}}
 	if err := audit.CheckKind(ctx, d, checkedBoard(db), archived, &out); err != nil {
 		return out, fmt.Errorf("board: %w", err)
+	}
+	if err := audit.CheckKind(ctx, d, checkedEntitlement(db), archived, &out); err != nil {
+		return out, fmt.Errorf("entitlement: %w", err)
 	}
 	if err := audit.CheckKind(ctx, d, checkedHolder(db), archived, &out); err != nil {
 		return out, fmt.Errorf("holder: %w", err)
@@ -7640,6 +7759,52 @@ func checkedBoard(db *ent.Client) audit.Kind {
 			var out map[pdid.Id]*audit.Recorded
 			err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
 				rows, err := rowsBoard(ctx, db, entBoard.IdIn(uuids(ids)...))
+				if err != nil {
+					return err
+				}
+
+				out, err = goneOf(ctx, db, ids, rows)
+				return err
+			})
+
+			return out, err
+		},
+	}
+}
+
+// checkedEntitlement is what a check of the rows reads of the entitlement kind.
+func checkedEntitlement(db *ent.Client) audit.Kind {
+	read := func(ctx context.Context, ps ...predicate.Entitlement) (audit.Page, error) {
+		var out audit.Page
+		err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
+			rows, err := rowsEntitlement(ctx, db, ps...)
+			if err != nil {
+				return err
+			}
+
+			recorded, err := newestDigests(ctx, db, objects(rows))
+			out = audit.Page{Rows: rows, Recorded: recorded}
+			return err
+		})
+
+		return out, err
+	}
+
+	return audit.Kind{
+		Domain: EntitlementDomain,
+		After: func(ctx context.Context, after pdid.Id) (audit.Page, error) {
+			return read(ctx, entEntitlement.IdGT(uuid.UUID(after)))
+		},
+		Of: func(ctx context.Context, ids []pdid.Id) (audit.Page, error) {
+			return read(ctx, entEntitlement.IdIn(uuids(ids)...))
+		},
+		Trail: func(ctx context.Context, yield func([]pdid.Id) error) error {
+			return trailObjects(ctx, db, EntitlementDomain, yield)
+		},
+		Gone: func(ctx context.Context, ids []pdid.Id) (map[pdid.Id]*audit.Recorded, error) {
+			var out map[pdid.Id]*audit.Recorded
+			err := snapshot(ctx, db, func(ctx context.Context, db *ent.Client) error {
+				rows, err := rowsEntitlement(ctx, db, entEntitlement.IdIn(uuids(ids)...))
 				if err != nil {
 					return err
 				}
@@ -7865,6 +8030,25 @@ func rowsBoard(ctx context.Context, db *ent.Client, ps ...predicate.Board) ([]au
 	return out, nil
 }
 
+// rowsEntitlement is the rows `ps` says of the entitlement kind -- every row there is,
+// live or erased softly -- at most a page of them in identifier order, each as
+// a Get reads it.
+func rowsEntitlement(ctx context.Context, db *ent.Client, ps ...predicate.Entitlement) ([]audit.Live, error) {
+	q := db.Entitlement.Query().Where(ps...)
+
+	vs, err := q.Order(entEntitlement.ById()).Limit(audit.RowsPage).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]audit.Live, len(vs))
+	for i, v := range vs {
+		out[i] = audit.Live{Object: pdid.Id(v.Id), Row: v.Proto()}
+	}
+
+	return out, nil
+}
+
 // rowsHolder is the rows `ps` says of the holder kind -- every row there is,
 // live or erased softly -- at most a page of them in identifier order, each as
 // a Get reads it.
@@ -7941,6 +8125,25 @@ func rowsTenantSecret(ctx context.Context, db *ent.Client, ps ...predicate.Tenan
 	}
 
 	vs, err := q.Order(entTenantSecret.ById()).Limit(audit.RowsPage).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]audit.Live, len(vs))
+	for i, v := range vs {
+		out[i] = audit.Live{Object: pdid.Id(v.Id), Row: v.Proto()}
+	}
+
+	return out, nil
+}
+
+// rowsTenantUsage is the rows `ps` says of the tenant-usage kind -- every row there is,
+// live or erased softly -- at most a page of them in identifier order, each as
+// a Get reads it.
+func rowsTenantUsage(ctx context.Context, db *ent.Client, ps ...predicate.TenantUsage) ([]audit.Live, error) {
+	q := db.TenantUsage.Query().Where(ps...)
+
+	vs, err := q.Order(entTenantUsage.ById()).Limit(audit.RowsPage).All(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -8184,6 +8387,8 @@ func record(ctx context.Context, db *ent.Client, content audit.Contents, action 
 			switch d {
 			case BoardDomain:
 				rows, err = rowsBoard(ctx, db, entBoard.IdIn(uuids(page)...))
+			case EntitlementDomain:
+				rows, err = rowsEntitlement(ctx, db, entEntitlement.IdIn(uuids(page)...))
 			case HolderDomain:
 				rows, err = rowsHolder(ctx, db, entHolder.IdIn(uuids(page)...))
 			case OperatorKeyDomain:
@@ -8344,6 +8549,8 @@ func (s trailStore) Carry(ctx context.Context, digest *audit.Digest, d pdid.Doma
 		switch d {
 		case BoardDomain:
 			rows, err = rowsBoard(ctx, s.db, entBoard.IdIn(uuids(ids)...))
+		case EntitlementDomain:
+			rows, err = rowsEntitlement(ctx, s.db, entEntitlement.IdIn(uuids(ids)...))
 		case HolderDomain:
 			rows, err = rowsHolder(ctx, s.db, entHolder.IdIn(uuids(ids)...))
 		case OperatorKeyDomain:
@@ -10257,6 +10464,274 @@ func TrailOf(fn func(*control.Audit) error) func(doc []byte) error {
 	}
 }
 
+// Entitlements is this app's copy of what its tenants are entitled to
+// (payday#185), read on `drv`: what `entitle.Has`, `entitle.Limit`,
+// `entitle.Get` and `entitle.All` read -- on the transaction of the write
+// they decide, so that a limit's lock is held until that write commits.
+//
+//	drv, tx, err := dialect.BeginTx(ctx, s.drv)
+//	...
+//	limit, err := entitle.Limit(ctx, pd.Entitlements(drv), "acme.robots")
+func Entitlements(drv dialect.Driver) entitle.Reader {
+	return entitlementReader{drv: drv, db: ent.NewClient(ent.Driver(drv))}
+}
+
+type entitlementReader struct {
+	drv dialect.Driver
+	db  *ent.Client
+}
+
+func (r entitlementReader) Driver() dialect.Driver { return r.drv }
+
+// Rows reads one tenant's rows of the copy, of one key or of all, in the
+// order of their identifiers, and locks them `FOR UPDATE` when `lock` --
+// outside SQLite, whose transactions are written one at a time.
+func (r entitlementReader) Rows(ctx context.Context, tenant pdid.Id, key string, lock bool) ([]entitle.Row, error) {
+	q := r.db.Entitlement.Query().Where(entEntitlement.TenantId(tenant.Uuid()))
+	if key != "" {
+		q = q.Where(entEntitlement.Key(key))
+	}
+	q = q.Order(entEntitlement.ById())
+	if lock && r.drv.Dialect() != dialect.SQLite {
+		q.Modify(func(s *sql.Selector) { s.ForUpdate() })
+	}
+
+	vs, err := q.All(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]entitle.Row, len(vs))
+	for i, v := range vs {
+		out[i] = entitlementRow(v)
+	}
+
+	return out, nil
+}
+
+// entitlementRow is a row of the copy as the `entitle` package reads one.
+func entitlementRow(v *ent.Entitlement) entitle.Row {
+	return entitle.Row{
+		Id:            pdid.Id(v.Id),
+		Tenant:        pdid.Id(v.TenantId),
+		Key:           v.Key,
+		Value:         entitlementValue(v.Value, v.Amount),
+		DateEffective: entitlementFrom(v.DateEffective),
+		DateExpired:   v.DateExpired,
+		Grant:         v.GrantId,
+		Version:       v.GrantVersion,
+	}
+}
+
+// entitlementFrom is when a row's grant begins: from always, for one that
+// says no beginning.
+func entitlementFrom(v *time.Time) time.Time {
+	if v == nil {
+		return time.Time{}
+	}
+
+	return *v
+}
+
+// entitlementValue is what a row's value and amount say, by the names of
+// the enum's values: none, for a value this build does not know.
+func entitlementValue(v int32, n int64) entitle.Value {
+	switch control.EntitlementValue(v) {
+	case control.EntitlementValue_ENTITLEMENT_VALUE_OFF:
+		return entitle.Off
+	case control.EntitlementValue_ENTITLEMENT_VALUE_ON:
+		return entitle.On
+	case control.EntitlementValue_ENTITLEMENT_VALUE_LIMIT:
+		return entitle.Limited(n)
+	case control.EntitlementValue_ENTITLEMENT_VALUE_UNLIMITED:
+		return entitle.Unlimited
+	}
+
+	return entitle.None
+}
+
+// entitlementColumns is a value as a row holds it.
+func entitlementColumns(v entitle.Value) (control.EntitlementValue, int64) {
+	switch v.Kind() {
+	case entitle.KindOff:
+		return control.EntitlementValue_ENTITLEMENT_VALUE_OFF, 0
+	case entitle.KindOn:
+		return control.EntitlementValue_ENTITLEMENT_VALUE_ON, 0
+	case entitle.KindLimit:
+		n, _ := v.Number()
+		return control.EntitlementValue_ENTITLEMENT_VALUE_LIMIT, n
+	case entitle.KindUnlimited:
+		return control.EntitlementValue_ENTITLEMENT_VALUE_UNLIMITED, 0
+	}
+
+	return control.EntitlementValue_ENTITLEMENT_VALUE_UNSPECIFIED, 0
+}
+
+// EntitlementCopy is the copy as `entitle.Follower` keeps it, on `drv`:
+// each `In` a transaction of its own, framed as the deployment's work in
+// the tenant, and each write put on the trail with `content` -- the
+// trail's (`audit.content`, `audit.digest.key`), so that its digest is the
+// one a check of the rows makes again.
+//
+//	s.Spin = append(s.Spin, entitle.Follower{
+//		Source: pdpb.NewGrantServiceClient(conn),
+//		Copy:   pd.EntitlementCopy(drv, content),
+//	})
+func EntitlementCopy(drv dialect.Driver, content audit.Contents) entitle.Copy {
+	return entitlementCopy{drv: drv, db: ent.NewClient(ent.Driver(drv)), content: content}
+}
+
+type entitlementCopy struct {
+	drv     dialect.Driver
+	db      *ent.Client
+	content audit.Contents
+}
+
+// In runs `f` in a transaction of its own on `drv`, with the context framed
+// as the deployment's work in `tenant` -- nobody's, and of that tenant
+// alone -- and commits when `f` answers nil.
+func (c entitlementCopy) In(ctx context.Context, tenant pdid.Id, f func(ctx context.Context, s entitle.Store) error) error {
+	ctx = frame.Into(ctx, frame.New(pdid.Nil, tenant, frame.Grant{}).WithScope(frame.Only(tenant)))
+
+	tdrv, tx, err := dialect.BeginTx(ctx, c.drv)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	s := entitlementStore{
+		entitlementReader: entitlementReader{drv: tdrv, db: ent.NewClient(ent.Driver(tdrv))},
+		content:           c.content,
+	}
+	if err := f(ctx, s); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
+// Tenants is every tenant the copy holds a row of, a page of at most
+// `limit` after `after` in the order of their identifiers: one seek per
+// tenant, the next `tenant_id` after the last, which the index on the
+// tenant and the key answers without reading the rows between.
+func (c entitlementCopy) Tenants(ctx context.Context, after pdid.Id, limit int) ([]pdid.Id, error) {
+	out := []pdid.Id{}
+	last := after.Uuid()
+	for len(out) < limit {
+		v, err := c.db.Entitlement.Query().
+			Where(predicate.Entitlement(sql.FieldGT(entEntitlement.FieldTenantId, last))).
+			Order(ent.Asc(entEntitlement.FieldTenantId)).
+			First(ctx)
+		switch {
+		case ent.IsNotFound(err):
+			return out, nil
+		case err != nil:
+			return out, err
+		}
+
+		out = append(out, pdid.Id(v.TenantId))
+		last = v.TenantId
+	}
+
+	return out, nil
+}
+
+// entitlementStore is the copy in one transaction, as `entitle.Follower`
+// writes it.
+type entitlementStore struct {
+	entitlementReader
+	content audit.Contents
+}
+
+// Grant reads the row that copies `grant`, locked as [entitlementReader.Rows]
+// locks one.
+func (s entitlementStore) Grant(ctx context.Context, grant []byte) (entitle.Row, bool, error) {
+	q := s.db.Entitlement.Query().Where(entEntitlement.GrantId(grant))
+	if s.drv.Dialect() != dialect.SQLite {
+		q.Modify(func(s *sql.Selector) { s.ForUpdate() })
+	}
+
+	v, err := q.Only(ctx)
+	switch {
+	case ent.IsNotFound(err):
+		return entitle.Row{}, false, nil
+	case err != nil:
+		return entitle.Row{}, false, err
+	}
+
+	return entitlementRow(v), true, nil
+}
+
+// Tenant answers whether `tenant` is one of the app's tenants.
+func (s entitlementStore) Tenant(ctx context.Context, tenant pdid.Id) (bool, error) {
+	return s.db.Tenant.Query().Where(entTenant.Id(tenant.Uuid())).Exist(ctx)
+}
+
+// Put writes `r` -- a row of its own when its Id is zero -- and puts it on
+// the trail as `entitle.Applied`, in the same transaction.
+func (s entitlementStore) Put(ctx context.Context, r entitle.Row) (pdid.Id, error) {
+	value, amount := entitlementColumns(r.Value)
+	now := moment(time.Now())
+
+	id := r.Id
+	if id.IsZero() {
+		id = pdid.New(EntitlementDomain)
+		q := s.db.Entitlement.Create().
+			SetId(id.Uuid()).
+			SetTenantId(r.Tenant.Uuid()).
+			SetKey(r.Key).
+			SetValue(int32(value)).
+			SetAmount(amount).
+			SetGrantId(r.Grant).
+			SetGrantVersion(r.Version).
+			SetDateExpired(moment(r.DateExpired)).
+			SetDateUpdated(now).
+			SetDateCreated(now)
+		if !r.DateEffective.IsZero() {
+			q.SetDateEffective(moment(r.DateEffective))
+		}
+		if err := q.Exec(ctx); err != nil {
+			return pdid.Nil, err
+		}
+	} else {
+		q := s.db.Entitlement.UpdateOneId(id.Uuid()).
+			SetValue(int32(value)).
+			SetAmount(amount).
+			SetGrantVersion(r.Version).
+			SetDateExpired(moment(r.DateExpired)).
+			SetDateUpdated(now)
+		if r.DateEffective.IsZero() {
+			q.ClearDateEffective()
+		} else {
+			q.SetDateEffective(moment(r.DateEffective))
+		}
+		if err := q.Exec(ctx); err != nil {
+			return pdid.Nil, err
+		}
+	}
+
+	if _, err := Record(ctx, s.db, s.content, entitle.Applied, []pdid.Id{id}); err != nil {
+		return pdid.Nil, err
+	}
+
+	return id, nil
+}
+
+// Forget deletes the rows `ids` and puts each on the trail as gone, as
+// `entitle.Forgot`, in the same transaction.
+func (s entitlementStore) Forget(ctx context.Context, ids []pdid.Id) error {
+	n, err := s.db.Entitlement.Delete().Where(entEntitlement.IdIn(uuids(ids)...)).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n != len(ids) {
+		return fmt.Errorf("forget %d rows of the copy, and %d were there", len(ids), n)
+	}
+
+	_, err = RecordErased(ctx, s.db, s.content, entitle.Forgot, ids)
+	return err
+}
+
 // personal is what a message holding a field declared `personal` is to the
 // access record: its key, those fields, and how to read the tenant it is in.
 type personal struct {
@@ -10694,6 +11169,7 @@ func Resources(w *watch.Watch, project resource.Project, opts ...resource.Option
 		&control.Archived{},
 		&control.Audit{},
 		&control.Board{},
+		&control.Entitlement{},
 		&control.Holder{},
 		&control.OperatorKey{},
 		&control.Outbox{},
@@ -10702,6 +11178,7 @@ func Resources(w *watch.Watch, project resource.Project, opts ...resource.Option
 		&control.StoreMark{},
 		&control.Tenant{},
 		&control.TenantSecret{},
+		&control.TenantUsage{},
 	}, opts...)
 }
 
@@ -11197,6 +11674,7 @@ func Admission(policy admission.Policy, options admission.Options) bare.Option {
 			"flux.OperatorKey",
 			"flux.Tenant",
 			"flux.TenantSecret",
+			"flux.TenantUsage",
 		})
 		if err != nil {
 			return err
@@ -11215,6 +11693,7 @@ func Admission(policy admission.Policy, options admission.Options) bare.Option {
 				&control.BoardAddRequest{},
 				&control.BoardPatchRequest{},
 			}},
+			{Row: &control.Entitlement{}, Requests: []proto.Message{}},
 			{Row: &control.Holder{}, Requests: []proto.Message{
 				&control.HolderRef{},
 				&control.HolderAddRequest{},
@@ -11239,6 +11718,7 @@ func Admission(policy admission.Policy, options admission.Options) bare.Option {
 				&control.TenantSecretAddRequest{},
 				&control.TenantSecretPatchRequest{},
 			}},
+			{Row: &control.TenantUsage{}, Requests: []proto.Message{}},
 		}, resourceSecrets)
 		if err != nil {
 			return err
@@ -11292,6 +11772,17 @@ var RelationNames = relation.NewNames(
 		Entity: "flux.Board",
 		Type:   entBoard.Table,
 		Domain: BoardDomain,
+		Edges: []relation.Edge{
+			{Field: "tenant", Entity: "flux.Tenant"},
+		},
+		Parents: []string{
+			"tenant",
+		},
+	},
+	relation.Name{
+		Entity: "flux.Entitlement",
+		Type:   entEntitlement.Table,
+		Domain: EntitlementDomain,
 		Edges: []relation.Edge{
 			{Field: "tenant", Entity: "flux.Tenant"},
 		},
@@ -11358,6 +11849,17 @@ var RelationNames = relation.NewNames(
 			"tenant",
 		},
 	},
+	relation.Name{
+		Entity: "flux.TenantUsage",
+		Type:   entTenantUsage.Table,
+		Domain: TenantUsageDomain,
+		Edges: []relation.Edge{
+			{Field: "tenant", Entity: "flux.Tenant"},
+		},
+		Parents: []string{
+			"tenant",
+		},
+	},
 )
 
 // NewRelations makes the Guard the walled sink asks about the rows its
@@ -11381,5 +11883,6 @@ func NewRelations(checker relation.Checker, o relation.Options) (*relation.Guard
 		"flux.OperatorKey",
 		"flux.Tenant",
 		"flux.TenantSecret",
+		"flux.TenantUsage",
 	}, resourceSecrets)
 }

@@ -43,9 +43,24 @@ export function when(at: Date): string {
 	return at.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** Of a day of UTC, `YYYY-MM-DD`. */
-export function dayName(day: string): string {
-	return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+/** Of a day of UTC, `YYYY-MM-DD`; or of a moment in a zone, with its year. */
+export function dayName(day: string | Date, zone = 'UTC'): string {
+	if (typeof day === 'string') return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+	try {
+		return day.toLocaleDateString(locale, { dateStyle: 'medium', timeZone: zone || 'UTC' });
+	} catch {
+		return day.toLocaleDateString(locale, { dateStyle: 'medium' }); // no such zone here
+	}
+}
+
+/** An amount in the minor unit of a currency. */
+export function money(minor: number, currency: string): string {
+	try {
+		const f = new Intl.NumberFormat(locale, { style: 'currency', currency });
+		return f.format(minor / 10 ** (f.resolvedOptions().maximumFractionDigits ?? 0));
+	} catch {
+		return `${count(minor)} ${currency}`.trim();
+	}
 }
 
 export function short(id: string): string {

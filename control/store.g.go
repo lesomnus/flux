@@ -30,9 +30,11 @@ type Server interface {
 	Board() BoardServiceServer
 	OperatorKey() OperatorKeyServiceServer
 	TenantSecret() TenantSecretServiceServer
+	TenantUsage() TenantUsageServiceServer
 	Access() AccessServiceServer
 	Archived() ArchivedServiceServer
 	Audit() AuditServiceServer
+	Entitlement() EntitlementServiceServer
 	Holder() HolderServiceServer
 	Outbox() OutboxServiceServer
 	Owed() OwedServiceServer
@@ -49,9 +51,11 @@ func RegisterServer(g grpc.ServiceRegistrar, s Server) {
 	RegisterBoardServiceServer(g, s.Board())
 	RegisterOperatorKeyServiceServer(g, s.OperatorKey())
 	RegisterTenantSecretServiceServer(g, s.TenantSecret())
+	RegisterTenantUsageServiceServer(g, s.TenantUsage())
 	RegisterAccessServiceServer(g, s.Access())
 	RegisterArchivedServiceServer(g, s.Archived())
 	RegisterAuditServiceServer(g, s.Audit())
+	RegisterEntitlementServiceServer(g, s.Entitlement())
 	RegisterHolderServiceServer(g, s.Holder())
 	RegisterOutboxServiceServer(g, s.Outbox())
 	RegisterOwedServiceServer(g, s.Owed())
@@ -64,9 +68,11 @@ type UnimplementedServer struct {
 	BoardServer        BoardServiceServer
 	OperatorKeyServer  OperatorKeyServiceServer
 	TenantSecretServer TenantSecretServiceServer
+	TenantUsageServer  TenantUsageServiceServer
 	AccessServer       AccessServiceServer
 	ArchivedServer     ArchivedServiceServer
 	AuditServer        AuditServiceServer
+	EntitlementServer  EntitlementServiceServer
 	HolderServer       HolderServiceServer
 	OutboxServer       OutboxServiceServer
 	OwedServer         OwedServiceServer
@@ -82,11 +88,17 @@ func (UnimplementedServer) OperatorKey() OperatorKeyServiceServer {
 func (UnimplementedServer) TenantSecret() TenantSecretServiceServer {
 	return UnimplementedTenantSecretServiceServer{}
 }
+func (UnimplementedServer) TenantUsage() TenantUsageServiceServer {
+	return UnimplementedTenantUsageServiceServer{}
+}
 func (UnimplementedServer) Access() AccessServiceServer { return UnimplementedAccessServiceServer{} }
 func (UnimplementedServer) Archived() ArchivedServiceServer {
 	return UnimplementedArchivedServiceServer{}
 }
-func (UnimplementedServer) Audit() AuditServiceServer     { return UnimplementedAuditServiceServer{} }
+func (UnimplementedServer) Audit() AuditServiceServer { return UnimplementedAuditServiceServer{} }
+func (UnimplementedServer) Entitlement() EntitlementServiceServer {
+	return UnimplementedEntitlementServiceServer{}
+}
 func (UnimplementedServer) Holder() HolderServiceServer   { return UnimplementedHolderServiceServer{} }
 func (UnimplementedServer) Outbox() OutboxServiceServer   { return UnimplementedOutboxServiceServer{} }
 func (UnimplementedServer) Owed() OwedServiceServer       { return UnimplementedOwedServiceServer{} }
@@ -100,9 +112,11 @@ type StaticServer struct {
 	BoardServer        BoardServiceServer
 	OperatorKeyServer  OperatorKeyServiceServer
 	TenantSecretServer TenantSecretServiceServer
+	TenantUsageServer  TenantUsageServiceServer
 	AccessServer       AccessServiceServer
 	ArchivedServer     ArchivedServiceServer
 	AuditServer        AuditServiceServer
+	EntitlementServer  EntitlementServiceServer
 	HolderServer       HolderServiceServer
 	OutboxServer       OutboxServiceServer
 	OwedServer         OwedServiceServer
@@ -114,9 +128,11 @@ func (s StaticServer) Tenant() TenantServiceServer             { return s.Tenant
 func (s StaticServer) Board() BoardServiceServer               { return s.BoardServer }
 func (s StaticServer) OperatorKey() OperatorKeyServiceServer   { return s.OperatorKeyServer }
 func (s StaticServer) TenantSecret() TenantSecretServiceServer { return s.TenantSecretServer }
+func (s StaticServer) TenantUsage() TenantUsageServiceServer   { return s.TenantUsageServer }
 func (s StaticServer) Access() AccessServiceServer             { return s.AccessServer }
 func (s StaticServer) Archived() ArchivedServiceServer         { return s.ArchivedServer }
 func (s StaticServer) Audit() AuditServiceServer               { return s.AuditServer }
+func (s StaticServer) Entitlement() EntitlementServiceServer   { return s.EntitlementServer }
 func (s StaticServer) Holder() HolderServiceServer             { return s.HolderServer }
 func (s StaticServer) Outbox() OutboxServiceServer             { return s.OutboxServer }
 func (s StaticServer) Owed() OwedServiceServer                 { return s.OwedServer }
@@ -128,9 +144,11 @@ type Client interface {
 	Board() BoardServiceClient
 	OperatorKey() OperatorKeyServiceClient
 	TenantSecret() TenantSecretServiceClient
+	TenantUsage() TenantUsageServiceClient
 	Access() AccessServiceClient
 	Archived() ArchivedServiceClient
 	Audit() AuditServiceClient
+	Entitlement() EntitlementServiceClient
 	Holder() HolderServiceClient
 	Outbox() OutboxServiceClient
 	Owed() OwedServiceClient
@@ -144,9 +162,11 @@ func NewClient(c *grpc.ClientConn) Client {
 		_Board:        NewBoardServiceClient(c),
 		_OperatorKey:  NewOperatorKeyServiceClient(c),
 		_TenantSecret: NewTenantSecretServiceClient(c),
+		_TenantUsage:  NewTenantUsageServiceClient(c),
 		_Access:       NewAccessServiceClient(c),
 		_Archived:     NewArchivedServiceClient(c),
 		_Audit:        NewAuditServiceClient(c),
+		_Entitlement:  NewEntitlementServiceClient(c),
 		_Holder:       NewHolderServiceClient(c),
 		_Outbox:       NewOutboxServiceClient(c),
 		_Owed:         NewOwedServiceClient(c),
@@ -160,9 +180,11 @@ type client struct {
 	_Board        BoardServiceClient
 	_OperatorKey  OperatorKeyServiceClient
 	_TenantSecret TenantSecretServiceClient
+	_TenantUsage  TenantUsageServiceClient
 	_Access       AccessServiceClient
 	_Archived     ArchivedServiceClient
 	_Audit        AuditServiceClient
+	_Entitlement  EntitlementServiceClient
 	_Holder       HolderServiceClient
 	_Outbox       OutboxServiceClient
 	_Owed         OwedServiceClient
@@ -174,9 +196,11 @@ func (c *client) Tenant() TenantServiceClient             { return c._Tenant }
 func (c *client) Board() BoardServiceClient               { return c._Board }
 func (c *client) OperatorKey() OperatorKeyServiceClient   { return c._OperatorKey }
 func (c *client) TenantSecret() TenantSecretServiceClient { return c._TenantSecret }
+func (c *client) TenantUsage() TenantUsageServiceClient   { return c._TenantUsage }
 func (c *client) Access() AccessServiceClient             { return c._Access }
 func (c *client) Archived() ArchivedServiceClient         { return c._Archived }
 func (c *client) Audit() AuditServiceClient               { return c._Audit }
+func (c *client) Entitlement() EntitlementServiceClient   { return c._Entitlement }
 func (c *client) Holder() HolderServiceClient             { return c._Holder }
 func (c *client) Outbox() OutboxServiceClient             { return c._Outbox }
 func (c *client) Owed() OwedServiceClient                 { return c._Owed }

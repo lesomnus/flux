@@ -20,6 +20,7 @@ import (
 	"github.com/lesomnus/flux/msg/api"
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/bus/natsbus"
+	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/files"
 	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/push"
@@ -242,7 +243,7 @@ func serve(ctx context.Context, args []string) error {
 		go files.NewCleaner(st, kept, 0, log, reg).Run(ctx)
 	}
 
-	hooks := webhook.New(webhook.Config{Store: st, Log: log, Private: c.webhooksInside, Metrics: reg})
+	hooks := webhook.New(webhook.Config{Store: st, Log: log, Private: c.webhooksInside, Metrics: reg, Withheld: directory.NoWebhooks(dir)})
 	go hooks.Run(ctx)
 	notices := push.New(push.Config{
 		Store: st, Directory: dir, Log: log, Metrics: reg,

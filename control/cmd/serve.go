@@ -32,6 +32,7 @@ import (
 	"github.com/lesomnus/payday/web"
 
 	app "github.com/lesomnus/flux/control"
+	"github.com/lesomnus/flux/control/billing"
 	"github.com/lesomnus/flux/control/internal/ent"
 	"github.com/lesomnus/flux/control/server/bare"
 	"github.com/lesomnus/flux/control/server/core"
@@ -158,6 +159,11 @@ type Server struct {
 	// interceptors and not a second chain made of the same parts, which would
 	// be a second limiter with buckets of its own.
 	unary grpc.UnaryServerInterceptor
+
+	// Levyan bills the tenants, and Mirror is what it lets them do; both are nil in a
+	// deployment that bills nobody.
+	Levyan *Levyan
+	Mirror *billing.Mirror
 }
 
 // Build opens the database and stacks the servers.
@@ -256,13 +262,23 @@ func Build(ctx context.Context, c Config) (*Server, error) {
 		return nil, err
 	}
 
+	levyan, err := NewLevyan(c, client, drv, content)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	var mirror *billing.Mirror
+	if levyan != nil {
+		mirror = billing.NewMirror(drv)
+	}
+
 	// The stack a caller reaches. `pd.Closed` refuses the writes the schema says
 	// are not for callers (`closed: {add: {why: ...}}`), and none until it says
 	// one; beneath it, `pd.Gate` is over everything else, so nothing behind it
 	// asks again; and a field declared `(payday.field).secret` is cleared
 	// directly beneath it, out of everything it answers, so a layer of this
 	// app's added to this list reads a secret as it is stored.
-	stacked, err := app.Build(walled.WithWatch(w), core.Build(drv), pd.AuditBuild(), pd.GateBuild(pd.GateAssets(assets)), pd.ClosedBuild())
+	stacked, err := app.Build(walled.WithWatch(w), core.Build(drv, mirror), pd.AuditBuild(), pd.GateBuild(pd.GateAssets(assets)), pd.ClosedBuild())
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -273,16 +289,20 @@ func Build(ctx context.Context, c Config) (*Server, error) {
 	// holds: it is an instance somebody was handed, so going around the wall
 	// is a line of wiring a reader can find rather than a rule that opens up
 	// whenever nobody is asking.
-	ungated, err := app.Build(sink.WithWatch(w), core.Build(drv), pd.AuditBuild())
+	ungated, err := app.Build(sink.WithWatch(w), core.Build(drv, mirror), pd.AuditBuild())
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
 
-	s := &Server{Db: db, Ent: client, Drv: drv, Dialect: dialect, Watch: w, Walled: stacked, Ungated: ungated, Public: auth.PublicDefault, Contents: content, Assets: assets}
+	s := &Server{Db: db, Ent: client, Drv: drv, Dialect: dialect, Watch: w, Walled: stacked, Ungated: ungated, Public: auth.PublicDefault, Contents: content, Assets: assets, Levyan: levyan, Mirror: mirror}
 
 	// The access record's reads are written a second at a time, by a loop of
 	// each process's own that writes what it holds once more as it stops.
+	if levyan != nil {
+		s.Spin = append(s.Spin, levyan, levyan.follower)
+	}
+
 	s.Access = &access.Writer{Sink: pd.AccessSink(client)}
 	s.Spin = append(s.Spin, s.Access)
 
@@ -337,7 +357,9 @@ func Build(ctx context.Context, c Config) (*Server, error) {
 	return s, nil
 }
 
-func (s *Server) Close() error { return errors.Join(s.Watch.Close(), s.Db.Close()) }
+func (s *Server) Close() error {
+	return errors.Join(s.Levyan.Close(), s.Watch.Close(), s.Db.Close())
+}
 
 // Grpc builds the server every call arrives at.
 //
@@ -399,6 +421,7 @@ func (s *Server) Grpc(ctx context.Context, c Config, opts ...grpc.ServerOption) 
 		me.pass = newPasses(tokens)
 	}
 	app.RegisterStaffServiceServer(g, me)
+	app.RegisterBillingServiceServer(g, accounts{staff: me, db: s.Ent, walled: s.Walled, mirror: s.Mirror, levyan: s.Levyan})
 
 	resources, err := s.Resources(ctx, c)
 	if err != nil {

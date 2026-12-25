@@ -107,6 +107,7 @@ export interface Option<T> {
 	value: T;
 	label: string;
 	hint?: ReactNode;
+	disabled?: boolean;
 }
 
 export function Choices<T extends string | number>({ legend, hint, options, value, onChange, disabled }: { legend: string; hint?: ReactNode; options: Option<T>[]; value: T; onChange: (v: T) => void; disabled?: boolean }) {
@@ -117,7 +118,7 @@ export function Choices<T extends string | number>({ legend, hint, options, valu
 			{hint && <p className="hint">{hint}</p>}
 			{options.map((o) => (
 				<div className="choice" key={o.value}>
-					<input type="radio" id={`${name}-${o.value}`} name={name} checked={o.value === value} onChange={() => onChange(o.value)} aria-describedby={o.hint ? `${name}-${o.value}-hint` : undefined} />
+					<input type="radio" id={`${name}-${o.value}`} name={name} disabled={o.disabled} checked={o.value === value} onChange={() => onChange(o.value)} aria-describedby={o.hint ? `${name}-${o.value}-hint` : undefined} />
 					<div>
 						<label htmlFor={`${name}-${o.value}`}>{o.label}</label>
 						{o.hint && (

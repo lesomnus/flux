@@ -237,6 +237,16 @@ Errors are the HTTP status and `{ "error": { "code", "message" } }`:
 is about a reaction the caller has already made, the error has `event_id`, the id of
 that reaction. Sending an id that another participant used in the room is `already`.
 
+`restricted` is 403 as well, over HTTP and in the `err` of a socket: the board is read-only
+for everybody for now, whatever their role, and nobody did anything wrong. Its `reason` says
+why; there is one, `billing`: the bill of the tenant has long gone unpaid
+([billing.md](billing.md)). It is answered to every event but `m.redaction`, and to
+asking to upload a file; reading, taking back, reports and all of `/v1/admin` go on. It has no
+`until` and no `retry_after`, as nobody knows when it ends: do not send again by itself, and
+read `GET R` now and then: `can_write`, `can_react` and `can_pin` are false while it lasts. No
+event tells of its beginning or its end. A later server may have other reasons. A client that
+does not know the code takes it as the `forbidden` that its status is.
+
 `rate_limited` and `unavailable` have `retry_after`, in whole seconds, which over HTTP
 is the `Retry-After` header as well; pages of other origins may read the header. For
 `unavailable` it is a guess of 1 to 3 seconds, so that clients do not all come back at
@@ -865,7 +875,8 @@ POST T/webhooks
 
 Without `board` it hears of all boards of the tenant. Without `secret` one is made. The
 URL is `https`. `PATCH` takes any of `url`, `secret`, `kinds` and `disabled`. A tenant has
-20 at most.
+20 at most. Where the plan of the tenant has no webhooks, adding one and turning one on is
+`forbidden`, and those there are hear of nothing; they can be read, turned off and deleted.
 
 | kind | when | `data` |
 | --- | --- | --- |

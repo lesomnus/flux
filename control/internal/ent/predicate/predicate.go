@@ -29,6 +29,9 @@ func BoardOrErr(p Board, err error) Board {
 	}
 }
 
+// Entitlement is the predicate function for entitlement builders.
+type Entitlement func(*sql.Selector)
+
 // Holder is the predicate function for holder builders.
 type Holder func(*sql.Selector)
 
@@ -52,3 +55,6 @@ type Tenant func(*sql.Selector)
 
 // TenantSecret is the predicate function for tenantsecret builders.
 type TenantSecret func(*sql.Selector)
+
+// TenantUsage is the predicate function for tenantusage builders.
+type TenantUsage func(*sql.Selector)

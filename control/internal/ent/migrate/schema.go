@@ -212,6 +212,46 @@ var (
 			},
 		},
 	}
+	// EntitlementColumns holds the columns for the "entitlement" table.
+	EntitlementColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUuid, Unique: true},
+		{Name: "key", Type: field.TypeString},
+		{Name: "value", Type: field.TypeInt32},
+		{Name: "amount", Type: field.TypeInt64},
+		{Name: "grant_id", Type: field.TypeBytes},
+		{Name: "grant_version", Type: field.TypeUint64},
+		{Name: "date_updated", Type: field.TypeTime},
+		{Name: "date_created", Type: field.TypeTime, Nullable: true},
+		{Name: "date_effective", Type: field.TypeTime, Nullable: true},
+		{Name: "date_expired", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeUuid},
+	}
+	// EntitlementTable holds the schema information for the "entitlement" table.
+	EntitlementTable = &schema.Table{
+		Name:       "entitlement",
+		Columns:    EntitlementColumns,
+		PrimaryKey: []*schema.Column{EntitlementColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "entitlement_tenant_tenant",
+				Columns:    []*schema.Column{EntitlementColumns[10]},
+				RefColumns: []*schema.Column{TenantColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "entitlement_grant",
+				Unique:  true,
+				Columns: []*schema.Column{EntitlementColumns[4]},
+			},
+			{
+				Name:    "entitlement_key",
+				Unique:  false,
+				Columns: []*schema.Column{EntitlementColumns[10], EntitlementColumns[1]},
+			},
+		},
+	}
 	// HolderColumns holds the columns for the "holder" table.
 	HolderColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUuid, Unique: true},
@@ -413,12 +453,48 @@ var (
 			},
 		},
 	}
+	// TenantusageColumns holds the columns for the "tenantusage" table.
+	TenantusageColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUuid, Unique: true},
+		{Name: "month", Type: field.TypeString},
+		{Name: "month_events", Type: field.TypeInt64},
+		{Name: "event_bytes", Type: field.TypeInt64},
+		{Name: "file_bytes", Type: field.TypeInt64},
+		{Name: "date_arrived", Type: field.TypeTime, Nullable: true},
+		{Name: "told_closed", Type: field.TypeBool},
+		{Name: "date_read", Type: field.TypeTime, Nullable: true},
+		{Name: "date_updated", Type: field.TypeTime},
+		{Name: "date_created", Type: field.TypeTime, Nullable: true},
+		{Name: "tenant_id", Type: field.TypeUuid},
+	}
+	// TenantusageTable holds the schema information for the "tenantusage" table.
+	TenantusageTable = &schema.Table{
+		Name:       "tenantusage",
+		Columns:    TenantusageColumns,
+		PrimaryKey: []*schema.Column{TenantusageColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "tenantusage_tenant_tenant",
+				Columns:    []*schema.Column{TenantusageColumns[10]},
+				RefColumns: []*schema.Column{TenantColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "tenantusage_of",
+				Unique:  true,
+				Columns: []*schema.Column{TenantusageColumns[10]},
+			},
+		},
+	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		AccessTable,
 		ArchivedTable,
 		AuditTable,
 		BoardTable,
+		EntitlementTable,
 		HolderTable,
 		OperatorkeyTable,
 		OutboxTable,
@@ -427,6 +503,7 @@ var (
 		StoremarkTable,
 		TenantTable,
 		TenantsecretTable,
+		TenantusageTable,
 	}
 )
 
@@ -443,6 +520,10 @@ func init() {
 	BoardTable.ForeignKeys[0].RefTable = TenantTable
 	BoardTable.Annotation = &entsql.Annotation{
 		Table: "board",
+	}
+	EntitlementTable.ForeignKeys[0].RefTable = TenantTable
+	EntitlementTable.Annotation = &entsql.Annotation{
+		Table: "entitlement",
 	}
 	HolderTable.ForeignKeys[0].RefTable = TenantTable
 	HolderTable.Annotation = &entsql.Annotation{
@@ -470,5 +551,9 @@ func init() {
 	TenantsecretTable.ForeignKeys[0].RefTable = TenantTable
 	TenantsecretTable.Annotation = &entsql.Annotation{
 		Table: "tenantsecret",
+	}
+	TenantusageTable.ForeignKeys[0].RefTable = TenantTable
+	TenantusageTable.Annotation = &entsql.Annotation{
+		Table: "tenantusage",
 	}
 }

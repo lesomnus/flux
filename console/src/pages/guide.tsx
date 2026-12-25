@@ -209,7 +209,11 @@ export function TryIt({ board }: { board: Board }) {
 			setTrouble(undefined);
 			setSent({ id: e.detail.event.id, held: e.detail.event.held });
 		};
-		const failed = (e: FluxElementEvents['flux-error']) => setTrouble(new Failure(e.detail.error.code, e.detail.error.message, true));
+		const failed = (e: FluxElementEvents['flux-error']) => {
+			const { code, message, reason } = e.detail.error;
+			// The tags know `restricted` as the `forbidden` that it is as well.
+			setTrouble(reason === 'billing' ? new Failure('restricted', t.guide.restricted) : new Failure(code, message, true));
+		};
 		el.addEventListener('flux-message', hear);
 		el.addEventListener('flux-error', failed);
 		place.replaceChildren(el);

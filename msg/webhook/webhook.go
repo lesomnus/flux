@@ -74,6 +74,9 @@ type Config struct {
 	Retries []time.Duration
 	// Metrics is where deliveries are counted. Nil counts nothing.
 	Metrics *metrics.Registry
+	// Withheld is whether nothing is to be delivered of a tenant any more, though it has
+	// webhooks. Nil withholds nothing. It is asked only of tenants that have some.
+	Withheld func(ctx context.Context, tenant string) bool
 }
 
 type Sender struct {
@@ -85,6 +88,8 @@ type Sender struct {
 	nudge   chan struct{}
 	sent    *metrics.Counter
 	off     *metrics.Counter
+	// withheld is never nil.
+	withheld func(ctx context.Context, tenant string) bool
 
 	mu   sync.Mutex
 	busy map[int64]struct{}
@@ -96,6 +101,9 @@ func New(c Config) *Sender {
 	}
 	if c.Retries == nil {
 		c.Retries = DefaultRetries
+	}
+	if c.Withheld == nil {
+		c.Withheld = func(context.Context, string) bool { return false }
 	}
 	c.Metrics.Gauge("flux_webhook_backlog", "Deliveries of the whole deployment that wait, or are on their way.", func() float64 {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -109,7 +117,7 @@ func New(c Config) *Sender {
 	return &Sender{
 		sent:  c.Metrics.Counter("flux_webhook_deliveries_total", "Attempts to deliver, by outcome: delivered, retry or failed.", "outcome"),
 		off:   c.Metrics.Counter("flux_webhooks_disabled_total", "Webhooks turned off since they kept failing."),
-		store: c.Store, log: c.Log, private: c.Private, retries: c.Retries,
+		store: c.Store, log: c.Log, private: c.Private, retries: c.Retries, withheld: c.Withheld,
 		nudge: make(chan struct{}, 1), busy: map[int64]struct{}{},
 		client: NewClient(c.Private, timeout, batch),
 	}
@@ -138,6 +146,9 @@ func NewClient(private bool, timeout time.Duration, idlePerHost int) *http.Clien
 // cannot be written down is logged and lost: it must not undo what happened.
 func (s *Sender) Notify(ctx context.Context, tenant, board, room, kind string, data any) {
 	hooks, err := s.store.WebhooksFor(ctx, tenant, board, kind)
+	if len(hooks) > 0 && s.withheld(ctx, tenant) {
+		return
+	}
 	if len(hooks) > 0 {
 		var raw []byte
 		if raw, err = json.Marshal(data); err == nil {

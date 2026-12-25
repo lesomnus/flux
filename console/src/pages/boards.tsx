@@ -11,6 +11,7 @@ import { anonymities, labelOf, modes, presets, rateText, reporters, uploaders, w
 import { navigate } from '../router.tsx';
 import { Badge, Button, Card, Check, Choices, Confirm, Empty, Facts, Id, Link, LinkButton, Note, Problem, Read, say, Segments, SelectField, Snippet, Table, Tabs, TextArea, TextField, Time, Title } from '../ui/index.tsx';
 import { setGuided, wasGuided } from './guide.tsx';
+import { useLacks } from './billing.tsx';
 import { Blocklist } from './review.tsx';
 import { Rooms } from './rooms.tsx';
 import { BoardUsage } from './usage.tsx';
@@ -356,6 +357,10 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 	const [d, setD] = useState(from);
 	const [wrong, setWrong] = useState<Mistakes>({});
 	const set = (v: Partial<Draft>) => setD({ ...d, ...v });
+	const lacks = useLacks();
+	// What was on before can be turned off, and on again until it is saved.
+	const gate = (feature: 'files' | 'search') => ({ disabled: !!lacks(feature) && !from[feature] });
+	const holding = from.mode !== ModerationMode.NONE;
 	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat' | 'fileSize' | 'fileCount' | 'fileTypes') => ({
 		value: d[k],
 		error: wrong[k],
@@ -426,7 +431,7 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 			</Card>
 			<Card title={t.boards.moderation}>
 				<p className="hint">{t.form.moderationHint}</p>
-				<Choices legend={t.form.mode} options={modes()} value={d.mode} onChange={(mode) => set({ mode })} />
+				<Choices legend={t.form.mode} hint={lacks('holds')} options={modes().map((o) => ({ ...o, disabled: !!lacks('holds') && !holding && o.value !== ModerationMode.NONE }))} value={d.mode} onChange={(mode) => set({ mode })} />
 				<TextField label={t.form.maxLinks} inputMode="numeric" placeholder={t.form.noLimit} hint={t.form.maxLinksHint} {...type('maxLinks')} />
 				<TextField label={t.form.repeat} placeholder={t.form.noLimit} hint={t.form.repeatHint} spellCheck={false} {...type('repeat')} />
 				<Choices legend={t.form.reports} options={reporters()} value={d.reports} onChange={(reports) => set({ reports })} />
@@ -442,11 +447,11 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 				<Check label={t.form.typing} hint={t.form.typingHint} checked={d.typing} onChange={(e) => set({ typing: e.target.checked })} />
 				<Check label={t.form.presence} hint={t.form.presenceHint} checked={d.presence} onChange={(e) => set({ presence: e.target.checked })} />
 				<Check label={t.form.roomList} hint={t.form.roomListHint} checked={d.roomList} onChange={(e) => set({ roomList: e.target.checked })} />
-				<Check label={t.form.search} hint={t.form.searchHint} checked={d.search} onChange={(e) => set({ search: e.target.checked })} />
+				<Check label={t.form.search} hint={lacks('search') ?? t.form.searchHint} {...gate('search')} checked={d.search} onChange={(e) => set({ search: e.target.checked })} />
 				{d.search && !d.roomList && d.publicRead && <Note>{t.form.searchRooms}</Note>}
 			</Card>
 			<Card title={t.form.files}>
-				<Check label={t.form.filesOn} hint={t.form.filesHint} checked={d.files} onChange={(e) => set({ files: e.target.checked })} />
+				<Check label={t.form.filesOn} hint={lacks('files') ?? t.form.filesHint} {...gate('files')} checked={d.files} onChange={(e) => set({ files: e.target.checked })} />
 				{d.files && (
 					<>
 						<Choices legend={t.form.upload} hint={t.form.uploadHint} options={uploaders()} value={d.upload} onChange={(upload) => set({ upload })} />

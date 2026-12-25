@@ -30,6 +30,7 @@ import (
 	entArchived "github.com/lesomnus/flux/control/internal/ent/archived"
 	entAudit "github.com/lesomnus/flux/control/internal/ent/audit"
 	entBoard "github.com/lesomnus/flux/control/internal/ent/board"
+	entEntitlement "github.com/lesomnus/flux/control/internal/ent/entitlement"
 	entHolder "github.com/lesomnus/flux/control/internal/ent/holder"
 	entOperatorKey "github.com/lesomnus/flux/control/internal/ent/operatorkey"
 	entOutbox "github.com/lesomnus/flux/control/internal/ent/outbox"
@@ -38,6 +39,7 @@ import (
 	entStoreMark "github.com/lesomnus/flux/control/internal/ent/storemark"
 	entTenant "github.com/lesomnus/flux/control/internal/ent/tenant"
 	entTenantSecret "github.com/lesomnus/flux/control/internal/ent/tenantsecret"
+	entTenantUsage "github.com/lesomnus/flux/control/internal/ent/tenantusage"
 )
 
 // Store is what every server of this package runs with: the client its
@@ -525,12 +527,16 @@ func WithAdmission(check Admission, entities ...string) Option {
 		a.methods["/flux.OperatorKeyService"] = "flux.OperatorKey"
 		a.types["TenantSecret"] = "flux.TenantSecret"
 		a.methods["/flux.TenantSecretService"] = "flux.TenantSecret"
+		a.types["TenantUsage"] = "flux.TenantUsage"
+		a.methods["/flux.TenantUsageService"] = "flux.TenantUsage"
 		a.types["Access"] = "flux.Access"
 		a.methods["/flux.AccessService"] = "flux.Access"
 		a.types["Archived"] = "flux.Archived"
 		a.methods["/flux.ArchivedService"] = "flux.Archived"
 		a.types["Audit"] = "flux.Audit"
 		a.methods["/flux.AuditService"] = "flux.Audit"
+		a.types["Entitlement"] = "flux.Entitlement"
+		a.methods["/flux.EntitlementService"] = "flux.Entitlement"
 		a.types["Holder"] = "flux.Holder"
 		a.methods["/flux.HolderService"] = "flux.Holder"
 		a.types["Outbox"] = "flux.Outbox"
@@ -689,9 +695,11 @@ type Scope interface {
 	BoardScope(ctx context.Context) (predicate.Board, error)
 	OperatorKeyScope(ctx context.Context) (predicate.OperatorKey, error)
 	TenantSecretScope(ctx context.Context) (predicate.TenantSecret, error)
+	TenantUsageScope(ctx context.Context) (predicate.TenantUsage, error)
 	AccessScope(ctx context.Context) (predicate.Access, error)
 	ArchivedScope(ctx context.Context) (predicate.Archived, error)
 	AuditScope(ctx context.Context) (predicate.Audit, error)
+	EntitlementScope(ctx context.Context) (predicate.Entitlement, error)
 	HolderScope(ctx context.Context) (predicate.Holder, error)
 	OutboxScope(ctx context.Context) (predicate.Outbox, error)
 	OwedScope(ctx context.Context) (predicate.Owed, error)
@@ -723,6 +731,9 @@ func (Unscoped) OperatorKeyScope(_ context.Context) (predicate.OperatorKey, erro
 func (Unscoped) TenantSecretScope(_ context.Context) (predicate.TenantSecret, error) {
 	return nil, nil
 }
+func (Unscoped) TenantUsageScope(_ context.Context) (predicate.TenantUsage, error) {
+	return nil, nil
+}
 func (Unscoped) AccessScope(_ context.Context) (predicate.Access, error) {
 	return nil, nil
 }
@@ -730,6 +741,9 @@ func (Unscoped) ArchivedScope(_ context.Context) (predicate.Archived, error) {
 	return nil, nil
 }
 func (Unscoped) AuditScope(_ context.Context) (predicate.Audit, error) {
+	return nil, nil
+}
+func (Unscoped) EntitlementScope(_ context.Context) (predicate.Entitlement, error) {
 	return nil, nil
 }
 func (Unscoped) HolderScope(_ context.Context) (predicate.Holder, error) {
@@ -847,6 +861,26 @@ func (ss Scopes) TenantSecretScope(ctx context.Context) (predicate.TenantSecret,
 	return entTenantSecret.And(ps...), nil
 }
 
+func (ss Scopes) TenantUsageScope(ctx context.Context) (predicate.TenantUsage, error) {
+	ps := make([]predicate.TenantUsage, 0, len(ss))
+	for _, s := range ss {
+		p, err := s.TenantUsageScope(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			continue
+		}
+
+		ps = append(ps, p)
+	}
+	if len(ps) == 0 {
+		return nil, nil
+	}
+
+	return entTenantUsage.And(ps...), nil
+}
+
 func (ss Scopes) AccessScope(ctx context.Context) (predicate.Access, error) {
 	ps := make([]predicate.Access, 0, len(ss))
 	for _, s := range ss {
@@ -905,6 +939,26 @@ func (ss Scopes) AuditScope(ctx context.Context) (predicate.Audit, error) {
 	}
 
 	return entAudit.And(ps...), nil
+}
+
+func (ss Scopes) EntitlementScope(ctx context.Context) (predicate.Entitlement, error) {
+	ps := make([]predicate.Entitlement, 0, len(ss))
+	for _, s := range ss {
+		p, err := s.EntitlementScope(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			continue
+		}
+
+		ps = append(ps, p)
+	}
+	if len(ps) == 0 {
+		return nil, nil
+	}
+
+	return entEntitlement.And(ps...), nil
 }
 
 func (ss Scopes) HolderScope(ctx context.Context) (predicate.Holder, error) {
@@ -1256,11 +1310,17 @@ func (s Server) OperatorKey() control.OperatorKeyServiceServer {
 func (s Server) TenantSecret() control.TenantSecretServiceServer {
 	return TenantSecretServiceServer{Store: s.Store}
 }
+func (s Server) TenantUsage() control.TenantUsageServiceServer {
+	return TenantUsageServiceServer{Store: s.Store}
+}
 func (s Server) Access() control.AccessServiceServer { return AccessServiceServer{Store: s.Store} }
 func (s Server) Archived() control.ArchivedServiceServer {
 	return ArchivedServiceServer{Store: s.Store}
 }
-func (s Server) Audit() control.AuditServiceServer     { return AuditServiceServer{Store: s.Store} }
+func (s Server) Audit() control.AuditServiceServer { return AuditServiceServer{Store: s.Store} }
+func (s Server) Entitlement() control.EntitlementServiceServer {
+	return EntitlementServiceServer{Store: s.Store}
+}
 func (s Server) Holder() control.HolderServiceServer   { return HolderServiceServer{Store: s.Store} }
 func (s Server) Outbox() control.OutboxServiceServer   { return OutboxServiceServer{Store: s.Store} }
 func (s Server) Owed() control.OwedServiceServer       { return OwedServiceServer{Store: s.Store} }
