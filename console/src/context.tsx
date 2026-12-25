@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, use } from 'react';
 import type { FluxAdmin } from '@lesomnus/flux-admin';
-import type { TenantUsage } from '../gen/app/usage_pb.js';
+import type { BillingStanding } from '../gen/app/billing_pb.js';
 import { type Board, byId, type Control, covers, everything, type Me } from './api/control.ts';
 import { bytes, uuid } from './api/ids.ts';
 import { short } from './format.ts';
@@ -15,6 +15,8 @@ export interface Info {
 	signIn: boolean;
 	issuer: string;
 	directory: boolean;
+	/** Whether tenants are billed. */
+	billing: boolean;
 }
 
 export interface Can {
@@ -29,8 +31,8 @@ export interface Can {
 	seePeople: boolean;
 	/** The control plane's trail. */
 	seeChanges: boolean;
-	/** What the tenant may use, and what it uses. */
-	seePlan: boolean;
+	/** What the tenant may do, what it uses and what that comes to. */
+	seeBilling: boolean;
 	/** Redact, ban, mute, close rooms, read usage. */
 	moderate: boolean;
 	/** The rest of the message server's administration. */
@@ -38,7 +40,7 @@ export interface Can {
 }
 
 /** What to show. The servers decide again on each call. */
-export function abilities(me: Me): Can {
+export function abilities(me: Me, info: Info): Can {
 	const may = (method: string) => me.methods.some((held) => covers(held, method));
 	const administer = may('/flux.Permission/Administer');
 	return {
@@ -52,7 +54,7 @@ export function abilities(me: Me): Can {
 		eraseKey: may('/flux.OperatorKeyService/Erase'),
 		seePeople: may('/flux.HolderService/List'),
 		seeChanges: may('/flux.AuditService/List'),
-		seePlan: may('/flux.UsageService/Get'),
+		seeBilling: info.billing && may('/flux.BillingService/Get'),
 		moderate: administer || may('/flux.Permission/Moderate'),
 		administer,
 	};
@@ -92,8 +94,8 @@ export interface Area {
 	boards: Loaded<{ items: Board[]; more: boolean }>;
 	/** What staff have to look at: how many, and whether there are more. Absent when that is not known. */
 	matters: Loaded<{ held: Matter; reports: Matter } | undefined>;
-	/** The plan and what is used of it. Absent for who may not see it. */
-	plan: Loaded<TenantUsage | undefined>;
+	/** What the tenant may do and uses. Absent where nobody bills, and for who may not see it. */
+	billing: Loaded<BillingStanding | undefined>;
 	/** What a board is called, or its id when it is not (or no longer) known. */
 	boardName(id: string): string;
 	/** Whether it is certain that there is no such board any more. */
@@ -124,12 +126,12 @@ export function AreaProvider({ id, alias, name, base, children }: { id: string; 
 		const [held, reports] = await Promise.all([admin.tenant(id).held({ limit: 100 }).page(), admin.tenant(id).reports({ limit: 100 }).page()]);
 		return { held: of(held), reports: of(reports) };
 	});
-	const plan = useLoad(`plan and usage ${id}`, async () => (can.seePlan ? control.usage.get({ tenant: bytes(id) }) : undefined));
+	const billing = useLoad(`standing of ${id}`, async () => (can.seeBilling ? (await control.billing.get({ tenant: bytes(id) })).standing : undefined));
 	useEvery(60_000, () => {
 		matters.reload();
-		plan.reload();
+		billing.reload();
 	});
 	const names = new Map(boards.data?.items.map((b) => [uuid(b.id), b.name || b.alias]));
 	const gone = (b: string) => !!boards.data && !boards.data.more && !names.has(b);
-	return <AreaContext value={{ id, alias, name, base, boards, matters, plan, boardName: (b) => names.get(b) ?? (gone(b) ? t.boards.deleted(short(b)) : b), gone }}>{children}</AreaContext>;
+	return <AreaContext value={{ id, alias, name, base, boards, matters, billing, boardName: (b) => names.get(b) ?? (gone(b) ? t.boards.deleted(short(b)) : b), gone }}>{children}</AreaContext>;
 }

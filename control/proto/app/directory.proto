@@ -84,8 +84,8 @@ message DirectoryBoard {
   DirectoryLimits limits = 14;
   DirectoryModeration moderation = 15;
   DirectoryFiles files = 16;
-  // Why nothing may be written to the board now: `quota` when its tenant is far over
-  // its plan. Empty when it may.
+  // Why nothing may be written to the board now: `billing` when the bill of its tenant
+  // has long gone unpaid. Empty when it may.
   string restricted = 17;
   // The tenant's, as DirectoryTenant has it.
   bool webhooks = 18;

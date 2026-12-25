@@ -7,13 +7,11 @@ import { Code, ConnectError, createRouterTransport } from '@connectrpc/connect';
 import { Anonymity, type Board, BoardSchema, Preset, Who } from '../gen/app/board_pb.js';
 import { BoardService } from '../gen/app/board_svc_pb.js';
 import { KeyAlg, type OperatorKey, OperatorKeySchema } from '../gen/app/operator_key_pb.js';
+import { BillingService, type BillingStanding, BillingStandingSchema, type TenantBilling, TenantBillingSchema } from '../gen/app/billing_pb.js';
 import { OperatorKeyService } from '../gen/app/operator_key_svc_pb.js';
 import { StaffMeResponseSchema, StaffPassResponseSchema, StaffService } from '../gen/app/staff_pb.js';
 import { TenantSecretSchema } from '../gen/app/tenant_secret_pb.js';
 import { TenantSecretService } from '../gen/app/tenant_secret_svc_pb.js';
-import { type Plan, PlanSchema, Standing, TenantPlanSchema } from '../gen/app/plan_pb.js';
-import { PlanService, TenantPlanService } from '../gen/app/plan_svc_pb.js';
-import { type TenantUsage, TenantUsageSchema, UsageExportResponseSchema, UsageService } from '../gen/app/usage_pb.js';
 import { AuditSchema } from '../gen/flux/payday/audit_pb.js';
 import { AuditService } from '../gen/flux/payday/audit_svc_pb.js';
 import { HolderSchema } from '../gen/flux/payday/holder_pb.js';
@@ -41,9 +39,11 @@ export interface Fakes {
 	boards: Board[];
 	keys: OperatorKey[];
 	tenants: Tenant[];
-	plans: Plan[];
-	/** The plan of the only tenant, and what it uses. */
-	usage: TenantUsage;
+	/** Whether this deployment bills its tenants. */
+	billing: boolean;
+	/** The only tenant, as it stands, and what levyan says of it. */
+	standing: BillingStanding;
+	bill: Partial<TenantBilling>;
 	rooms: Room[];
 	events: Event[];
 	bans: Ban[];
@@ -118,8 +118,9 @@ export function fakes(as: As = 'admin'): Fakes {
 		boards: [create(BoardSchema, { id: id(blog), tenant, alias: 'blog', name: 'The blog', preset: Preset.COMMENTS, anonymity: Anonymity.BOARD, write: Who.ANYONE, react: Who.ANYONE, publicRead: true, origins: {}, retention: {}, features: { typing: false, presence: false }, dateUpdated: now(), dateCreated: now() })],
 		keys: [],
 		tenants: [tenant],
-		plans: [],
-		usage: create(TenantUsageSchema, { tenant: id(acme), tenantAlias: 'acme', tenantName: 'Acme', features: { files: true, search: true, webhooks: true, holds: true }, standing: Standing.OK, intervalSeconds: 300, month: '2026-12' }),
+		billing: true,
+		standing: create(BillingStandingSchema, { tenant: id(acme), tenantAlias: 'acme', tenantName: 'Acme', features: { files: true, search: true, webhooks: true, holds: true }, monthEvents: { used: 12n } }),
+		bill: { reachable: true },
 		rooms: [room('post-1'), room('news/2027', { write: 'writers', react: 'anyone' })],
 		events: [message(1, 'First!'), message(2, 'Buy my pills', { sender: { id: ann, kind: 'anon', name: 'spammer' } })],
 		bans: [],
@@ -200,35 +201,9 @@ export function fakes(as: As = 'admin'): Fakes {
 			},
 		});
 		service(AuditService, { list: (r) => ({ items: f.audits.filter((a) => !r.filters.length || r.filters.some((v) => v.domain === a.domain)).map((a) => create(AuditSchema, { ...a, id: fresh(), dateCreated: now() })) }) });
-		service(PlanService, {
-			list: () => ({ items: f.plans }),
-			get: (r) => f.plans.find((p) => uuid(p.id) === idOf(r.ref)) as Plan,
-			add: (r) => {
-				f.did.push(['plan', r]);
-				const p = create(PlanSchema, { ...r, $typeName: undefined, id: fresh(), dateUpdated: now(), dateCreated: now() } as never);
-				f.plans.push(p);
-				return p;
-			},
-			patch: (r) => {
-				f.did.push(['patch', r]);
-				return f.plans.find((p) => uuid(p.id) === idOf(r.ref)) as Plan;
-			},
-			erase: () => {
-				throw new ConnectError('1 tenants have this plan', Code.FailedPrecondition);
-			},
-		});
-		service(TenantPlanService, {
-			assign: (r) => {
-				f.did.push(['assign', r]);
-				const plan = f.plans.find((p) => uuid(p.id) === idOf(r.plan));
-				Object.assign(f.usage, { plan: plan?.id, planName: plan?.name, overrides: r.overrides, exempt: r.exempt });
-				return create(TenantPlanSchema, { id: fresh(), plan });
-			},
-		});
-		service(UsageService, {
-			get: () => f.usage,
-			list: () => ({ items: [f.usage], total: 1 }),
-			export: (r) => create(UsageExportResponseSchema, { month: r.month, rows: [{ tenant: id(acme), tenantAlias: 'acme', tenantName: '=1+1, "Acme"', planAlias: 'small', events: 7n }] }),
+		service(BillingService, {
+			get: (r) => create(TenantBillingSchema, { enabled: true, ...(r.bill ? (f.bill as object) : {}), standing: f.standing }),
+			list: () => ({ enabled: true, items: [f.standing], total: 1 }),
 		});
 		service(HolderService, { list: () => ({ items: [create(HolderSchema, { id: id(alice), alias: 'alice', name: 'Alice', dateCreated: now() })] }) });
 		service(TenantService, {
@@ -258,7 +233,7 @@ export function fakes(as: As = 'admin'): Fakes {
 	const no = (status: number, code: string, message: string) => json(status, { error: { code, message } });
 	f.fetch = async (input, init = {}) => {
 		const url = new URL(String(input), 'http://console.test');
-		if (url.pathname === '/console.json') return json(200, { messageServer: 'https://msg.test', roster: 'https://{tenant}.id.test', version: 'v0', signIn: true, issuer: 'https://id.test', directory: true });
+		if (url.pathname === '/console.json') return json(200, { messageServer: 'https://msg.test', roster: 'https://{tenant}.id.test', version: 'v0', signIn: true, issuer: 'https://id.test', directory: true, billing: f.billing });
 		const path = decodeURIComponent(url.pathname.replace('/v1/admin', ''));
 		const body = init.body ? JSON.parse(String(init.body)) : undefined;
 		f.asked.push(`${init.method} ${path}${url.search}${body ? ` ${JSON.stringify(body)}` : ''}`);

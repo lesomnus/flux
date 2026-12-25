@@ -5,6 +5,7 @@ import { AreaProvider, useApp, useArea } from './context.tsx';
 import { count } from './format.ts';
 import { chooseLanguage, type Language, languages, t, useLanguage } from './i18n/index.ts';
 import { useLoad } from './load.ts';
+import { BillingBanner, BillingOfAll, BillingPage } from './pages/billing.tsx';
 import { BoardPages, Boards, NewBoard } from './pages/boards.tsx';
 import { Changes } from './pages/changes.tsx';
 import { Data } from './pages/data.tsx';
@@ -12,7 +13,6 @@ import { Guide } from './pages/guide.tsx';
 import { Search } from './pages/search.tsx';
 import { Keys } from './pages/keys.tsx';
 import { Deployment, TenantOverview, Tenants } from './pages/operator.tsx';
-import { EditPlan, NewPlan, PlanBanner, PlanPage, Plans } from './pages/plans.tsx';
 import { Bans, ParticipantPage, Participants, Roles, Staff, StaffLog } from './pages/people.tsx';
 import { RoomPage } from './pages/rooms.tsx';
 import { Held, Reports } from './pages/review.tsx';
@@ -22,7 +22,7 @@ import { Link, navigate, usePath, useSearch } from './router.tsx';
 import { Button, Empty, Loading, Note, Problem, Said, SelectField } from './ui/index.tsx';
 
 export function Console() {
-	const { me, can } = useApp();
+	const { me, can, info } = useApp();
 	const path = usePath();
 	const own = { id: uuid(me.tenant), alias: me.tenantAlias, name: me.tenantName || me.tenantAlias };
 	const parts = path.split('/').filter(Boolean).map(decode);
@@ -37,15 +37,15 @@ export function Console() {
 	if (can.operate && first === 'tenants' && id) return <Opened key={id} id={id} parts={rest} />;
 	return (
 		<AreaProvider key={own.id} {...own} base="">
-			<Frame>{(can.operate && operatorPage(first, id)) || <Area parts={parts} />}</Frame>
+			<Frame>{(can.operate && operatorPage(first, info.billing)) || <Area parts={parts} />}</Frame>
 		</AreaProvider>
 	);
 }
 
-function operatorPage(page?: string, id?: string): ReactNode {
+function operatorPage(page: string | undefined, billing: boolean): ReactNode {
 	if (page === 'tenants') return <Tenants />;
 	if (page === 'deployment') return <Deployment />;
-	if (page === 'plans') return id === 'new' ? <NewPlan /> : id ? <EditPlan key={id} id={id} /> : <Plans />;
+	if (page === 'accounts' && billing) return <BillingOfAll />;
 	return undefined;
 }
 
@@ -70,11 +70,11 @@ function Opened({ id, parts }: { id: string; parts: string[] }) {
 	);
 }
 
-/** The pages of one tenant, whichever it is, below what all of them say of its plan. */
+/** The pages of one tenant, whichever it is, below what all of them say of its bill. */
 function Area({ parts }: { parts: string[] }) {
 	return (
 		<>
-			<PlanBanner />
+			<BillingBanner />
 			<Page parts={parts} />
 		</>
 	);
@@ -91,7 +91,7 @@ function Page({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 	if (page === 'start' && can.addBoard) return <Guide />;
 	if (page === 'keys' && can.seeKeys) return <Keys />;
 	if (page === 'staff' && can.seePeople) return <Staff />;
-	if (page === 'plan' && can.seePlan) return <PlanPage />;
+	if (page === 'billing' && can.seeBilling) return <BillingPage />;
 	if (page === 'changes' && can.seeChanges) return <Changes />;
 
 	// The rest is the message server's.
@@ -123,7 +123,7 @@ function Page({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 
 /** What is around every page. `bare` is while it is not known whose pages they are. */
 function Frame({ children, opened, bare }: { children: ReactNode; opened?: boolean; bare?: boolean }) {
-	const { me, can } = useApp();
+	const { me, can, info } = useApp();
 	const path = usePath();
 	const main = useRef<HTMLElement>(null);
 	const before = useRef(path);
@@ -148,7 +148,7 @@ function Frame({ children, opened, bare }: { children: ReactNode; opened?: boole
 						<Nav to="/tenants" also={!opened}>
 							{t.nav.tenants}
 						</Nav>
-						<Nav to="/plans">{t.nav.plans}</Nav>
+						{info.billing && <Nav to="/accounts">{t.nav.accounts}</Nav>}
 						<Nav to="/deployment">{t.nav.servers}</Nav>
 					</nav>
 				)}
@@ -226,7 +226,7 @@ function TenantNav() {
 					{can.administer && <Nav to={`${base}/data`}>{t.nav.data}</Nav>}
 				</>
 			)}
-			{can.seePlan && <Nav to={`${base}/plan`}>{t.nav.plan}</Nav>}
+			{can.seeBilling && <Nav to={`${base}/billing`}>{t.nav.billing}</Nav>}
 			{can.seeChanges && <Nav to={`${base}/changes`}>{t.nav.changes}</Nav>}
 			{can.seePeople && <Nav to={`${base}/staff`}>{t.nav.staff}</Nav>}
 		</nav>

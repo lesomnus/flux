@@ -747,8 +747,8 @@ type DirectoryBoard_builder struct {
 	Limits          *DirectoryLimits
 	Moderation      *DirectoryModeration
 	Files           *DirectoryFiles
-	// Why nothing may be written to the board now: `quota` when its tenant is far over
-	// its plan. Empty when it may.
+	// Why nothing may be written to the board now: `billing` when the bill of its tenant
+	// has long gone unpaid. Empty when it may.
 	Restricted string
 	// The tenant's, as DirectoryTenant has it.
 	Webhooks bool

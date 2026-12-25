@@ -6,8 +6,6 @@ export interface Bar {
 	/** `YYYY-MM-DD` */
 	day: string;
 	value: number;
-	/** Nothing is known of the day. */
-	missing?: boolean;
 }
 
 // About as wide as it is shown, so that its text is about as large as said.
@@ -60,7 +58,7 @@ export function Days({ title, bars, format = compact }: { title: string; bars: B
 							{bars.map((b) => (
 								<tr key={b.day}>
 									<td>{b.day}</td>
-									<td>{b.missing ? t.common.unknown : format(b.value)}</td>
+									<td>{format(b.value)}</td>
 								</tr>
 							))}
 						</tbody>
@@ -102,7 +100,7 @@ export function Days({ title, bars, format = compact }: { title: string; bars: B
 					{total === 0 && <p className="none">{t.usage.nothing}</p>}
 					{pointed && at !== undefined && (
 						<div className="tip" style={{ left: `${((left + (at + 0.5) * slot) / W) * 100}%`, transform: `translateX(${at > bars.length / 2 ? '-100%' : '0'})` }}>
-							<strong>{pointed.missing ? t.common.unknown : format(pointed.value)}</strong> {dayName(pointed.day)}
+							<strong>{format(pointed.value)}</strong> {dayName(pointed.day)}
 						</div>
 					)}
 				</div>

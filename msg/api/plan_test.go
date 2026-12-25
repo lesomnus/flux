@@ -23,7 +23,7 @@ func (d *planned) Board(ctx context.Context, id string) (*directory.Board, error
 		return b, err
 	}
 	v := *b
-	v.Restricted = directory.RestrictedQuota
+	v.Restricted = directory.RestrictedBilling
 	return &v, nil
 }
 
@@ -57,13 +57,13 @@ func TestARestrictedBoardIsReadOnly(t *testing.T) {
 
 	d.over.Store(true)
 	er := e.refused("restricted", "open", "r", ann)
-	if er["reason"] != "quota" {
+	if er["reason"] != "billing" {
 		t.Fatalf("no reason in %v", er)
 	}
 	e.want(403, "POST", roomPath("open", "r")+"/events", ann, obj{"id": message("")["id"], "type": "m.reaction", "target": first, "key": "+1"})
 	e.want(403, "POST", roomPath("open", "r")+"/events", mod, message("not even I"))
 	ws.send(obj{"op": "send", "ref": 7, "board": "open", "room": "r", "event": message("x")})
-	if f := ws.next("err"); f["code"] != "restricted" || f["reason"] != "quota" {
+	if f := ws.next("err"); f["code"] != "restricted" || f["reason"] != "billing" {
 		t.Fatalf("over the socket: %v", f)
 	}
 	// Reading goes on, with or without a session, and says how it is.
@@ -105,7 +105,7 @@ func TestARestrictedBoardTakesNoFiles(t *testing.T) {
 		"/events": carrying("with it", id),
 	} {
 		out := e.want(403, "POST", roomPath("pics", "r")+path, ann, body)
-		if er := out["error"].(obj); er["code"] != "restricted" || er["reason"] != "quota" {
+		if er := out["error"].(obj); er["code"] != "restricted" || er["reason"] != "billing" {
 			t.Fatalf("%s: %v", path, out)
 		}
 	}

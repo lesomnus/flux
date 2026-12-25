@@ -198,11 +198,11 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
 - A board there has its `features`, `files` and `search` among them, and the rules for its
   files, `maxBytes`, `maxCount`, `types` and `upload`, where what is absent is the
   default. Files take a store here as well, `FLUX_FILES`.
-- A tenant has a [plan](control.md#plans) there. What of it reaches this server is in the
+- A deployment that [bills its tenants](billing.md) grants each what it may do. What of it reaches this server is in the
   answers of the directory: `restricted`, with which a board takes no writes, `webhooks`, and
-  `features` and `retention` as the plan leaves them. A control plane of before plans says
-  none of it, and nothing is restricted. The directory file has no plans.
-- The control plane asks this server for the usage of each tenant every few minutes, with a
+  `features` with what is not granted off. A control plane of before this says
+  none of it, and nothing is restricted. The directory file has none of it.
+- Where tenants are billed, the control plane asks this server for the usage of each tenant every few minutes, with a
   pass of its own that it signs. It needs `/v1/admin` here, over the network of the two.
 
 ### The whole product

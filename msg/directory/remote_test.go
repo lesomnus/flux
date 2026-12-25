@@ -201,7 +201,7 @@ func TestRemoteReadsThePlan(t *testing.T) {
 	}{
 		"a control plane of before": {nil, "", false},
 		"within its plan":           {obj{"restricted": "", "webhooks": true}, "", false},
-		"far over it":               {obj{"restricted": "quota", "webhooks": true}, RestrictedQuota, false},
+		"nobody pays for it":        {obj{"restricted": "billing", "webhooks": true}, RestrictedBilling, false},
 		"a plan without webhooks":   {obj{"restricted": "", "webhooks": false}, "", true},
 	} {
 		c := serveControl(t)

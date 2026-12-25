@@ -7,7 +7,7 @@ import { t } from '../i18n/index.ts';
 import { useAction, useEvery, useLoad, usePages } from '../load.ts';
 import { navigate } from '../router.tsx';
 import { useStaff } from '../staff.ts';
-import { useLacks } from './plans.tsx';
+import { useLacks } from './billing.tsx';
 import { Badge, Button, Card, Check, Confirm, Copy, Dialog, Empty, Facts, Link, Loading, More, Note, Problem, Read, say, SelectField, Snippet, Table, TextField, Time, Title } from '../ui/index.tsx';
 
 const webhookKinds: readonly WebhookKind[] = ['message.created', 'message.held', 'report.opened', 'mention.created', 'ban.created', 'room.closed', 'room.deleted'];
@@ -37,7 +37,7 @@ export function Webhooks() {
 			>
 				{t.webhooks.title}
 			</Title>
-			{lacks && <Note tone="warn">{lacks} {t.plans.noWebhooks}</Note>}
+			{lacks && <Note tone="warn">{lacks} {t.billing.noWebhooks}</Note>}
 			<Card flush>
 				<Read of={hooks}>
 					{(items) =>

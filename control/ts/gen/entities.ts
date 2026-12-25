@@ -17,28 +17,30 @@ import { AccessSchema } from './flux/payday/access_pb.js'
 import { ArchivedSchema } from './flux/payday/archived_pb.js'
 import { AuditSchema } from './flux/payday/audit_pb.js'
 import { BoardSchema } from './app/board_pb.js'
+import { EntitlementSchema } from './flux/payday/entitlement_pb.js'
 import { HolderSchema } from './flux/payday/holder_pb.js'
 import { OperatorKeySchema } from './app/operator_key_pb.js'
 import { OutboxSchema } from './flux/payday/outbox_pb.js'
 import { OwedSchema } from './flux/payday/owed_pb.js'
-import { PlanSchema, TenantPlanSchema, UsageDaySchema } from './app/plan_pb.js'
 import { RowSealSchema } from './flux/payday/rowseal_pb.js'
 import { StoreMarkSchema } from './flux/payday/storemark_pb.js'
 import { TenantSchema } from './flux/payday/tenant_pb.js'
 import { TenantSecretSchema } from './app/tenant_secret_pb.js'
+import { TenantUsageSchema } from './app/usage_pb.js'
 import { AccessService } from './flux/payday/access_svc_pb.js'
 import { ArchivedService } from './flux/payday/archived_svc_pb.js'
 import { AuditService } from './flux/payday/audit_svc_pb.js'
 import { BoardService } from './app/board_svc_pb.js'
+import { EntitlementService } from './flux/payday/entitlement_svc_pb.js'
 import { HolderService } from './flux/payday/holder_svc_pb.js'
 import { OperatorKeyService } from './app/operator_key_svc_pb.js'
 import { OutboxService } from './flux/payday/outbox_svc_pb.js'
 import { OwedService } from './flux/payday/owed_svc_pb.js'
-import { PlanService, TenantPlanService, UsageDayService } from './app/plan_svc_pb.js'
 import { RowSealService } from './flux/payday/rowseal_svc_pb.js'
 import { StoreMarkService } from './flux/payday/storemark_svc_pb.js'
 import { TenantService } from './flux/payday/tenant_svc_pb.js'
 import { TenantSecretService } from './app/tenant_secret_svc_pb.js'
+import { TenantUsageService } from './app/usage_svc_pb.js'
 
 /** flux.Access, as the store holds it. */
 export const Access = {
@@ -82,6 +84,18 @@ export const Board = {
 	key: "id",
 	ids: ["id"],
 	service: BoardService,
+} as const satisfies EntityDesc
+
+/** flux.Entitlement, as the store holds it. */
+export const Entitlement = {
+	typeName: "flux.Entitlement",
+	schema: EntitlementSchema,
+	domain: 11,
+	version: "dateUpdated",
+	refs: [{ field: "tenant", to: "flux.Tenant" }],
+	key: "id",
+	ids: ["id"],
+	service: EntitlementService,
 } as const satisfies EntityDesc
 
 /** flux.Holder, as the store holds it. */
@@ -130,18 +144,6 @@ export const Owed = {
 	service: OwedService,
 } as const satisfies EntityDesc
 
-/** flux.Plan, as the store holds it. */
-export const Plan = {
-	typeName: "flux.Plan",
-	schema: PlanSchema,
-	domain: 10,
-	version: "dateUpdated",
-	alias: "alias",
-	key: "id",
-	ids: ["id"],
-	service: PlanService,
-} as const satisfies EntityDesc
-
 /** flux.RowSeal, as the store holds it. */
 export const RowSeal = {
 	typeName: "flux.RowSeal",
@@ -174,18 +176,6 @@ export const Tenant = {
 	service: TenantService,
 } as const satisfies EntityDesc
 
-/** flux.TenantPlan, as the store holds it. */
-export const TenantPlan = {
-	typeName: "flux.TenantPlan",
-	schema: TenantPlanSchema,
-	domain: 11,
-	version: "dateUpdated",
-	refs: [{ field: "tenant", to: "flux.Tenant" }, { field: "plan", to: "flux.Plan" }],
-	key: "id",
-	ids: ["id"],
-	service: TenantPlanService,
-} as const satisfies EntityDesc
-
 /** flux.TenantSecret, as the store holds it. */
 export const TenantSecret = {
 	typeName: "flux.TenantSecret",
@@ -199,18 +189,18 @@ export const TenantSecret = {
 	service: TenantSecretService,
 } as const satisfies EntityDesc
 
-/** flux.UsageDay, as the store holds it. */
-export const UsageDay = {
-	typeName: "flux.UsageDay",
-	schema: UsageDaySchema,
-	domain: 12,
+/** flux.TenantUsage, as the store holds it. */
+export const TenantUsage = {
+	typeName: "flux.TenantUsage",
+	schema: TenantUsageSchema,
+	domain: 10,
 	version: "dateUpdated",
 	refs: [{ field: "tenant", to: "flux.Tenant" }],
 	key: "id",
 	ids: ["id"],
-	service: UsageDayService,
+	service: TenantUsageService,
 } as const satisfies EntityDesc
 
 /** Every entity of this app, which is what a store is opened over. */
-export const entities = [Access, Archived, Audit, Board, Holder, OperatorKey, Outbox, Owed, Plan, RowSeal, StoreMark, Tenant, TenantPlan, TenantSecret, UsageDay] as const
+export const entities = [Access, Archived, Audit, Board, Entitlement, Holder, OperatorKey, Outbox, Owed, RowSeal, StoreMark, Tenant, TenantSecret, TenantUsage] as const
 

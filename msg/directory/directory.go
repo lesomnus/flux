@@ -85,8 +85,8 @@ func NoWebhooks(d Directory) func(ctx context.Context, tenant string) bool {
 	}
 }
 
-// RestrictedQuota restricts the boards of a tenant that is far over its plan.
-const RestrictedQuota = "quota"
+// RestrictedBilling restricts the boards of a tenant whose bill has long gone unpaid.
+const RestrictedBilling = "billing"
 
 type Board struct {
 	ID         string

@@ -233,8 +233,8 @@ that reaction. Sending an id that another participant used in the room is `alrea
 
 `restricted` is 403 as well, over HTTP and in the `err` of a socket: the board is read-only
 for everybody for now, whatever their role, and nobody did anything wrong. Its `reason` says
-why; there is one, `quota`: the tenant is far over what its plan includes
-([control.md](control.md#plans)). It is answered to every event but `m.redaction`, and to
+why; there is one, `billing`: the bill of the tenant has long gone unpaid
+([billing.md](billing.md)). It is answered to every event but `m.redaction`, and to
 asking to upload a file; reading, taking back, reports and all of `/v1/admin` go on. It has no
 `until` and no `retry_after`, as nobody knows when it ends: do not send again by itself, and
 read `GET R` now and then: `can_write`, `can_react` and `can_pin` are false while it lasts. No

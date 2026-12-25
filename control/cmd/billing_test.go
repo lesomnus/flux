@@ -447,7 +447,7 @@ func TestABillIsReadByWhoeverItIsOf(t *testing.T) {
 	bills := app.NewBillingServiceClient(u.conn)
 	ctx := as(t, "@acme/admin")
 
-	v, err := bills.Get(ctx, &app.BillingGetRequest{})
+	v, err := bills.Get(ctx, app.BillingGetRequest_builder{Bill: true}.Build())
 	u.NoError(err)
 	u.True(v.GetEnabled())
 	u.True(v.GetReachable())
@@ -461,7 +461,7 @@ func TestABillIsReadByWhoeverItIsOf(t *testing.T) {
 	u.Len(v.GetOverdue(), 1)
 
 	b.down = true
-	v, err = bills.Get(ctx, &app.BillingGetRequest{})
+	v, err = bills.Get(ctx, app.BillingGetRequest_builder{Bill: true}.Build())
 	u.NoError(err)
 	u.False(v.GetReachable())
 	u.EqualValues(85, v.GetStanding().GetMonthEvents().GetUsed())

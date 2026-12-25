@@ -9,8 +9,8 @@ import { t } from '../i18n/index.ts';
 import { type Loaded, useLoad } from '../load.ts';
 import { Stat } from '../ui/chart.tsx';
 import { Badge, Button, Card, Confirm, Empty, Facts, Id, Link, Problem, Read, say, Table, Time, Title } from '../ui/index.tsx';
+import { HowItStands, TenantBillingCard, useStandings } from './billing.tsx';
 import { PurgeDialog } from './data.tsx';
-import { HowItStands, TenantPlanCard, useStandings } from './plans.tsx';
 import { filesOf, lastDays, UsageCharts, useRange } from './usage.tsx';
 
 const mostTotals = 1000;
@@ -71,7 +71,7 @@ export function Tenants() {
 								{items.map((v) => (
 									<tr key={uuid(v.id)}>
 										<td className="name">
-											<Link to={`/tenants/${uuid(v.id)}`}>{v.name || v.alias}</Link> {v.dateClosed && <Badge tone="warn">{t.operator.closed}</Badge>} <HowItStands usage={standings.data?.items.find((u) => uuid(u.tenant) === uuid(v.id))} quiet />
+											<Link to={`/tenants/${uuid(v.id)}`}>{v.name || v.alias}</Link> {v.dateClosed && <Badge tone="warn">{t.operator.closed}</Badge>} <HowItStands of={standings.data?.items.find((s) => uuid(s.tenant) === uuid(v.id))} />
 											{v.name && v.name !== v.alias && <div className="hint">{v.alias}</div>}
 										</td>
 										{cells(uuid(v.id))}
@@ -141,7 +141,7 @@ export function TenantOverview({ tenant }: { tenant: Loaded<Tenant> }) {
 					]}
 				/>
 			</Card>
-			<TenantPlanCard />
+			<TenantBillingCard />
 			{admin && <Read of={{ ...usage, data: usage.data }}>{(u) => u && <UsageCharts usage={u} />}</Read>}
 			<div className="pair">
 				<Card title={closed ? t.operator.reopen : t.operator.close}>

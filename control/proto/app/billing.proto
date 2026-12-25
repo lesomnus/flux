@@ -22,6 +22,9 @@ service BillingService {
 message BillingGetRequest {
   // The id of a tenant. Empty is the caller's.
   bytes tenant = 1;
+
+  // Whether to ask levyan as well. Without it the answer is `enabled` and `standing`.
+  bool bill = 2;
 }
 
 message BillingListRequest {

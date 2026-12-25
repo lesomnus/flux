@@ -26,7 +26,5 @@ services:
     environment:
       FLUX_CONSOLE_DIR: /usr/share/flux/console
       FLUX_CONSOLE_MESSAGE_SERVER: ${FLUX_CONSOLE_MESSAGE_SERVER:-http://localhost:8080}
-      FLUX_USAGE_MESSAGE_SERVER: http://flux:8080
-      FLUX_USAGE_INTERVAL: ${FLUX_USAGE_INTERVAL:-1m}
     volumes:
       - ../console/dist:/usr/share/flux/console:ro

@@ -24,6 +24,7 @@ const (
 type BillingGetRequest struct {
 	state             protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Tenant []byte                 `protobuf:"bytes,1,opt,name=tenant"`
+	xxx_hidden_Bill   bool                   `protobuf:"varint,2,opt,name=bill"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -60,6 +61,13 @@ func (x *BillingGetRequest) GetTenant() []byte {
 	return nil
 }
 
+func (x *BillingGetRequest) GetBill() bool {
+	if x != nil {
+		return x.xxx_hidden_Bill
+	}
+	return false
+}
+
 func (x *BillingGetRequest) SetTenant(v []byte) {
 	if v == nil {
 		v = []byte{}
@@ -67,11 +75,17 @@ func (x *BillingGetRequest) SetTenant(v []byte) {
 	x.xxx_hidden_Tenant = v
 }
 
+func (x *BillingGetRequest) SetBill(v bool) {
+	x.xxx_hidden_Bill = v
+}
+
 type BillingGetRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// The id of a tenant. Empty is the caller's.
 	Tenant []byte
+	// Whether to ask levyan as well. Without it the answer is `enabled` and `standing`.
+	Bill bool
 }
 
 func (b0 BillingGetRequest_builder) Build() *BillingGetRequest {
@@ -79,6 +93,7 @@ func (b0 BillingGetRequest_builder) Build() *BillingGetRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Tenant = b.Tenant
+	x.xxx_hidden_Bill = b.Bill
 	return m0
 }
 
@@ -1444,9 +1459,10 @@ var File_app_billing_proto protoreflect.FileDescriptor
 
 const file_app_billing_proto_rawDesc = "" +
 	"\n" +
-	"\x11app/billing.proto\x12\x04flux\x1a\x1fgoogle/protobuf/timestamp.proto\"+\n" +
+	"\x11app/billing.proto\x12\x04flux\x1a\x1fgoogle/protobuf/timestamp.proto\"?\n" +
 	"\x11BillingGetRequest\x12\x16\n" +
-	"\x06tenant\x18\x01 \x01(\fR\x06tenant\"*\n" +
+	"\x06tenant\x18\x01 \x01(\fR\x06tenant\x12\x12\n" +
+	"\x04bill\x18\x02 \x01(\bR\x04bill\"*\n" +
 	"\x12BillingListRequest\x12\x14\n" +
 	"\x05limit\x18\x01 \x01(\rR\x05limit\"r\n" +
 	"\x13BillingListResponse\x12\x18\n" +

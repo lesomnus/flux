@@ -1,14 +1,13 @@
 import { type Client, createClient, type Interceptor, type Transport } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { BillingService } from '../../gen/app/billing_pb.js';
 import { type Board } from '../../gen/app/board_pb.js';
 import { BoardService } from '../../gen/app/board_svc_pb.js';
 import { type OperatorKey } from '../../gen/app/operator_key_pb.js';
 import { OperatorKeyService } from '../../gen/app/operator_key_svc_pb.js';
-import { PlanService, TenantPlanService } from '../../gen/app/plan_svc_pb.js';
 import { type StaffMeResponse, StaffService } from '../../gen/app/staff_pb.js';
 import { TenantSecretService } from '../../gen/app/tenant_secret_svc_pb.js';
-import { UsageService } from '../../gen/app/usage_pb.js';
 import { type Audit } from '../../gen/flux/payday/audit_pb.js';
 import { AuditService } from '../../gen/flux/payday/audit_svc_pb.js';
 import { type Holder } from '../../gen/flux/payday/holder_pb.js';
@@ -29,9 +28,7 @@ export interface Control {
 	holder: Client<typeof HolderService>;
 	staff: Client<typeof StaffService>;
 	audit: Client<typeof AuditService>;
-	plan: Client<typeof PlanService>;
-	tenantPlan: Client<typeof TenantPlanService>;
-	usage: Client<typeof UsageService>;
+	billing: Client<typeof BillingService>;
 }
 
 export function createControl(transport: Transport): Control {
@@ -43,9 +40,7 @@ export function createControl(transport: Transport): Control {
 		holder: createClient(HolderService, transport),
 		staff: createClient(StaffService, transport),
 		audit: createClient(AuditService, transport),
-		plan: createClient(PlanService, transport),
-		tenantPlan: createClient(TenantPlanService, transport),
-		usage: createClient(UsageService, transport),
+		billing: createClient(BillingService, transport),
 	};
 }
 

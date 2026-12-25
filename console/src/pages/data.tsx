@@ -9,7 +9,7 @@ import { useAction } from '../load.ts';
 import { Button, Card, Confirm, Link, Note, Problem, say, Title } from '../ui/index.tsx';
 
 /** Hands a file to the browser, as a download would. */
-export function save(file: Blob, name: string) {
+function save(file: Blob, name: string) {
 	const a = document.createElement('a');
 	a.href = URL.createObjectURL(file);
 	a.download = name;

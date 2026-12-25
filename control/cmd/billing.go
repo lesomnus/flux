@@ -76,6 +76,10 @@ func (s accounts) Get(ctx context.Context, req *app.BillingGetRequest) (*app.Ten
 	}
 	o := app.TenantBilling_builder{Enabled: true, Standing: standingOf(t.GetId(), t.GetAlias(), t.GetName(), g, row, boards)}.Build()
 
+	if !req.GetBill() {
+		return o, nil
+	}
+
 	// What this database knows is answered whether levyan is there or not.
 	ctx, stop := context.WithTimeout(ctx, 3*time.Second)
 	defer stop()
