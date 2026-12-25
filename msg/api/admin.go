@@ -33,7 +33,30 @@ type staffCall struct {
 	// tenant is the one the call is about. It is set by [Server.staffTenant] and
 	// [Server.staffBoard] alone, which check it against the credential.
 	tenant string
-	board  *directory.Board
+	// board is nil for a call about a tenant.
+	board *directory.Board
+}
+
+// boardID is the board that the call is held to, or empty for one about the whole tenant.
+// It is what the store takes for either.
+func (c *staffCall) boardID() string {
+	if c.board == nil {
+		return ""
+	}
+	return c.board.ID
+}
+
+// scope is the board that a call is about, given the one that its query or body names, if
+// any. A call about a board may name that one again, and no other.
+func (c *staffCall) scope(named string) (string, error) {
+	of := c.boardID()
+	switch {
+	case of == "":
+		return named, nil
+	case named != "" && named != of:
+		return "", refuse("invalid", "the call is about the board in its path")
+	}
+	return of, nil
 }
 
 func (c *staffCall) room() (store.RoomKey, error) {
@@ -52,13 +75,18 @@ func (s *Server) adminRoutes() {
 		tenant = "/v1/admin/tenants/{tenant}"
 		board  = "/v1/admin/boards/{board}"
 		room   = board + "/rooms/{room}"
-		person = tenant + "/participants/{participant}"
+		person = "/participants/{participant}" // of a tenant or a board
 	)
 	staff := func(pattern string, role admin.Role, h staffFunc) {
 		s.mux.HandleFunc(pattern, s.staff(role, h))
 	}
 	ofTenant := func(pattern string, role admin.Role, h staffFunc) { staff(pattern, role, s.staffTenant(h)) }
 	ofBoard := func(pattern string, role admin.Role, h staffFunc) { staff(pattern, role, s.staffBoard(h)) }
+	// What is stored with its board can be asked for of the tenant or of one board.
+	ofBoth := func(method, path string, role admin.Role, h staffFunc) {
+		ofTenant(method+tenant+path, role, h)
+		ofBoard(method+board+path, role, h)
+	}
 	operator := func(pattern string, h staffFunc) { staff(pattern, admin.RoleAdmin, operatorOnly(h)) }
 
 	staff("GET /v1/admin/me", admin.RoleModerator, s.adminMe)
@@ -84,17 +112,17 @@ func (s *Server) adminRoutes() {
 	ofBoard("GET "+board+"/analytics/rooms", admin.RoleModerator, s.adminStatsRooms)
 	ofBoard("GET "+board+"/analytics/writers", admin.RoleModerator, s.adminStatsWriters)
 
-	ofTenant("GET "+tenant+"/grants", admin.RoleModerator, s.adminGrants)
-	ofTenant("POST "+tenant+"/grants", admin.RoleAdmin, s.adminGrant)
-	ofTenant("DELETE "+tenant+"/grants/{id}", admin.RoleAdmin, s.adminRevoke)
-	ofTenant("GET "+tenant+"/bans", admin.RoleModerator, s.adminBans)
-	ofTenant("POST "+tenant+"/bans", admin.RoleModerator, s.adminBan)
-	ofTenant("DELETE "+tenant+"/bans/{id}", admin.RoleModerator, s.adminUnban)
+	ofBoth("GET ", "/grants", admin.RoleModerator, s.adminGrants)
+	ofBoth("POST ", "/grants", admin.RoleAdmin, s.adminGrant)
+	ofBoth("DELETE ", "/grants/{id}", admin.RoleAdmin, s.adminRevoke)
+	ofBoth("GET ", "/bans", admin.RoleModerator, s.adminBans)
+	ofBoth("POST ", "/bans", admin.RoleModerator, s.adminBan)
+	ofBoth("DELETE ", "/bans/{id}", admin.RoleModerator, s.adminUnban)
 	ofTenant("GET "+tenant+"/participants", admin.RoleModerator, s.adminParticipants)
-	ofTenant("GET "+person, admin.RoleModerator, s.adminParticipant)
-	ofTenant("GET "+person+"/events", admin.RoleModerator, s.adminParticipantEvents)
-	ofTenant("POST "+person+"/export", admin.RoleAdmin, s.adminExportParticipant)
-	ofTenant("POST "+person+"/erase", admin.RoleAdmin, s.adminErase)
+	ofBoth("GET ", person, admin.RoleModerator, s.adminParticipant)
+	ofBoth("GET ", person+"/events", admin.RoleModerator, s.adminParticipantEvents)
+	ofTenant("POST "+tenant+person+"/export", admin.RoleAdmin, s.adminExportParticipant)
+	ofTenant("POST "+tenant+person+"/erase", admin.RoleAdmin, s.adminErase)
 	ofTenant("POST "+tenant+"/export", admin.RoleAdmin, s.adminExport)
 	ofTenant("GET "+tenant+"/usage", admin.RoleModerator, s.adminUsage)
 	ofTenant("GET "+tenant+"/analytics", admin.RoleModerator, s.adminStatsDays)
@@ -102,17 +130,17 @@ func (s *Server) adminRoutes() {
 	ofTenant("GET "+tenant+"/analytics/writers", admin.RoleModerator, s.adminStatsWriters)
 	ofTenant("GET "+tenant+"/log", admin.RoleAdmin, s.adminLog)
 
-	ofTenant("GET "+tenant+"/search", admin.RoleModerator, s.adminSearch)
-	ofTenant("GET "+tenant+"/reports", admin.RoleModerator, s.adminReports)
-	ofTenant("GET "+tenant+"/held", admin.RoleModerator, s.adminHeld)
-	ofTenant("POST "+tenant+"/held/approve", admin.RoleModerator, s.adminApprove)
-	ofTenant("POST "+tenant+"/held/reject", admin.RoleModerator, s.adminReject)
-	ofTenant("GET "+tenant+"/webhooks", admin.RoleAdmin, s.adminWebhooks)
-	ofTenant("POST "+tenant+"/webhooks", admin.RoleAdmin, s.adminAddWebhook)
-	ofTenant("PATCH "+tenant+"/webhooks/{id}", admin.RoleAdmin, s.adminSetWebhook)
-	ofTenant("DELETE "+tenant+"/webhooks/{id}", admin.RoleAdmin, s.adminDeleteWebhook)
-	ofTenant("POST "+tenant+"/webhooks/{id}/test", admin.RoleAdmin, s.adminTestWebhook)
-	ofTenant("GET "+tenant+"/webhooks/{id}/deliveries", admin.RoleAdmin, s.adminDeliveries)
+	ofBoth("GET ", "/search", admin.RoleModerator, s.adminSearch)
+	ofBoth("GET ", "/reports", admin.RoleModerator, s.adminReports)
+	ofBoth("GET ", "/held", admin.RoleModerator, s.adminHeld)
+	ofBoth("POST ", "/held/approve", admin.RoleModerator, s.adminApprove)
+	ofBoth("POST ", "/held/reject", admin.RoleModerator, s.adminReject)
+	ofBoth("GET ", "/webhooks", admin.RoleAdmin, s.adminWebhooks)
+	ofBoth("POST ", "/webhooks", admin.RoleAdmin, s.adminAddWebhook)
+	ofBoth("PATCH ", "/webhooks/{id}", admin.RoleAdmin, s.adminSetWebhook)
+	ofBoth("DELETE ", "/webhooks/{id}", admin.RoleAdmin, s.adminDeleteWebhook)
+	ofBoth("POST ", "/webhooks/{id}/test", admin.RoleAdmin, s.adminTestWebhook)
+	ofBoth("GET ", "/webhooks/{id}/deliveries", admin.RoleAdmin, s.adminDeliveries)
 
 	s.guardRoutes(ofBoard, ofTenant)
 
@@ -180,7 +208,8 @@ func (s *Server) authenticate(ctx context.Context, credential string) (*admin.Ca
 
 // staffTenant is for calls that name a tenant. One that is not the caller's is
 // answered like one that does not exist. All of these calls are about the whole tenant,
-// whatever they can be narrowed down by, so they are not for a credential of some boards.
+// whatever they can be narrowed down by, so they are not for a credential of some boards:
+// it has those of [Server.staffBoard].
 func (s *Server) staffTenant(h staffFunc) staffFunc {
 	return func(ctx context.Context, c *staffCall) (any, error) {
 		id := c.PathValue("tenant")

@@ -289,10 +289,10 @@ What the apps of one tenant share, `boards` or not:
 
 - **Users.** The same `sub` is the same person on the boards of both, so both have to take it from the same place.
   Whom somebody blocks, and a ban from the whole tenant, holds on the boards of both.
-- **What is of the whole tenant** in the administration API: bans, grants, what waits for approval, reports, search,
-  participants, exports, webhooks and the staff log. A staff token with `boards` is refused all of it, also for its own
-  boards ([protocol.md](protocol.md#9-administration)). Somebody with a token without `boards`, or an operator, has
-  to do that for all apps, so keep such a token out of the apps. The emoji of the tenant are on the boards of all.
+- **What is of the whole tenant** in the administration API: bans from all boards, webhooks for all boards, the list of participants,
+  their purge, export and erasure, and the staff log. A staff token with `boards` is refused all of it, and has bans, roles, what waits
+  for approval, reports, search and webhooks for each of its boards ([protocol.md](protocol.md#for-one-board)). Somebody with a
+  token without `boards`, or an operator, has to do the rest for all apps, so keep such a token out of the apps. The emoji of the tenant are on the boards of all.
 
 To let every signed-in user write, `write: users` does, as here: they need no role for it. Who has the role `writer` skips
 moderation, slow mode and most of the guard, and may pin unless the board has `pin: moderators`.

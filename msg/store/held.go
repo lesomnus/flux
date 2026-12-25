@@ -268,11 +268,11 @@ func (s *Store) Held(ctx context.Context, tenant string, hq HeldQuery) ([]HeldIt
 	return out, next, nil
 }
 
-// HeldItem finds one of those that [Store.Held] lists for the staff.
-func (s *Store) HeldItem(ctx context.Context, tenant string, id int64, who Reader) (HeldItem, error) {
-	q := &query{args: []any{tenant, id}}
+// HeldItem finds one of those that [Store.Held] lists for the staff, of the board when one is given.
+func (s *Store) HeldItem(ctx context.Context, tenant, board string, id int64, who Reader) (HeldItem, error) {
+	q := &query{args: []any{tenant, id, board}}
 	rows, err := s.pool.Query(ctx, `SELECT `+heldColumns+fromHeld+`
-		WHERE h.tenant = $1 AND h.id = $2 AND h.rejected_at IS NULL
+		WHERE h.tenant = $1 AND h.id = $2 AND ($3::text = '' OR h.board = $3::text) AND h.rejected_at IS NULL
 			AND (h.cause <> 'shadow' OR h.type <> 'm.vote' AND `+q.visible(who, "r", "")+`)`, q.args...)
 	if err != nil {
 		return HeldItem{}, err

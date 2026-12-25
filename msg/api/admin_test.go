@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -62,6 +63,7 @@ boards:
   - {id: theirs, tenant: %[2]s, features: {search: true}}
   - {id: found, tenant: %[1]s, public_read: true, anonymity: tenant, moderation: {hide_after: 1}, features: {search: true}}
   - {id: found2, tenant: %[1]s, anonymity: tenant, moderation: {mode: hold_all}, features: {search: true}}
+  - {id: quiz, tenant: %[1]s, anonymity: tenant, features: {search: true}}
   - {id: careful, tenant: %[1]s, public_read: true, moderation: {mode: hold_all}}
   - {id: quiet, tenant: %[1]s, moderation: {mode: hold_anonymous, reports: users}}
   - id: rough
@@ -283,7 +285,7 @@ func TestAdminOfSomeBoards(t *testing.T) {
 			}
 		}
 	}
-	if ofBoard < 28 || ofTenant < 33 {
+	if ofBoard < 47 || ofTenant < 33 {
 		t.Errorf("only %d calls of a board and %d of a tenant were found in the table", ofBoard, ofTenant)
 	}
 
@@ -314,6 +316,207 @@ func TestAdminOfSomeBoards(t *testing.T) {
 			t.Error(by)
 		}
 	}
+}
+
+// What is of board b, of the whole tenant or of a stranger cannot be seen or changed by who is
+// for board a alone, whatever the call. The board b here is one that they are not for.
+func TestOneBoardOfSeveralApps(t *testing.T) {
+	e := startAdmin(t)
+	e.runWebhooks()
+	on := func(board, path string) string { return "/v1/admin/boards/" + board + path }
+	id := func(v obj) string { return fmt.Sprintf("%.0f", v["id"]) }
+	all := func(path string) string { return e.of(e.a, path) }
+	get := func(path, token, list, field string) string {
+		return names(e.want(200, "GET", path, token, nil), list, field)
+	}
+
+	who, token := e.whoami("chat", "s")
+	e.post("chat", "r", token, "on chat")
+	e.post("open", "r", e.anon("open", "s"), "on open") // the same person, as the anonymity is of the tenant
+
+	// Bans and roles.
+	for kind, path := range map[string]string{"bans": "/bans", "grants": "/grants"} {
+		body := func(more ...any) obj {
+			b := obj{"participant": who}
+			if kind == "bans" {
+				b["kind"] = "mute"
+			} else {
+				b["role"] = "writer"
+			}
+			for i := 0; i < len(more); i += 2 {
+				b[more[i].(string)] = more[i+1]
+			}
+			return b
+		}
+		others := []obj{
+			e.want(200, "POST", all(path), e.admin, body("board", "open")),
+			e.want(200, "POST", all(path), e.admin, body("board", "open", "room", "r")),
+		}
+		if kind == "bans" {
+			others = append(others, e.want(200, "POST", all(path), e.admin, body("kind", "shadow")))
+		}
+		mine := e.want(200, "POST", on("chat", path), e.some, body("room", "z"))
+		if mine["board"] != "chat" || mine["room"] != "z" {
+			t.Error(mine)
+		}
+		byAll := e.want(200, "POST", all(path), e.admin, body("board", "chat", "room", "y"))
+		want := id(byAll) + " " + id(mine)
+		for _, query := range []string{"", "?board=chat", "?participant=" + who} {
+			if got := get(on("chat", path)+query, e.some, kind, "id"); got != want {
+				t.Errorf("%s%s: %s, want %s", path, query, got, want)
+			}
+		}
+		for _, board := range []string{"open", "theirs", "nowhere"} {
+			e.want(400, "GET", on("chat", path)+"?board="+board, e.some, nil)
+			e.want(400, "POST", on("chat", path), e.some, body("board", board))
+		}
+		for _, o := range others {
+			e.want(404, "DELETE", on("chat", path)+"/"+id(o), e.some, nil)
+			e.want(404, "DELETE", on("chat", path)+"/"+id(o), e.admin, nil) // the path says what it is about
+		}
+		e.want(204, "DELETE", on("chat", path)+"/"+id(byAll), e.some, nil)
+		e.want(204, "DELETE", on("chat", path)+"/"+id(mine), e.some, nil)
+		if got := strings.Fields(get(all(path), e.admin, kind, "id")); len(got) != len(others) {
+			t.Error(path, got)
+		}
+		for _, o := range others {
+			e.want(204, "DELETE", all(path)+"/"+id(o), e.admin, nil)
+		}
+	}
+	// Without a room it is the board, for sessions that are open.
+	ban := e.want(200, "POST", on("chat", "/bans"), e.some, obj{"participant": who, "kind": "mute"})
+	e.refused("muted", "chat", "r", token)
+	e.post("open", "r", e.anon("open", "s"), "still welcome")
+
+	// A participant.
+	card := e.want(200, "GET", on("chat", "/participants/"+who), e.some, nil)
+	p, _ := card["participant"].(obj)
+	if p["id"] != who || p["first_seen"] != nil || p["last_seen"] != nil || names(card, "bans", "id") != id(ban) || names(card, "events", "board") != "chat" {
+		t.Error(card)
+	}
+	if got := get(on("chat", "/participants/"+who+"/events"), e.some, "events", "board"); got != "chat" {
+		t.Error(got)
+	}
+	if out := e.want(200, "GET", all("/participants/"+who), e.admin, nil); len(list(out, "events")) != 3 || out["participant"].(obj)["last_seen"] == nil {
+		t.Error(out)
+	}
+	e.want(404, "GET", on("quiet", "/participants/"+who), e.some, nil)
+	if got := get(on("quiet", "/participants/"+who+"/events"), e.some, "events", "board"); got != "" {
+		t.Error(got)
+	}
+	e.want(200, "POST", on("quiet", "/bans"), e.some, obj{"participant": who, "kind": "mute"})
+	if out := e.want(200, "GET", on("quiet", "/participants/"+who), e.some, nil); out["participant"] != nil || len(list(out, "bans")) != 1 {
+		t.Error(out)
+	}
+	e.want(204, "DELETE", on("chat", "/bans/"+id(ban)), e.some, nil)
+
+	// What waits: quiet holds what the anonymous send, and careful is another's.
+	heldOn := func(board string) string {
+		e.Helper()
+		e.want(200, "POST", roomPath(board, "r")+"/events", e.anon(board, "s"), message("wait"))
+		return get(all("/held?board="+board), e.admin, "held", "id")
+	}
+	mine, other := heldOn("quiet"), heldOn("careful")
+	if got := get(on("quiet", "/held"), e.some, "held", "id"); got != mine {
+		t.Error(got)
+	}
+	e.want(400, "GET", on("quiet", "/held?board=careful"), e.some, nil)
+	for _, do := range []string{"approve", "reject"} {
+		out := e.want(200, "POST", on("quiet", "/held/"+do), e.some, json.RawMessage(`{"ids": [`+other+`]}`))
+		if er, _ := list(out, "results")[0].(obj)["error"].(obj); er["code"] != "not_found" {
+			t.Error(do, out)
+		}
+	}
+	if got := get(all("/held?board=careful"), e.admin, "held", "id"); got != other {
+		t.Error("it was decided on", got)
+	}
+	out := e.want(200, "POST", on("quiet", "/held/approve"), e.some, json.RawMessage(`{"ids": [`+other+`, `+mine+`]}`))
+	if rs := list(out, "results"); rs[0].(obj)["error"] == nil || rs[1].(obj)["event"] == nil {
+		t.Error(out)
+	}
+
+	// Reports.
+	for _, board := range []string{"chat", "open"} {
+		msg := e.post(board, "reported", e.anon(board, "s"), "bad")
+		e.want(200, "POST", roomPath(board, "reported")+"/events/"+msg+"/report", e.anon(board, "other"), obj{"reason": "x"})
+	}
+	if got := get(on("chat", "/reports"), e.some, "reports", "board"); got != "chat" {
+		t.Error(got)
+	}
+	e.want(400, "GET", on("chat", "/reports?board=open"), e.some, nil)
+
+	// Search.
+	e.post("found", "r", e.anon("found", "s"), "a red chair")
+	e.post("quiz", "r", e.anon("quiz", "s"), "a blue chair")
+	for _, query := range []string{"", "&board=quiz", "&room=r", "&participant=" + who} {
+		if got := bodies(e.want(200, "GET", on("quiz", "/search?q=chair")+query, e.some, nil)); got != "a blue chair" {
+			t.Errorf("%s: %s", query, got)
+		}
+	}
+	if got := bodies(e.want(200, "GET", all("/search?q=chair"), e.admin, nil)); got != "a blue chair|a red chair" {
+		t.Error(got)
+	}
+	e.want(400, "GET", on("quiz", "/search?q=chair&board=found"), e.some, nil)
+	e.want(403, "GET", on("chat", "/search?q=chair"), e.some, nil)
+
+	// Webhooks.
+	kinds := []string{"message.created", "ban.created"}
+	recMine, recOther := receive(t, "0123456789abcdef"), receive(t, "0123456789abcdef")
+	hook := func(path, token, url string, more obj) obj {
+		e.Helper()
+		b := obj{"url": url, "secret": "0123456789abcdef", "kinds": kinds}
+		for k, v := range more {
+			b[k] = v
+		}
+		return e.want(200, "POST", path, token, b)
+	}
+	own := hook(on("chat", "/webhooks"), e.some, recMine.URL, nil)
+	others := []obj{hook(all("/webhooks"), e.admin, recOther.URL, obj{"board": "open"}), hook(all("/webhooks"), e.admin, recOther.URL, nil)}
+	if own["board"] != "chat" {
+		t.Error(own)
+	}
+	list1 := e.want(200, "GET", on("chat", "/webhooks"), e.some, nil)
+	if names(list1, "webhooks", "id") != id(own) || list(list1, "webhooks")[0].(obj)["secret"] != nil {
+		t.Error(list1)
+	}
+	e.want(400, "POST", on("chat", "/webhooks"), e.some, obj{"url": recMine.URL, "kinds": kinds, "board": "open"})
+	e.want(400, "PATCH", on("chat", "/webhooks/"+id(own)), e.some, obj{"disabled": true, "board": "open"})
+	e.post("open", "r", e.anon("open", "s"), "not for chat")
+	e.want(200, "POST", all("/bans"), e.admin, obj{"participant": who, "kind": "shadow"}) // of the whole tenant
+	e.post("chat", "r", e.anon("chat", "another"), "for chat")
+	if got := recMine.wait(t, 1); got["board"] != "chat" || got["data"].(obj)["event"].(obj)["body"] != "for chat" {
+		t.Error(got)
+	}
+	recOther.wait(t, 4)
+	if got := get(on("chat", "/webhooks/"+id(own)+"/deliveries"), e.some, "deliveries", "board"); got != "chat" {
+		t.Error(got)
+	}
+	for _, o := range others {
+		at := on("chat", "/webhooks/"+id(o))
+		for _, token := range []string{e.some, e.admin} {
+			e.want(404, "GET", at+"/deliveries", token, nil)
+			e.want(404, "POST", at+"/test", token, nil)
+			e.want(404, "PATCH", at, token, obj{"secret": "abcdefabcdefabcdef"})
+			e.want(404, "PATCH", at, token, obj{"disabled": true})
+			e.want(404, "DELETE", at, token, nil)
+		}
+		if got := e.want(200, "POST", all("/webhooks/"+id(o)+"/test"), e.admin, nil); got["state"] != "delivered" {
+			t.Error("it was changed", got)
+		}
+	}
+	at := on("chat", "/webhooks/"+id(own))
+	if got := e.want(200, "POST", at+"/test", e.some, nil); got["state"] != "delivered" || got["board"] != "chat" {
+		t.Error(got)
+	}
+	if got := e.want(200, "PATCH", at, e.some, obj{"kinds": []string{"ban.created"}, "secret": "abcdefabcdefabcdef", "disabled": true}); got["disabled"] != true || fmt.Sprint(got["kinds"]) != "[ban.created]" {
+		t.Error(got)
+	}
+	e.want(204, "DELETE", at, e.some, nil)
+
+	// The roles are those of the calls about the tenant.
+	e.want(403, "GET", on("chat", "/webhooks"), e.mod, nil)
+	e.want(403, "POST", on("chat", "/grants"), e.mod, obj{"participant": who, "role": "writer"})
+	e.want(200, "GET", on("chat", "/bans"), e.mod, nil)
 }
 
 func TestAdminRooms(t *testing.T) {

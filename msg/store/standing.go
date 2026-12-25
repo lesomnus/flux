@@ -253,9 +253,11 @@ func (s *Store) PutSanction(ctx context.Context, tenant string, v Sanction) (San
 	return out, explain(err)
 }
 
-func (s *Store) DeleteSanction(ctx context.Context, tenant string, id int64, actor string) (StaffAction, error) {
-	return s.deleteStanding(ctx, `DELETE FROM sanctions WHERE tenant = $1 AND id = $2
-		RETURNING participant_id, board, room, kind`, tenant, id, actor, "un")
+// DeleteSanction lifts a ban, with a board only one of that board or of a room there, and not
+// one of the whole tenant.
+func (s *Store) DeleteSanction(ctx context.Context, tenant, board string, id int64, actor string) (StaffAction, error) {
+	return s.deleteStanding(ctx, `DELETE FROM sanctions WHERE tenant = $1 AND id = $2`+ofBoard+`
+		RETURNING participant_id, board, room, kind`, tenant, board, id, actor, "un")
 }
 
 // PutGrant gives a role. Giving it again changes nothing but who gave it.
@@ -288,17 +290,17 @@ func (s *Store) PutGrant(ctx context.Context, tenant string, v Grant) (Grant, er
 	return out, explain(err)
 }
 
-func (s *Store) DeleteGrant(ctx context.Context, tenant string, id int64, actor string) (StaffAction, error) {
-	return s.deleteStanding(ctx, `DELETE FROM grants WHERE tenant = $1 AND id = $2
-		RETURNING participant_id, board, room, role`, tenant, id, actor, "revoke")
+func (s *Store) DeleteGrant(ctx context.Context, tenant, board string, id int64, actor string) (StaffAction, error) {
+	return s.deleteStanding(ctx, `DELETE FROM grants WHERE tenant = $1 AND id = $2`+ofBoard+`
+		RETURNING participant_id, board, room, role`, tenant, board, id, actor, "revoke")
 }
 
 // deleteStanding returns what it logged, which says whose it was and where.
-func (s *Store) deleteStanding(ctx context.Context, sql, tenant string, id int64, actor, action string) (StaffAction, error) {
+func (s *Store) deleteStanding(ctx context.Context, sql, tenant, board string, id int64, actor, action string) (StaffAction, error) {
 	a := StaffAction{Actor: actor, Action: action}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var kind string
-		err := tx.QueryRow(ctx, sql, tenant, id).Scan(&a.Participant, &a.Board, &a.Room, &kind)
+		err := tx.QueryRow(ctx, sql, tenant, id, board).Scan(&a.Participant, &a.Board, &a.Room, &kind)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return refuse("not_found", "no such id")
 		}

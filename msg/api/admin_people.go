@@ -14,9 +14,12 @@ import (
 func (c *staffCall) standingQuery(kind string) (store.ListQuery, error) {
 	v := c.URL.Query()
 	q := store.ListQuery{
-		Board: v.Get("board"), Room: v.Get("room"), Kind: v.Get(kind), Cursor: v.Get("cursor"),
+		Room: v.Get("room"), Kind: v.Get(kind), Cursor: v.Get("cursor"),
 	}
 	var err error
+	if q.Board, err = c.scope(v.Get("board")); err != nil {
+		return q, err
+	}
 	if v.Get("participant") != "" || v.Get("user") != "" {
 		if q.Participant, err = subjectOf(c.tenant, v.Get("participant"), v.Get("user")); err != nil {
 			return q, err
@@ -62,6 +65,9 @@ func (s *Server) adminGrant(ctx context.Context, c *staffCall) (any, error) {
 	if body.Role != session.RoleWriter && body.Role != session.RoleModerator {
 		return nil, refuse("invalid", "role is writer or moderator")
 	}
+	if body.Board, err = c.scope(body.Board); err != nil {
+		return nil, err
+	}
 	if body.Board == "" {
 		return nil, refuse("invalid", "a role is granted on a board")
 	}
@@ -87,13 +93,13 @@ func (s *Server) adminUnban(ctx context.Context, c *staffCall) (any, error) {
 }
 
 func (s *Server) undo(ctx context.Context, c *staffCall,
-	del func(ctx context.Context, tenant string, id int64, actor string) (store.StaffAction, error),
+	del func(ctx context.Context, tenant, board string, id int64, actor string) (store.StaffAction, error),
 ) (any, error) {
 	id, err := c.id()
 	if err != nil {
 		return nil, err
 	}
-	was, err := del(ctx, c.tenant, id, c.caller.String())
+	was, err := del(ctx, c.tenant, c.boardID(), id, c.caller.String())
 	if err != nil {
 		return nil, err
 	}
@@ -140,6 +146,10 @@ func (s *Server) adminBan(ctx context.Context, c *staffCall) (any, error) {
 }
 
 func (s *Server) ban(ctx context.Context, c *staffCall, who string, body *banBody) (any, error) {
+	var err error
+	if body.Board, err = c.scope(body.Board); err != nil {
+		return nil, err
+	}
 	switch {
 	case body.Kind != store.Ban && body.Kind != store.Mute && body.Kind != store.Shadow:
 		return nil, refuse("invalid", "kind is ban, mute or shadow")
@@ -199,15 +209,29 @@ func (s *Server) adminParticipant(ctx context.Context, c *staffCall) (any, error
 	if err != nil {
 		return nil, err
 	}
+	board := c.boardID()
 	found, _, err := s.Store.Participants(ctx, c.tenant, store.ParticipantsQuery{ID: id, Limit: 1})
 	if err != nil {
 		return nil, err
 	}
-	bans, _, err := s.Store.Sanctions(ctx, c.tenant, store.ListQuery{Participant: id, Limit: maxLimit})
+	if board != "" && len(found) > 0 {
+		// Whoever is only on other boards is nobody here, and when somebody was seen is kept
+		// for the whole tenant.
+		here, err := s.Store.OnBoard(ctx, c.tenant, board, id)
+		if err != nil {
+			return nil, err
+		}
+		if !here {
+			found = nil
+		} else {
+			found[0].FirstSeen, found[0].LastSeen = nil, nil
+		}
+	}
+	bans, _, err := s.Store.Sanctions(ctx, c.tenant, store.ListQuery{Participant: id, Board: board, Limit: maxLimit})
 	if err != nil {
 		return nil, err
 	}
-	grants, _, err := s.Store.Grants(ctx, c.tenant, store.ListQuery{Participant: id, Limit: maxLimit})
+	grants, _, err := s.Store.Grants(ctx, c.tenant, store.ListQuery{Participant: id, Board: board, Limit: maxLimit})
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +267,7 @@ func (s *Server) eventsBy(ctx context.Context, c *staffCall, id, cursor string, 
 	if err != nil {
 		return nil, "", err
 	}
-	rows, next, err := s.Store.EventsBy(ctx, c.tenant, id, who, cursor, limit)
+	rows, next, err := s.Store.EventsBy(ctx, c.tenant, c.boardID(), id, who, cursor, limit)
 	if err == nil {
 		err = logLooksAt(ctx, s, c, rows, func(p store.PlacedEvent) (string, string) { return p.Board, p.Room })
 	}

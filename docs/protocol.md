@@ -877,8 +877,9 @@ These roles are not the `writer` and `moderator` of participants (section 3).
 A credential of staff may be **for some boards of its tenant alone** ([msg.md](msg.md#managing-boards-in-git)).
 With it every call `B/...` of those boards works, by its role. Another board is `not_found`, whether there is
 one or not. **Every call `T/...` is `forbidden`**, as they are about the whole tenant, also where a `board` could
-narrow them down: bans, grants, what waits, reports, search, participants, webhooks, the log and `T/emoji`
-among them. `GET B/emoji` has the tenant's emoji still, as it does for visitors. An operator is always for all.
+narrow them down. Bans, grants, what waits, reports, search, webhooks and one participant are there as `B/...` too:
+[For one board](#for-one-board). Only `T/...` has the list of participants, their purge, export and erasure, the export of the
+tenant, the log and the tenant's emoji. `GET B/emoji` has those still, as it does for visitors. An operator is always for all.
 
 Below, `T` is `/v1/admin/tenants/{tenant}` and `B` is `/v1/admin/boards/{board}`.
 A tenant or a board that is not the caller's is `not_found`, as if it did not exist;
@@ -922,30 +923,30 @@ grants and log entries are integers.
 | `GET B/analytics`, `GET T/analytics` | moderator | [analytics](#analytics) by day and hour |
 | `GET B/analytics/rooms`, `GET T/analytics/rooms` | moderator | `rooms`, the busiest |
 | `GET B/analytics/writers`, `GET T/analytics/writers` | moderator | `writers`, the users who wrote the most |
-| `GET T/grants` | moderator | `grants` |
-| `POST T/grants` | admin | the grant |
-| `DELETE T/grants/{id}` | admin | 204 |
-| `GET T/bans` | moderator | `bans`, mutes included |
-| `POST T/bans` | moderator | the ban |
-| `DELETE T/bans/{id}` | moderator | 204 |
+| `GET B/grants`, `GET T/grants` | moderator | `grants` |
+| `POST B/grants`, `POST T/grants` | admin | the grant |
+| `DELETE B/grants/{id}`, `DELETE T/grants/{id}` | admin | 204 |
+| `GET B/bans`, `GET T/bans` | moderator | `bans`, mutes included |
+| `POST B/bans`, `POST T/bans` | moderator | the ban |
+| `DELETE B/bans/{id}`, `DELETE T/bans/{id}` | moderator | 204 |
 | `GET T/participants` | moderator | `participants` |
-| `GET T/participants/{participant}` | moderator | one, with what is known of it |
-| `GET T/participants/{participant}/events` | moderator | `events` |
+| `GET B/participants/{participant}`, `GET T/participants/{participant}` | moderator | one, with what is known of it |
+| `GET B/participants/{participant}/events`, `GET T/participants/{participant}/events` | moderator | `events` |
 | `POST T/participants/{participant}/purge` | moderator | how far it got |
 | `POST T/participants/{participant}/export` | admin | lines of JSON, everything about one |
 | `POST T/participants/{participant}/erase` | admin | how far it got |
 | `POST T/export` | admin | lines of JSON, the rooms and events of the tenant |
-| `GET T/search` | moderator | `results` |
-| `GET T/reports` | moderator | `reports` |
-| `GET T/held` | moderator | `held` |
-| `POST T/held/approve` | moderator | `results` |
-| `POST T/held/reject` | moderator | `results` |
-| `GET T/webhooks` | admin | `webhooks`, all of them |
-| `POST T/webhooks` | admin | the webhook, with its `secret` this once |
-| `PATCH T/webhooks/{id}` | admin | the webhook |
-| `DELETE T/webhooks/{id}` | admin | 204 |
-| `POST T/webhooks/{id}/test` | admin | the delivery |
-| `GET T/webhooks/{id}/deliveries` | admin | `deliveries` |
+| `GET B/search`, `GET T/search` | moderator | `results` |
+| `GET B/reports`, `GET T/reports` | moderator | `reports` |
+| `GET B/held`, `GET T/held` | moderator | `held` |
+| `POST B/held/approve`, `POST T/held/approve` | moderator | `results` |
+| `POST B/held/reject`, `POST T/held/reject` | moderator | `results` |
+| `GET B/webhooks`, `GET T/webhooks` | admin | `webhooks`, all of them |
+| `POST B/webhooks`, `POST T/webhooks` | admin | the webhook, with its `secret` this once |
+| `PATCH B/webhooks/{id}`, `PATCH T/webhooks/{id}` | admin | the webhook |
+| `DELETE B/webhooks/{id}`, `DELETE T/webhooks/{id}` | admin | 204 |
+| `POST B/webhooks/{id}/test`, `POST T/webhooks/{id}/test` | admin | the delivery |
+| `GET B/webhooks/{id}/deliveries`, `GET T/webhooks/{id}/deliveries` | admin | `deliveries` |
 | `GET T/log` | admin | `log` |
 | `GET /v1/admin/tenants` | *operator* | `tenants` |
 | `GET /v1/admin/usage` | *operator* | usage of the deployment |
@@ -968,6 +969,27 @@ An operator has `"operator": true` and `"tenant": null`. Its `role` is `admin`, 
 Where there is a control plane, the credential of its staff is a pass, which its
 `StaffService/Pass` gives ([control.md](control.md)) and which ends after 5 minutes:
 get another when a call answers `unauthenticated`. `id` is their holder id then.
+
+### For one board
+
+Where the table has a call as `B/...` and as `T/...`, both take and answer the same, and the sections below that describe `T/...`
+hold for `B/...` but for this. Whoever is staff of the whole tenant may use either.
+
+- **It is about the board in its path alone.** `board` in a query or a body may be left out. Naming another is `invalid`,
+  whether there is one or not. `room` needs no `board` beside it.
+- **`B/bans` and `B/grants`** have those of the board and of its rooms, whoever made them, and make no others. A ban from the
+  whole tenant is not among them, though it holds on the board too, and cannot be lifted there: `not_found`, as for the id of
+  one of another board. So somebody may be `banned` where `B/bans` shows nothing.
+- **`B/held/approve` and `B/held/reject`** answer `not_found` for the id of a message of another board, and decide on the others.
+- **`B/search`** is `forbidden` on a board without the feature `search`.
+- **`GET B/participants/{participant}`** has the bans, grants and events of the board. `participant` is null
+  for who did nothing on it: wrote nothing that is still there, has nothing in the queue and is in no room by membership. `first_seen` and `last_seen` are
+  null always, since they are kept for the tenant as a whole. `not_found` when the board knows nothing of them, though others may.
+- **`B/webhooks`** has the webhooks made for that board, those that `T/webhooks` made with its `board` included, and makes no others.
+  One for all boards is not among them, though it hears of this board as well: its URL and its deliveries are the tenant's business.
+  The 20 are of the tenant, so what other boards have counts.
+- **A purge, an export and an erasure of a participant are the tenant's.** They are for the person, who is the same on
+  all boards.
 
 ### Rooms
 

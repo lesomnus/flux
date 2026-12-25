@@ -82,7 +82,15 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
   the app that has it can see and change whom that user blocks, which counts on all boards.
 - **A `staff` token with `boards` is of a tenant still**, though all calls about the whole tenant are refused. On its
   boards an `admin` can put any user of the tenant in a room, begin conversations between them, and import messages in
-  the name of any of them. It sees the tenant's emoji. Without `boards`, a token is over the boards of all apps of the
+  the name of any of them. It sees the tenant's emoji. What apps of one tenant still share with such tokens:
+  - *Names.* Whoever bans, grants a role to or adds a user of the tenant gets the display name that flux has of them, though they were
+    never on that board. Whether and when they were on others is not told.
+  - *Bans from the whole tenant* hold on every board, and the token can neither see nor lift them.
+  - *Webhooks* are 20 for the tenant, so one app can leave none to the others. An `admin` with `boards` can have flux `POST` to whatever
+    `FLUX_WEBHOOKS_ALLOW` allows, as with a hook of the guard.
+  - *The staff log* has what each did, and is for admins of the whole tenant.
+
+  Without `boards`, a token is over the boards of all apps of the
   tenant, and so is a pass of the control plane.
 - **A user token and a session are bearer tokens.** Who has one is that person until it ends:
   an hour for a session, and nothing takes back a single one. Rotating
@@ -131,7 +139,7 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
    plain HTTP. `roster.insecure` only on a network of your own.
 7. **`FLUX_WEBHOOKS_PRIVATE` off.** The guard knows private addresses; public ones of yours
    that are not meant for customers need a firewall. For apps of your own on private addresses
-   set `FLUX_WEBHOOKS_ALLOW`, as narrow as it goes: the admins of every tenant can have flux
+   set `FLUX_WEBHOOKS_ALLOW`, as narrow as it goes: the admins of every tenant, those of some boards included, can have flux
    `POST` to all that is there, and see the status of the answer.
 8. **Files on a host of their own**, `FLUX_FILES_URL`, and a private bucket whose key may do
    only what [files.md](files.md) lists.
