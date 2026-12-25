@@ -34,6 +34,7 @@ func (l *lineWriter) Write(p []byte) (int, error) {
 	if !l.started {
 		l.started = true
 		l.w.Header().Set("Content-Type", "application/x-ndjson")
+		l.w.Header().Set("X-Content-Type-Options", "nosniff")
 		l.w.WriteHeader(http.StatusOK)
 	}
 	_ = l.rc.SetWriteDeadline(time.Now().Add(lineTimeout))
