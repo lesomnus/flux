@@ -114,6 +114,7 @@ type conn struct {
 	// person is who the socket is filed under in the hub; the reader's own.
 	person participantKey
 
+	taking  sync.Mutex // the reader's while it does what a frame asks for
 	once    sync.Once
 	code    string // of the bye; empty closes without one
 	scope   *banScope
@@ -166,20 +167,10 @@ func (c *conn) run(ctx context.Context) {
 
 	for {
 		typ, raw, err := c.ws.Read(ctx)
-		if err != nil || c.left() {
+		if err != nil || !c.take(ctx, typ, raw) {
 			break
 		}
-		if typ != websocket.MessageText {
-			c.fail(nil, refuse("invalid", "frames are text"))
-			continue
-		}
-		var f clientFrame
-		if err := unmarshal(raw, &f); err != nil {
-			c.fail(nil, err)
-		} else {
-			c.handle(ctx, &f)
-		}
-		if c.sess.Load() == nil {
+		if c.sess.Load() == nil && typ == websocket.MessageText {
 			c.bye("") // the first frame was not a good hello
 			break
 		}
@@ -189,6 +180,24 @@ func (c *conn) run(ctx context.Context) {
 	for _, r := range c.rooms {
 		c.srv.hub.leave(c, r)
 	}
+}
+
+// take does what a frame asks for, unless a goodbye is on its way.
+func (c *conn) take(ctx context.Context, typ websocket.MessageType, raw []byte) bool {
+	c.taking.Lock()
+	defer c.taking.Unlock()
+	if c.left() {
+		return false
+	}
+	var f clientFrame
+	if typ != websocket.MessageText {
+		c.fail(nil, refuse("invalid", "frames are text"))
+	} else if err := unmarshal(raw, &f); err != nil {
+		c.fail(nil, err)
+	} else {
+		c.handle(ctx, &f)
+	}
+	return true
 }
 
 // keepAlive notices a peer that went away without a word. A timer takes no
@@ -245,6 +254,12 @@ func (c *conn) writeAll(ctx context.Context) {
 		frames = frames[n:]
 	}
 
+	if c.code == "shutdown" {
+		// Who sent something that is being stored hears of it before the goodbye. It ends
+		// by itself, as all that a frame asks for has a time limit.
+		c.taking.Lock()
+		c.taking.Unlock() //nolint:staticcheck // only to wait
+	}
 	ctx, cancel := context.WithTimeout(ctx, byeTimeout)
 	defer cancel()
 	if c.code != "slow" {

@@ -20,6 +20,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/directory"
@@ -568,6 +569,51 @@ func TestSocketShutdown(t *testing.T) {
 	s.closed()
 	if err := <-done; err != nil {
 		t.Error(err)
+	}
+}
+
+// What was taken before the end is stored and answered, and what comes after is neither.
+func TestSocketShutdownAnswersSends(t *testing.T) {
+	e := start(t, 0)
+	token := e.anon("chat", "a")
+	e.post("chat", "r", token, "makes the room")
+	s := e.join(token, "chat", "r")
+	db, err := pgxpool.New(t.Context(), os.Getenv("FLUX_TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM rooms WHERE tenant = $1 AND board = 'chat' AND key = 'r' FOR UPDATE`, e.tenant); err != nil {
+		t.Fatal(err)
+	}
+
+	before, after := message("before"), message("after")
+	s.send(obj{"op": "send", "ref": "1", "board": "chat", "room": "r", "event": before})
+	time.Sleep(200 * time.Millisecond) // it waits for the room now
+	done := make(chan error, 1)
+	go func() { done <- e.api.Shutdown(t.Context()) }()
+	time.Sleep(100 * time.Millisecond)
+	s.send(obj{"op": "send", "ref": "2", "board": "chat", "room": "r", "event": after})
+	time.Sleep(100 * time.Millisecond)
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if ack := s.next("ack"); ack["ref"] != "1" {
+		t.Error(ack)
+	}
+	if c := s.next("bye")["code"]; c != "shutdown" {
+		t.Error(c)
+	}
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+	if n := e.scalar(`SELECT count(*) FROM events WHERE id IN ($1, $2)`, before["id"], after["id"]); n != 1 {
+		t.Errorf("%d of the two are stored", n)
 	}
 }
 

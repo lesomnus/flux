@@ -78,8 +78,9 @@ the control plane.
 On SIGTERM a server first goes on for `FLUX_SHUTDOWN_DELAY`, saying 503 on `/healthz` alone.
 Then it takes nothing new, finishes the requests under way, tells each socket
 `bye: shutdown`, and is gone within `FLUX_SHUTDOWN_GRACE`. A send that was under way on a
-socket is stored, but its `ack` may not get out: a client sends the same `id` again, as
-after any lost connection. A second signal does not hurry it; SIGKILL does.
+socket is stored and gets its `ack` before the `bye`; what comes after is not taken. Past the
+grace an `ack` may not get out, and a client sends the same `id` again, as after any lost
+connection. A second signal does not hurry it; SIGKILL does.
 
 ## Several servers
 
