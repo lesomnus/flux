@@ -1,0 +1,54 @@
+# Two message servers joined by NATS, behind a proxy that takes turns. Goes on top
+# of compose.yaml:
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.nats.yaml up --build
+#
+# http://localhost:8080 is the proxy; 8081 and 8082 are the servers themselves.
+services:
+  nats:
+    image: nats:2-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "4222"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  flux:
+    depends_on: &needs
+      nats:
+        condition: service_healthy
+    ports: !override
+      - "127.0.0.1:${FLUX_PORT_1:-8081}:8080"
+    environment: &environment
+      FLUX_BUS: nats
+      FLUX_NATS_URL: nats://nats:4222
+
+  flux-2:
+    extends:
+      file: compose.yaml
+      service: flux
+    depends_on: *needs
+    ports: !override
+      - "127.0.0.1:${FLUX_PORT_2:-8082}:8080"
+    environment: *environment
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [flux, flux-2]
+    ports:
+      - "127.0.0.1:${FLUX_PORT:-8080}:8080"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+
+configs:
+  caddyfile:
+    content: |
+      :8080 {
+        reverse_proxy flux:8080 flux-2:8080 {
+          lb_policy round_robin
+          lb_try_duration 5s
+        }
+      }

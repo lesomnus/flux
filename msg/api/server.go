@@ -50,6 +50,8 @@ func New(c Config) *Server {
 		c.PresenceInterval = 10 * time.Second
 	}
 	s := &Server{Config: c, mux: http.NewServeMux(), hub: newHub(c.Bus, c.Log, c.PresenceInterval)}
+	c.Bus.OnGap(s.hub.gaps.add)
+	go s.hub.fillGaps(c.Store.Room)
 
 	const room = "/v1/boards/{board}/rooms/{room}"
 	s.mux.HandleFunc("GET /healthz", s.health)

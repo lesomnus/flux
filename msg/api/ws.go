@@ -367,7 +367,8 @@ func (c *conn) onRoom(ctx context.Context, f *clientFrame) error {
 }
 
 // sub joins the room first and reads its head after, so an event is either under
-// the head it answers or delivered.
+// the head it answers or delivered. The flush makes that true of events that other
+// processes take in.
 func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	r := c.rooms[subject(q.key)]
 	fresh := r == nil
@@ -380,6 +381,10 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 			return err
 		}
 		c.rooms[r.subject] = r
+		if err := c.srv.Bus.Flush(ctx); err != nil && ctx.Err() == nil {
+			c.srv.Log.Warn("bus flush", "error", err)
+			c.srv.hub.gaps.add(r.subject)
+		}
 	}
 	rctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
@@ -412,5 +417,8 @@ func (c *conn) typing(ctx context.Context, f *clientFrame, q *request) error {
 	if write, _ := policy(q.board, &room); !q.sess.Allowed(write) {
 		return nil
 	}
-	return c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On)
+	if err := c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On); err != nil {
+		c.srv.Log.Debug("typing not published", "error", err) // it may be lost
+	}
+	return nil
 }
