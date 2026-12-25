@@ -35,7 +35,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | public reads | cached 2 s | by browsers and CDNs | a redacted message may be served for that much longer |
 | CORS preflight | cached 10 min | by browsers | says yes to any origin; the request itself is refused |
 | subscriptions | 50 per connection | by the connection | exact. How many connections there are is not limited, only how fast an address opens them |
-| frames waiting for a client | 256 | on delivery | those in the kernel's and the network's buffers are not counted. The `bye: slow` itself is lost when the client does not read within 10 s |
+| frames waiting for a client | 256 | on delivery | those being written count, those in the kernel's and the network's buffers do not. The `bye: slow` itself is lost when the client does not read within 10 s |
 | time to say `hello` | 10 s | by a timer | |
 | a socket whose peer vanished | ping every 30 s, 10 s to answer | by a timer | counted in `presence` until then, 40 s at most |
 | presence | every 10 s | each server counts its own and adds what it heard from others | sockets, not people. 10 s behind, twice that across servers; a server that died, or is cut off from NATS, is counted for 30 s, and a cut off one counts only its own after that |
