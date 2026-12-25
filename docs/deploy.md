@@ -55,7 +55,8 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
   directory listener: `directory: { mode: remote, url: "http://control:18081" }`, and
   `directory-token` in the secret. `directory.keep: true` lets servers start
   while it is away ([operations.md](operations.md#the-control-plane-is-away)).
-- **Secrets are by reference.** The chart takes the names of Secrets and no secret.
+- **Secrets are by reference.** The chart takes the names of Secrets and no secret. Boards can
+  be in a ConfigMap, out of a git repository: [msg.md](msg.md#managing-boards-in-git).
 - **An image of your own**: `docker buildx build --platform linux/amd64 --build-arg VERSION=... -t <repository>:<tag> --push .`,
   and `image.repository`. No emulation is needed for another platform.
 - **Servers are on different nodes**, as far as there are nodes: `spread.whenUnsatisfiable` is `DoNotSchedule`.

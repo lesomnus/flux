@@ -5,7 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/flux"
 
-# Of these files, "file" is a site of its own, "remote" is beside a control plane.
+# Of these files, "file" is a site of its own, "git" is the same out of a git repository, and
+# "remote" is beside a control plane.
 for f in ci/*-values.yaml; do
 	helm lint --strict . -f "$f" --quiet
 	out=$(helm template flux . -f "$f")

@@ -210,6 +210,104 @@ boards:
 What is shown for `boards` are the defaults, except for retention, which is
 unbounded by default. An unknown field or a bad value is an
 error: at start flux refuses to run, and later it keeps what it had and logs it.
+Any `secret` and `token` may be in a file of its own, which `secret_file` or `token_file` names.
+
+## Managing boards in git
+
+The directory file needs no secret in it, so it can be reviewed like any other configuration. In place
+of each secret it may have the name of a file with it: `secret_file` for the `secret` of a tenant, a
+key, a `challenge` and a `hook`, and `token_file` for the `token` of staff and operators. The name
+is relative to the directory file, or a whole path, and line ends after the secret do not
+count. Public keys are no secrets, and neither is the `token_sha256` of a random token.
+
+It is one file and not a directory of them: all of a tenant is in one place, and
+a pull request shows what changes. Here are two apps. Each is a tenant of its own, as **a key of a tenant
+signs users in to all of its boards**, and its staff see them all:
+
+```yaml
+# directory.yaml
+tenants:
+  - id: posts
+    secret_file: posts-tenant          # openssl rand -hex 32, and then never changed
+    keys:
+      - kid: posts-2026
+        alg: HS256
+        secret_file: posts-signing     # the app has the same
+    staff:
+      - name: backend                  # with which the app says who is in a room
+        role: admin
+        token_file: posts-backend
+  - id: helpdesk
+    secret_file: helpdesk-tenant
+    keys:
+      - kid: helpdesk-2026
+        alg: EdDSA
+        public_key: |                  # the app alone has the other half
+          -----BEGIN PUBLIC KEY-----
+          MCowBQYDK2VwAyEAjMXmE/U4kE+lsF9kfW614KAvz4PP+ypryl+A8WFUvGg=
+          -----END PUBLIC KEY-----
+boards:
+  # Comments below each post, for those whom the app let in.
+  - id: posts-comments
+    tenant: posts
+    preset: comments
+    access: members
+    anonymity: "off"
+    write: users
+    react: users
+    origins: ["https://posts.example.com"]
+  - id: helpdesk-chat
+    tenant: helpdesk
+    preset: chat
+    anonymity: "off"
+    write: users
+    react: users
+    origins: ["https://helpdesk.example.com"]
+    features: { room_list: true, search: true }
+    retention: { max_age: 8760h }
+    guard:
+      hook: { url: "https://helpdesk.example.com/flux/check", secret_file: helpdesk-hook }
+```
+
+Ids of boards are unique in the file, whichever tenant has them, so begin them with the name of the app. flux
+does not ask for that; whoever reviews has to. Who is in a room of `posts-comments` is up to the app: it
+adds them, or names the rooms in the user token ([private-rooms.md](private-rooms.md#which-way-in)).
+
+With the [chart](deploy.md#kubernetes) the file is a ConfigMap, and its secrets are the keys of a Secret, which
+are put beside it in `/etc/flux`. With kustomize, for one:
+
+```yaml
+# kustomization.yaml
+namespace: flux
+configMapGenerator:
+  - name: flux-directory
+    files: [directory.yaml]
+    options: { disableNameSuffixHash: true } # or each change replaces the servers
+resources:
+  - secrets.yaml # the Secret flux-directory, with posts-tenant and the others, encrypted as you do
+helmCharts:
+  - name: flux # deploy/helm/flux, copied below `helmGlobals.chartHome`: it is in no repository of charts
+    releaseName: flux
+    namespace: flux
+    valuesFile: values.yaml
+```
+
+```yaml
+# of values.yaml
+directory: { file: { configMap: flux-directory, existingSecret: flux-directory } }
+```
+
+- **A change needs no restart.** The kubelet brings it to the pods within a minute or two, and each server
+  reads the file and those it names every `FLUX_DIRECTORY_INTERVAL` and compares what is in them.
+- **A mistake changes nothing at first.** With an unknown field, a bad value, or a secret that is not
+  there, all goes on as it was. The log says `directory file not reloaded` and why, at each try, and
+  `flux_directory_age_seconds` grows, for which there is the alert `FluxDirectoryAway` after 5 minutes.
+  **A server that starts meanwhile does not run**, so mend it soon. An update that is under way
+  then stops, and the old servers go on.
+- No command only checks a file. To see a mistake before it is merged, start a server with it.
+- A board that is taken out is gone for its users at once, and what was written there stays in the database.
+- What staff set over `/v1/admin` is not in the file: webhooks, blocklists, grants, bans, and a guard,
+  which wins over that of the file.
 
 ## The control plane
 

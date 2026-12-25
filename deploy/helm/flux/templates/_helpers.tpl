@@ -38,7 +38,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- if $v.autoscaling.enabled }}{{ $most = int $v.autoscaling.maxReplicas }}{{ end }}
 {{- if and (gt $most 1) (not (or $v.nats.enabled $v.nats.external)) }}{{ fail "more than one replica needs nats.enabled or nats.external" }}{{ end }}
 {{- if eq $v.directory.mode "file" }}
-{{- if not $v.directory.file.existingSecret }}{{ fail "directory.file.existingSecret is needed with directory.mode: file" }}{{ end }}
+{{- if not (or $v.directory.file.existingSecret $v.directory.file.configMap) }}{{ fail "directory.file.configMap or directory.file.existingSecret is needed with directory.mode: file" }}{{ end }}
 {{- else if eq $v.directory.mode "remote" }}
 {{- if not $v.directory.url }}{{ fail "directory.url is needed with directory.mode: remote" }}{{ end }}
 {{- else }}{{ fail "directory.mode is file or remote" }}{{ end }}

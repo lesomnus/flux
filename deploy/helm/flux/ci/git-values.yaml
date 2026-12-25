@@ -1,0 +1,14 @@
+# Boards in a ConfigMap and their secrets in a Secret, a private CA, scraped by annotations.
+image: { digest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+existingSecret: flux
+directory: { file: { configMap: flux-directory, existingSecret: flux-directory-secrets } }
+clientIPHeader: X-Forwarded-For
+webhooks: { allow: [10.43.0.0/16, 10.0.12.7/32] }
+extraEnv:
+  - name: SSL_CERT_DIR # for hooks of a private CA as well
+    value: /etc/ssl/certs:/etc/db-ca
+extraVolumes: [{ name: db-ca, configMap: { name: db-ca } }]
+extraVolumeMounts: [{ name: db-ca, mountPath: /etc/db-ca, readOnly: true }]
+podAnnotations: { prometheus.io/scrape: "true", prometheus.io/port: "9464" }
+nats: { image: "nats:2-alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+spread: { whenUnsatisfiable: ScheduleAnyway }

@@ -30,10 +30,15 @@ directory:
   # file: tenants, keys and boards from a YAML file (docs/msg.md). remote: a control plane.
   mode: file
   file:
-    # A Secret, as the file has secrets in it. With `remote` it is optional and only for its
-    # `staff` and `operators`. A change is noticed by itself, within a minute or two.
+    # The name of a ConfigMap that you made, with the file under `key`. Its secrets are not
+    # in it but named by it, `secret_file: <key>`, and are keys of the Secret below: see
+    # "Managing boards in git" in docs/msg.md.
+    configMap: ""
+    # A Secret, with those keys, or without a ConfigMap with the whole file under `key`.
     existingSecret: ""
     key: directory.yaml
+    # With `remote` both are optional, and only for `staff` and `operators`. A change of
+    # either is noticed by itself, within a minute or two.
   # With remote: the control plane's directory listener, http://control:18081
   url: ""
   # Keep what it says in the database, encrypted with the session secret, so that servers can

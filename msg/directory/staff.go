@@ -14,12 +14,13 @@ import (
 const minToken = 32
 
 // staffDoc is a static credential of the administration API. The file has either
-// the token or its digest.
+// the token, or its digest, or the name of a file with the token.
 type staffDoc struct {
 	Name        string     `yaml:"name"`
 	Role        admin.Role `yaml:"role"`
 	Token       string     `yaml:"token"`
 	TokenSHA256 string     `yaml:"token_sha256"`
+	TokenFile   string     `yaml:"token_file"`
 }
 
 type staffTokens map[[sha256.Size]byte]*admin.Caller

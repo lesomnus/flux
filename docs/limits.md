@@ -8,7 +8,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | life of a session | 1 h | when a call comes and by a timer on a socket | policy and origins are read anew on each call, but roles and names in a user token, and the end of it or its key, are noticed only at renewal, up to 1 h later |
 | clocks of sites | 30 s | when a user token is verified | a token is good for 30 s after its `exp` |
 | strength of a seed | none | not checked | whoever guesses a seed is that participant; use 128 random bits |
-| directory file | read every 5 s | each server on its own | a change is in effect up to 5 s later; turning presence on or off waits until the room has no sockets on a server |
+| directory file, and the files with its secrets | read every 5 s | each server on its own | a change is in effect up to 5 s later, in a ConfigMap or a Secret a minute or two later, and not on all servers at the same moment; turning presence on or off waits until the room has no sockets on a server |
 | control plane: a change of a board, key or tenant | asked for every 5 s (`FLUX_DIRECTORY_INTERVAL`) | each server on its own | in effect at the first use after that, which waits for the new settings, 3 s at most. A change that the control plane took over 10 s to commit is not listed, and is in effect up to 5 min later and one call more |
 | control plane: something new | the same | the same | an id that was asked about before it existed is "not found" until the next poll, 30 s at most |
 | control plane: a tenant closed, a key erased | the same | the same | sessions already open are refused with `not_found` on their next call for a closed tenant, and go on until they end for an erased key. Sockets stay open and hear nothing new, as nobody can write |
