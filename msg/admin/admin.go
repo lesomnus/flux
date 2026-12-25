@@ -16,6 +16,24 @@ type Authenticator interface {
 	Authenticate(ctx context.Context, credential string) (*Caller, error)
 }
 
+// Any asks one after the other until one knows the credential. When none does and
+// one of them could not tell, that is an outage.
+type Any []Authenticator
+
+func (as Any) Authenticate(ctx context.Context, credential string) (*Caller, error) {
+	failed := ErrUnauthenticated
+	for _, a := range as {
+		c, err := a.Authenticate(ctx, credential)
+		if err == nil {
+			return c, nil
+		}
+		if !errors.Is(err, ErrUnauthenticated) {
+			failed = err
+		}
+	}
+	return nil, failed
+}
+
 // Role is what a member of a tenant's staff may do. An admin may do all that a
 // moderator may.
 type Role string
@@ -27,15 +45,17 @@ const (
 
 func (r Role) Valid() bool { return r == RoleModerator || r == RoleAdmin }
 
-// Caller is either one of the staff of one tenant or the operator of the
-// deployment, who may do everything to every tenant.
+// Caller is either one of the staff of one tenant or an operator of the
+// deployment, who sees every tenant.
 type Caller struct {
 	// ID names the credential in the staff log.
 	ID       string
 	Operator bool
-	// Tenant and Role are empty for the operator.
+	// Tenant is empty for an operator.
 	Tenant string
-	Role   Role
+	// Role is what they may do in the tenants they see. An operator without one is an
+	// admin.
+	Role Role
 }
 
 // Sees reports whether the tenant is any business of the caller.
@@ -45,7 +65,15 @@ func (c *Caller) Sees(tenant string) bool {
 
 // Has reports whether the caller has the role, wherever it has any.
 func (c *Caller) Has(r Role) bool {
-	return c.Operator || c.Role.Valid() && (c.Role == r || c.Role == RoleAdmin)
+	has := c.EffectiveRole()
+	return has.Valid() && (has == r || has == RoleAdmin)
+}
+
+func (c *Caller) EffectiveRole() Role {
+	if c.Operator && c.Role == "" {
+		return RoleAdmin
+	}
+	return c.Role
 }
 
 // String is how the staff log names the caller.

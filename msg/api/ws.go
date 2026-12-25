@@ -45,14 +45,16 @@ type (
 		Op          string               `json:"op"`
 		Participant *session.Participant `json:"participant"`
 		ExpiresAt   time.Time            `json:"expires_at"`
+		ExpiresIn   int64                `json:"expires_in"`
 	}
 	subFrame struct {
-		Op       string          `json:"op"`
-		Ref      json.RawMessage `json:"ref,omitempty"`
-		Board    string          `json:"board"`
-		Room     string          `json:"room"`
-		HeadSeq  int64           `json:"head_seq"`
-		FloorSeq int64           `json:"floor_seq"`
+		Op         string          `json:"op"`
+		Ref        json.RawMessage `json:"ref,omitempty"`
+		Board      string          `json:"board"`
+		Room       string          `json:"room"`
+		HeadSeq    int64           `json:"head_seq"`
+		FloorSeq   int64           `json:"floor_seq"`
+		Generation *string         `json:"generation"`
 	}
 	ackFrame struct {
 		Op        string          `json:"op"`
@@ -342,7 +344,7 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 		return err
 	}
 	c.timer.Reset(time.Until(s.ExpiresAt))
-	c.enqueue(encode(readyFrame{Op: "ready", Participant: s.Participant, ExpiresAt: s.ExpiresAt}))
+	c.enqueue(encode(readyFrame{Op: "ready", Participant: s.Participant, ExpiresAt: s.ExpiresAt, ExpiresIn: secondsLeft(s.ExpiresAt)}))
 	return nil
 }
 
@@ -424,7 +426,7 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	}
 	c.enqueue(encode(subFrame{
 		Op: "sub", Ref: f.Ref, Board: q.key.Board, Room: q.key.Room,
-		HeadSeq: room.HeadSeq, FloorSeq: room.FloorSeq,
+		HeadSeq: room.HeadSeq, FloorSeq: room.FloorSeq, Generation: room.Generation(),
 	}))
 	if r.presence {
 		c.srv.hub.showPresence(c, r)

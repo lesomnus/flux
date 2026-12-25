@@ -31,7 +31,6 @@ import (
 
 	app "github.com/lesomnus/flux/control"
 	"github.com/lesomnus/flux/control/internal/ent"
-	"github.com/lesomnus/flux/control/page"
 	"github.com/lesomnus/flux/control/server/bare"
 	"github.com/lesomnus/flux/control/server/core"
 	"github.com/lesomnus/flux/control/server/pd"
@@ -388,7 +387,7 @@ func (s *Server) Grpc(ctx context.Context, c Config, opts ...grpc.ServerOption) 
 	g := Stop.NewServer(os...)
 	app.RegisterServer(g, s.Walled)
 
-	me := staff{}
+	me := staff{open: s.Policy == nil}
 	me.policy, _ = s.Policy.(*Policy)
 	if c.Directory.Addr != "" {
 		tokens, err := c.Directory.tokens()
@@ -523,7 +522,12 @@ func (s *Server) Http(ctx context.Context, c Config, g *grpc.Server) (*web.Mux, 
 	if s.Roster != nil {
 		h.Handle("/oidc/", s.Roster.SignIn())
 	}
-	h.Handle("/", web.Page(page.Files))
+	pages, info, err := console(c)
+	if err != nil {
+		return nil, err
+	}
+	h.Handle("GET /console.json", info)
+	h.Handle("/", pages)
 
 	return h, nil
 }

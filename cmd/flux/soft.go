@@ -91,8 +91,8 @@ func sweep(ctx context.Context, args []string, getenv func(string) string, out i
 	var c softConfig
 	fs := flag.NewFlagSet("flux sweep", flag.ContinueOnError)
 	databaseURL := fs.String("database-url", "", "PostgreSQL URL ($FLUX_DATABASE_URL)")
-	file := fs.String("directory-file", getenv("FLUX_DIRECTORY_FILE"), "YAML file of tenants and boards ($FLUX_DIRECTORY_FILE)")
-	envErr := c.batchFlag(fs, getenv)
+	var where directoryConfig
+	envErr := errors.Join(where.flags(fs, getenv), c.batchFlag(fs, getenv))
 	if err := fs.Parse(args); errors.Is(err, flag.ErrHelp) {
 		return nil
 	} else if err != nil {
@@ -104,14 +104,18 @@ func sweep(ctx context.Context, args []string, getenv func(string) string, out i
 	if *databaseURL == "" {
 		*databaseURL = getenv("FLUX_DATABASE_URL")
 	}
-	if *databaseURL == "" || *file == "" {
-		return errors.New("set FLUX_DATABASE_URL and FLUX_DIRECTORY_FILE")
+	if *databaseURL == "" {
+		return errors.New("no database: set FLUX_DATABASE_URL")
+	}
+	if err := where.check(getenv); err != nil {
+		return err
 	}
 	if c.sweepBatch <= 0 {
 		return errors.New("the batch must be positive")
 	}
 
-	dir, err := directory.OpenFile(*file)
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	dir, _, err := where.open(ctx, log)
 	if err != nil {
 		return fmt.Errorf("directory: %w", err)
 	}
@@ -124,7 +128,7 @@ func sweep(ctx context.Context, args []string, getenv func(string) string, out i
 	type board struct{ tenant, id string }
 	type sum struct{ rooms, events, bytes int64 }
 	sums := map[board]*sum{}
-	r, err := c.sweeper(st, dir, slog.New(slog.NewTextHandler(os.Stderr, nil))).All(ctx,
+	r, err := c.sweeper(st, dir, log).All(ctx,
 		func(k store.RoomKey, got store.Swept) {
 			b := board{k.Tenant, k.Board}
 			if sums[b] == nil {

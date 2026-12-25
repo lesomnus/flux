@@ -3,6 +3,7 @@ name: go
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,8 +30,37 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l cmd msg | tee /dev/stderr)"
       - run: go vet ./...
       - run: go build ./...
       - run: go test -race -count=1 ./...
         env:
           FLUX_TEST_DATABASE_URL: postgres://flux:flux@localhost:5432/flux?sslmode=disable&pool_max_conns=20
+
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: compose files
+        run: |
+          docker compose -f deploy/compose.yaml config -q
+          docker compose -f deploy/compose.yaml -f deploy/compose.nats.yaml config -q
+          docker compose -f deploy/compose.control.yaml config -q
+          docker compose -f deploy/compose.full.yaml config -q
+      - name: scripts
+        run: |
+          for f in scripts/*.sh deploy/*.sh; do bash -n "$f"; done
+          for f in deploy/control/*.sh; do sh -n "$f"; done
+      - name: image
+        run: docker build .
+
+  # The whole product, control plane and all. It builds roster, so it runs only when
+  # somebody asks for it.
+  full:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: deploy/check-full.sh

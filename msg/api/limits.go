@@ -117,7 +117,7 @@ func parseAddr(s string) netip.Addr {
 	return a.Unmap().WithZone("")
 }
 
-// retryAfter is the header of a rate_limited answer.
+// retryAfter is the header of an answer that says when to try again.
 func retryAfter(h http.Header, e *apiError) {
 	if e.RetryAfter > 0 {
 		h.Set("Retry-After", strconv.Itoa(e.RetryAfter))

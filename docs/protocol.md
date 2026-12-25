@@ -15,6 +15,7 @@ by both sides.
 | room | one event log, named by the site that embeds it (a post id, `lobby`, ...) | 1..200 bytes of UTF-8 without NUL, path-escaped in URLs; not `.` or `..` |
 | event id | chosen by the client, the idempotency key of a send | a UUID, lowercase canonical; UUIDv7 recommended |
 | seq | the position of an event in its room, assigned by the server | integer, 1.., gapless as written, see section 7 |
+| generation | which life of a room it is, see section 6 | an opaque string, or null while the room does not exist |
 | participant id | who wrote | `p_` + 26 chars, derived from (tenant, kind, subject) |
 
 A room does not exist until something is written to it. Reading a room nobody
@@ -28,7 +29,7 @@ POST /v1/session
 { "board": "demo", "seed": "<secret kept by the browser>", "user_token": "<jwt>", "name": "hint" }
 
 200
-{ "token": "...", "expires_at": "...",
+{ "token": "...", "expires_at": "...", "expires_in": 3600,
   "participant": { "id": "p_...", "kind": "anon" | "user", "name": "...", "roles": [] },
   "can_write": true,
   "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...",
@@ -42,6 +43,8 @@ POST /v1/session
   It lives one hour by default; a client asks again with the same inputs before
   it ends. No token is revoked early. A ban does not wait for it: it refuses sends and
   renewals, and closes sockets, as soon as a process hears of it (section 9).
+- `expires_in` is the life left in whole seconds, as is that of `ready` (section 6).
+  Count from it: the visitor's clock may be wrong, and `expires_at` is by the server's.
 - A participant who is banned from the board gets 403 `banned` instead of a session.
   Asking again without `seed` and `user_token` answers one that reads.
 - `roles` and `can_write` count what staff granted on the whole board, next to what
@@ -151,25 +154,35 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "write", "react", "closed", "can_write", "can_react", "read_seq" }`. The last three are about the caller: `can_write` and `can_react` count its roles, bans and mutes, and are false without a participant |
+| `GET R` | `{ "head_seq", "floor_seq", "generation", "write", "react", "closed", "can_write", "can_react", "read_seq" }`. The last three are about the caller: `can_write` and `can_react` count its roles, bans and mutes, and are false without a participant |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
 | `PUT R/read` | `{ "seq" }`; a participant's read-through position, which only moves forward and never past the head. Answers `{ "read_seq" }` |
 
-Both lists answer `{ "events": [...] }`. `view=log` adds the room's `head_seq` and
-`floor_seq`, and takes `after` or `before`, not both; with neither it starts at the
+Both lists answer `{ "events": [...], "head_seq": 42 }`. `view=log` adds the room's
+`floor_seq` and `generation`, and takes `after` or `before`, not both; with neither it starts at the
 oldest. `view=messages` adds `next` and is the default view, with `order=new` the
 default order. A cursor is good only for the `order` and `thread` it came from.
 With a session that has a participant, each event of `view=messages` also has
 `my_reactions`, `{ "👍": "<id of the reaction>" }`: what the caller put there and
 the ids to redact to take it back; absent when there are none. `read_seq` is null without a participant.
 
+`head_seq` of `view=messages` is of the same moment as the page: the summaries on it
+count every event up to that seq and none after it. So a client that hears of a
+reaction while the page is on its way adds it when its seq is higher, and not
+otherwise. `my_reactions` alone is read a moment later, and may have one that is not
+counted yet.
+
 `limit` is 50 when absent and at most 200. `floor_seq` is the oldest seq still
 kept (section 8); a reader asking below it gets what is left.
 
 A board with `public_read` answers the two `GET`s with no token, and marks them
-cacheable for a few seconds. Every other call needs a session, and a session is good
+cacheable for a few seconds (`Cache-Control: public, max-age=2`). Nothing else is ever
+cacheable: a `GET` with a token is answered with `Cache-Control: private, no-store`,
+on a public board as well, and an error with `no-store`. Both `GET`s have
+`Vary: Authorization`, so a cache does not hand the one to who asks for the other.
+Every other call needs a session, and a session is good
 for the board it was opened for (403 elsewhere).
 
 A board with `origins` refuses a request that carries any other `Origin` (403).
@@ -181,8 +194,10 @@ Errors are the HTTP status and `{ "error": { "code", "message" } }`:
 is about a reaction the caller has already made, the error has `event_id`, the id of
 that reaction. Sending an id that another participant used in the room is `already`.
 
-`rate_limited` has `retry_after`, in whole seconds, which over HTTP is the
-`Retry-After` header as well. What is limited is what a participant sends to a board,
+`rate_limited` and `unavailable` have `retry_after`, in whole seconds, which over HTTP
+is the `Retry-After` header as well; pages of other origins may read the header. For
+`unavailable` it is a guess of 1 to 3 seconds, so that clients do not all come back at
+once: wait longer each time. What is limited is what a participant sends to a board,
 what everybody sends to a room, the sessions and the sockets opened from an address,
 and the typing signals of a socket. A refused send stored nothing, and is sent again
 with the same `id`. A redaction does not count against its room, so that a flooded
@@ -197,7 +212,7 @@ Client to server:
 | op | fields | answer |
 | --- | --- | --- |
 | `hello` | `token` | `ready`. Must be first. Sent again later, it renews the session |
-| `sub` | `ref`, `board`, `room` | `sub` with `ref`, `board`, `room`, `head_seq`, `floor_seq` |
+| `sub` | `ref`, `board`, `room` | `sub` with `ref`, `board`, `room`, `head_seq`, `floor_seq`, `generation` |
 | `unsub` | `board`, `room` | |
 | `send` | `ref`, `board`, `room`, `event` | `ack` with `ref`, `event` and `duplicate`, or `err` |
 | `typing` | `board`, `room`, `on` | |
@@ -208,7 +223,7 @@ Server to client:
 
 | op | fields |
 | --- | --- |
-| `ready` | `participant`, `expires_at` |
+| `ready` | `participant`, `expires_at`, `expires_in` |
 | `event` | `board`, `room`, `event` |
 | `typing` | `board`, `room`, `participant`, `on` |
 | `presence` | `board`, `room`, `count` |
@@ -228,6 +243,17 @@ ignores it.
 An `event` for a message's summary changing is not sent: the reaction, edit or
 redaction that changed it is.
 
+**A room may be deleted and written again** while a client is away, and its seqs start
+over then: the new head may well be past the client's. `generation` tells. It stays the
+same for as long as the room exists, and no two lives of a room have the same.
+
+- It comes with `sub`, `GET R` and `view=log`. A client that has one and is told
+  another, null included, drops what it has of the room and reads it anew.
+- Null is a room that nobody wrote to or set up. Going from null to a value is no
+  change: the room was created. Events do not carry it, so a client that subscribed
+  before that asks `GET R` once after the first event, or it could not tell this life
+  from the next.
+
 `room` says what became of a room: `write` and `react` are in effect from now on, so a
 client asks `GET R` again for what it may do itself. With `deleted` the room is empty
 and its next event has seq 1: a client drops what it has. The subscription stays.
@@ -242,6 +268,18 @@ the board has the feature off, or the sender may not write in the room or is not
 subscribed to it. Its `participant` is `{ "id", "kind", "name" }`. Too many signals
 are answered with `err: rate_limited`, without a `ref` unless the signal had one.
 
+The server keeps no time for `typing`: it passes signals on, and does not take one back
+for somebody who left. The clients do, all by the same numbers:
+
+| | |
+| --- | --- |
+| while somebody types | `on: true` at once, and again every 3 s |
+| after 5 s without a keystroke, and when the message is sent | `on: false` |
+| nothing heard of somebody for 6 s | the others take them for having stopped |
+
+So one lost signal shows only when it is the last. By default a socket may send 2
+signals a second, 10 at once, over all its rooms.
+
 A session is for one board, so one connection is too. A renewing `hello` names the
 same board; the participant may change, as it does when a visitor signs in. A first
 frame that is not a good `hello` gets `err` and the connection closes.
@@ -250,7 +288,8 @@ frame that is not a good `hello` gets `err` and the connection closes.
 frame over 256 KiB closes the connection. An upgrade refused for the rate of its
 address is an HTTP 429, which a browser shows only as a connection that failed.
 
-A connection may hold 50 subscriptions. A client that does not read is sent
+A connection may hold 50 subscriptions. A `sub` for one more is answered with `err`
+and the code `too_large`; those that are there stay, and `unsub` makes room. A client that does not read is sent
 `bye: slow` once 256 frames wait for it.
 
 ## 7. What is promised
@@ -276,8 +315,10 @@ Between sweeps a room holds more than its limit.
 - `floor_seq` is the oldest seq still kept, or `head_seq + 1` when nothing is.
   `head_seq` never goes back.
 - A message removed this way takes the reactions to it and its edits with it,
-  wherever they are in the log. So **the log has holes above the floor**, and the
-  event at `head_seq` itself may be one. A client that asked for `(its seq,
+  wherever they are in the log, however young. So **the log has holes above
+  `floor_seq`**: seqs between it and `head_seq` that no read answers, ever, and the
+  one at `head_seq` itself may be such a hole. A missing seq in what was read is not
+  a loss. A client that asked for `(its seq,
   head_seq]` and read to the end has all there is and goes on from `head_seq`; it
   must not ask again for what did not come. A page of `view=log` with fewer than
   `limit` events is the last one.
@@ -305,7 +346,7 @@ web origin may call it; there are no cookies.
 | --- | --- |
 | staff, role `moderator` | read everything of its tenant but the log, close and reopen rooms, redact, ban and mute |
 | staff, role `admin` | that, and set policies, delete rooms, grant roles, read the log |
-| operator | everything of every tenant, and what is marked *operator* |
+| operator | the same over every tenant, by its role, which is `admin` for most; with `admin`, what is marked *operator* as well |
 
 These roles are not the `writer` and `moderator` of participants (section 3).
 
@@ -351,7 +392,12 @@ GET /v1/admin/me
 { "id": "ann", "operator": false, "tenant": "acme", "role": "admin" }
 ```
 
-The operator has `"operator": true`, `"tenant": null` and `"role": "admin"`.
+An operator has `"operator": true` and `"tenant": null`. Its `role` is `admin`, or
+`moderator` for one that the control plane lets moderate only.
+
+Where there is a control plane, the credential of its staff is a pass, which its
+`StaffService/Pass` gives ([control.md](control.md)) and which ends after 5 minutes:
+get another when a call answers `unauthenticated`. `id` is their holder id then.
 
 ### Rooms
 
@@ -472,7 +518,8 @@ out. `boards` has the boards with rooms, and is absent when there are none.
 
 `GET /v1/admin/tenants` lists
 `{ "tenant": "acme", "rooms", "events", "bytes", "last_activity" }` by id. A tenant
-without rooms is not in it.
+without rooms is not in it, whatever the directory knows: the control plane's
+`TenantService/List` has them all.
 
 ### The log
 
