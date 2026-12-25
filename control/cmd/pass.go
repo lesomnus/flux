@@ -19,6 +19,8 @@ const (
 // to the directory.
 type pass struct {
 	Holder     string `json:"h"`
+	Alias      string `json:"l,omitempty"`
+	Name       string `json:"n,omitempty"`
 	Tenant     string `json:"t"`
 	Operator   bool   `json:"o,omitempty"`
 	Moderate   bool   `json:"m,omitempty"`

@@ -181,12 +181,11 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
   without the control plane, give a `FLUX_DIRECTORY_FILE` as well: of that only
   `operators` and `staff` count, and its boards and keys do not exist. An operator there
   sees every tenant.
-- The control plane has no rates for boards yet, so all have the defaults. `room_list` is
-  off until it answers `roomList` among a board's `features`.
-  Files are off until it answers `files` among them; their rules would be `files`, with
-  `maxBytes`, `maxCount`, `types` and `upload`, and are the defaults without.
-  The same goes for `moderation`: rooms, blocklists and webhooks can be set over
-  `/v1/admin`, but a board's own `mode`, `reports`, `hide_after`, `max_links` and `repeat` cannot.
+- What a control plane does not know of a board, one of an earlier version, is the default:
+  the rates above, no `room_list`, and no `moderation`.
+- Files are off until the control plane answers `files` among a board's `features`, which
+  it does not do yet; their rules would be `files`, with `maxBytes`, `maxCount`, `types`
+  and `upload`, and are the defaults without.
 
 ### The whole product
 

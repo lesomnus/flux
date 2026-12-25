@@ -1,13 +1,17 @@
 import { Code, ConnectError } from '@connectrpc/connect';
+import { t } from '../i18n/index.ts';
 
 /** What went wrong, by the code whoever refused it gave. */
 export class Failure extends Error {
 	readonly code: string;
+	/** Whether the message is what a server said, which is in English, or this page's own. */
+	readonly server: boolean;
 
-	constructor(code: string, message: string) {
+	constructor(code: string, message: string, server = false) {
 		super(message);
 		this.name = 'Failure';
 		this.code = code;
+		this.server = server;
 	}
 }
 
@@ -16,8 +20,8 @@ export function failure(e: unknown): Failure {
 	if (e instanceof Failure) return e;
 	if (e instanceof ConnectError) {
 		// A call that never arrived is `unknown`, with what fetch threw as its cause.
-		if (e.cause instanceof TypeError) return new Failure('network', 'The control plane did not answer.');
-		return new Failure(snake(Code[e.code] ?? 'Unknown'), e.rawMessage);
+		if (e.cause instanceof TypeError) return new Failure('network', t.errors.control);
+		return new Failure(snake(Code[e.code] ?? 'Unknown'), e.rawMessage, true);
 	}
 	return new Failure('unknown', e instanceof Error ? e.message : String(e));
 }

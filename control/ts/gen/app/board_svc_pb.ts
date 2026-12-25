@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Anonymity, Board, BoardSchema, Features, Origins, Preset, Retention, Who } from "./board_pb.js";
+import type { Anonymity, Board, BoardSchema, Features, Limits, Moderation, Origins, Preset, Retention, Who } from "./board_pb.js";
 import { file_app_board } from "./board_pb.js";
 import type { TenantRef, TenantSelect } from "../flux/payday/tenant_svc_pb.js";
 import { file_flux_payday_tenant_svc_g } from "../flux/payday/tenant_svc_pb.js";
@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app/board_svc.g.proto.
  */
 export const file_app_board_svc_g: GenFile = /*@__PURE__*/
-  fileDesc("ChVhcHAvYm9hcmRfc3ZjLmcucHJvdG8SBGZsdXgizAMKD0JvYXJkQWRkUmVxdWVzdBISCgJpZBgBIAEoDEIG6oIWAhBAEh8KBnRlbmFudBgCIAEoCzIPLmZsdXguVGVuYW50UmVmEhQKBWFsaWFzGAQgASgJQgWqAQIIAhITCgRuYW1lGAUgASgJQgWqAQIIAhITCgRkZXNjGAYgASgJQgWqAQIIAhIjCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldEIFqgECCAISKQoJYW5vbnltaXR5GAkgASgOMg8uZmx1eC5Bbm9ueW1pdHlCBaoBAggCEhoKC3B1YmxpY19yZWFkGAogASgIQgWqAQIIAhIfCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvQgWqAQIIAhIfCgVyZWFjdBgMIAEoDjIJLmZsdXguV2hvQgWqAQIIAhIeCgdvcmlnaW5zGBAgASgLMg0uZmx1eC5PcmlnaW5zEiIKCXJldGVudGlvbhgRIAEoCzIPLmZsdXguUmV0ZW50aW9uEiAKCGZlYXR1cmVzGBIgASgLMg4uZmx1eC5GZWF0dXJlcxIwCgxkYXRlX2NyZWF0ZWQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlEKD0JvYXJkR2V0UmVxdWVzdBIbCgNyZWYYASABKAsyDi5mbHV4LkJvYXJkUmVmEiEKBnNlbGVjdBgCIAEoCzIRLmZsdXguQm9hcmRTZWxlY3QiTQoIQm9hcmRSZWYSFAoCaWQYASABKAxCBuqCFgIQQEgAEiQKBHNsdWcYBCABKAsyFC5mbHV4LkJvYXJkUmVmQnlTbHVnSABCBQoDa2V5IkAKDkJvYXJkUmVmQnlTbHVnEg0KBWFsaWFzGAQgASgJEh8KBnRlbmFudBgCIAEoCzIPLmZsdXguVGVuYW50UmVmIrYCCgtCb2FyZFNlbGVjdBILCgNhbGwYASABKAgSIgoGdGVuYW50GAIgASgLMhIuZmx1eC5UZW5hbnRTZWxlY3QSDQoFYWxpYXMYBCABKAgSDAoEbmFtZRgFIAEoCBIMCgRkZXNjGAYgASgIEg4KBnByZXNldBgIIAEoCBIRCglhbm9ueW1pdHkYCSABKAgSEwoLcHVibGljX3JlYWQYCiABKAgSDQoFd3JpdGUYCyABKAgSDQoFcmVhY3QYDCABKAgSDwoHb3JpZ2lucxgQIAEoCBIRCglyZXRlbnRpb24YESABKAgSEAoIZmVhdHVyZXMYEiABKAgSFAoMZGF0ZV91cGRhdGVkGA0gASgIEhMKC2RhdGVfZXJhc2VkGA4gASgIEhQKDGRhdGVfY3JlYXRlZBgPIAEoCCLfAwoRQm9hcmRQYXRjaFJlcXVlc3QSGwoDcmVmGAEgASgLMg4uZmx1eC5Cb2FyZFJlZhINCgVhbGlhcxgIIAEoCRIMCgRuYW1lGAogASgJEgwKBGRlc2MYDCABKAkSHAoGcHJlc2V0GBAgASgOMgwuZmx1eC5QcmVzZXQSIgoJYW5vbnltaXR5GBIgASgOMg8uZmx1eC5Bbm9ueW1pdHkSEwoLcHVibGljX3JlYWQYFCABKAgSGAoFd3JpdGUYFiABKA4yCS5mbHV4LldobxIYCgVyZWFjdBgYIAEoDjIJLmZsdXguV2hvEh4KB29yaWdpbnMYICABKAsyDS5mbHV4Lk9yaWdpbnMSFAoMb3JpZ2luc19udWxsGCEgASgIEiIKCXJldGVudGlvbhgiIAEoCzIPLmZsdXguUmV0ZW50aW9uEhYKDnJldGVudGlvbl9udWxsGCMgASgIEiAKCGZlYXR1cmVzGCQgASgLMg4uZmx1eC5GZWF0dXJlcxIVCg1mZWF0dXJlc19udWxsGCUgASgIEjAKDGRhdGVfdXBkYXRlZBgaIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGgoSZGF0ZV91cGRhdGVkX2ZvcmNlGBsgASgIIiQKEkJvYXJkRXJhc2VSZXNwb25zZRIOCgZlcmFzZWQYASABKAginAEKEEJvYXJkTGlzdFJlcXVlc3QSIgoHZmlsdGVycxgBIAMoCzIRLmZsdXguQm9hcmRGaWx0ZXISEwoEc2l6ZRgCIAEoBUIFqgECCAISFAoFYWZ0ZXIYAyABKAlCBaoBAggCEhYKB3JldmVyc2UYBCABKAhCBaoBAggCEiEKBnNlbGVjdBgGIAEoCzIRLmZsdXguQm9hcmRTZWxlY3QiRAoRQm9hcmRMaXN0UmVzcG9uc2USGgoFaXRlbXMYASADKAsyCy5mbHV4LkJvYXJkEhMKBG5leHQYAiABKAlCBaoBAggCIksKC0JvYXJkRmlsdGVyEhsKA3JlZhgBIAEoCzIOLmZsdXguQm9hcmRSZWYSHwoGdGVuYW50GAIgASgLMg8uZmx1eC5UZW5hbnRSZWYiVQoRQm9hcmRXYXRjaFJlcXVlc3QSIgoHZmlsdGVycxgBIAMoCzIRLmZsdXguQm9hcmRGaWx0ZXISHAoNc2tpcF9zbmFwc2hvdBgCIAEoCEIFqgECCAIiOQoSQm9hcmRXYXRjaFJlc3BvbnNlEiMKBWl0ZW1zGAEgAygLMhQuZmx1eC5Cb2FyZFdhdGNoSXRlbSJPCg5Cb2FyZFdhdGNoSXRlbRIKCgJpZBgBIAEoDBIaCgV2YWx1ZRgCIAEoCzILLmZsdXguQm9hcmQSFQoGYWN0aW9uGAMgASgJQgWqAQIIAiL/AgoSQm9hcmRVcGRhdGVSZXF1ZXN0EhsKA3JlZhgBIAEoCzIOLmZsdXguQm9hcmRSZWYSMAoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVhbGlhcxgEIAEoCRIMCgRuYW1lGAUgASgJEgwKBGRlc2MYBiABKAkSHAoGcHJlc2V0GAggASgOMgwuZmx1eC5QcmVzZXQSIgoJYW5vbnltaXR5GAkgASgOMg8uZmx1eC5Bbm9ueW1pdHkSEwoLcHVibGljX3JlYWQYCiABKAgSGAoFd3JpdGUYCyABKA4yCS5mbHV4LldobxIYCgVyZWFjdBgMIAEoDjIJLmZsdXguV2hvEh4KB29yaWdpbnMYECABKAsyDS5mbHV4Lk9yaWdpbnMSIgoJcmV0ZW50aW9uGBEgASgLMg8uZmx1eC5SZXRlbnRpb24SIAoIZmVhdHVyZXMYEiABKAsyDi5mbHV4LkZlYXR1cmVzMu4CCgxCb2FyZFNlcnZpY2USKQoDQWRkEhUuZmx1eC5Cb2FyZEFkZFJlcXVlc3QaCy5mbHV4LkJvYXJkEikKA0dldBIVLmZsdXguQm9hcmRHZXRSZXF1ZXN0GgsuZmx1eC5Cb2FyZBItCgVQYXRjaBIXLmZsdXguQm9hcmRQYXRjaFJlcXVlc3QaCy5mbHV4LkJvYXJkEjEKBUVyYXNlEg4uZmx1eC5Cb2FyZFJlZhoYLmZsdXguQm9hcmRFcmFzZVJlc3BvbnNlEjcKBExpc3QSFi5mbHV4LkJvYXJkTGlzdFJlcXVlc3QaFy5mbHV4LkJvYXJkTGlzdFJlc3BvbnNlEjwKBVdhdGNoEhcuZmx1eC5Cb2FyZFdhdGNoUmVxdWVzdBoYLmZsdXguQm9hcmRXYXRjaFJlc3BvbnNlMAESLwoGVXBkYXRlEhguZmx1eC5Cb2FyZFVwZGF0ZVJlcXVlc3QaCy5mbHV4LkJvYXJkQiJaIGdpdGh1Yi5jb20vbGVzb21udXMvZmx1eC9jb250cm9sYghlZGl0aW9uc3DoBw", [file_app_board, file_flux_payday_tenant_svc_g, file_google_protobuf_timestamp, file_orm]);
+  fileDesc("ChVhcHAvYm9hcmRfc3ZjLmcucHJvdG8SBGZsdXgikAQKD0JvYXJkQWRkUmVxdWVzdBISCgJpZBgBIAEoDEIG6oIWAhBAEh8KBnRlbmFudBgCIAEoCzIPLmZsdXguVGVuYW50UmVmEhQKBWFsaWFzGAQgASgJQgWqAQIIAhITCgRuYW1lGAUgASgJQgWqAQIIAhITCgRkZXNjGAYgASgJQgWqAQIIAhIjCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldEIFqgECCAISKQoJYW5vbnltaXR5GAkgASgOMg8uZmx1eC5Bbm9ueW1pdHlCBaoBAggCEhoKC3B1YmxpY19yZWFkGAogASgIQgWqAQIIAhIfCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvQgWqAQIIAhIfCgVyZWFjdBgMIAEoDjIJLmZsdXguV2hvQgWqAQIIAhIeCgdvcmlnaW5zGBAgASgLMg0uZmx1eC5PcmlnaW5zEiIKCXJldGVudGlvbhgRIAEoCzIPLmZsdXguUmV0ZW50aW9uEiAKCGZlYXR1cmVzGBIgASgLMg4uZmx1eC5GZWF0dXJlcxIcCgZsaW1pdHMYEyABKAsyDC5mbHV4LkxpbWl0cxIkCgptb2RlcmF0aW9uGBQgASgLMhAuZmx1eC5Nb2RlcmF0aW9uEjAKDGRhdGVfY3JlYXRlZBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiUQoPQm9hcmRHZXRSZXF1ZXN0EhsKA3JlZhgBIAEoCzIOLmZsdXguQm9hcmRSZWYSIQoGc2VsZWN0GAIgASgLMhEuZmx1eC5Cb2FyZFNlbGVjdCJNCghCb2FyZFJlZhIUCgJpZBgBIAEoDEIG6oIWAhBASAASJAoEc2x1ZxgEIAEoCzIULmZsdXguQm9hcmRSZWZCeVNsdWdIAEIFCgNrZXkiQAoOQm9hcmRSZWZCeVNsdWcSDQoFYWxpYXMYBCABKAkSHwoGdGVuYW50GAIgASgLMg8uZmx1eC5UZW5hbnRSZWYi2gIKC0JvYXJkU2VsZWN0EgsKA2FsbBgBIAEoCBIiCgZ0ZW5hbnQYAiABKAsyEi5mbHV4LlRlbmFudFNlbGVjdBINCgVhbGlhcxgEIAEoCBIMCgRuYW1lGAUgASgIEgwKBGRlc2MYBiABKAgSDgoGcHJlc2V0GAggASgIEhEKCWFub255bWl0eRgJIAEoCBITCgtwdWJsaWNfcmVhZBgKIAEoCBINCgV3cml0ZRgLIAEoCBINCgVyZWFjdBgMIAEoCBIPCgdvcmlnaW5zGBAgASgIEhEKCXJldGVudGlvbhgRIAEoCBIQCghmZWF0dXJlcxgSIAEoCBIOCgZsaW1pdHMYEyABKAgSEgoKbW9kZXJhdGlvbhgUIAEoCBIUCgxkYXRlX3VwZGF0ZWQYDSABKAgSEwoLZGF0ZV9lcmFzZWQYDiABKAgSFAoMZGF0ZV9jcmVhdGVkGA8gASgIItEEChFCb2FyZFBhdGNoUmVxdWVzdBIbCgNyZWYYASABKAsyDi5mbHV4LkJvYXJkUmVmEg0KBWFsaWFzGAggASgJEgwKBG5hbWUYCiABKAkSDAoEZGVzYxgMIAEoCRIcCgZwcmVzZXQYECABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYEiABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgUIAEoCBIYCgV3cml0ZRgWIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GBggASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxggIAEoCzINLmZsdXguT3JpZ2lucxIUCgxvcmlnaW5zX251bGwYISABKAgSIgoJcmV0ZW50aW9uGCIgASgLMg8uZmx1eC5SZXRlbnRpb24SFgoOcmV0ZW50aW9uX251bGwYIyABKAgSIAoIZmVhdHVyZXMYJCABKAsyDi5mbHV4LkZlYXR1cmVzEhUKDWZlYXR1cmVzX251bGwYJSABKAgSHAoGbGltaXRzGCYgASgLMgwuZmx1eC5MaW1pdHMSEwoLbGltaXRzX251bGwYJyABKAgSJAoKbW9kZXJhdGlvbhgoIAEoCzIQLmZsdXguTW9kZXJhdGlvbhIXCg9tb2RlcmF0aW9uX251bGwYKSABKAgSMAoMZGF0ZV91cGRhdGVkGBogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIaChJkYXRlX3VwZGF0ZWRfZm9yY2UYGyABKAgiJAoSQm9hcmRFcmFzZVJlc3BvbnNlEg4KBmVyYXNlZBgBIAEoCCKcAQoQQm9hcmRMaXN0UmVxdWVzdBIiCgdmaWx0ZXJzGAEgAygLMhEuZmx1eC5Cb2FyZEZpbHRlchITCgRzaXplGAIgASgFQgWqAQIIAhIUCgVhZnRlchgDIAEoCUIFqgECCAISFgoHcmV2ZXJzZRgEIAEoCEIFqgECCAISIQoGc2VsZWN0GAYgASgLMhEuZmx1eC5Cb2FyZFNlbGVjdCJEChFCb2FyZExpc3RSZXNwb25zZRIaCgVpdGVtcxgBIAMoCzILLmZsdXguQm9hcmQSEwoEbmV4dBgCIAEoCUIFqgECCAIiSwoLQm9hcmRGaWx0ZXISGwoDcmVmGAEgASgLMg4uZmx1eC5Cb2FyZFJlZhIfCgZ0ZW5hbnQYAiABKAsyDy5mbHV4LlRlbmFudFJlZiJVChFCb2FyZFdhdGNoUmVxdWVzdBIiCgdmaWx0ZXJzGAEgAygLMhEuZmx1eC5Cb2FyZEZpbHRlchIcCg1za2lwX3NuYXBzaG90GAIgASgIQgWqAQIIAiI5ChJCb2FyZFdhdGNoUmVzcG9uc2USIwoFaXRlbXMYASADKAsyFC5mbHV4LkJvYXJkV2F0Y2hJdGVtIk8KDkJvYXJkV2F0Y2hJdGVtEgoKAmlkGAEgASgMEhoKBXZhbHVlGAIgASgLMgsuZmx1eC5Cb2FyZBIVCgZhY3Rpb24YAyABKAlCBaoBAggCIsMDChJCb2FyZFVwZGF0ZVJlcXVlc3QSGwoDcmVmGAEgASgLMg4uZmx1eC5Cb2FyZFJlZhIwCgxkYXRlX3VwZGF0ZWQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSJAoKbW9kZXJhdGlvbhgUIAEoCzIQLmZsdXguTW9kZXJhdGlvbjLuAgoMQm9hcmRTZXJ2aWNlEikKA0FkZBIVLmZsdXguQm9hcmRBZGRSZXF1ZXN0GgsuZmx1eC5Cb2FyZBIpCgNHZXQSFS5mbHV4LkJvYXJkR2V0UmVxdWVzdBoLLmZsdXguQm9hcmQSLQoFUGF0Y2gSFy5mbHV4LkJvYXJkUGF0Y2hSZXF1ZXN0GgsuZmx1eC5Cb2FyZBIxCgVFcmFzZRIOLmZsdXguQm9hcmRSZWYaGC5mbHV4LkJvYXJkRXJhc2VSZXNwb25zZRI3CgRMaXN0EhYuZmx1eC5Cb2FyZExpc3RSZXF1ZXN0GhcuZmx1eC5Cb2FyZExpc3RSZXNwb25zZRI8CgVXYXRjaBIXLmZsdXguQm9hcmRXYXRjaFJlcXVlc3QaGC5mbHV4LkJvYXJkV2F0Y2hSZXNwb25zZTABEi8KBlVwZGF0ZRIYLmZsdXguQm9hcmRVcGRhdGVSZXF1ZXN0GgsuZmx1eC5Cb2FyZEIiWiBnaXRodWIuY29tL2xlc29tbnVzL2ZsdXgvY29udHJvbGIIZWRpdGlvbnNw6Ac", [file_app_board, file_flux_payday_tenant_svc_g, file_google_protobuf_timestamp, file_orm]);
 
 /**
  * @generated from message flux.BoardAddRequest
@@ -87,6 +87,16 @@ export type BoardAddRequest = Message<"flux.BoardAddRequest"> & {
    * @generated from field: flux.Features features = 18;
    */
   features?: Features | undefined;
+
+  /**
+   * @generated from field: flux.Limits limits = 19;
+   */
+  limits?: Limits | undefined;
+
+  /**
+   * @generated from field: flux.Moderation moderation = 20;
+   */
+  moderation?: Moderation | undefined;
 
   /**
    * @generated from field: google.protobuf.Timestamp date_created = 15;
@@ -244,6 +254,16 @@ export type BoardSelect = Message<"flux.BoardSelect"> & {
   features: boolean;
 
   /**
+   * @generated from field: bool limits = 19;
+   */
+  limits: boolean;
+
+  /**
+   * @generated from field: bool moderation = 20;
+   */
+  moderation: boolean;
+
+  /**
    * @generated from field: bool date_updated = 13;
    */
   dateUpdated: boolean;
@@ -359,6 +379,36 @@ export type BoardPatchRequest = Message<"flux.BoardPatchRequest"> & {
    * @generated from field: bool features_null = 37;
    */
   featuresNull: boolean;
+
+  /**
+   * @generated from field: flux.Limits limits = 38;
+   */
+  limits?: Limits | undefined;
+
+  /**
+   * Clear limits instead of writing it.
+   * It takes a field of its own because an unset value already means
+   * "leave it alone", so no value could have meant NULL. It wins
+   * outright: setting both this and limits clears.
+   *
+   * @generated from field: bool limits_null = 39;
+   */
+  limitsNull: boolean;
+
+  /**
+   * @generated from field: flux.Moderation moderation = 40;
+   */
+  moderation?: Moderation | undefined;
+
+  /**
+   * Clear moderation instead of writing it.
+   * It takes a field of its own because an unset value already means
+   * "leave it alone", so no value could have meant NULL. It wins
+   * outright: setting both this and moderation clears.
+   *
+   * @generated from field: bool moderation_null = 41;
+   */
+  moderationNull: boolean;
 
   /**
    * The version this update requires the stored date_updated to be.
@@ -711,6 +761,16 @@ export type BoardUpdateRequest = Message<"flux.BoardUpdateRequest"> & {
    * @generated from field: flux.Features features = 18;
    */
   features?: Features | undefined;
+
+  /**
+   * @generated from field: flux.Limits limits = 19;
+   */
+  limits?: Limits | undefined;
+
+  /**
+   * @generated from field: flux.Moderation moderation = 20;
+   */
+  moderation?: Moderation | undefined;
 };
 
 /**

@@ -511,6 +511,26 @@ func FeaturesNotNil() predicate.Board {
 	return predicate.Board(sql.FieldNotNull(FieldFeatures))
 }
 
+// LimitsIsNil applies the IsNil predicate on the "limits" field.
+func LimitsIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldLimits))
+}
+
+// LimitsNotNil applies the NotNil predicate on the "limits" field.
+func LimitsNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldLimits))
+}
+
+// ModerationIsNil applies the IsNil predicate on the "moderation" field.
+func ModerationIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldModeration))
+}
+
+// ModerationNotNil applies the NotNil predicate on the "moderation" field.
+func ModerationNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldModeration))
+}
+
 // DateUpdatedEQ applies the EQ predicate on the "date_updated" field.
 func DateUpdatedEQ(v time.Time) predicate.Board {
 	return predicate.Board(sql.FieldEQ(FieldDateUpdated, v))

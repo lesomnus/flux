@@ -3,7 +3,8 @@ import type { Admin } from './api/admin.ts';
 import { type Board, byId, type Control, covers, everything, type Me } from './api/control.ts';
 import { uuid } from './api/ids.ts';
 import { short } from './format.ts';
-import { type Loaded, useLoad } from './load.ts';
+import { t } from './i18n/index.ts';
+import { type Loaded, useEvery, useLoad } from './load.ts';
 
 /** `/console.json`: what the control plane tells the page before anybody signs in. */
 export interface Info {
@@ -25,6 +26,8 @@ export interface Can {
 	renameKey: boolean;
 	eraseKey: boolean;
 	seePeople: boolean;
+	/** The control plane's trail. */
+	seeChanges: boolean;
 	/** Redact, ban, mute, close rooms, read usage. */
 	moderate: boolean;
 	/** The rest of the message server's administration. */
@@ -45,6 +48,7 @@ export function abilities(me: Me): Can {
 		renameKey: may('/flux.OperatorKeyService/Rename'),
 		eraseKey: may('/flux.OperatorKeyService/Erase'),
 		seePeople: may('/flux.HolderService/List'),
+		seeChanges: may('/flux.AuditService/List'),
 		moderate: administer || may('/flux.Permission/Moderate'),
 		administer,
 	};
@@ -82,10 +86,17 @@ export interface Area {
 	/** What the paths of its pages begin with. */
 	base: string;
 	boards: Loaded<{ items: Board[]; more: boolean }>;
+	/** What staff have to look at: how many, and whether there are more. Absent when that is not known. */
+	matters: Loaded<{ held: Matter; reports: Matter } | undefined>;
 	/** What a board is called, or its id when it is not (or no longer) known. */
 	boardName(id: string): string;
 	/** Whether it is certain that there is no such board any more. */
 	gone(id: string): boolean;
+}
+
+interface Matter {
+	n: number;
+	more: boolean;
 }
 
 const AreaContext = createContext<Area | null>(null);
@@ -97,11 +108,18 @@ export function useArea(): Area {
 }
 
 export function AreaProvider({ id, alias, name, base, children }: { id: string; alias: string; name: string; base: string; children: ReactNode }) {
-	const { control } = useApp();
+	const { control, admin, can } = useApp();
 	const boards = useLoad(`boards ${id}`, () =>
 		everything((after) => control.board.list({ filters: [{ tenant: byId(id) }], size: 100, after })),
 	);
+	const matters = useLoad(`matters ${id}`, async () => {
+		if (!admin || !can.moderate) return undefined;
+		const of = (v: { items: unknown[]; next?: string }) => ({ n: v.items.length, more: !!v.next });
+		const [held, reports] = await Promise.all([admin.held(id, { limit: 100 }), admin.reports(id, { limit: 100 })]);
+		return { held: of(held), reports: of(reports) };
+	});
+	useEvery(60_000, matters.reload);
 	const names = new Map(boards.data?.items.map((b) => [uuid(b.id), b.name || b.alias]));
 	const gone = (b: string) => !!boards.data && !boards.data.more && !names.has(b);
-	return <AreaContext value={{ id, alias, name, base, boards, boardName: (b) => names.get(b) ?? (gone(b) ? `Deleted board ${short(b)}` : b), gone }}>{children}</AreaContext>;
+	return <AreaContext value={{ id, alias, name, base, boards, matters, boardName: (b) => names.get(b) ?? (gone(b) ? t.boards.deleted(short(b)) : b), gone }}>{children}</AreaContext>;
 }

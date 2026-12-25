@@ -1,10 +1,12 @@
+import { locale, t } from './i18n/index.ts';
+
 export function count(n: number): string {
-	return n.toLocaleString('en-US');
+	return n.toLocaleString(locale);
 }
 
-/** 1,284 / 12.9K / 4.2M */
+/** 1,284 / 12.9K / 4.2M, or 1.3만 */
 export function compact(n: number): string {
-	return n < 10_000 ? count(n) : new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+	return n < 10_000 ? count(n) : new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 }
 
 export function size(bytes: number): string {
@@ -15,37 +17,35 @@ export function size(bytes: number): string {
 		v /= 1024;
 		i++;
 	}
-	return `${i === 0 || v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, '')} ${units[i]}`;
+	return `${v.toLocaleString(locale, { maximumFractionDigits: i === 0 || v >= 100 ? 0 : 1 })} ${units[i]}`;
 }
 
-const spans: [number, string][] = [
+const spans = [
 	[86_400, 'day'],
 	[3600, 'hour'],
 	[60, 'minute'],
 	[1, 'second'],
-];
+] as const;
 
 export function duration(seconds: number): string {
-	for (const [n, unit] of spans) {
-		if (seconds >= n) {
-			const v = Math.round((seconds / n) * 10) / 10;
-			return `${v} ${unit}${v === 1 ? '' : 's'}`;
-		}
-	}
-	return '0 seconds';
+	const [n, unit] = spans.find(([n]) => seconds >= n) ?? [1, 'second'];
+	return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long', maximumFractionDigits: 1 }).format(seconds / n);
 }
 
 export function ago(at: Date, now = new Date()): string {
-	const s = Math.round((now.getTime() - at.getTime()) / 1000);
-	if (Math.abs(s) < 45) return s >= 0 ? 'just now' : 'in a moment';
-	const [n, unit] = spans.find(([n]) => Math.abs(s) >= n) ?? [60, 'minute'];
-	const v = Math.max(1, Math.round(Math.abs(s) / n));
-	const text = `${v} ${unit}${v === 1 ? '' : 's'}`;
-	return s >= 0 ? `${text} ago` : `in ${text}`;
+	const s = Math.round((at.getTime() - now.getTime()) / 1000);
+	if (Math.abs(s) < 45) return s <= 0 ? t.time.now : t.time.soon;
+	const [n, unit] = spans.find(([n, unit]) => Math.abs(s) >= n && unit !== 'second') ?? [60, 'minute'];
+	return new Intl.RelativeTimeFormat(locale).format(Math.sign(s) * Math.max(1, Math.round(Math.abs(s) / n)), unit);
 }
 
 export function when(at: Date): string {
-	return at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+	return at.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/** Of a day of UTC, `YYYY-MM-DD`. */
+export function dayName(day: string): string {
+	return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 export function short(id: string): string {

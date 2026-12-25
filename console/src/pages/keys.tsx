@@ -4,7 +4,7 @@ import type { OperatorKeyIssueResponse } from '../../gen/app/operator_key_svc_pb
 import { byId, dateOf, everything } from '../api/control.ts';
 import { uuid } from '../api/ids.ts';
 import { useApp, useArea } from '../context.tsx';
-import { text } from '../limits.ts';
+import { t } from '../i18n/index.ts';
 import { useAction, useLoad } from '../load.ts';
 import { Badge, Button, Card, Choices, Confirm, Dialog, Empty, Field, Id, Note, Problem, Read, say, Snippet, Table, TextArea, TextField, Time, Title } from '../ui/index.tsx';
 
@@ -19,27 +19,27 @@ export function Keys() {
 	return (
 		<>
 			<Title
-				sub="Your site’s backend signs a token for each user who is signed in there, and flux checks it with one of these keys. That is how a user is the same person on all your boards."
+				sub={t.keys.sub}
 				actions={
 					can.issueKey && (
 						<Button look="primary" onClick={() => setOpen({ what: 'issue' })}>
-							New key
+							{t.keys.add}
 						</Button>
 					)
 				}
 			>
-				Keys
+				{t.keys.title}
 			</Title>
 			<Card flush>
 				<Read of={keys}>
 					{({ items }) =>
 						items.length === 0 ? (
-							<Empty title="No keys yet">Without one, every visitor is anonymous.</Empty>
+							<Empty title={t.keys.empty}>{t.keys.emptyHint}</Empty>
 						) : (
-							<Table label="Keys" head={['Name', 'Kind', 'Key id (kid)', 'Made', '']}>
+							<Table label={t.keys.title} head={[t.common.name, t.keys.algorithm, t.keys.kid, t.common.created, '']}>
 								{items.map((k) => (
 									<tr key={uuid(k.id)}>
-										<td className="name">{k.name || <span className="faint">Unnamed</span>}</td>
+										<td className="name">{k.name || <span className="faint">{t.keys.unnamed}</span>}</td>
 										<td>
 											<Badge>{algs[k.alg]}</Badge>
 										</td>
@@ -52,12 +52,12 @@ export function Keys() {
 										<td className="end">
 											{can.renameKey && (
 												<Button small look="quiet" onClick={() => setOpen({ what: 'rename', key: k })}>
-													Rename
+													{t.keys.rename}
 												</Button>
 											)}
 											{can.eraseKey && (
 												<Button small look="quiet" onClick={() => setOpen({ what: 'revoke', key: k })}>
-													Revoke
+													{t.keys.revoke}
 												</Button>
 											)}
 										</td>
@@ -73,17 +73,17 @@ export function Keys() {
 			{open?.what === 'rename' && <Rename of={open.key} onClose={close} onDone={keys.reload} />}
 			{open?.what === 'revoke' && (
 				<Confirm
-					title={`Revoke ${open.key.name || 'this key'}?`}
-					act="Revoke the key"
+					title={t.keys.revokeTitle(open.key.name)}
+					act={t.keys.revokeAct}
 					onClose={close}
 					does={async () => {
 						await control.key.erase({ key: { case: 'id', value: open.key.id } });
 						keys.reload();
-						say('The key is revoked.');
+						say(t.keys.revoked);
 					}}
 				>
-					<p>User tokens signed with it are refused from then on. Put another key to use in your backend first.</p>
-					<p className="hint">Sessions that are open already go on until they renew, an hour at most.</p>
+					<p>{t.keys.revokeWarn}</p>
+					<p className="hint">{t.keys.revokeHint}</p>
 				</Confirm>
 			)}
 		</>
@@ -106,24 +106,24 @@ function Issue({ onClose, onIssued }: { onClose: () => void; onIssued: () => voi
 
 	if (made) {
 		return (
-			<Dialog title="The key is ready" onClose={onClose}>
+			<Dialog title={t.keys.ready} onClose={onClose}>
 				<div className="prose">
-					<Field label="Key id (kid)">{(p) => <input {...p} readOnly value={made.kid} />}</Field>
+					<Field label={t.keys.kid}>{(p) => <input {...p} readOnly value={made.kid} />}</Field>
 					{made.secret && (
 						<>
-							<Field label="Secret" hint="Your library takes this text as it is, the fxs_ with it.">
+							<Field label={t.keys.secret} hint={t.keys.secretHint}>
 								{(p) => <input {...p} readOnly value={made.secret} />}
 							</Field>
-							<Note tone="warn" title="Copy the secret now">
-								It is shown this once. Keep it in your backend and never in a page: whoever has it can sign in as any of your users.
+							<Note tone="warn" title={t.keys.copyNow}>
+								{t.keys.copyNowHint}
 							</Note>
 						</>
 					)}
-					<Snippet label="Sign with it" code={signing(made.kid, alg)} />
+					<Snippet label={t.keys.signWith} code={signing(made.kid, alg)} />
 					<div className="buttons">
-						<Button onClick={() => navigator.clipboard.writeText(made.secret || made.kid).then(() => say('Copied.'), () => say('The browser did not let the page copy.'))}>{made.secret ? 'Copy the secret' : 'Copy the key id'}</Button>
+						<Button onClick={() => navigator.clipboard.writeText(made.secret || made.kid).then(() => say(t.keys.wasCopied), () => say(t.common.copyFailed))}>{made.secret ? t.keys.copySecret : t.keys.copyKid}</Button>
 						<Button look="primary" onClick={onClose}>
-							Done
+							{t.common.done}
 						</Button>
 					</div>
 				</div>
@@ -131,38 +131,38 @@ function Issue({ onClose, onIssued }: { onClose: () => void; onIssued: () => voi
 		);
 	}
 	return (
-		<Dialog title="New key" onClose={onClose}>
+		<Dialog title={t.keys.add} onClose={onClose}>
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
-					const bad = /PRIVATE KEY/.test(pem) ? 'That is the private half. Keep it to yourself, and paste the public one.' : !/BEGIN PUBLIC KEY/.test(pem) ? 'The public key as PEM, beginning with -----BEGIN PUBLIC KEY-----.' : '';
+					const bad = /PRIVATE KEY/.test(pem) ? t.keys.isPrivate : !/BEGIN PUBLIC KEY/.test(pem) ? t.keys.notPem : '';
 					setWrong(shared ? '' : bad);
 					if (shared || !bad) issue.run();
 				}}
 			>
-				<TextField label="Name" hint="What it is for, such as the backend that has it." value={name} onChange={(e) => setName(e.target.value)} />
+				<TextField label={t.common.name} hint={t.keys.nameHint} value={name} onChange={(e) => setName(e.target.value)} />
 				<Choices
-					legend="Kind"
+					legend={t.keys.algorithm}
 					value={alg}
 					onChange={setAlg}
 					options={[
-						{ value: KeyAlg.EDDSA, label: 'EdDSA, with your public key', hint: 'Ed25519. The one to choose when your library has it.' },
-						{ value: KeyAlg.ES256, label: 'ES256, with your public key', hint: 'P-256.' },
-						{ value: KeyAlg.RS256, label: 'RS256, with your public key', hint: 'RSA, 2048 to 8192 bits.' },
-						{ value: KeyAlg.HS256, label: 'HS256, a secret that flux makes', hint: text.hs256 },
+						{ value: KeyAlg.EDDSA, label: t.keys.eddsa, hint: t.keys.eddsaHint },
+						{ value: KeyAlg.ES256, label: t.keys.es256, hint: t.keys.es256Hint },
+						{ value: KeyAlg.RS256, label: t.keys.rs256, hint: t.keys.rs256Hint },
+						{ value: KeyAlg.HS256, label: t.keys.hs256, hint: t.keys.hs256Hint },
 					]}
 				/>
 				{!shared && (
 					<>
-						<TextArea label="Public key" rows={5} placeholder="-----BEGIN PUBLIC KEY-----" value={pem} onChange={(e) => setPem(e.target.value)} error={wrong} />
-						<Snippet label="Make a pair" code={makePair[alg] ?? ''} />
+						<TextArea label={t.keys.publicKey} rows={5} placeholder="-----BEGIN PUBLIC KEY-----" value={pem} onChange={(e) => setPem(e.target.value)} error={wrong} />
+						<Snippet label={t.keys.makePair} code={makePair[alg] ?? ''} />
 					</>
 				)}
 				<Problem error={issue.error} />
 				<div className="buttons">
-					<Button onClick={onClose}>Cancel</Button>
+					<Button onClick={onClose}>{t.common.cancel}</Button>
 					<Button type="submit" look="primary" busy={issue.busy}>
-						{shared ? 'Make the secret' : 'Add the key'}
+						{shared ? t.keys.makeSecret : t.keys.addKey}
 					</Button>
 				</div>
 			</form>
@@ -183,22 +183,22 @@ function Rename({ of, onClose, onDone }: { of: OperatorKey; onClose: () => void;
 		await control.key.rename({ ref: { key: { case: 'id', value: of.id } }, name });
 		onDone();
 		onClose();
-		say('Renamed.');
+		say(t.keys.renamed);
 	});
 	return (
-		<Dialog title="Rename the key" onClose={onClose}>
+		<Dialog title={t.keys.renameTitle} onClose={onClose}>
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
 					save.run();
 				}}
 			>
-				<TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+				<TextField label={t.common.name} value={name} onChange={(e) => setName(e.target.value)} />
 				<Problem error={save.error} />
 				<div className="buttons">
-					<Button onClick={onClose}>Cancel</Button>
+					<Button onClick={onClose}>{t.common.cancel}</Button>
 					<Button type="submit" look="primary" busy={save.busy}>
-						Rename
+						{t.keys.rename}
 					</Button>
 				</div>
 			</form>
@@ -225,12 +225,12 @@ export const fluxToken = (user) =>
 
 function Signing({ keyed }: { keyed?: OperatorKey }) {
 	return (
-		<Card title="Sign a user token">
-			<p>In your backend, for a user who is signed in at your site. The SDK asks your page for it about once an hour, by the function given to it as userToken.</p>
-			<Snippet label="Node, with @lesomnus/flux-server" code={signing(keyed ? uuid(keyed.id) : '<key id>', keyed?.alg ?? KeyAlg.EDDSA)} />
-			<p>In another language, any JWT library does: the header has alg and kid as above, and these are the claims.</p>
-			<Table label="Claims" head={['Claim', 'What it says']}>
-				{claims.map(([c, v]) => (
+		<Card title={t.keys.signing}>
+			<p>{t.keys.signingHint}</p>
+			<Snippet label={t.keys.node} code={signing(keyed ? uuid(keyed.id) : t.keys.keyId, keyed?.alg ?? KeyAlg.EDDSA)} />
+			<p>{t.keys.otherLanguages}</p>
+			<Table label={t.keys.claims} head={[t.keys.claim, t.keys.meaning]}>
+				{claims().map(([c, v]) => (
 					<tr key={c}>
 						<td>
 							<code>{c}</code>
@@ -239,15 +239,15 @@ function Signing({ keyed }: { keyed?: OperatorKey }) {
 					</tr>
 				))}
 			</Table>
-			<p className="hint">Roles, names and the end of a token are noticed when a session renews, up to an hour later. A token is good for 30 seconds after its exp, for clocks that differ.</p>
+			<p className="hint">{t.keys.late}</p>
 		</Card>
 	);
 }
 
-const claims: [string, string][] = [
-	['sub', 'Required. Your own id of the user. The same sub is the same participant on every board.'],
-	['exp', 'Required. When the token ends.'],
-	['name', 'The name to show. Without it, one is made from the id.'],
-	['roles', 'Any of writer and moderator. A moderator may remove anybody’s message.'],
-	['board', 'A board id. With it, the token is good on that board only.'],
+const claims = (): [string, string][] => [
+	['sub', t.keys.sub_],
+	['exp', t.keys.exp],
+	['name', t.keys.name],
+	['roles', t.keys.roles],
+	['board', t.keys.board],
 ];

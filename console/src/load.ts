@@ -83,6 +83,16 @@ export function usePages<T>(key: string, read: (cursor?: string) => Promise<Page
 	};
 }
 
+/** Does something every so often, but not while nobody is looking at the page. */
+export function useEvery(ms: number, act: () => void) {
+	const latest = useRef(act);
+	latest.current = act;
+	useEffect(() => {
+		const timer = setInterval(() => document.hidden || latest.current(), ms);
+		return () => clearInterval(timer);
+	}, [ms]);
+}
+
 /** Something that is done once when asked, with what came of it. */
 export function useAction<A extends unknown[]>(act: (...args: A) => Promise<unknown>) {
 	const [state, setState] = useState<{ busy: boolean; error?: Failure }>({ busy: false });

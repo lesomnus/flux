@@ -26,7 +26,8 @@ Afterwards readers may **report** it, and enough reports can hide it.
 
 ## Settings
 
-Of a board, in the [directory file](msg.md#the-directory-file):
+Of a board, in the [console](console.md) or, without a control plane, in the
+[directory file](msg.md#the-directory-file):
 
 | setting | |
 | --- | --- |

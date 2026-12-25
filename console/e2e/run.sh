@@ -30,4 +30,11 @@ for _ in $(seq 120); do
 	curl -sfk https://acme.flux.localhost:18443/readyz >/dev/null && curl -sf "http://localhost:$FLUX_PORT/healthz" >/dev/null && break
 	sleep 1
 done
+# The sign-in page is the last to come: hydra and roster's login are behind it.
+jar=$(mktemp)
+for _ in $(seq 60); do
+	curl -sfkL -m 10 -c "$jar" -b "$jar" https://acme.flux.localhost:18443/oidc/login | grep -q '<title>sign in' && break
+	sleep 1
+done
+rm -f "$jar"
 (cd console && node e2e/e2e.ts)

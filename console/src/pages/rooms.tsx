@@ -1,14 +1,18 @@
 import { useState } from 'react';
-import type { Event, Room, Who } from '../api/admin.ts';
+import type { Event, Mode, Room, Who } from '../api/admin.ts';
+import { uuid } from '../api/ids.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
 import { count, size } from '../format.ts';
-import { text, whoText } from '../limits.ts';
+import { t } from '../i18n/index.ts';
 import { useAction, useLoad, usePages } from '../load.ts';
 import { navigate, useSearch } from '../router.tsx';
 import { Badge, Button, Card, Choices, Confirm, Dialog, Empty, Facts, Link, More, Note, Problem, Read, say, Segments, SelectField, Table, TextField, Time, Title } from '../ui/index.tsx';
 import { BanDialog, RedactDialog } from './moderate.tsx';
 
 export const roomPath = (base: string, board: string, room: string) => `${base}/boards/${board}/room?name=${encodeURIComponent(room)}`;
+
+/** Who, in words, and whether that is the board's word or the room's own. */
+const whoOf = (effective: Who, own: Who | null) => (own ? t.who[effective] : t.who.followsBoard(t.who[effective]));
 
 const announcement = (r: Room) => r.effective.write === 'writers';
 
@@ -35,27 +39,27 @@ export function Rooms({ board }: { board: string }) {
 							setQ({ prefix: typed });
 						}}
 					>
-						<TextField label="Name begins with" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} />
-						<Button type="submit">Search</Button>
+						<TextField label={t.rooms.prefix} type="search" value={typed} onChange={(e) => setTyped(e.target.value)} />
+						<Button type="submit">{t.common.search}</Button>
 						<Segments
-							label="Order"
+							label={t.rooms.order}
 							options={[
-								{ value: 'recent', label: 'Last active' },
-								{ value: 'name', label: 'Name' },
+								{ value: 'recent', label: t.common.lastActive },
+								{ value: 'name', label: t.common.name },
 							]}
 							value={order}
 							onChange={(v) => setQ({ order: v === 'recent' ? '' : v })}
 						/>
 					</form>
 				}
-				actions={can.administer && <Button onClick={() => setSetting(true)}>Set up a room</Button>}
+				actions={can.administer && <Button onClick={() => setSetting(true)}>{t.rooms.setUp}</Button>}
 			>
 				<Problem error={rooms.error} retry={rooms.reload} />
 				{rooms.items?.length === 0 ? (
-					<Empty title={prefix ? 'No room begins with that' : 'No rooms yet'}>{prefix ? 'Capital letters count.' : 'A room is made by the first message in it.'}</Empty>
+					<Empty title={prefix ? t.rooms.noMatch : t.rooms.empty}>{prefix ? t.rooms.noMatchHint : t.rooms.emptyHint}</Empty>
 				) : (
 					rooms.items && (
-						<Table label="Rooms" head={['Room', 'Events', 'Content', 'Last active']}>
+						<Table label={t.common.rooms} head={[t.common.room, t.common.events, t.common.content, t.common.lastActive]}>
 							{rooms.items.map((r) => (
 								<tr key={r.room}>
 									<td className="name">
@@ -71,7 +75,7 @@ export function Rooms({ board }: { board: string }) {
 						</Table>
 					)
 				)}
-				{!rooms.items && !rooms.error && <p className="loading">Loading…</p>}
+				{!rooms.items && !rooms.error && <p className="loading">{t.common.loading}</p>}
 				<More of={rooms} />
 			</Card>
 			{setting && <SetUp board={board} onClose={() => setSetting(false)} />}
@@ -82,7 +86,7 @@ export function Rooms({ board }: { board: string }) {
 function RoomBadges({ room: r }: { room: Room }) {
 	return (
 		<>
-			{r.closed && <Badge tone="warn">Closed</Badge>} {announcement(r) && <Badge tone="info">Writers only</Badge>}
+			{r.closed && <Badge tone="warn">{t.rooms.closed}</Badge>} {announcement(r) && <Badge tone="info">{t.rooms.writersOnly}</Badge>}
 		</>
 	);
 }
@@ -95,35 +99,35 @@ function SetUp({ board, onClose }: { board: string; onClose: () => void }) {
 	const [wrong, setWrong] = useState('');
 	const act = useAction(async () => {
 		await admin.setRoom(board, name, kind === 'announcement' ? { write: 'writers', react: 'anyone' } : { write: null, react: null });
-		say('The room is set up.');
+		say(t.rooms.wasSetUp);
 		navigate(roomPath(base, board, name));
 	});
 	return (
-		<Dialog title="Set up a room" onClose={onClose}>
+		<Dialog title={t.rooms.setUp} onClose={onClose}>
 			<form
 				onSubmit={(e) => {
 					e.preventDefault();
-					const bad = !name || new TextEncoder().encode(name).length > 200 || name === '.' || name === '..' ? 'A name of 1 to 200 bytes, and not . or ..' : '';
+					const bad = !name || new TextEncoder().encode(name).length > 200 || name === '.' || name === '..' ? t.rooms.badName : '';
 					setWrong(bad);
 					if (!bad) act.run();
 				}}
 			>
-				<p>Most rooms need this never: they are made by the first message. Set one up to give it a rule before anybody writes.</p>
-				<TextField label="Name" hint="Exactly what your site calls it, such as a post’s id." value={name} error={wrong} onChange={(e) => setName(e.target.value)} />
+				<p>{t.rooms.setUpHint}</p>
+				<TextField label={t.common.name} hint={t.rooms.nameHint} value={name} error={wrong} onChange={(e) => setName(e.target.value)} />
 				<Choices
-					legend="Kind"
+					legend={t.common.kind}
 					options={[
-						{ value: 'announcement' as const, label: 'Announcements', hint: text.announcement },
-						{ value: 'open' as const, label: 'As the board says' },
+						{ value: 'announcement' as const, label: t.rooms.announcements, hint: t.rooms.announcementsHint },
+						{ value: 'open' as const, label: t.who.asBoard },
 					]}
 					value={kind}
 					onChange={setKind}
 				/>
 				<Problem error={act.error} />
 				<div className="buttons">
-					<Button onClick={onClose}>Cancel</Button>
+					<Button onClick={onClose}>{t.common.cancel}</Button>
 					<Button type="submit" look="primary" busy={act.busy}>
-						Set it up
+						{t.rooms.setUpAct}
 					</Button>
 				</div>
 			</form>
@@ -143,7 +147,7 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 			<Title
 				above={
 					<>
-						<Link to={`${base}/boards/${board}`}>{boardName(board)}</Link> / <Link to={`${base}/boards/${board}/rooms`}>Rooms</Link>
+						<Link to={`${base}/boards/${board}`}>{boardName(board)}</Link> / <Link to={`${base}/boards/${board}/rooms`}>{t.common.rooms}</Link>
 					</>
 				}
 				badges={r && <RoomBadges room={r} />}
@@ -156,20 +160,20 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 										admin.setRoom(board, name, { closed: false }).then(
 											(v) => {
 												room.set(v);
-												say('The room is open again.');
+												say(t.rooms.reopened);
 											},
-											(e) => say(`Not reopened: ${e.message} (${e.code})`),
+											(e) => say(t.rooms.notReopened(e.message, e.code)),
 										)
 									}
 								>
-									Reopen
+									{t.rooms.reopen}
 								</Button>
 							) : (
-								<Button onClick={() => setAsking('close')}>Close…</Button>
+								<Button onClick={() => setAsking('close')}>{t.rooms.closeAsk}</Button>
 							)}
 							{can.administer && (
 								<Button onClick={() => setAsking('delete')}>
-									Delete…
+									{t.rooms.deleteAsk}
 								</Button>
 							)}
 						</>
@@ -184,48 +188,50 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 						<Card>
 							<Facts
 								items={[
-									['Events', count(r.events)],
-									['Content', size(r.bytes)],
-									['Last active', <Time key="t" at={r.last_activity} />],
-									['May write', `${whoText[r.effective.write]}${r.write ? '' : ', as the board says'}`],
-									['May react', `${whoText[r.effective.react]}${r.react ? '' : ', as the board says'}`],
-									['Oldest kept', r.floor_seq > r.head_seq ? 'Nothing is kept' : r.floor_seq === 1 ? 'From the beginning' : `From event ${count(r.floor_seq)}`],
+									[t.common.events, count(r.events)],
+									[t.common.content, size(r.bytes)],
+									[t.common.lastActive, <Time key="t" at={r.last_activity} />],
+									[t.boards.mayWrite, whoOf(r.effective.write, r.write)],
+									[t.boards.mayReact, whoOf(r.effective.react, r.react)],
+									[t.boards.moderation, r.moderation ? t.modes[r.effective.moderation] : t.who.followsBoard(t.modes[r.effective.moderation])],
+									[t.rooms.oldest, r.floor_seq > r.head_seq ? t.rooms.nothingKept : r.floor_seq === 1 ? t.rooms.fromStart : t.rooms.fromEvent(count(r.floor_seq))],
 								]}
 							/>
-							<p className="hint">{text.events}</p>
-							{r.closed && <Note tone="warn">{text.closed}</Note>}
+							<p className="hint">{t.rooms.eventsHint}</p>
+							{r.closed && <Note tone="warn">{t.rooms.closedHint}</Note>}
 						</Card>
-						{can.administer && <Policy key={`${r.write} ${r.react}`} room={r} onSaved={room.set} />}
+						{can.administer && <Policy key={`${r.write} ${r.react} ${r.moderation}`} room={r} onSaved={room.set} />}
+						<Pins board={board} room={name} head={r.head_seq} />
 						<Events board={board} room={name} head={r.head_seq} onChange={room.reload} />
 					</>
 				)}
 			</Read>
 			{asking === 'close' && (
 				<Confirm
-					title="Close this room?"
-					act="Close the room"
+					title={t.rooms.closeTitle}
+					act={t.rooms.closeAct}
 					onClose={() => setAsking(undefined)}
 					does={async () => {
 						room.set(await admin.setRoom(board, name, { closed: true }));
-						say('The room is closed.');
+						say(t.rooms.wasClosed);
 					}}
 				>
-					<p>{text.closed} You can reopen it.</p>
+					<p>{t.rooms.closedHint} {t.rooms.canReopen}</p>
 				</Confirm>
 			)}
 			{asking === 'delete' && (
 				<Confirm
-					title="Delete this room?"
-					act="Delete the room"
+					title={t.rooms.deleteTitle}
+					act={t.rooms.deleteAct}
 					word={name}
 					onClose={() => setAsking(undefined)}
 					does={async () => {
 						await admin.deleteRoom(board, name);
-						say('The room is deleted.');
+						say(t.rooms.wasDeleted);
 						navigate(`${base}/boards/${board}/rooms`);
 					}}
 				>
-					<p>{text.deleteRoom}</p>
+					<p>{t.rooms.deleteWarn}</p>
 				</Confirm>
 			)}
 		</>
@@ -236,30 +242,31 @@ function Policy({ room, onSaved }: { room: Room; onSaved: (r: Room) => void }) {
 	const admin = useAdmin();
 	const [write, setWrite] = useState<Who | ''>(room.write ?? '');
 	const [react, setReact] = useState<Who | ''>(room.react ?? '');
-	const save = useAction(async (w: Who | '', r: Who | '') => {
-		onSaved(await admin.setRoom(room.board, room.room, { write: w || null, react: r || null }));
-		say('Saved.');
+	const [mode, setMode] = useState<Mode | ''>(room.moderation ?? '');
+	const save = useAction(async (w: Who | '', r: Who | '', m?: Mode | '') => {
+		onSaved(await admin.setRoom(room.board, room.room, { write: w || null, react: r || null, ...(m === undefined ? {} : { moderation: m || null }) }));
+		say(t.common.saved);
 	});
 	const isAnnouncement = room.write === 'writers' && room.react === 'anyone';
 	const options = (
 		<>
-			<option value="">As the board says</option>
-			<option value="anyone">Anyone</option>
-			<option value="users">Signed-in users</option>
-			<option value="writers">Writers only</option>
+			<option value="">{t.who.asBoard}</option>
+			<option value="anyone">{t.who.anyone}</option>
+			<option value="users">{t.who.users}</option>
+			<option value="writers">{t.who.writers}</option>
 		</>
 	);
 	return (
 		<Card
-			title="A rule of its own"
+			title={t.rooms.policy}
 			actions={
 				isAnnouncement ? (
 					<Button small busy={save.busy} onClick={() => save.run('', '')}>
-						Back to what the board says
+						{t.rooms.followBoard}
 					</Button>
 				) : (
 					<Button small busy={save.busy} onClick={() => save.run('writers', 'anyone')}>
-						Make it an announcement room
+						{t.rooms.makeAnnouncement}
 					</Button>
 				)
 			}
@@ -268,23 +275,56 @@ function Policy({ room, onSaved }: { room: Room; onSaved: (r: Room) => void }) {
 				className="filters"
 				onSubmit={(e) => {
 					e.preventDefault();
-					save.run(write, react);
+					save.run(write, react, mode);
 				}}
 			>
-				<SelectField label="Who may write" value={write} onChange={(e) => setWrite(e.target.value as Who | '')}>
+				<SelectField label={t.boards.mayWrite} value={write} onChange={(e) => setWrite(e.target.value as Who | '')}>
 					{options}
 				</SelectField>
-				<SelectField label="Who may react" value={react} onChange={(e) => setReact(e.target.value as Who | '')}>
+				<SelectField label={t.boards.mayReact} value={react} onChange={(e) => setReact(e.target.value as Who | '')}>
 					{options}
 				</SelectField>
-				<Button type="submit" busy={save.busy} disabled={write === (room.write ?? '') && react === (room.react ?? '')}>
-					Save
+				<SelectField label={t.boards.moderation} value={mode} onChange={(e) => setMode(e.target.value as Mode | '')}>
+					<option value="">{t.who.asBoard}</option>
+					{(['none', 'hold_links', 'hold_anonymous', 'hold_all'] as const).map((m) => (
+						<option key={m} value={m}>
+							{t.modes[m]}
+						</option>
+					))}
+				</SelectField>
+				<Button type="submit" busy={save.busy} disabled={write === (room.write ?? '') && react === (room.react ?? '') && mode === (room.moderation ?? '')}>
+					{t.common.save}
 				</Button>
 			</form>
 			<Problem error={save.error} />
 			<p className="hint">
-				In an announcement room only writers write and anyone may react. {text.roomPolicy}
+				{t.rooms.policyHint}
 			</p>
+		</Card>
+	);
+}
+
+/** Read as a visitor would: the administration API does not have them. */
+function Pins({ board, room, head }: { board: string; room: string; head: number }) {
+	const admin = useAdmin();
+	const { boards } = useArea();
+	const open = boards.data?.items.find((b) => uuid(b.id) === board)?.publicRead;
+	const pins = useLoad(`pins ${board} ${room} ${head} ${open}`, async () => (open ? admin.pins(board, room) : []));
+	if (pins.data?.length === 0 && open !== false) return null;
+	return (
+		<Card flush title={t.rooms.pins}>
+			{open === false || pins.error?.code === 'forbidden' ? (
+				<p className="loading hint">{t.rooms.pinsUnseen}</p>
+			) : (
+				<>
+					<Problem error={pins.error} retry={pins.reload} />
+					<ol className="events">
+						{pins.data?.map((e) => (
+							<EventRow key={e.id} event={e} />
+						))}
+					</ol>
+				</>
+			)}
 		</Card>
 	);
 }
@@ -309,33 +349,33 @@ function Events({ board, room, head, onChange }: { board: string; room: string; 
 	return (
 		<Card
 			flush
-			title={thread ? 'Replies' : 'Messages'}
+			title={thread ? t.rooms.replies : t.rooms.messages}
 			actions={
 				<>
 					{thread ? (
 						<Button small onClick={() => setQ({ thread: '' })}>
-							Back to all messages
+							{t.rooms.allMessages}
 						</Button>
 					) : (
 						<Segments
-							label="View"
+							label={t.rooms.view}
 							options={[
-								{ value: 'messages', label: 'Messages' },
-								{ value: 'log', label: 'Everything' },
+								{ value: 'messages', label: t.rooms.messages },
+								{ value: 'log', label: t.rooms.everything },
 							]}
 							value={log ? 'log' : 'messages'}
 							onChange={(v) => setQ({ view: v === 'log' ? 'log' : '' })}
 						/>
 					)}
 					<Button small onClick={events.reload} busy={events.loading}>
-						Refresh
+						{t.common.refresh}
 					</Button>
 				</>
 			}
 		>
 			<Problem error={events.error} retry={events.reload} />
-			{!events.items && !events.error && <p className="loading">Loading…</p>}
-			{events.items?.length === 0 && <Empty title="Nothing here">{head > 0 && !thread ? 'What was written is removed, or older than the board keeps.' : 'Nobody has written yet.'}</Empty>}
+			{!events.items && !events.error && <p className="loading">{t.common.loading}</p>}
+			{events.items?.length === 0 && <Empty title={t.rooms.nothing}>{head > 0 && !thread ? t.rooms.allRemoved : t.rooms.nobodyWrote}</Empty>}
 			{events.items && events.items.length > 0 && (
 				<ol className="events">
 					{events.items.map((e) => (
@@ -361,47 +401,50 @@ function Events({ board, room, head, onChange }: { board: string; room: string; 
 	);
 }
 
-export function EventRow({ event: e, raw, place, onThread, onAct }: { event: Event; raw?: boolean; place?: React.ReactNode; onThread?: () => void; onAct?: (what: Opened['what']) => void }) {
+export function EventRow({ event: e, raw, place, onThread, onAct, badges, actions, as: As = 'li', children }: { event: Event; as?: 'li' | 'div'; raw?: boolean; place?: React.ReactNode; badges?: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode; onThread?: () => void; onAct?: (what: Opened['what']) => void }) {
 	const { base } = useArea();
 	const reactions = Object.entries(e.reactions ?? {});
 	const custom = !e.type.startsWith('m.');
 	const removable = !e.redacted && e.type !== 'm.redaction' && e.type !== 'm.edit';
 	const person = e.sender.kind !== 'staff';
 	return (
-		<li>
+		<As className="event">
 			<div className="by">
-				{person ? <Link to={`${base}/participants/${e.sender.id}`}>{e.sender.name || e.sender.id}</Link> : <strong>Staff</strong>}
-				{e.sender.kind === 'anon' && <Badge>Anonymous</Badge>}
+				{person ? <Link to={`${base}/participants/${e.sender.id}`}>{e.sender.name || e.sender.id}</Link> : <strong>{t.rooms.staff}</strong>}
+				{e.sender.kind === 'anon' && <Badge>{t.rooms.anonymous}</Badge>}
 				{(raw || e.type !== 'm.message') && <Badge tone={custom ? 'info' : 'plain'}>{e.type}</Badge>}
+				{badges}
+				{e.held && !badges && <Badge tone="warn">{t.reports.hidden}</Badge>}
 				<span className="hint">
 					<Time at={e.ts} />
 				</span>
-				{onAct && (
+				{(onAct || actions) && (
 					<span className="actions">
-						{removable && (
+						{actions}
+						{onAct && removable && (
 							<Button small look="quiet" onClick={() => onAct('redact')}>
-								Remove
+								{t.rooms.remove}
 							</Button>
 						)}
-						{person && (
+						{onAct && person && (
 							<>
 								<Button small look="quiet" onClick={() => onAct('mute')}>
-									Mute
+									{t.rooms.mute}
 								</Button>
 								<Button small look="quiet" onClick={() => onAct('ban')}>
-									Ban
+									{t.rooms.ban}
 								</Button>
 							</>
 						)}
 					</span>
 				)}
 			</div>
-			{e.redacted ? <p className="faint">Removed</p> : e.body ? <p className="body">{e.body}</p> : e.key ? <p className="body">{e.key}</p> : null}
+			{e.redacted ? <p className="faint">{t.rooms.removed}</p> : e.body ? <p className="body">{e.body}</p> : e.key ? <p className="body">{e.key}</p> : null}
 			{!e.redacted && e.content != null && <pre>{JSON.stringify(e.content, null, 2)}</pre>}
 			<div className="meta">
 				{place}
-				{raw && <span>No. {e.seq}</span>}
-				{e.edited_seq != null && <span>Edited</span>}
+				{raw && <span>{t.rooms.number(e.seq)}</span>}
+				{e.edited_seq != null && <span>{t.rooms.edited}</span>}
 				{reactions.map(([k, n]) => (
 					<span key={k}>
 						{k} {count(n)}
@@ -409,10 +452,11 @@ export function EventRow({ event: e, raw, place, onThread, onAct }: { event: Eve
 				))}
 				{!!e.reply_count && onThread && (
 					<button type="button" className="aslink" onClick={onThread}>
-						{e.reply_count === 1 ? '1 reply' : `${count(e.reply_count)} replies`}
+						{t.rooms.replyCount(e.reply_count, count(e.reply_count))}
 					</button>
 				)}
 			</div>
-		</li>
+			{children}
+		</As>
 	);
 }
