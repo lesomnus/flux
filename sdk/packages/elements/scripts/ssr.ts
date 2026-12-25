@@ -118,6 +118,21 @@ const said = ['See https://example.com/docs for more.\nIt has two lines.', '<b>A
 	assert.deepEqual(kept, [], 'elements were made anew');
 	assert.equal(await page.locator('flux-comments textarea').inputValue(), 'typed early');
 
+	// Put in by a script, as a framework does when it goes to another page, the template is none
+	// that a browser reads. What is next to it still is.
+	const html = /<flux-comments.*<\/flux-comments>/s.exec(await (await fetch(`${plain.url}/posts/hello`)).text())![0];
+	const inserted = await page.evaluate(async (html: string) => {
+		const div = document.createElement('div');
+		div.innerHTML = html;
+		document.body.append(div);
+		await new Promise((r) => setTimeout(r, 300));
+		const bodies = [...div.firstElementChild!.shadowRoot!.querySelectorAll('.body')].map((e) => e.textContent);
+		div.remove();
+		return bodies;
+	}, html);
+	assert.deepEqual(inserted, said);
+	assert.equal(asked().length, 6, 'that is the server, once more');
+
 	// And it works as ever.
 	await page.locator('flux-comments [part~=submit]').first().click();
 	await page.locator('flux-comments .body', { hasText: 'typed early' }).waitFor();

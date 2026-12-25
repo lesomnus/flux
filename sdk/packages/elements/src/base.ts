@@ -108,8 +108,17 @@ export const isOn = (v: unknown): boolean => v === '' || Boolean(v);
 /** Making one takes longer than all else about a message. */
 const formats = new Map<string, Intl.DateTimeFormat>();
 
+/** @internal While static.ts makes an element, which is one of no page, though there may be a DOM as in tests. */
+export const making = { still: false };
+
 // Importing this where there is no DOM must not fail.
-const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement;
+const Base = class extends ((globalThis.HTMLElement ?? class {}) as typeof HTMLElement) {
+	constructor() {
+		// Only a registry can make a real one.
+		if (making.still) return Object.create(new.target.prototype) as HTMLElement;
+		super();
+	}
+} as typeof HTMLElement;
 
 /** What the elements have in common: where they connect, their language, and drawing. */
 export abstract class FluxElement extends Base {
@@ -135,7 +144,7 @@ export abstract class FluxElement extends Base {
 
 	constructor() {
 		super();
-		if (!globalThis.document) return; // static.ts draws it
+		if (making.still) return;
 		const there = this.shadowRoot;
 		const body = there && [...there.children].find((el): el is HTMLElement => el.localName === 'div');
 		if (body) this.#served = [...there.children].filter((el) => el !== body);

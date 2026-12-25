@@ -178,6 +178,9 @@ FLUX_KEY=only-for-development-user-tokens FLUX_KID=demo-hs node server.mjs
 Open <http://localhost:5500/login?as=ada>, and what you write is by `ada`. On a page that is
 not loaded again when somebody signs in or out, call `renew()` of a tag.
 
+The same package draws comments on the server, for search engines and the first paint:
+[seo.md](seo.md). Comments from another system come along with [`flux import`](import.md).
+
 ### In another language
 
 Any JWT library will do. The header has `alg` and `kid`; `sub` and `exp` have to be there,

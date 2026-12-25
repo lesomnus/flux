@@ -81,6 +81,8 @@ What is there, beside rooms, threads, reactions, edits, pins, mentions and unrea
   roles, a log of what staff did ([docs/moderation.md](docs/moderation.md)).
 - **Moving in** from Disqus, WordPress, giscus, utterances, Remark42, Commento, a table, or
   another flux ([docs/import.md](docs/import.md)).
+- **For search engines**, comments drawn on your server, with structured data
+  ([docs/seo.md](docs/seo.md)).
 - **Files** in messages, in a bucket or a directory ([docs/files.md](docs/files.md)), and
   **search**, Korean included ([docs/search.md](docs/search.md)). Both are off until a board
   turns them on.

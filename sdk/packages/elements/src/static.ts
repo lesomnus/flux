@@ -2,6 +2,7 @@
 // drawn, without a DOM. It is the element itself that describes it, so the two cannot come
 // apart, and the element finds what it would have made.
 import { createFlux, type Flux, type InitialRoom } from '@lesomnus/flux';
+import { making } from './base.ts';
 import { FluxComments } from './comments.ts';
 import { type Child, flatten } from './dom.ts';
 import { en, fill, ko, type Strings } from './strings.ts';
@@ -31,6 +32,9 @@ class Still extends FluxComments {
 		this.#attributes = attributes;
 	}
 
+	override get shadowRoot(): null {
+		return null;
+	}
 	override get flux(): Flux {
 		return this.#flux;
 	}
@@ -78,7 +82,13 @@ export function drawStill(data: InitialRoom, { url, board, attributes, strings, 
 		seed: '',
 		fetch: () => Promise.reject(new Error('nothing is read while it is drawn')),
 	});
-	const still = new Still(flux, { ...data, at: Date.now(), maxAge: Number.MAX_SAFE_INTEGER }, all);
+	let still: Still;
+	making.still = true;
+	try {
+		still = new Still(flux, { ...data, at: Date.now(), maxAge: Number.MAX_SAFE_INTEGER }, all);
+	} finally {
+		making.still = false;
+	}
 	if (strings) still.strings = strings;
 	const rules: string[] = [];
 	let html = '';

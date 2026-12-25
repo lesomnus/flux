@@ -107,6 +107,12 @@ to `configure()`.
 | Vue 3 | tell the compiler that the tags are not components: `isCustomElement: (tag) => tag.startsWith('flux-')`. `:userToken="fn"`, `@flux-message="fn"` |
 | Svelte 5 | `userToken={fn}`, `onflux-message={fn}` |
 
+### Drawn on your server
+
+`renderComments` of `@lesomnus/flux-server` gives the tag with the comments in it, which search
+engines and visitors without JavaScript see, and which the script takes over without reading
+anything again or moving anything: [docs/seo.md](../docs/seo.md).
+
 ### What they do not do
 
 - The chat has 300 messages in the page at a time and the others in memory, so the scroll bar
@@ -189,6 +195,11 @@ No hook suspends or throws what flux answers. Each has a state to show:
 A server that renders the page gets the empty state of every hook and calls nobody; the
 browser goes on from there. `createFlux` may be called there, too. In Next.js put the client,
 the provider and what uses the hooks in files with `'use client'`.
+
+To have the comments in the page, read them with `renderComments` and hand its `data` to
+`useRoom(post, { initial })` and `useMessages(post, { initial })`, and the `initial` of `renderCounts`
+to `useCounts(posts, { initial })`. The server draws them then, and the browser does not read them again
+while they are fresh: [docs/seo.md](../docs/seo.md#react-and-nextjs).
 
 An error boundary around the provider is for the rest, such as a missing provider or a mistake
 in drawing: [`Boundary.tsx`](examples/comments/src/Boundary.tsx) is one, to put around
@@ -634,7 +645,8 @@ The elements are tried in a real browser with `npm run browser -w @lesomnus/flux
 which also takes the pictures above, looks for obstacles with axe, and goes through both by keyboard.
 It needs Playwright, which is not among the
 dependencies: `PLAYWRIGHT` is the path of its `index.mjs`, or `npm install --no-save playwright`. `BROWSER` is
-`firefox` or `webkit` for another browser. `node packages/elements/scripts/long.ts` measures a chat with thousands of messages.
+`firefox` or `webkit` for another browser. `npm run ssr -w @lesomnus/flux-elements` opens pages that were
+drawn on a server, with JavaScript and without. `node packages/elements/scripts/long.ts` measures a chat with thousands of messages.
 
 To see the examples, `npm run build`, start `npm run fake`, and then
 `npm run dev -w flux-example-comments`, or `-chat`, `-embed`, `-vue`, `-svelte`.
