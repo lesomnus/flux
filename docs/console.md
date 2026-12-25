@@ -95,7 +95,7 @@ An operator is of the tenant `roster.operator` names (docs/control.md).
 
 | screen | what for |
 | --- | --- |
-| Tenants | every customer with what it stores and when it was last active, marked when it is over a limit or a bill is unpaid |
+| Tenants | every customer with what it stores and when it was last active, marked when it has reached a limit or a bill is unpaid |
 | Billing of tenants | only where they are billed: use and state of all, those that need a look first, and the commands with which prices, plans and payers are set at levyan |
 | A tenant | its usage and state; close and reopen it; replace the secret anonymous identities come from; remove all of its messages; and all of the screens above, for that tenant |
 | Usage and servers | usage of the deployment, the figures of the message server that answered, and what the control plane was configured with |

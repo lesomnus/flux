@@ -129,10 +129,10 @@ export function Stat({ label, value, note }: { label: string; value: string; not
 export function Meter({ label, value, note, share, tone, badge }: { label: string; value: string; note: string; share?: number; tone: string; badge?: ReactNode }) {
 	return (
 		<div className="stat">
-			<span className="label">
-				{label} {badge}
+			<span className="label">{label}</span>
+			<span className="value">
+				{value} {badge}
 			</span>
-			<span className="value">{value}</span>
 			{share !== undefined && (
 				<div className={`meter ${tone}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.floor(share * 100))} aria-valuetext={`${value}, ${note}`}>
 					<div style={{ width: `${Math.min(100, share * 100)}%` }} />

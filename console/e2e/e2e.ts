@@ -331,7 +331,13 @@ try {
 	await shot(mia, 'held');
 	await waiting.getByRole('button', { name: 'Approve' }).click();
 	await waiting.waitFor({ state: 'detached' });
-	assert.ok((await jo.read('post-3')).some((e) => e.body?.startsWith('May I')), 'an approved message is not read');
+	// The first page of a public room is given out for a second as it was.
+	let read = false;
+	for (let i = 0; i < 10 && !read; i++) {
+		if (i) await mia.waitForTimeout(500);
+		read = (await jo.read('post-3')).some((e) => e.body?.startsWith('May I'));
+	}
+	assert.ok(read, 'an approved message is not read');
 	const second = mia.getByRole('listitem').filter({ hasText: `which nobody should read ${run}` });
 	await second.getByRole('button', { name: 'Reject' }).click();
 	await mia.getByRole('dialog').getByLabel('Reason').fill('off topic');
@@ -487,12 +493,16 @@ try {
 	levyan('grant', 'add', '--workspace', me, '--limit', '10', '--yes', 'flux', 'flux.quota.events');
 	await eventually('the quota is not in effect', async () => (await standing()).monthEvents.quota === '10');
 	await alice.goto(`${origin}/billing`);
-	await alice.getByText('You are over a limit of your plan').waitFor();
+	await alice.getByText('You have reached a limit of your plan').waitFor();
 	await alice.getByRole('heading', { name: 'Plan: Free' }).waitFor();
 	await alice.getByText('This month so far').waitFor();
 	await shot(alice, 'billing', true);
 	console.log('ok: alice sees her plan, what she uses and what it comes to');
 
+	// She has the page open while it happens.
+	await alice.goto(`${origin}/start?board=${corner}`);
+	const corners = alice.locator('.tried flux-comments');
+	await corners.getByLabel('Write a comment').fill('Can I write?');
 	levyan('grant', 'add', '--workspace', me, '--on', '--yes', 'flux', 'flux.readonly');
 	const max = await visitor(corner, `max-${randomUUID()}`, 'Max');
 	let last = await max.send('talk', { body: 'And on' });
@@ -501,9 +511,6 @@ try {
 		return last.status === 403;
 	});
 	assert.deepEqual([last.body.error.code, last.body.error.reason], ['restricted', 'billing']);
-	await alice.goto(`${origin}/start?board=${corner}`);
-	const corners = alice.locator('.tried flux-comments');
-	await corners.getByLabel('Write a comment').fill('Can I write?');
 	await corners.getByRole('button', { name: 'Post', exact: true }).click();
 	await alice.getByRole('alert').getByText('Read-only for now', { exact: true }).waitFor();
 	// The browser says as well that the post was refused, which is what was wanted.
@@ -511,6 +518,8 @@ try {
 	assert.ok(said >= 0);
 	complaints.splice(said, 1);
 	await shot(alice, 'billing-refused', true);
+	await alice.reload();
+	await corners.getByText('You can read here, but not write.').waitFor();
 	await olga.getByRole('link', { name: 'Billing of tenants' }).click();
 	await olga.getByRole('row', { name: /acme.*Read-only/ }).waitFor();
 	await shot(olga, 'accounts', true);
@@ -527,7 +536,7 @@ try {
 		}
 		await page.context().close();
 	}
-	for (const line of levyan('grant', 'ls', '--workspace', me, 'flux').split('\n')) if (/flux\.(readonly|quota\.events)\b/.test(line)) levyan('grant', 'end', '--yes', line.split(/\s/)[0] as string);
+	for (const line of levyan('grant', 'ls', '--workspace', me, 'flux').split('\n')) if (/\toperator\t/.test(line)) levyan('grant', 'end', '--yes', line.split(/\s/)[0] as string);
 	levyan('plan', 'assign', '--workspace', me, '--yes', 'flux', 'pro');
 	await eventually('it is still read-only', async () => (await max.send('talk', { body: 'And on' })).status === 200);
 	await alice.goto(`${origin}/start?board=${corner}`);

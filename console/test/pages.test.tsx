@@ -656,13 +656,13 @@ describe('billing', () => {
 	});
 	it('tells administrators on every page that they are over, and moderators nothing', async () => {
 		open('/keys', 'admin', (f) => uses(f, 120n));
-		await screen.findByText('You are over a limit of your plan');
+		await screen.findByText('You have reached a limit of your plan');
 		expect(screen.getByText(/Events this month: 120%/).textContent).toContain('Nothing is blocked');
 	});
 	it('a moderator has no page of it', async () => {
 		open('/billing', 'moderator', (f) => uses(f, 120n));
 		await screen.findByText('There is no such page');
-		expect(screen.queryByText('You are over a limit of your plan')).toBeNull();
+		expect(screen.queryByText('You have reached a limit of your plan')).toBeNull();
 	});
 	it('shows what the month comes to and the statements before', async () => {
 		open('/billing', 'admin', (f) => {
@@ -714,7 +714,7 @@ describe('billing', () => {
 		});
 		const row = (await screen.findByRole('link', { name: 'Acme' })).closest('tr') as HTMLElement;
 		expect(within(row).getByText('Read-only')).toBeTruthy();
-		expect(within(row).getByText('Over a limit')).toBeTruthy();
+		expect(within(row).getByText('Limit reached')).toBeTruthy();
 		expect(screen.getByText(/levyan-admin plan ls flux/)).toBeTruthy();
 	});
 });

@@ -936,7 +936,7 @@ export const en = {
 		readonly: 'Read-only',
 		restricted: 'Restricted',
 		near: 'Close to a limit',
-		over: 'Over a limit',
+		over: 'Limit reached',
 		uses: 'What you use',
 		monthEvents: 'Events this month',
 		eventBytes: 'Stored messages',
@@ -950,7 +950,7 @@ export const en = {
 		soft: 'Limits are soft: past one you are told so, and nothing is blocked.',
 
 		bannerNear: 'You are close to a limit of your plan',
-		bannerOver: 'You are over a limit of your plan',
+		bannerOver: 'You have reached a limit of your plan',
 		bannerQuotaHint: 'Nothing is blocked. For a larger plan, talk to whoever runs this service.',
 		bannerRestricted: 'A bill is unpaid',
 		bannerRestrictedHint: 'Messages go on. Until it is paid you cannot add boards or turn features on, and nobody can upload files.',

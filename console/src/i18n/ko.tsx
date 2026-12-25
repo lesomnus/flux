@@ -931,7 +931,7 @@ export const ko: Messages = {
 		readonly: '읽기 전용',
 		restricted: '이용 제한',
 		near: '한도 임박',
-		over: '한도 초과',
+		over: '한도 도달',
 		uses: '사용량',
 		monthEvents: '이번 달 이벤트',
 		eventBytes: '저장된 메시지',
@@ -945,7 +945,7 @@ export const ko: Messages = {
 		soft: '한도를 넘으면 안내만 표시하며, 차단되는 기능은 없습니다.',
 
 		bannerNear: '요금제 한도에 거의 도달했습니다',
-		bannerOver: '요금제 한도를 초과했습니다',
+		bannerOver: '요금제 한도에 도달했습니다',
 		bannerQuotaHint: '차단된 기능은 없습니다. 더 큰 요금제가 필요하면 서비스 운영자에게 문의하십시오.',
 		bannerRestricted: '결제되지 않은 요금이 있습니다',
 		bannerRestrictedHint: '메시지는 계속 주고받을 수 있습니다. 결제될 때까지 보드를 추가하거나 기능을 켤 수 없고, 파일도 올릴 수 없습니다.',
