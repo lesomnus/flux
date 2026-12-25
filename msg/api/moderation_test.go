@@ -33,6 +33,19 @@ func (e *env) exec(sql string, args ...any) {
 	}
 }
 
+// query reads one value from there.
+func (e *env) query(to any, sql string, args ...any) {
+	e.Helper()
+	conn, err := pgxpool.New(e.Context(), os.Getenv("FLUX_TEST_DATABASE_URL"))
+	if err == nil {
+		defer conn.Close()
+		err = conn.QueryRow(e.Context(), sql, args...).Scan(to)
+	}
+	if err != nil {
+		e.Fatal(err)
+	}
+}
+
 func list(out obj, name string) []any { return out[name].([]any) }
 
 func (e *env) events(board, room, token, query string) []any {

@@ -127,7 +127,8 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 		"can_write":   sess.CanWrite,
 		"board": map[string]any{
 			"id": b.ID, "preset": b.Preset, "write": b.Write, "react": b.React,
-			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence, "room_list": b.Features.RoomList},
+			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence, "room_list": b.Features.RoomList, "files": s.takesFiles(b)},
+			"files":    s.filePolicy(b, sess.Allowed),
 		},
 	})
 }
@@ -165,6 +166,7 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.link(q.board, pins...)
 	mayPin, err := s.mayPin(r.Context(), q, mayWrite)
 	if err != nil {
 		s.fail(w, r, err)
@@ -236,7 +238,7 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		q.conceal(events)
+		s.show(q, events)
 		return struct {
 			Events     []*store.Event `json:"events"`
 			HeadSeq    int64          `json:"head_seq"`
@@ -262,7 +264,7 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		q.conceal(page.Events)
+		s.show(q, page.Events)
 		return struct {
 			Events  []*store.Event `json:"events"`
 			HeadSeq int64          `json:"head_seq"`

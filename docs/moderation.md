@@ -49,7 +49,7 @@ who find it in the queue and approve or reject it, one or up to 100 at a time.
 
 - **Approve**: it is published at that moment, at the end of the conversation, not where
   it would have been when it was written.
-- **Reject**: its text is erased. The writer sees that it was removed, not why.
+- **Reject**: its text and its files are erased. The writer sees that it was removed, not why.
 - Do nothing for 30 days, and it is dropped.
 
 An edit waits as well, or somebody could write something harmless and change it later.
@@ -68,7 +68,7 @@ Each entry is a word, or a part of one, and what to do: `reject`, `hold` or `mas
 - **It does not see through spelling.** `바 보`, `b4d` or a letter borrowed from another alphabet
   gets past. Add `바*보` if you must, and mind what else that finds.
 - It looks at the text, at whatever text your site sends along with it (there it refuses
-  or holds, but does not mask), at the names of visitors who did not sign in, and at
+  or holds, but does not mask), at the names of files (there it holds what it would mask), at the names of visitors who did not sign in, and at
   reactions.
 - It applies from then on. What is there already stays.
 
@@ -103,7 +103,7 @@ reject with a staff credential.
 
 - **It does not understand.** There is no classifier and no language model: no insult is
   found without its words, and quoting one is found like saying it.
-- **It does not look at pictures or files**, nor at the pages that links lead to.
+- **It does not look into pictures or files**, only at their names, nor at the pages that links lead to.
 - **It does not know who somebody is.** A visitor who did not sign in is a random key in
   their browser. Banning one stops that key, and a determined spammer comes back with a
   new one until you act: hold anonymous messages, or let only users of your site write.
