@@ -478,6 +478,8 @@ Server to client:
 **The socket never replays.** `sub` answers where the room's head is; a client
 that is behind reads `(its seq, head_seq]` over HTTP, and does the same when an
 `event` arrives whose seq is not the next one. Reconnecting is the same thing.
+Give such an event 100 to 200 ms before reading: with several servers what is missing
+is most often on its way.
 Events may arrive before the `sub` that answers the subscription, and the sender's
 own sockets hear its events like any other.
 The server also sends a `sub` without a `ref`, unasked, when it may have missed
@@ -557,7 +559,10 @@ and the code `too_large`; those that are there stay, and `unsub` makes room. A c
   the old end, and a room deleted and written again starts over.
 - Delivery over the socket is at most once and in no promised order. Order and
   completeness come from seq, and a client that follows section 6 ends up with
-  the log.
+  the log. A server sends the events it took in itself in the order of their seqs;
+  with several servers those of one may overtake those of another by some ms.
+- An event is sent to sockets only once it is stored. Whoever sent it is answered without
+  waiting for that, so its `ack` may come before or after its `event`.
 - Limits are soft unless this page says otherwise: they are checked without
   locks, by the process that happens to serve the call, and can be exceeded for
   a while. [limits.md](limits.md) lists each one and how far off it can be.

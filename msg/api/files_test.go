@@ -562,6 +562,9 @@ func TestImageShape(t *testing.T) {
 	}
 
 	// Without a store it is as if the board did not have the feature.
+	if err := e.api.Flush(t.Context()); err != nil { // what is being published has links made
+		t.Fatal(err)
+	}
 	e.api.Files = nil
 	e.want(403, "POST", roomPath("pics", "r")+"/files", ann, obj{"name": "x.png", "type": "image/png", "size": 1})
 	if got := filesOf(e.events("pics", "r", ann, "")[0])[0].(obj); got["url"] != nil {

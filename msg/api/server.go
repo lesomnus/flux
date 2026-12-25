@@ -59,6 +59,7 @@ type Server struct {
 	hub     *hub
 	limits  *limiters
 	metrics *serverMetrics
+	outbox  *outbox
 	started time.Time
 }
 
@@ -80,6 +81,8 @@ func New(c Config) *Server {
 		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(), metrics: m,
 		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval, m.hub),
 	}
+	s.outbox = newOutbox(s.publishStored)
+	c.Store.OnStored(s.outbox.add)
 	s.observe(c.Metrics)
 	c.Bus.OnGap(func(subject string) {
 		m.hub.gaps.Inc()
@@ -107,10 +110,13 @@ func New(c Config) *Server {
 }
 
 // Shutdown says goodbye to every socket and waits for them to close. Requests are
-// the business of the [http.Server].
+// the business of the [http.Server], and [Server.Flush] comes after them.
 func (s *Server) Shutdown(ctx context.Context) error {
 	return s.hub.shutdown(ctx)
 }
+
+// Flush waits until the other servers were told of all that was stored.
+func (s *Server) Flush(ctx context.Context) error { return s.outbox.wait(ctx) }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()

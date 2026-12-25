@@ -253,5 +253,5 @@ func serve(ctx context.Context, args []string) error {
 	end, cancel := context.WithTimeout(context.Background(), c.shutdownGrace)
 	defer cancel()
 	// Sockets are not the http.Server's any more, so they are closed on their own.
-	return errors.Join(app.Shutdown(end), srv.Shutdown(end))
+	return errors.Join(app.Shutdown(end), srv.Shutdown(end), app.Flush(end))
 }

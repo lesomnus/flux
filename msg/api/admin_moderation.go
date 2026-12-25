@@ -97,7 +97,7 @@ func (s *Server) adminApprove(ctx context.Context, c *staffCall) (any, error) {
 		}
 		s.metrics.decided.Inc("approved")
 		s.linkFiles(k.Board, s.isPublic(ctx, k.Board), e)
-		s.publish(ctx, k, e)
+		s.notify(ctx, k, e)
 		return e, nil
 	})
 }
@@ -138,7 +138,6 @@ func (s *Server) adminDismiss(ctx context.Context, c *staffCall) (any, error) {
 	}
 	if e != nil {
 		s.metrics.decided.Inc("restored")
-		s.publish(ctx, k, e)
 	}
 	return map[string]any{"event": e}, nil
 }

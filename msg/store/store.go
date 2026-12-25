@@ -48,6 +48,7 @@ type Store struct {
 	searchRecent  int
 
 	writers writers
+	stored  func(RoomKey, []*Event) // see OnStored
 }
 
 // Open connects to the database and brings its schema up to date.

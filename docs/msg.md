@@ -250,7 +250,7 @@ loopback. In a container, `127.0.0.1` is the container's own.
 | metric | |
 | --- | --- |
 | `flux_http_requests_total{route,code}` | the route is the pattern, `GET /v1/boards/{board}/counts`, or `none` |
-| `flux_send_seconds` | histogram: from a checked session to the event stored and published, HTTP and sockets alike |
+| `flux_send_seconds` | histogram: from a checked session to the event stored, HTTP and sockets alike |
 | `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
 | `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search` |
 | `flux_searches_total{result}` | `found`, `nothing`, `left` when the client did not wait, or the code of the refusal: `unavailable` are those that took too long |

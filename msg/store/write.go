@@ -52,7 +52,8 @@ type writers struct {
 }
 
 // commit writes an event and returns when it is stored, or not. Events of a room are
-// committed in the order in which they came here.
+// committed in the order in which they came here, and [Store.OnStored] hears of them in
+// that order.
 func (s *Store) commit(ctx context.Context, room int64, w *write) error {
 	w.turn = make(chan bool, 1)
 	q := &s.writers
@@ -135,13 +136,26 @@ func (s *Store) commitWaiting(ctx context.Context, room int64, w *write) {
 		w.err = err
 		return
 	}
-	defer conn.Release()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
 	defer cancel()
 
 	// Not before there is a connection, since more may have come until then.
 	ws := s.writers.take(room, w)
 	s.commitAll(ctx, conn.Conn(), ws)
+	conn.Release()
+	if s.stored != nil {
+		es := make([]*Event, 0, len(ws))
+		for _, w := range ws {
+			if w.err == nil {
+				e := *w.e // the sender changes its own from here on
+				e.Files = slices.Clone(e.Files)
+				es = append(es, &e)
+			}
+		}
+		if len(es) > 0 {
+			s.stored(w.key, es)
+		}
+	}
 	for _, other := range ws[1:] {
 		other.turn <- false
 	}
@@ -165,3 +179,9 @@ func (s *Store) commitAll(ctx context.Context, conn *pgx.Conn, ws []*write) {
 		w.err = err
 	}
 }
+
+// OnStored sets what is called with the events that were just stored in a room, in the
+// order of their seqs and one call at a time for each room. The next events of the room
+// wait until it returns, and so do the senders of these. The events and their files are its
+// own, the rest that they point to is not to be changed. It is set before anything is written.
+func (s *Store) OnStored(h func(k RoomKey, es []*Event)) { s.stored = h }
