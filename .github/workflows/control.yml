@@ -2,9 +2,9 @@ name: control
 
 on:
   push:
-    paths: ["control/**", ".github/workflows/control.yml"]
+    paths: ["control/**", "msg/**", "cmd/flux/**", "go.mod", "go.sum", ".github/workflows/control.yml"]
   pull_request:
-    paths: ["control/**", ".github/workflows/control.yml"]
+    paths: ["control/**", "msg/**", "cmd/flux/**", "go.mod", "go.sum", ".github/workflows/control.yml"]
 
 permissions:
   contents: read
@@ -42,6 +42,10 @@ jobs:
         run: |
           v=$(cd "$GITHUB_WORKSPACE/control" && go list -m -f '{{.Version}}' github.com/lesomnus/roster)
           GOBIN="$RUNNER_TEMP/bin" go install "github.com/lesomnus/roster/cmd/roster@$v"
+      # The message server of this commit, for the test that runs it against this directory.
+      - name: message server
+        working-directory: ${{ github.workspace }}
+        run: go build -o "$RUNNER_TEMP/bin/flux" ./cmd/flux
       - run: go tool pd gen --check .
       - uses: actions/setup-node@v4
         with:
@@ -60,4 +64,5 @@ jobs:
         env:
           PDTEST_POSTGRES: postgres://app:app@127.0.0.1:5432/app?sslmode=disable
           FLUX_TEST_ROSTER: ${{ runner.temp }}/bin/roster
+          FLUX_TEST_MESSAGE_SERVER: ${{ runner.temp }}/bin/flux
         run: go test -race -count=1 ./...
