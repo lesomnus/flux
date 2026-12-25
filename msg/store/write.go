@@ -57,6 +57,10 @@ type write struct {
 type writers struct {
 	mu      sync.Mutex
 	waiting map[int64][]*write // by room
+	// slots are for the commits under way in all rooms. They are three quarters of
+	// the connections, or with many busy rooms whoever only reads would wait in line with all that
+	// is sent. And the sends that wait for one are committed together.
+	slots chan struct{}
 }
 
 // commit writes an event and returns when it is stored, or not. Events of a room are
@@ -139,8 +143,15 @@ func (q *writers) pass(room int64) {
 // commitWaiting commits w and those that wait behind it.
 func (s *Store) commitWaiting(ctx context.Context, room int64, w *write) {
 	defer s.writers.pass(room)
+	select {
+	case s.writers.slots <- struct{}{}:
+	case <-ctx.Done():
+		w.err = ctx.Err()
+		return
+	}
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
+		<-s.writers.slots
 		w.err = err
 		return
 	}
@@ -151,6 +162,7 @@ func (s *Store) commitWaiting(ctx context.Context, room int64, w *write) {
 	ws := s.writers.take(room, w)
 	s.commitAll(ctx, conn.Conn(), room, ws)
 	conn.Release()
+	<-s.writers.slots
 	if s.stored != nil {
 		es := make([]*Event, 0, len(ws))
 		for _, w := range ws {

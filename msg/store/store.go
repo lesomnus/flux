@@ -89,7 +89,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		searchTimeout: SearchTimeout,
 		searchRecent:  defaultSearchRecent,
 
-		writers: writers{waiting: map[int64][]*write{}},
+		writers: writers{waiting: map[int64][]*write{}, slots: make(chan struct{}, max(1, pool.Config().MaxConns*3/4))},
 	}
 	go s.countUsage()
 	go s.keepTidy()
