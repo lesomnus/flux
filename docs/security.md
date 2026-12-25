@@ -124,7 +124,9 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
 6. **No `auth_plain`**; `roster` with `origin: https://{name}`, without which cookies go over
    plain HTTP. `roster.insecure` only on a network of your own.
 7. **`FLUX_WEBHOOKS_PRIVATE` off.** The guard knows private addresses; public ones of yours
-   that are not meant for customers need a firewall.
+   that are not meant for customers need a firewall. For apps of your own on private addresses
+   set `FLUX_WEBHOOKS_ALLOW`, as narrow as it goes: the admins of every tenant can have flux
+   `POST` to all that is there, and see the status of the answer.
 8. **Files on a host of their own**, `FLUX_FILES_URL`, and a private bucket whose key may do
    only what [files.md](files.md) lists.
 9. **Set `origins`** on every board, `upload: users` unless visitors must upload, and a

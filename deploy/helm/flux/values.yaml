@@ -2,9 +2,13 @@
 # large to make it, and what to set for each kind of ingress controller.
 
 image:
-  # Required. Nothing is published, so build and push your own: `docker build -t <repository>:<tag> .`
-  repository: ""
-  tag: "" # the chart's appVersion when empty
+  # Published from each push to main as `main` and `sha-<commit>`, for amd64 and arm64.
+  repository: ghcr.io/lesomnus/flux
+  # One of the two is required, as there is no release yet. `main` moves, so take `sha-...`.
+  tag: ""
+  # sha256:... of the image. With it the tag is only what the label
+  # app.kubernetes.io/version says.
+  digest: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
@@ -26,10 +30,15 @@ directory:
   # file: tenants, keys and boards from a YAML file (docs/msg.md). remote: a control plane.
   mode: file
   file:
-    # A Secret, as the file has secrets in it. With `remote` it is optional and only for its
-    # `staff` and `operators`. A change is noticed by itself, within a minute or two.
+    # The name of a ConfigMap that you made, with the file under `key`. Its secrets are not
+    # in it but named by it, `secret_file: <key>`, and are keys of the Secret below: see
+    # "Managing boards in git" in docs/msg.md.
+    configMap: ""
+    # A Secret, with those keys, or without a ConfigMap with the whole file under `key`.
     existingSecret: ""
     key: directory.yaml
+    # With `remote` both are optional, and only for `staff` and `operators`. A change of
+    # either is noticed by itself, within a minute or two.
   # With remote: the control plane's directory listener, http://control:18081
   url: ""
   # Keep what it says in the database, encrypted with the session secret, so that servers can
@@ -42,7 +51,7 @@ nats:
   enabled: true
   # Or yours, by nats-url in existingSecret. Give each deployment an account of its own.
   external: false
-  image: nats:2-alpine
+  image: nats:2-alpine # may have a digest: nats:2-alpine@sha256:...
   resources:
     requests: { cpu: 50m, memory: 64Mi }
     limits: { memory: 256Mi }
@@ -61,8 +70,22 @@ files:
 # limit; set where clients reach flux around the proxy, they choose their own address.
 clientIPHeader: ""
 
+webhooks:
+  # Webhooks, hooks and captchas go to addresses of the internet alone. These ranges of yours
+  # are let through as well, for everybody who may set one: 10.0.12.7/32, 10.43.0.0/16
+  allow: []
+
 # Other settings of docs/msg.md, as FLUX_...: value
 env: {}
+# The same as Kubernetes has them, for valueFrom.
+extraEnv: []
+
+# Such as the private CA of the database:
+#   extraVolumes: [{ name: db-ca, configMap: { name: db-ca } }]
+#   extraVolumeMounts: [{ name: db-ca, mountPath: /etc/db-ca, readOnly: true }]
+# and in database-url: sslmode=verify-full&sslrootcert=/etc/db-ca/ca.crt
+extraVolumes: []
+extraVolumeMounts: []
 
 shutdown:
   # Seconds. First for the ingress to stop sending clients here, then for requests and
@@ -117,7 +140,19 @@ metrics:
     labels: {}
     interval: 15s
 
+# How servers are spread.
+spread:
+  topologyKey: kubernetes.io/hostname
+  # DoNotSchedule: a server waits, Pending, rather than join another of its version while a
+  # node has fewer, also when that node has no room. One node alone takes all of them.
+  # ScheduleAnyway only prefers it, and may put all on one node. Empty is no rule.
+  whenUnsatisfiable: DoNotSchedule
+
+# Of the servers, not of the NATS. For a Prometheus that goes by annotations:
+#   { prometheus.io/scrape: "true", prometheus.io/port: "9464" }
 podAnnotations: {}
+# Servers have app.kubernetes.io/component: server already, and the NATS has `nats`, for a
+# NetworkPolicy to tell them apart.
 podLabels: {}
 nodeSelector: {}
 tolerations: []

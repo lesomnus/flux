@@ -1083,7 +1083,7 @@ is left out, and null goes back to the directory's.
 
 - `secret` of a `challenge` or a `hook` is never answered. Left out it stays as it is, that of a
   captcha only for the same `verify_url`. A `hook` that has none gets one, which this one answer shows.
-- URLs are `https`, and lead to the internet, as those of webhooks do.
+- URLs are `https`, and lead to the internet or where the operator allows, as those of webhooks do.
 - `down` says that the server that answers does not ask the hook for now.
 
 **The hook** is asked before a message, an edit or an event of a custom type is stored, once

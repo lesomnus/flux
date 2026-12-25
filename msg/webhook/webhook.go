@@ -70,6 +70,8 @@ type Config struct {
 	// Private lets endpoints be on http, and at addresses that are not on the
 	// internet. It is for development.
 	Private bool
+	// Allow has endpoints be at some addresses that are not on the internet, too.
+	Allow Allowed
 	// Retries is [DefaultRetries] when nil.
 	Retries []time.Duration
 	// Metrics is where deliveries are counted. Nil counts nothing.
@@ -85,6 +87,7 @@ type Sender struct {
 	client  *http.Client
 	asking  *http.Client // see Ask
 	private bool
+	allow   Allowed
 	retries []time.Duration
 	nudge   chan struct{}
 	sent    *metrics.Counter
@@ -118,19 +121,19 @@ func New(c Config) *Sender {
 	return &Sender{
 		sent:  c.Metrics.Counter("flux_webhook_deliveries_total", "Attempts to deliver, by outcome: delivered, retry or failed.", "outcome"),
 		off:   c.Metrics.Counter("flux_webhooks_disabled_total", "Webhooks turned off since they kept failing."),
-		store: c.Store, log: c.Log, private: c.Private, retries: c.Retries, withheld: c.Withheld,
+		store: c.Store, log: c.Log, private: c.Private, allow: c.Allow, retries: c.Retries, withheld: c.Withheld,
 		nudge: make(chan struct{}, 1), busy: map[int64]struct{}{},
-		client: NewClient(c.Private, timeout, batch),
-		asking: NewClient(c.Private, timeout, maxAsked),
+		client: NewClient(c.Private, c.Allow, timeout, batch),
+		asking: NewClient(c.Private, c.Allow, timeout, maxAsked),
 	}
 }
 
 // NewClient makes a client for endpoints that somebody else chose. It connects only to
-// addresses of the internet, unless private, and follows no redirect.
-func NewClient(private bool, timeout time.Duration, idlePerHost int) *http.Client {
+// addresses of the internet and those allowed, unless private, and follows no redirect.
+func NewClient(private bool, allow Allowed, timeout time.Duration, idlePerHost int) *http.Client {
 	d := &net.Dialer{Timeout: timeout}
 	if !private {
-		d.Control = guard
+		d.Control = allow.guard
 	}
 	return &http.Client{
 		Timeout: timeout,

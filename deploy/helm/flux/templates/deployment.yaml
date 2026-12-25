@@ -1,6 +1,8 @@
 {{- include "flux.check" . }}
 {{- $v := .Values }}
 {{- $secret := $v.existingSecret }}
+{{- $file := $v.directory.file }}
+{{- $hasFile := or $file.configMap $file.existingSecret }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -42,7 +44,7 @@ spec:
       {{- end }}
       containers:
         - name: flux
-          image: "{{ $v.image.repository }}:{{ $v.image.tag | default .Chart.AppVersion }}"
+          image: {{ include "flux.image" . | quote }}
           imagePullPolicy: {{ $v.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
@@ -63,8 +65,8 @@ spec:
             - { name: FLUX_SHUTDOWN_DELAY, value: "{{ $v.shutdown.delay }}s" }
             - { name: FLUX_SHUTDOWN_GRACE, value: "{{ $v.shutdown.grace }}s" }
             - { name: FLUX_DIRECTORY, value: {{ $v.directory.mode }} }
-            {{- if $v.directory.file.existingSecret }}
-            - { name: FLUX_DIRECTORY_FILE, value: "/etc/flux/{{ $v.directory.file.key }}" }
+            {{- if $hasFile }}
+            - { name: FLUX_DIRECTORY_FILE, value: "/etc/flux/{{ $file.key }}" }
             {{- end }}
             {{- if eq $v.directory.mode "remote" }}
             - { name: FLUX_DIRECTORY_URL, value: {{ $v.directory.url | quote }} }
@@ -99,9 +101,13 @@ spec:
             {{- with $v.clientIPHeader }}
             - { name: FLUX_CLIENT_IP_HEADER, value: {{ . | quote }} }
             {{- end }}
+            {{- with $v.webhooks.allow }}
+            - { name: FLUX_WEBHOOKS_ALLOW, value: {{ join "," . | quote }} }
+            {{- end }}
             {{- range $name, $value := $v.env }}
             - { name: {{ $name }}, value: {{ $value | quote }} }
             {{- end }}
+            {{- with $v.extraEnv }}{{ toYaml . | nindent 12 }}{{ end }}
           # It listens once the schema is up to date, which may take minutes in an update that
           # rewrites something. Killed before, it would begin again: so half an hour.
           startupProbe:
@@ -118,24 +124,46 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 6
           resources: {{- toYaml $v.resources | nindent 12 }}
-          {{- if $v.directory.file.existingSecret }}
+          {{- if or $hasFile $v.extraVolumeMounts }}
           volumeMounts:
+            {{- if $hasFile }}
             # The whole directory, as a subPath would not follow changes.
             - { name: directory, mountPath: /etc/flux, readOnly: true }
+            {{- end }}
+            {{- with $v.extraVolumeMounts }}{{ toYaml . | nindent 12 }}{{ end }}
           {{- end }}
-      {{- if $v.directory.file.existingSecret }}
+      {{- if or $hasFile $v.extraVolumes }}
       volumes:
+        {{- if $hasFile }}
         - name: directory
-          secret: { secretName: {{ $v.directory.file.existingSecret }} }
+          projected:
+            # Side by side, so that the file names its secrets without a path. Of two files
+            # of one name the last counts.
+            sources:
+              {{- with $file.existingSecret }}
+              - secret: { name: {{ . }} }
+              {{- end }}
+              {{- with $file.configMap }}
+              - configMap: { name: {{ . }} }
+              {{- end }}
+        {{- end }}
+        {{- with $v.extraVolumes }}{{ toYaml . | nindent 8 }}{{ end }}
       {{- end }}
+      {{- with $v.spread.whenUnsatisfiable }}
       topologySpreadConstraints:
         - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
+          topologyKey: {{ $v.spread.topologyKey }}
+          whenUnsatisfiable: {{ . }}
+          # A node that takes no pods does not count as one that has too few.
+          nodeTaintsPolicy: Honor
+          # Only pods of the same version count, so that those that are about to go are not
+          # in the way of their successors.
+          matchLabelKeys: [pod-template-hash]
           labelSelector:
             matchLabels:
-              {{- include "flux.selector" . | nindent 14 }}
+              {{- include "flux.selector" $ | nindent 14 }}
               app.kubernetes.io/component: server
+      {{- end }}
       {{- with $v.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}

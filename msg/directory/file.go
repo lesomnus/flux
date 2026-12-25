@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -15,10 +16,11 @@ import (
 )
 
 // File is a [Directory] kept in one YAML file, for development and for
-// self-hosting without the control plane.
+// self-hosting without the control plane. Its secrets may be in files of their own.
 type File struct {
 	path string
 	raw  []byte
+	with *secretFiles
 	cur  atomic.Pointer[snapshot]
 	read atomic.Int64 // when it last was, and good, in Unix nanoseconds
 }
@@ -65,15 +67,16 @@ func (f *File) Reload() (changed bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	if f.raw != nil && bytes.Equal(raw, f.raw) {
+	if f.raw != nil && bytes.Equal(raw, f.raw) && f.with.same() {
 		f.read.Store(time.Now().UnixNano())
 		return false, nil
 	}
-	s, err := parse(raw)
+	with := &secretFiles{dir: filepath.Dir(f.path), read: map[string]string{}}
+	s, err := parseFile(raw, with)
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", f.path, err)
 	}
-	f.raw = raw
+	f.raw, f.with = raw, with
 	f.cur.Store(s)
 	f.read.Store(time.Now().UnixNano())
 	return true, nil
@@ -103,14 +106,16 @@ func get[T any](m map[string]*T, id string) (*T, error) {
 
 type fileDoc struct {
 	Tenants []struct {
-		ID     string `yaml:"id"`
-		Secret string `yaml:"secret"`
-		Keys   []struct {
-			Kid       string `yaml:"kid"`
-			Alg       string `yaml:"alg"`
-			PublicKey string `yaml:"public_key"`
-			JWK       *JWK   `yaml:"jwk"`
-			Secret    string `yaml:"secret"`
+		ID         string `yaml:"id"`
+		Secret     string `yaml:"secret"`
+		SecretFile string `yaml:"secret_file"`
+		Keys       []struct {
+			Kid        string `yaml:"kid"`
+			Alg        string `yaml:"alg"`
+			PublicKey  string `yaml:"public_key"`
+			JWK        *JWK   `yaml:"jwk"`
+			Secret     string `yaml:"secret"`
+			SecretFile string `yaml:"secret_file"`
 		} `yaml:"keys"`
 		Staff []staffDoc `yaml:"staff"`
 	} `yaml:"tenants"`
@@ -150,7 +155,7 @@ type fileDoc struct {
 	} `yaml:"boards"`
 }
 
-func parse(raw []byte) (*snapshot, error) {
+func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
 	var doc fileDoc
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
@@ -158,6 +163,9 @@ func parse(raw []byte) (*snapshot, error) {
 		return nil, err
 	}
 
+	if err := with.fill(&doc); err != nil {
+		return nil, err
+	}
 	s := &snapshot{
 		boards:  map[string]*Board{},
 		tenants: map[string]*Tenant{},

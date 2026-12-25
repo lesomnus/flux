@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -43,11 +45,42 @@ func public(a netip.Addr) bool {
 
 var errInside = errors.New("the address is not on the internet")
 
+// Allowed are ranges that are let through though they are not on the internet.
+type Allowed []netip.Prefix
+
+// ParseAllowed reads ranges with commas between, such as 10.0.12.7/32,10.43.0.0/16.
+func ParseAllowed(s string) (Allowed, error) {
+	var as Allowed
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(v)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not a range such as 10.0.12.7/32", v)
+		}
+		// One that says more than it means is likely a mistake.
+		if p != p.Masked() {
+			return nil, fmt.Errorf("%s: the range is %s, or %s for the one address", v, p.Masked(), netip.PrefixFrom(p.Addr(), p.Addr().BitLen()))
+		}
+		as = append(as, p)
+	}
+	return as, nil
+}
+
+func (as Allowed) takes(a netip.Addr) bool {
+	if public(a) {
+		return true
+	}
+	a = a.Unmap().WithZone("")
+	return slices.ContainsFunc(as, func(p netip.Prefix) bool { return p.Contains(a) })
+}
+
 // guard is asked with the address that is about to be connected to, after the name
 // was resolved, so there is no moment for the name to mean something else.
-func guard(_, address string, _ syscall.RawConn) error {
+func (as Allowed) guard(_, address string, _ syscall.RawConn) error {
 	ap, err := netip.ParseAddrPort(address)
-	if err != nil || !public(ap.Addr()) {
+	if err != nil || !as.takes(ap.Addr()) {
 		return errInside
 	}
 	return nil
@@ -66,7 +99,7 @@ func (s *Sender) CheckURL(raw string) error {
 		return errors.New("url must not have a user or a password")
 	}
 	if ip := net.ParseIP(u.Hostname()); ip != nil && !s.private {
-		if a, _ := netip.AddrFromSlice(ip); !public(a) {
+		if a, _ := netip.AddrFromSlice(ip); !s.allow.takes(a) {
 			return fmt.Errorf("url: %w", errInside)
 		}
 	}

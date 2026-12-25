@@ -9,7 +9,7 @@ For who puts the message server where people reach it. What to set in it is in
 
 | | | |
 | --- | --- | --- |
-| **PostgreSQL** | 17 is what flux is tested with | all that flux keeps, but for the bytes of files. Without it nothing works |
+| **PostgreSQL** | 17 or 18: the tests run on both | all that flux keeps, but for the bytes of files. Without it nothing works |
 | **the message server** | one, or several | keeps nothing. Any client may be on any server |
 | **NATS** | with more than one server | keeps nothing. Without it messages are stored and come late to who is on another server |
 | **a directory** | a file, or the [control plane](control.md) | which boards there are. flux goes on for 24 h without the control plane |
@@ -22,12 +22,12 @@ more than for load.
 
 ## Kubernetes
 
-There is no published image: build one and push it where the cluster gets it.
+Each push to main becomes `ghcr.io/lesomnus/flux:sha-<commit>` for amd64 and arm64, and `:main`,
+which moves; a tag `v1.2.3` would become `:1.2.3`, and there is none yet. The digest is in the summary of
+the run of the workflow `image`. The control plane is `ghcr.io/lesomnus/flux-control`, for amd64
+alone and without the console.
 
 ```sh
-docker build --build-arg VERSION=$(git rev-parse --short HEAD) -t registry.example.com/flux:$(git rev-parse --short HEAD) .
-docker push registry.example.com/flux:$(git rev-parse --short HEAD)
-
 kubectl create namespace flux
 kubectl -n flux create secret generic flux-directory --from-file=directory.yaml
 kubectl -n flux create secret generic flux \
@@ -39,7 +39,7 @@ helm -n flux upgrade --install flux deploy/helm/flux -f values.yaml --wait
 
 ```yaml
 # values.yaml
-image: { repository: registry.example.com/flux, tag: 4cf898a }
+image: { tag: sha-4cf898a } # and digest: sha256:..., which then is what counts
 existingSecret: flux
 directory: { file: { existingSecret: flux-directory } }
 clientIPHeader: X-Forwarded-For # see "The address of the client" below
@@ -55,7 +55,19 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
   directory listener: `directory: { mode: remote, url: "http://control:18081" }`, and
   `directory-token` in the secret. `directory.keep: true` lets servers start
   while it is away ([operations.md](operations.md#the-control-plane-is-away)).
-- **Secrets are by reference.** The chart takes the names of Secrets and no secret.
+- **Secrets are by reference.** The chart takes the names of Secrets and no secret. Boards can
+  be in a ConfigMap, out of a git repository: [msg.md](msg.md#managing-boards-in-git).
+- **An image of your own**: `docker buildx build --platform linux/amd64 --build-arg VERSION=... -t <repository>:<tag> --push .`,
+  and `image.repository`. No emulation is needed for another platform.
+- **Servers are on different nodes**, as far as there are nodes: `spread.whenUnsatisfiable` is `DoNotSchedule`.
+  On one node it changes nothing. With two of which one is full, the second server waits, `Pending`, and
+  an update with it, while the old servers go on; `ScheduleAnyway` puts it beside the first instead.
+  Nodes with a taint that servers do not tolerate, cordoned ones among them, do not count, and neither do pods of the version before.
+- **The CA of the database**, a private one, is mounted by `extraVolumes` and `extraVolumeMounts` and named in
+  `database-url`: `sslmode=verify-full&sslrootcert=/etc/db-ca/ca.crt`. `values.yaml` has the lines.
+- **A Prometheus that goes by annotations** takes `podAnnotations: { prometheus.io/scrape: "true", prometheus.io/port: "9464" }`.
+- **A NetworkPolicy** tells the pods apart by `app.kubernetes.io/component`, which is `server` or `nats`: only servers
+  need the database, and only they need the NATS. `app.kubernetes.io/name` is `flux` for both.
 - **On the first install servers may restart a few times**, until the database answers. They do not wait for NATS.
 - **The schema is updated by the servers**, at start, one at a time by an advisory lock, so
   replicas may start together. There is no job to run.
@@ -73,7 +85,7 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
   database, and more servers do not make a busy room or a slow disk faster.
 
 `deploy/kind/check.sh` puts the chart on a cluster of its own and replaces its servers and its NATS
-while clients chat. `deploy/helm/check.sh` lints and renders it, without a cluster.
+while clients chat, on one node, or with `WORKERS=2` on two and one that takes no servers. `deploy/helm/check.sh` lints and renders it, without a cluster.
 
 ### What clients see of an update
 

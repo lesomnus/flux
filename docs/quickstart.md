@@ -12,7 +12,8 @@ Either takes about ten minutes, most of it the first build. After that,
 each, in any order.
 
 You need Docker with Compose, Git, and Node 22.18 or later with npm; `jq` for some
-examples. Nothing is published yet, no image and no npm package, so both are built here.
+examples. No npm package is published yet, so the SDK is built here, and so is the server, to be
+of the same commit. [deploy.md](deploy.md#kubernetes) has where its image is.
 **All secrets below are in a public repository**, and the server logs `NOT FOR PRODUCTION`
 because of them. Before anybody visits, read [Before it is real](#before-it-is-real).
 

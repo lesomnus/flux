@@ -1,5 +1,5 @@
 # Two servers, boards from a file, behind an ingress.
-image: { repository: registry.example.com/flux, tag: abc123 }
+image: { tag: sha-abc1234 }
 existingSecret: flux
 directory: { file: { existingSecret: flux-directory } }
 clientIPHeader: X-Forwarded-For

@@ -83,14 +83,18 @@ type Challenge struct {
 	VerifyURL string `json:"verify_url" yaml:"verify_url"`
 	SiteKey   string `json:"site_key" yaml:"site_key"`
 	Secret    string `json:"secret,omitempty" yaml:"secret"`
+	// SecretFile is only of a [File], which reads it into Secret.
+	SecretFile string `json:"-" yaml:"secret_file"`
 }
 
 // Hook is asked about each message before it is stored.
 type Hook struct {
 	URL string `json:"url" yaml:"url"`
 	// Secret signs the questions as those of webhooks are.
-	Secret    string `json:"secret,omitempty" yaml:"secret"`
-	TimeoutMS int    `json:"timeout_ms" yaml:"timeout_ms"`
+	Secret string `json:"secret,omitempty" yaml:"secret"`
+	// SecretFile is as that of [Challenge].
+	SecretFile string `json:"-" yaml:"secret_file"`
+	TimeoutMS  int    `json:"timeout_ms" yaml:"timeout_ms"`
 	// OnFailure is what to do without an answer: allow or hold.
 	OnFailure string `json:"on_failure" yaml:"on_failure"`
 }
