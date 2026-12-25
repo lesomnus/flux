@@ -50,6 +50,13 @@ var operators = map[string]bool{
 	app.TenantService_Close_FullMethodName:        true,
 	app.TenantService_Reopen_FullMethodName:       true,
 	app.TenantSecretService_Rotate_FullMethodName: true,
+
+	// The people here are roster's, written down as they come. One that a customer
+	// wrote first, under an identifier of somebody of another tenant, would be who
+	// that somebody signs in as.
+	app.HolderService_Add_FullMethodName:   true,
+	app.HolderService_Patch_FullMethodName: true,
+	app.HolderService_Erase_FullMethodName: true,
 }
 
 func (p *Policy) May(ctx context.Context, c gate.Call) error {
