@@ -40,6 +40,14 @@ variable, since flags show in the process list.
 | `FLUX_DIRECTORY_INTERVAL` | `-directory-interval` | `5s` | how often the file is read again |
 | `FLUX_PRESENCE_INTERVAL` | `-presence-interval` | `10s` | |
 | `FLUX_SHUTDOWN_GRACE` | `-shutdown-grace` | `10s` | what open sockets and requests get after SIGTERM |
+| `FLUX_SWEEP` | `-sweep` | `true` | apply the retention of boards, below |
+| `FLUX_SWEEP_INTERVAL` | `-sweep-interval` | `30s` | |
+| `FLUX_SWEEP_ROOMS` | `-sweep-rooms` | `5000` | how many rooms a sweep looks at |
+| `FLUX_SWEEP_BATCH` | `-sweep-batch` | `1000` | about how many events go in one transaction, while which the room takes no sends |
+| `FLUX_RATE_SESSIONS` | `-rate-sessions` | `300/m:100` | sessions opened per client address |
+| `FLUX_RATE_SOCKETS` | `-rate-sockets` | `300/m:100` | sockets opened per client address |
+| `FLUX_RATE_TYPING` | `-rate-typing` | `2/s:10` | typing signals per socket |
+| `FLUX_CLIENT_IP_HEADER` | `-client-ip-header` | none | where the proxy in front tells the client's address, below |
 | `FLUX_BUS` | `-bus` | `local` | `nats` when there is more than one server, below |
 | `FLUX_NATS_URL` | `-nats-url` | with `nats` | `nats://user:password@host:4222` or `tls://...`; several with commas between |
 | `FLUX_NATS_CREDS` | `-nats-creds` | none | path of a NATS credentials file |
@@ -108,12 +116,54 @@ boards:
     react: anyone
     origins: []              # https://example.com, exactly; empty is any
     retention: { max_age: 720h, max_events: 100000, max_bytes: 0 } # 0 is no bound
+    limits: { participant: "120/m:20", room: "6000/m:1000" } # events sent
     features: { typing: true, presence: true } # follow the preset when left out
 ```
 
 What is shown for `boards` are the defaults, except for retention, which is
-unbounded by default and **not applied yet**. An unknown field or a bad value is an
+unbounded by default. An unknown field or a bad value is an
 error: at start flux refuses to run, and later it keeps what it had and logs it.
+
+## Rates
+
+A rate is written `120/m:20`: 120 a minute, of which 20 may come at once. The unit is
+`s`, `m` or `h`; a burst left out is ten seconds' worth, at least 5; `off` is no
+limit. Each server counts on its own and in memory, so N of them allow up to N times
+as much, and a restart forgets. A load test needs all of them off, those of its
+board included.
+
+**Behind a proxy, set `FLUX_CLIENT_IP_HEADER`**, or everybody who comes through it
+shares one address and its rate. flux logs a warning when it sees a request with
+`X-Forwarded-For` and has no header set. Of a list in the header the last address is
+taken, the one that the nearest proxy wrote; with two proxies in a row name a header
+that the outer one sets and the inner one passes on (`CF-Connecting-IP`, say). Set it
+only when the proxy overwrites or appends to the header and clients cannot reach flux
+around it, since whoever writes the header chooses the address. IPv6 counts by /64.
+
+Reads are not limited; a CDN or the proxy does that better.
+
+## Retention
+
+Every `FLUX_SWEEP_INTERVAL` one of the servers looks at the next `FLUX_SWEEP_ROOMS`
+rooms, in a circle, and removes what is past the `retention` of their boards. A round
+over 1,000,000 rooms takes 100 minutes with the defaults. One visit removes at most
+100 batches from a room. The other servers find the sweep taken and skip their turn.
+Each server has a circle of its own.
+
+- The rooms of a board that is not in the directory are left as they are.
+- `max_events` counts seqs, so reactions, edits and redactions as well as messages.
+- `max_bytes` counts `body` and `content` as sent, the redacted and the replaced ones
+  included. Rows and indexes come on top, a few hundred bytes for each event.
+- PostgreSQL reuses the space but does not give it back to the disk.
+
+```sh
+flux sweep    # -database-url, -directory-file and -sweep-batch, or their variables
+```
+
+does one round now, waiting for its turn, and prints what it removed by board. It
+does not leave a room before it is within its limits. With `FLUX_SWEEP=false` on
+the servers it can be run by cron instead. It brings the schema up to date like
+`serve` does, so run the version that the servers run.
 
 ## How it is put together
 
@@ -122,6 +172,8 @@ error: at start flux refuses to run, and later it keeps what it had and logs it.
 | `msg/directory` | what the control plane decides, behind an interface. "Not found" and "unavailable" are different errors: the first is a 404, the second a 503 |
 | `msg/session` | seeds and user tokens in, session tokens (HS256 JWT) out |
 | `msg/store` | rooms and logs. A send is one statement that moves the room's head and inserts under the row's lock; what it does to a target's summary goes in the same pipelined batch, which is one transaction |
+| `msg/retention` | goes around the rooms; what a sweep removes is decided in `Store.SweepRoom`, under the room's lock |
+| `msg/ratelimit` | token buckets in memory |
 | `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
 | `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind |
 

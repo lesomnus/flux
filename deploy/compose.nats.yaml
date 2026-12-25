@@ -23,6 +23,8 @@ services:
     environment: &environment
       FLUX_BUS: nats
       FLUX_NATS_URL: nats://nats:4222
+      # Caddy writes it; without it everybody shares the proxy's address and its rates.
+      FLUX_CLIENT_IP_HEADER: X-Forwarded-For
 
   flux-2:
     extends:

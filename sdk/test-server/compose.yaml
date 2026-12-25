@@ -41,6 +41,10 @@ services:
       FLUX_NATS_URL: nats://nats:4222
       # By default a count is up to 10 s behind, which no test wants to wait for.
       FLUX_PRESENCE_INTERVAL: 200ms
+      # The suite sends faster than people do, and all from one address.
+      FLUX_RATE_SESSIONS: "off"
+      FLUX_RATE_SOCKETS: "off"
+      FLUX_RATE_TYPING: "off"
       FLUX_LOG_LEVEL: ${FLUX_LOG_LEVEL:-info}
     volumes:
       - ./directory.yaml:/etc/flux/directory.yaml:ro

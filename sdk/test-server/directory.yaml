@@ -11,15 +11,18 @@ boards:
   - id: chat
     tenant: sdk
     preset: chat
+    limits: { participant: "off", room: "off" }
     anonymity: tenant
   - id: comments
     tenant: sdk
     preset: comments
+    limits: { participant: "off", room: "off" }
     anonymity: tenant
     public_read: true
   - id: news
     tenant: sdk
     preset: comments
+    limits: { participant: "off", room: "off" }
     anonymity: tenant
     write: writers
     react: anyone

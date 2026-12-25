@@ -82,6 +82,10 @@ func unmarshal(raw []byte, v any) error {
 func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 	allowOrigin(w, r, nil)
 	w.Header().Set("Cache-Control", "no-store")
+	if err := s.limitAddress(s.limits.sessions, s.Limits.Sessions, r); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 
 	var req session.OpenRequest
 	if err := decode(w, r, maxSessionRequest, &req); err != nil {

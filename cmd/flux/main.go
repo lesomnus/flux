@@ -23,13 +23,23 @@ import (
 )
 
 func main() {
-	if len(os.Args) < 2 || os.Args[1] != "serve" {
-		fmt.Fprintln(os.Stderr, "usage: flux serve [flags]")
+	command := ""
+	if len(os.Args) > 1 {
+		command = os.Args[1]
+	}
+	if command != "serve" && command != "sweep" {
+		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep [flags]")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := serve(ctx, os.Args[2:]); err != nil {
+	var err error
+	if command == "sweep" {
+		err = sweep(ctx, os.Args[2:], os.Getenv, os.Stdout)
+	} else {
+		err = serve(ctx, os.Args[2:])
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "flux:", err)
 		os.Exit(1)
 	}
@@ -46,6 +56,7 @@ type config struct {
 	shutdownGrace  time.Duration
 	logLevel       slog.Level
 	logFormat      string
+	soft           softConfig
 	bus            string
 	natsURL        string
 	natsCreds      string
@@ -88,6 +99,7 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	duration(&c.shutdownGrace, "shutdown-grace", "FLUX_SHUTDOWN_GRACE", 10*time.Second, "how long open requests and sockets get at the end")
 	fs.TextVar(&c.logLevel, "log-level", c.logLevel, "debug, info, warn or error ($FLUX_LOG_LEVEL)")
 	fs.StringVar(&c.logFormat, "log-format", env("FLUX_LOG_FORMAT", "text"), "text or json ($FLUX_LOG_FORMAT)")
+	errs = append(errs, c.soft.flags(fs, getenv))
 	fs.StringVar(&c.bus, "bus", env("FLUX_BUS", "local"), "what joins the servers of a deployment: local for a single one, or nats ($FLUX_BUS)")
 	fs.StringVar(&c.natsCreds, "nats-creds", env("FLUX_NATS_CREDS", ""), "NATS credentials file ($FLUX_NATS_CREDS)")
 	if err := fs.Parse(args); err != nil {
@@ -121,6 +133,7 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	if c.logFormat != "text" && c.logFormat != "json" {
 		errs = append(errs, fmt.Errorf("unknown log format %q", c.logFormat))
 	}
+	errs = append(errs, c.soft.check())
 	return c, errors.Join(errs...)
 }
 
@@ -168,7 +181,11 @@ func serve(ctx context.Context, args []string) error {
 
 	app := api.New(api.Config{
 		Directory: dir, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
+		Limits: c.soft.limits,
 	})
+	if c.soft.sweep {
+		go c.soft.sweeper(st, dir, log).Run(ctx)
+	}
 	srv := &http.Server{
 		Handler:           app,
 		ReadHeaderTimeout: 10 * time.Second,
