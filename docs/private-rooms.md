@@ -83,3 +83,4 @@ With the feature `notifications` people hear of what is said in their conversati
 - **An export of a participant** has the messages they wrote, their memberships and whom they block. It does not have what others
   wrote to them, since that is of the others. It does not say who blocks them.
 - **An export of the tenant** has all rooms with their members, and **a purge** removes them.
+- **An import** makes such a room private before anything is in it, and brings its members. [import.md](import.md#another-flux)
