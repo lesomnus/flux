@@ -196,7 +196,7 @@ func (s *Server) adminParticipant(ctx context.Context, c *staffCall) (any, error
 	if len(found)+len(bans)+len(grants) == 0 {
 		return nil, refuse("not_found", "no such participant")
 	}
-	events, _, err := s.eventsBy(ctx, c.tenant, id, "", 20)
+	events, _, err := s.eventsBy(ctx, c, id, "", 20)
 	if err != nil {
 		return nil, err
 	}
@@ -216,12 +216,22 @@ func (s *Server) adminParticipantEvents(ctx context.Context, c *staffCall) (any,
 	if err != nil {
 		return nil, err
 	}
-	rows, next, err := s.eventsBy(ctx, c.tenant, id, c.URL.Query().Get("cursor"), limit)
+	rows, next, err := s.eventsBy(ctx, c, id, c.URL.Query().Get("cursor"), limit)
 	return page("events", rows, next, err)
 }
 
-func (s *Server) eventsBy(ctx context.Context, tenant, id, cursor string, limit int) ([]store.PlacedEvent, string, error) {
-	rows, next, err := s.Store.EventsBy(ctx, tenant, id, cursor, limit)
+func (s *Server) eventsBy(ctx context.Context, c *staffCall, id, cursor string, limit int) ([]store.PlacedEvent, string, error) {
+	who, err := s.staffReader(ctx, c.tenant)
+	if err != nil {
+		return nil, "", err
+	}
+	rows, next, err := s.Store.EventsBy(ctx, c.tenant, id, who, cursor, limit)
+	if err == nil {
+		err = logLooksAt(ctx, s, c, rows, func(p store.PlacedEvent) (string, string) { return p.Board, p.Room })
+	}
+	if err != nil {
+		return nil, "", err
+	}
 	for _, p := range rows {
 		p.Event.ShowResults()
 		s.linkFiles(p.Board, false, p.Event)

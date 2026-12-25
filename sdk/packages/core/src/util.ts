@@ -1,19 +1,25 @@
 import { FluxError } from './errors.ts';
 
-/** @internal Waits, or rejects with `aborted` when the signal fires. */
-export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+/** @internal */
+export const closedError = (): FluxError => new FluxError('closed', 'the client is closed');
+
+/** @internal Waits, or rejects: with `aborted` when the signal fires, and with `closed` when the client is closed. */
+export function sleep(ms: number, signal?: AbortSignal, closing?: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
-		if (signal?.aborted) return reject(new FluxError('aborted', 'aborted'));
-		const done = () => {
-			signal?.removeEventListener('abort', stop);
-			resolve();
-		};
-		const stop = () => {
+		const aborted = () => over(new FluxError('aborted', 'aborted'));
+		const closed = () => over(closedError());
+		const over = (error?: FluxError) => {
 			clearTimeout(timer);
-			reject(new FluxError('aborted', 'aborted'));
+			signal?.removeEventListener('abort', aborted);
+			closing?.removeEventListener('abort', closed);
+			if (error) reject(error);
+			else resolve();
 		};
-		const timer = setTimeout(done, ms);
-		signal?.addEventListener('abort', stop, { once: true });
+		const timer = setTimeout(over, ms);
+		if (signal?.aborted) return aborted();
+		if (closing?.aborted) return closed();
+		signal?.addEventListener('abort', aborted);
+		closing?.addEventListener('abort', closed);
 	});
 }
 
@@ -30,4 +36,53 @@ export function checkRoom(name: string): FluxError | null {
 		return null;
 	}
 	return new FluxError('invalid', `${JSON.stringify(name)} cannot be the name of a room`);
+}
+
+const MAX_TIMEOUT = 2 ** 31 - 1;
+
+/** @internal Says of many things when their time has come, with one timer. */
+export class Due {
+	readonly #now: () => number;
+	readonly #fire: (id: string) => void;
+	readonly #at = new Map<string, number>();
+	#timer: ReturnType<typeof setTimeout> | undefined;
+	#next = Infinity;
+
+	constructor(now: () => number, fire: (id: string) => void) {
+		this.#now = now;
+		this.#fire = fire;
+	}
+
+	add(id: string, at: number): void {
+		if (Number.isNaN(at) || this.#at.has(id) || at <= this.#now()) return;
+		this.#at.set(id, at);
+		if (at < this.#next) this.#wait();
+	}
+
+	delete(id: string): void {
+		if (this.#at.delete(id) && this.#at.size === 0) this.clear();
+	}
+
+	clear(): void {
+		this.#at.clear();
+		clearTimeout(this.#timer);
+		this.#next = Infinity;
+	}
+
+	#wait(): void {
+		clearTimeout(this.#timer);
+		this.#next = Math.min(...this.#at.values());
+		if (this.#next === Infinity) return;
+		this.#timer = setTimeout(() => this.#look(), Math.min(MAX_TIMEOUT, Math.max(0, this.#next - this.#now()) + 5));
+		// A server that renders a page is not kept for it.
+		(this.#timer as { unref?: () => void }).unref?.();
+	}
+
+	#look(): void {
+		const now = this.#now();
+		const over = [...this.#at].filter(([, at]) => at <= now);
+		for (const [id] of over) this.#at.delete(id);
+		this.#wait();
+		for (const [id] of over) this.#fire(id);
+	}
 }

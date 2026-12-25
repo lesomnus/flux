@@ -37,6 +37,20 @@ export interface FakeBoard {
 	};
 	/** What messages may carry; nothing without it. */
 	files?: { maxBytes?: number; maxCount?: number; types?: string[]; /** `users` by default. */ upload?: Policy };
+	/** What messages may have in them; plain text without it. `create` and `vote` are who may, and there are no polls without. */
+	content?: {
+		format?: 'plain' | 'markdown';
+		images?: boolean;
+		previews?: number;
+		polls?: { create: Policy; vote: Policy };
+		reactions?: string[];
+	};
+	/** Who sees rooms that do not say; `open` by default. */
+	access?: 'open' | 'members';
+	/** Who may make rooms for members; nobody without it. */
+	memberRooms?: { create: Policy; max?: number };
+	/** Who may begin conversations; nobody without it. */
+	direct?: { from: 'users' | 'shared' | 'staff'; anonymous?: boolean; maxPeople?: number; staff?: 'reported' | 'all' };
 	/** The blocklist: parts of words, without `*`. */
 	filters?: { pattern: string; action: 'reject' | 'hold' | 'mask' }[];
 }
@@ -53,8 +67,9 @@ export interface FakeOptions {
 
 interface Participant {
 	id: string;
-	kind: 'anon' | 'user' | 'staff';
+	kind: 'anon' | 'user' | 'staff' | 'system';
 	name: string;
+	avatar?: string;
 	roles: string[];
 }
 
@@ -62,6 +77,8 @@ interface Session {
 	board: FakeBoard;
 	participant: Participant | null;
 	expires: number;
+	/** What the site's token let it in to. */
+	rooms?: string[];
 }
 
 interface Event {
@@ -69,7 +86,7 @@ interface Event {
 	seq: number;
 	type: string;
 	ts: string;
-	sender: { id: string; kind: string; name: string };
+	sender: { id: string; kind: string; name: string; avatar?: string };
 	body: string | null;
 	content: unknown;
 	target: string | null;
@@ -85,6 +102,32 @@ interface Event {
 	reactions: Record<string, number>;
 	reply_count: number;
 	score: number;
+	/** Only for the server: `#show` makes of it what a reader gets. */
+	poll?: Ballot;
+	options?: number[];
+	previews?: object[];
+	silent?: true;
+	expires_at?: string;
+}
+
+/** A poll and all its votes. */
+interface Ballot {
+	options: string[];
+	multiple: boolean;
+	named: boolean;
+	results: 'always' | 'voted' | 'closed';
+	closes_at: string | null;
+	closed: boolean;
+	/** By participant, the last one last. */
+	votes: Record<string, { id: string; options: number[]; at: string; participant: { id: string; kind: string; name: string } }>;
+}
+
+export interface FakeEmoji {
+	id: string;
+	name: string;
+	type: string;
+	bytes: Buffer;
+	shared: boolean;
 }
 
 /** One file. How it is told has a link that is good now. */
@@ -107,7 +150,7 @@ class Stored {
 	}
 	toJSON(): object {
 		const at = `${this.server.url}/v1/boards/${this.board.id}/files/${this.id}/${encodeURIComponent(this.info.name)}`;
-		const open = this.board.publicRead && !this.server.hides(this);
+		const open = this.board.publicRead && !this.server.isPrivate(this.board, this.room) && !this.server.hides(this);
 		return { id: this.id, ...this.info, url: open ? at : `${at}?for=get&sig=${this.server.links}` };
 	}
 }
@@ -117,6 +160,18 @@ interface Overrides {
 	react?: Policy | null;
 	closed?: boolean;
 	moderation?: Moderation | null;
+	access?: 'open' | 'members' | null;
+	history?: 'all' | 'since_join';
+	title?: string;
+	/** Of a conversation, how many people it began with. */
+	direct?: number;
+}
+
+/** Somebody in a room, who joined where its log was at `at`. */
+interface Joined {
+	role: 'member' | 'owner';
+	at: number;
+	since: string;
 }
 
 /** What waits for staff, or was rejected. */
@@ -176,7 +231,7 @@ const unauthenticated = (m: string) => new Refusal(401, 'unauthenticated', m);
 const forbidden = (m: string) => new Refusal(403, 'forbidden', m);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_SUBS = 50;
-const relations = new Set(['m.reaction', 'm.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release']);
+const relations = new Set(['m.reaction', 'm.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release', 'm.vote', 'm.poll_close', 'm.preview']);
 const staff: Participant = { id: 'staff', kind: 'staff', name: 'staff', roles: ['moderator'] };
 
 export class FakeServer {
@@ -196,6 +251,12 @@ export class FakeServer {
 	readonly #sessions = new Map<string, Session>();
 	readonly #rooms = new Map<string, Room>();
 	readonly #clients = new Set<Client>();
+	/** By room and participant. */
+	readonly #members = new Map<string, Map<string, Joined>>();
+	/** Who ever wrote or joined. */
+	readonly #known = new Map<string, Participant>();
+	/** By participant: whom they block, and since when. */
+	readonly #blocks = new Map<string, Map<string, string>>();
 	/** What staff set of a room, which need not have been written to. */
 	readonly #overrides = new Map<string, Overrides>();
 	/** By participant id. */
@@ -211,6 +272,8 @@ export class FakeServer {
 	readonly #repeats = new Map<string, number>();
 
 	readonly #files = new Map<string, Stored>();
+	/** By board. */
+	readonly #emoji = new Map<string, FakeEmoji[]>();
 	/** By board and participant. */
 	readonly #levels = new Map<string, string>();
 	/** By board and participant, then by room: since when, or null for one they stopped following. */
@@ -396,6 +459,250 @@ export class FakeServer {
 		this.#make(board, room);
 		this.#overrides.set(key, { ...this.#overrides.get(key), ...change });
 		if (tell) this.tellRoom(board, room, false);
+		for (const c of this.#clients) this.#recheck(c);
+	}
+
+	/** Adds people to a room or takes them out, as staff do; the names are ids, or `user:` and the site's own. */
+	setMembers(board: string, room: string, { add = [], remove = [], role }: { add?: string[]; remove?: string[]; role?: 'member' | 'owner' }): { added: string[]; removed: string[] } {
+		this.#make(board, room);
+		return this.#change(board, room, add.map((n) => this.#named(n)), remove.map((n) => this.#named(n)), role);
+	}
+
+	/** Finds or begins a conversation, as staff do, and gives the name of its room. */
+	openDirect(board: string, people: string[]): string {
+		return this.#converse(this.#boards.get(board)!, people.map((n) => this.#named(n)), null).room;
+	}
+
+	#named(name: string): string {
+		if (name.startsWith('user:') && name.length > 5) return this.#pid('user', name.slice(5));
+		if (!/^p_[a-z2-7]{26}$/.test(name)) throw invalid('a participant is named with its id, or with user: and the site\'s own id');
+		return name;
+	}
+
+	/** People as a participant names them: those that are named by their ids have to be known. */
+	#invited(names: unknown, usersOnly = false): string[] {
+		const all = Array.isArray(names) ? (names as string[]) : [];
+		if (all.length > 50) throw new Refusal(413, 'too_large', 'a call adds 50 people at most');
+		return [...new Set(all.map((n) => {
+			const id = this.#named(n);
+			if (n === id && !this.#known.has(id)) throw new Refusal(404, 'not_found', `nobody here is ${id}`);
+			if (usersOnly && n === id && this.#known.get(id)!.kind !== 'user') throw forbidden('no conversations with anonymous participants');
+			return id;
+		}))];
+	}
+
+	#in(key: string): Map<string, Joined> {
+		let m = this.#members.get(key);
+		if (!m) this.#members.set(key, (m = new Map()));
+		return m;
+	}
+
+	#change(board: string, name: string, add: string[], remove: string[], role?: 'member' | 'owner'): { added: string[]; removed: string[] } {
+		const room = this.#rooms.get(keyOf(board, name))!;
+		const members = this.#in(keyOf(board, name));
+		const [added, removed]: [string[], string[]] = [[], []];
+		for (const id of add) {
+			const was = members.get(id);
+			if (!was) {
+				added.push(id);
+				room.read.set(id, Math.max(room.read.get(id) ?? 0, room.head));
+			}
+			members.set(id, { at: room.head + 1, since: new Date().toISOString(), ...was, role: role ?? was?.role ?? 'member' });
+		}
+		for (const id of remove) {
+			if (!members.delete(id)) continue;
+			removed.push(id);
+			room.read.delete(id);
+		}
+		const direct = !!this.#overrides.get(keyOf(board, name))?.direct;
+		for (const c of this.#clients) this.#recheck(c);
+		for (const id of role ? add : added) this.#tellPerson(board, id, { op: 'membership', board, room: name, role: members.get(id)?.role ?? 'member', direct });
+		for (const id of removed) this.#tellPerson(board, id, { op: 'membership', board, room: name, role: null, direct });
+		return { added, removed };
+	}
+
+	/** Ends the subscriptions of a socket to rooms that are not for it any more. */
+	#recheck(c: Client): void {
+		for (const key of c.subs) {
+			const [board, room] = JSON.parse(key) as [string, string];
+			try {
+				this.#enter(c.session!, this.#boards.get(board)!, room);
+			} catch {
+				c.subs.delete(key);
+				say(c, { op: 'unsub', board, room, code: 'not_member' });
+				this.#presence(key);
+			}
+		}
+	}
+
+	isPrivate(board: FakeBoard, name: string): boolean {
+		const key = keyOf(board.id, name);
+		if (name.startsWith('~') && !this.#rooms.has(key)) return true;
+		return (this.#overrides.get(key)?.access ?? board.access ?? 'open') === 'members';
+	}
+
+	/** What a session is in a room, or null for an open one; it throws where it may not be. */
+	#enter(session: Session | null, board: FakeBoard, name: string): { role: 'member' | 'owner'; floor: number } | null {
+		if (!this.isPrivate(board, name)) return null;
+		if (!session) throw unauthenticated('a session is needed');
+		const key = keyOf(board.id, name);
+		const o = this.#overrides.get(key);
+		const m = session.participant && this.#members.get(key)?.get(session.participant.id);
+		if (session.participant && session.rooms?.includes(name) && !o?.direct) return { role: m?.role ?? 'member', floor: 1 };
+		if (!m) throw new Refusal(403, 'not_member', 'the room is for its members');
+		return { role: m.role, floor: o?.history === 'since_join' ? m.at : 1 };
+	}
+
+	/** The first seq that a session reads of a room; null when that is nothing. */
+	#floor(session: Session | null, board: FakeBoard, name: string): number | null {
+		try {
+			return this.#enter(session, board, name)?.floor ?? 1;
+		} catch {
+			return null;
+		}
+	}
+
+	#peopleOf(key: string): object[] {
+		return [...(this.#members.get(key) ?? [])]
+			.sort(([x], [y]) => (x < y ? -1 : 1))
+			.map(([id, m]) => ({ id, kind: this.#known.get(id)?.kind ?? null, name: this.#known.get(id)?.name ?? null, role: m.role, joined_at: m.since }));
+	}
+
+	/** What a room says about who is in it. */
+	#facts(session: Session | null, board: FakeBoard, name: string): object {
+		const key = keyOf(board.id, name);
+		const { history = 'all', title = '', direct } = this.#overrides.get(key) ?? {};
+		const inside = this.isPrivate(board, name);
+		return {
+			access: inside ? 'members' : 'open', history, title,
+			role: inside ? this.#enter(session, board, name)!.role : null,
+			direct: direct ? { people: this.#peopleOf(key) } : null,
+		};
+	}
+
+	#blocking(a: string, b: string): boolean {
+		return !!this.#blocks.get(a)?.has(b) || !!this.#blocks.get(b)?.has(a);
+	}
+
+	/** Whether it is a conversation of two of whom one blocks the other. */
+	#isBlocked(key: string, me: string): boolean {
+		if (!this.#overrides.get(key)?.direct) return false;
+		const people = [...(this.#members.get(key)?.keys() ?? [])];
+		return people.length === 2 && people.some((p) => p !== me && this.#blocking(p, me));
+	}
+
+	#converse(board: FakeBoard, people: string[], by: Participant | null): { room: string; created: boolean; people: object[] } {
+		if (people.length < 2) throw invalid('a conversation takes somebody else');
+		if (people.length > (board.direct?.maxPeople ?? 8)) throw new Refusal(413, 'too_large', 'the board has no conversations of so many');
+		const name = `~dm-${createHmac('sha256', board.id).update([...people].sort().join('\0')).digest('hex').slice(0, 32)}`;
+		const key = keyOf(board.id, name);
+		const created = !this.#rooms.has(key);
+		if (created) {
+			if (by && board.direct?.from === 'staff') throw forbidden('staff begins the conversations of the board');
+			if (people.some((a) => people.some((b) => this.#blocking(a, b)))) throw forbidden('one of the people blocks another');
+			const shares = (a: string, b: string) =>
+				[...this.#members].some(([k, m]) => m.has(a) && m.has(b) && !this.#overrides.get(k)?.direct && (JSON.parse(k) as string[])[0] === board.id);
+			if (by && board.direct?.from === 'shared' && people.some((p) => p !== by.id && !shares(by.id, p))) throw forbidden('you are in no room with one of the people');
+			this.#make(board.id, name);
+			this.#overrides.set(key, { access: 'members', history: 'since_join', direct: people.length });
+		}
+		this.#change(board.id, name, created || people.length === 2 || !by ? people : [by.id], []);
+		return { room: name, created, people: this.#peopleOf(key) };
+	}
+
+	/** Rooms that participants make, conversations and blocks. */
+	#social(method: string, what: string, session: Session | null, whom: string | undefined, body: Record<string, unknown>, q: URLSearchParams): unknown {
+		if (!session) throw unauthenticated('a session is needed');
+		const { board, participant: me } = session;
+		if (!me) throw forbidden('the session has no participant');
+		switch (`${method} ${what}`) {
+			case 'POST rooms': {
+				this.#mayChange(session, null);
+				if (!board.memberRooms || !allowed(board.memberRooms.create, me)) throw forbidden('the board does not let you make rooms');
+				const title = String(body['title'] ?? '');
+				if (Buffer.byteLength(title) > 200) throw invalid('title');
+				const people = this.#invited(body['people']).filter((p) => p !== me.id);
+				if (people.some((p) => this.#blocking(p, me.id))) throw forbidden('one of the people blocks another');
+				const owned = [...this.#members].filter(([k, m]) => m.get(me.id)?.role === 'owner' && (JSON.parse(k) as string[])[0] === board.id);
+				if (owned.length >= (board.memberRooms.max ?? 20)) throw new Refusal(413, 'too_large', 'you own too many rooms');
+				const room = `~${randomBytes(13).toString('hex')}`;
+				this.#known.set(me.id, me);
+				this.#make(board.id, room);
+				this.#overrides.set(keyOf(board.id, room), { access: 'members', history: body['history'] === 'since_join' ? 'since_join' : 'all', title });
+				this.#change(board.id, room, [me.id], [], 'owner');
+				this.#change(board.id, room, people, []);
+				return { room };
+			}
+			case 'POST direct': {
+				this.#mayChange(session, null);
+				if (!board.direct || (me.kind !== 'user' && !board.direct.anonymous)) throw forbidden('the board has no conversations for you');
+				this.#known.set(me.id, me);
+				return this.#converse(board, [...new Set([...this.#invited(body['people'], !board.direct.anonymous), me.id])], me);
+			}
+			case 'GET blocks': {
+				const all = [...(this.#blocks.get(me.id) ?? [])].sort(([x], [y]) => (x < y ? -1 : 1));
+				const { page, next } = cut(all, q, ([id]) => id);
+				return { blocks: page.map(([id, at]) => ({ id, name: this.#known.get(id)?.name ?? null, at })), next };
+			}
+			case 'PUT blocks':
+			case 'DELETE blocks': {
+				const id = this.#named(whom ?? '');
+				if (id === me.id) throw invalid('that is you');
+				const mine = this.#blocks.get(me.id) ?? new Map<string, string>();
+				this.#blocks.set(me.id, mine);
+				if (method === 'DELETE') mine.delete(id);
+				else if (!mine.has(id)) mine.set(id, new Date().toISOString());
+				for (const [key, m] of this.#members) {
+					const [of, room] = JSON.parse(key) as [string, string];
+					if (of !== board.id || !this.#overrides.get(key)?.direct || m.size !== 2 || !m.has(id) || !m.has(me.id)) continue;
+					for (const c of this.#clients) if ([id, me.id].includes(c.session?.participant?.id ?? '') && c.session!.board === board) this.#standing(c, room);
+				}
+				return undefined;
+			}
+		}
+		throw new Refusal(404, 'not_found', 'no such path');
+	}
+
+	/** Refuses who is banned or muted, and everybody on a board that is restricted. */
+	#mayChange({ board, participant }: Session, room: string | null): void {
+		this.#refuseRestricted(board);
+		this.#admit(participant, room, true);
+	}
+
+	#manage(method: string, session: Session, name: string, whom: string | undefined, body: Record<string, unknown>, q: URLSearchParams): unknown {
+		const { board, participant: me } = session;
+		if (!me) throw forbidden('the session has no participant');
+		const role = this.#enter(session, board, name)?.role;
+		const key = keyOf(board.id, name);
+		const owns = () => {
+			if (!board.memberRooms || role !== 'owner') throw forbidden('only owners change the room');
+			this.#mayChange(session, name);
+		};
+		if (method === 'PATCH') {
+			if (typeof body['title'] !== 'string' || Buffer.byteLength(body['title']) > 200) throw invalid('title');
+			owns();
+			this.#overrides.set(key, { ...this.#overrides.get(key), title: body['title'] });
+			this.tellRoom(board.id, name, false);
+			return undefined;
+		}
+		if (!role) throw forbidden('the room is not one of members');
+		if (method === 'GET') {
+			const { page, next } = cut(this.#peopleOf(key) as { id: string }[], q, (m) => m.id);
+			return { members: page, next };
+		}
+		const direct = this.#overrides.get(key)?.direct;
+		if (method === 'POST') {
+			owns();
+			const people = this.#invited(body['people']);
+			if (people.length === 0) throw invalid('people are 1 to 50');
+			if (direct) throw forbidden('the people of a conversation do not change');
+			if (people.some((p) => this.#blocking(p, me.id))) throw forbidden('one of the people blocks another');
+			return this.#change(board.id, name, people, [], body['role'] as 'member' | undefined);
+		}
+		const id = whom === 'me' ? me.id : this.#named(whom ?? '');
+		if (id !== me.id) owns();
+		if (direct === 2) throw forbidden('the people of a conversation do not change');
+		return this.#change(board.id, name, [], [id]);
 	}
 
 	/** Has the board take nothing from anybody but redactions, and with null as before. As the server, it tells nobody. */
@@ -409,6 +716,7 @@ export class FakeServer {
 		this.#held.delete(keyOf(board, room));
 		this.#removeFiles((f) => f.board.id === board && f.room === room);
 		this.#overrides.delete(keyOf(board, room));
+		this.#members.delete(keyOf(board, room));
 		if (tell) this.tellRoom(board, room, true);
 	}
 
@@ -474,6 +782,69 @@ export class FakeServer {
 			const session = { board: this.#boards.get(board)!, participant, expires: Infinity };
 			this.#write(session, room, { id: randomUUID(), type: 'm.message', body }, true);
 		}
+	}
+
+	/** Has the site write a message, as `POST …/messages` of the administration does. */
+	sayAs(board: string, room: string, as: { id?: string; name: string; avatar?: string }, body: string, more: object = {}): void {
+		const participant: Participant = { id: as.id ? `system:${as.id}` : 'system', kind: 'system', name: as.name, roles: [], ...(as.avatar ? { avatar: as.avatar } : {}) };
+		this.#write({ board: this.#boards.get(board)!, participant, expires: Infinity }, room, { id: randomUUID(), type: 'm.message', body, ...more }, true);
+	}
+
+	/** Says what is behind the links of a message, as the server does a moment after it. The fake looks at none itself. */
+	preview(board: string, room: string, target: string, previews: object[]): void {
+		this.#byStaff(board, room, 'm.preview', target, { previews });
+	}
+
+	closePoll(board: string, room: string, target: string): void {
+		this.#byStaff(board, room, 'm.poll_close', target);
+	}
+
+	/** Redacts the messages whose time is over, which the server does some time after. */
+	sweep(): void {
+		for (const r of this.#rooms.values()) {
+			for (const e of [...r.log]) {
+				if (!e.redacted && e.expires_at && Date.parse(e.expires_at) <= Date.now() + this.clockAhead) {
+					this.#byStaff(r.board, r.name, 'm.redaction', e.id, { reason: 'expired' });
+				}
+			}
+		}
+	}
+
+	/** Gives a board an emoji. */
+	addEmoji(board: string, name: string, bytes: Buffer, type = 'image/png'): void {
+		const all = (this.#emoji.get(board) ?? []).filter((e) => e.name !== name);
+		this.#emoji.set(board, [...all, { id: randomUUID(), name, bytes, type, shared: false }].sort((x, y) => (x.name < y.name ? -1 : 1)));
+	}
+
+	#contentOf(board: FakeBoard, who: Participant | null, reader: boolean): object {
+		const { format = 'plain', images = false, previews = 0, polls, reactions } = board.content ?? {};
+		const may = (p: Policy) => (who || !reader ? allowed(p, who) : p === 'anyone');
+		return { format, images, previews, reactions: reactions?.length ? reactions : null, polls: polls ? { create: may(polls.create), vote: may(polls.vote) } : null };
+	}
+
+	#isClosed(p: Ballot): boolean {
+		return p.closed || (p.closes_at !== null && Date.parse(p.closes_at) <= Date.now() + this.clockAhead);
+	}
+
+	/** An event as a reader gets it, with `whole` what they voted as well. */
+	#show(room: string, e: Event, viewer: string | undefined, whole = false): object {
+		const { poll, options, ...rest } = e;
+		if (poll && !e.redacted) {
+			const { votes, ...rules } = poll;
+			const mine = viewer === undefined ? undefined : votes[viewer];
+			const closed = this.#isClosed(poll);
+			const shown = closed || poll.results === 'always' || (whole && poll.results === 'voted' && mine);
+			const all = Object.values(votes);
+			return {
+				...rest,
+				poll: { ...rules, closed, votes: shown ? poll.options.map((_, i) => all.filter((v) => v.options.includes(i)).length) : null, voters: all.length },
+				...(whole && mine ? { my_vote: { id: mine.id, options: mine.options } } : {}),
+			};
+		}
+		if (!options) return rest;
+		const of = this.#rooms.get(room)?.byId.get(e.type === 'm.vote' ? e.target! : e.relates_to!)?.poll;
+		if (!of || e.sender.id === viewer) return { ...rest, options };
+		return { ...rest, ...(of.named ? {} : { sender: { id: 'voter', kind: 'anon', name: 'voter' } }), ...(of.results === 'always' ? { options } : {}) };
 	}
 
 	redactByStaff(board: string, room: string, target: string): void {
@@ -560,7 +931,7 @@ export class FakeServer {
 		const url = new URL(req.url ?? '/', 'http://x');
 		res.setHeader('Access-Control-Allow-Origin', '*');
 		res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type');
-		res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT');
+		res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE');
 		if (req.method === 'OPTIONS') return void res.writeHead(204).end();
 		this.requests.push(`${req.method} ${url.pathname}${url.search}`);
 		if (this.#down) return void req.socket.destroy();
@@ -574,6 +945,12 @@ export class FakeServer {
 			}
 			const bytes = await readBody(req);
 			const file = /^\/v1\/boards\/([^/]+)\/files\/([^/]+)(\/[^/]+)?$/.exec(url.pathname);
+			const emoji = /^\/v1\/boards\/([^/]+)\/emoji\/([^/]+)$/.exec(url.pathname);
+			if (emoji) {
+				const e = this.#emoji.get(emoji[1]!)?.find((x) => x.id === emoji[2]);
+				if (!e) throw new Refusal(404, 'not_found', 'no such emoji');
+				return void res.writeHead(200, { 'Content-Type': e.type }).end(e.bytes);
+			}
 			if (file) return this.#serveFile(req, res, this.#files.get(file[2]!), url.searchParams, bytes);
 			const text = bytes.toString();
 			let body: Record<string, unknown> = {};
@@ -602,9 +979,10 @@ export class FakeServer {
 	#route(req: IncomingMessage, url: URL, body: Record<string, unknown>, res: ServerResponse): unknown {
 		if (req.method === 'POST' && url.pathname === '/v1/session') return this.#openSession(body);
 
-		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions|search|notifications|follows|push)$/.exec(url.pathname);
+		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions|search|notifications|follows|push|emoji|direct|blocks)(?:\/([^/]+))?$/.exec(url.pathname);
 		const report = /^(.+\/events)\/([^/]+)\/report$/.exec(url.pathname);
-		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/follow|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? url.pathname);
+		const poll = /^(.+\/events)\/([^/]+)\/(poll|votes)$/.exec(url.pathname);
+		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/members(?:\/[^/]+)?|\/follow|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? poll?.[1] ?? url.pathname);
 		if (!m && !b) throw new Refusal(404, 'not_found', 'no such path');
 		const board = this.#boards.get(decodeURIComponent((m ?? b)![1]!));
 		if (!board) throw new Refusal(404, 'not_found', 'no such board');
@@ -621,6 +999,9 @@ export class FakeServer {
 		}
 
 		const q = url.searchParams;
+		if (b && (b[2] === 'direct' || b[2] === 'blocks' || (b[2] === 'rooms' && req.method === 'POST'))) {
+			return this.#social(req.method!, b[2]!, session, b[3] && decodeURIComponent(b[3]), body, q);
+		}
 		if (!m && ['notifications', 'follows', 'push'].includes(b![2]!)) return this.#notify(req.method!, b![2]!, session, null, body, q);
 		if (!m) {
 			if (req.method !== 'GET') throw new Refusal(404, 'not_found', 'no such path');
@@ -628,8 +1009,14 @@ export class FakeServer {
 			return this.#readBoard(board, b![2]!, session, q);
 		}
 		const name = decodeURIComponent(m[2]!);
+		const floor = this.#enter(session, board, name)?.floor ?? 1;
+		if (m[3]?.startsWith('/members') || (req.method === 'PATCH' && !m[3])) {
+			if (!session) throw unauthenticated('a session is needed');
+			return this.#manage(req.method!, session, name, m[3]?.slice(9) && decodeURIComponent(m[3].slice(9)), body, q);
+		}
 		if (m[3] === '/follow') return this.#notify(req.method!, 'follow', session, name, body, q);
 		if (report) return this.#report(session!, name, decodeURIComponent(report[2]!));
+		if (poll) return this.#readPoll(board, name, poll[2]!, poll[3]!, session?.participant?.id, q);
 		const file = /^\/files\/(.+)$/.exec(m[3] ?? '')?.[1];
 		if (file && req.method === 'GET') {
 			const f = this.#files.get(file);
@@ -651,19 +1038,22 @@ export class FakeServer {
 				const may = this.#may(board, name, who);
 				return {
 					head_seq: r?.head ?? 0,
-					floor_seq: r?.floor ?? 1,
+					floor_seq: Math.max(r?.floor ?? 1, floor),
 					generation: r?.generation ?? null,
+					...this.#facts(session, board, name),
 					write,
 					react,
 					moderation,
 					closed,
+					content: this.#contentOf(board, who, true),
 					...may,
 					can_pin: may.can_write && allowed('writers', who),
 					messages: r ? countOf(r) : 0,
 					last_activity: r?.log.at(-1)?.ts ?? null,
 					pins: (r?.pins ?? [])
 						.map((id) => r!.byId.get(id))
-						.filter((e) => e && !e.held)
+						.filter((e) => e && !e.held && e.seq >= floor)
+						.map((e) => this.#show(keyOf(board.id, name), e!, who?.id, true))
 						.reverse(),
 					refused: this.#refused(who, name),
 					read_seq: session?.participant ? (r?.read.get(session.participant.id) ?? 0) : null,
@@ -673,17 +1063,17 @@ export class FakeServer {
 				const limit = Math.min(200, intOf(q, 'limit') ?? 50);
 				if (limit < 1) throw invalid('limit');
 				const r = this.#rooms.get(keyOf(board.id, name));
-				const log = r?.log ?? [];
+				const log = (r?.log ?? []).filter((e) => e.seq >= floor);
 				if ((q.get('view') ?? 'messages') === 'log') {
 					return {
-						events: conceal(readLog(log, q, limit).events, log, session?.participant?.id),
+						events: conceal(readLog(log, q, limit).events, log, session?.participant?.id, (e, v) => this.#show(keyOf(board.id, name), e, v)),
 						head_seq: r?.head ?? 0,
-						floor_seq: r?.floor ?? 1,
+						floor_seq: Math.max(r?.floor ?? 1, floor),
 						generation: r?.generation ?? null,
 					};
 				}
 				const page = readMessages(log, q, limit, session?.participant?.id);
-				const events = conceal(page.events, log, session?.participant?.id);
+				const events = conceal(page.events, log, session?.participant?.id, (e, v) => this.#show(keyOf(board.id, name), e, v, true));
 				return { ...page, events, head_seq: r?.head ?? 0, generation: r?.generation ?? null };
 			}
 			case 'POST /events':
@@ -693,7 +1083,7 @@ export class FakeServer {
 				const me = session.participant?.id;
 				if (!me) throw forbidden('the session has no participant');
 				const mine = (this.#held.get(keyOf(board.id, name)) ?? []).filter((h) => h.event.sender.id === me);
-				return { events: mine.map((h) => h.event).sort((x, y) => (x.ts < y.ts ? 1 : -1)).slice(0, 50) };
+				return { events: mine.map((h) => this.#show(keyOf(board.id, name), h.event, me) as Event).sort((x, y) => (x.ts < y.ts ? 1 : -1)).slice(0, 50) };
 			}
 			case 'PUT /read': {
 				return { read_seq: this.#markRead(session!, name, Number(body['seq'])) };
@@ -749,6 +1139,16 @@ export class FakeServer {
 			}
 		}
 		throw new Refusal(404, 'not_found', 'no such path');
+	}
+
+	#readPoll(board: FakeBoard, name: string, id: string, what: string, me: string | undefined, q: URLSearchParams): unknown {
+		const e = this.#rooms.get(keyOf(board.id, name))?.byId.get(id);
+		if (!e?.poll || e.redacted || e.held) throw new Refusal(404, 'not_found', 'no such poll in the room');
+		const { poll, my_vote } = this.#show(keyOf(board.id, name), e, me, true) as { poll: { votes: number[] | null }; my_vote?: object };
+		if (what === 'poll') return { poll, my_vote: my_vote ?? null };
+		if (!e.poll.named || !poll.votes) throw forbidden('the poll does not say who voted, or not yet');
+		const { page, next } = cut(Object.values(e.poll.votes).reverse(), q, (v) => v.id);
+		return { votes: page.map(({ id: _, ...v }) => v), next };
 	}
 
 	#mayAttach(board: FakeBoard, who: Participant | null): boolean {
@@ -820,6 +1220,7 @@ export class FakeServer {
 		} catch {
 			may = false;
 		}
+		if (who && this.#isBlocked(keyOf(board.id, name), who.id)) may = false;
 		return { can_write: may && allowed(write, who), can_react: may && allowed(react, who) };
 	}
 
@@ -827,16 +1228,26 @@ export class FakeServer {
 
 	#readBoard(board: FakeBoard, what: string, session: Session | null, q: URLSearchParams): unknown {
 		const me = session?.participant?.id;
-		const rooms = [...this.#rooms.values()].filter((r) => r.board === board.id);
+		const direct = q.get('direct');
+		const rooms = [...this.#rooms.values()]
+			.filter((r) => r.board === board.id && this.#floor(session, board, r.name) !== null)
+			.filter((r) => !direct || (direct === '1') === !!this.#overrides.get(keyOf(board.id, r.name))?.direct);
 		if (what === 'counts') {
 			const names = [...new Set(q.getAll('room'))];
 			if (names.length === 0) throw invalid('name the rooms');
 			if (q.getAll('room').length > 100) throw new Refusal(413, 'too_large', 'a call counts 100 rooms at most');
 			return {
 				rooms: names.map((name) => {
-					const r = this.#rooms.get(keyOf(board.id, name));
+					const r = this.#floor(session, board, name) === null ? undefined : this.#rooms.get(keyOf(board.id, name));
 					return { room: name, messages: r ? countOf(r) : 0, head_seq: r?.head ?? 0, last_activity: r?.log.at(-1)?.ts ?? null };
 				}),
+			};
+		}
+		if (what === 'emoji') {
+			return {
+				emoji: (this.#emoji.get(board.id) ?? []).map(({ id, bytes, ...e }) => ({
+					...e, url: `${this.url}/v1/boards/${board.id}/emoji/${id}`, size: bytes.length, width: 64, height: 64, created_at: new Date().toISOString(),
+				})),
 			};
 		}
 		if (what === 'search') return this.#search(board, rooms, session, q);
@@ -847,14 +1258,14 @@ export class FakeServer {
 		}
 		if (what === 'mentions') {
 			const all = rooms
-				.flatMap((r) => r.log.filter((e) => e.mentions.includes(me!)).map((event) => ({ r, event })))
+				.flatMap((r) => r.log.filter((e) => e.mentions.includes(me!) && e.seq >= this.#floor(session, board, r.name)!).map((event) => ({ r, event })))
 				.sort((x, y) => (x.event.ts === y.event.ts ? y.event.seq - x.event.seq : x.event.ts < y.event.ts ? 1 : -1));
 			const { page, next } = cut(all, q, (x) => x.event.id);
 			return {
 				mentions: page.map(({ r, event }) => ({
 					room: r.name,
 					read: (r.read.get(me!) ?? 0) >= event.seq,
-					event: conceal([event], r.log, me)[0],
+					event: conceal([event], r.log, me, (e, v) => this.#show(keyOf(board.id, r.name), e, v))[0],
 				})),
 				next,
 			};
@@ -882,6 +1293,7 @@ export class FakeServer {
 					...this.#may(board, r.name, session?.participant ?? null),
 					read_seq: (me !== undefined && r.read.get(me)) ?? null,
 					unread: unread(r),
+					...this.#facts(session, board, r.name),
 				};
 			}),
 			next,
@@ -903,7 +1315,7 @@ export class FakeServer {
 		const limit = Math.min(200, intOf(q, 'limit') ?? 50);
 		const all = rooms
 			.filter((r) => !q.has('room') || r.name === q.get('room'))
-			.flatMap((r) => r.log.filter((e) => e.type === 'm.message').map((event) => ({ r, event })))
+			.flatMap((r) => r.log.filter((e) => e.type === 'm.message' && e.seq >= this.#floor(session, board, r.name)!).map((event) => ({ r, event })))
 			.sort((x, y) => (x.event.ts === y.event.ts ? y.event.seq - x.event.seq : x.event.ts < y.event.ts ? 1 : -1));
 		const results: object[] = [];
 		let at = q.has('before') ? all.findIndex((x) => x.event.id === q.get('before')) + 1 : 0;
@@ -917,7 +1329,7 @@ export class FakeServer {
 			const matches: [number, number][] = [];
 			for (const w of words) for (let i = body.indexOf(w); i >= 0; i = body.indexOf(w, i + w.length)) matches.push([i, i + w.length]);
 			matches.sort((x, y) => x[0] - y[0]);
-			results.push({ room: r.name, matches: matches.slice(0, 20), event: conceal([event], r.log, session?.participant?.id)[0] });
+			results.push({ room: r.name, matches: matches.slice(0, 20), event: conceal([event], r.log, session?.participant?.id, (e, v) => this.#show(keyOf(board.id, r.name), e, v))[0] });
 		}
 		return { results, complete: this.searchComplete, ...(at < all.length ? { next: all[at - 1]!.event.id } : {}) };
 	}
@@ -955,11 +1367,13 @@ export class FakeServer {
 		const board = this.#boards.get(String(body['board']));
 		if (!board) throw new Refusal(404, 'not_found', 'no such board');
 		let participant: Participant | null = null;
+		let rooms: string[] = [];
 		const name = typeof body['name'] === 'string' ? body['name'] : '';
 		const anonymity = board.anonymity ?? 'tenant';
 
 		if (typeof body['user_token'] === 'string') {
 			const c = this.#verify(body['user_token'], board.id);
+			rooms = c.rooms ?? [];
 			participant = {
 				id: this.#pid('user', c.sub),
 				kind: 'user',
@@ -979,7 +1393,7 @@ export class FakeServer {
 
 		const token = randomBytes(24).toString('base64url');
 		const expires = Date.now() + this.sessionTtl;
-		this.#sessions.set(token, { board, participant, expires });
+		this.#sessions.set(token, { board, participant, expires, rooms });
 		return {
 			token,
 			expires_at: new Date(expires + this.clockAhead).toISOString(),
@@ -995,6 +1409,12 @@ export class FakeServer {
 				files: this.#mayAttach(board, participant)
 					? { max_bytes: limitsOf(board).maxBytes, max_count: limitsOf(board).maxCount, types: limitsOf(board).types }
 					: null,
+				content: this.#contentOf(board, participant, false),
+				access: board.access ?? 'open',
+				member_rooms: board.memberRooms && allowed(board.memberRooms.create, participant) ? { max: board.memberRooms.max ?? 20 } : null,
+				direct: board.direct && board.direct.from !== 'staff' && participant && (participant.kind === 'user' || board.direct.anonymous)
+					? { from: board.direct.from, max_people: board.direct.maxPeople ?? 8, staff: board.direct.staff ?? 'reported' }
+					: null,
 			},
 		};
 	}
@@ -1004,7 +1424,7 @@ export class FakeServer {
 		return `p_${Array.from(d.subarray(0, 26), (b) => 'abcdefghijklmnopqrstuvwxyz234567'[b % 32]).join('')}`;
 	}
 
-	#verify(jwt: string, board: string): { sub: string; name?: string; roles?: string[] } {
+	#verify(jwt: string, board: string): { sub: string; name?: string; roles?: string[]; rooms?: string[] } {
 		const [h, p, s] = jwt.split('.');
 		if (!h || !p || !s) throw unauthenticated('user_token is not a JWT');
 		const header = JSON.parse(Buffer.from(h, 'base64url').toString()) as { kid?: string; alg?: string };
@@ -1068,28 +1488,30 @@ export class FakeServer {
 		name: string,
 		d: Record<string, unknown>,
 		decided = false,
-	): { event: Event; duplicate: boolean } {
+	): { event: object; duplicate: boolean } {
 		const { board, participant } = session;
 		if (!participant) throw forbidden('a reader cannot write');
 		if (Buffer.byteLength(name) > 200 || ['', '.', '..'].includes(name)) throw invalid('room');
+		if (!decided) this.#enter(session, board, name);
 		const id = d['id'];
 		const type = d['type'];
 		if (typeof id !== 'string' || !UUID.test(id)) throw invalid('id must be a lowercase UUID');
 		if (typeof type !== 'string' || !type.includes('.')) throw invalid('type');
 
 		const key = keyOf(board.id, name);
+		const answer = (e: Event, duplicate = false) => ({ event: clone(this.#show(key, e, participant.id)), duplicate });
 		const old = this.#rooms.get(key)?.byId.get(id);
 		if (old) {
 			if (old.sender.id !== participant.id) throw new Refusal(409, 'already', 'the id is taken');
-			return { event: clone(old), duplicate: true };
+			return answer(old, true);
 		}
 
 		const waits = this.#held.get(key)?.find((h) => h.event.id === id);
 		if (waits && !decided) {
 			if (waits.event.sender.id !== participant.id) throw new Refusal(409, 'already', 'the id is taken');
-			return { event: clone(waits.event), duplicate: true };
+			return answer(waits.event, true);
 		}
-		if (!decided && (type === 'm.hold' || type === 'm.release')) throw invalid('only the server writes this');
+		if (!decided && (type === 'm.hold' || type === 'm.release' || type === 'm.preview')) throw invalid('only the server writes this');
 
 		if (!decided && type !== 'm.redaction') this.#refuseRestricted(board);
 		if (this.#limit.left > 0) {
@@ -1098,12 +1520,13 @@ export class FakeServer {
 		}
 		if (!decided) this.#admit(participant, name, true);
 		const policy = this.#policy(board, name);
+		if (!decided && type !== 'm.redaction' && this.#isBlocked(key, participant.id)) throw forbidden('the conversation takes no messages');
 		if (!decided && policy.closed && type !== 'm.redaction') throw forbidden('the room is closed');
 		const write = allowed(policy.write, participant);
 		const react = allowed(policy.react, participant);
 		const pins = type === 'm.pin' || type === 'm.unpin';
 		if (pins && participant.roles.length === 0) throw forbidden('only writers and moderators pin');
-		if (!decided && !(type === 'm.redaction' ? write || react : type === 'm.reaction' ? react : write)) {
+		if (!decided && !(type === 'm.redaction' ? write || react : type === 'm.reaction' || type === 'm.vote' ? react : write)) {
 			throw forbidden('the policy does not allow it');
 		}
 
@@ -1139,7 +1562,7 @@ export class FakeServer {
 			seq: 0,
 			type,
 			ts: new Date().toISOString(),
-			sender: { id: participant.id, kind: participant.kind, name: participant.name },
+			sender: { id: participant.id, kind: participant.kind, name: participant.name, ...(participant.avatar ? { avatar: participant.avatar } : {}) },
 			body,
 			content: d['content'] ?? null,
 			target: str('target'),
@@ -1159,12 +1582,20 @@ export class FakeServer {
 		const moderator = participant.roles.includes('moderator');
 		switch (type) {
 			case 'm.message':
+				this.#fill(e, d, session, decided);
 				if (e.thread && (thread?.type !== 'm.message' || thread.thread)) throw invalid('thread is not a top-level message');
 				break;
 			case 'm.reaction':
 				if (!target) throw new Refusal(404, 'not_found', 'target');
 				if (relations.has(target.type) || target.redacted) throw invalid('target');
 				if (!e.key || Buffer.byteLength(e.key) > 64) throw invalid('key');
+				{
+					const taken = board.content?.reactions;
+					const own = taken?.includes(':*:') && this.#emoji.get(board.id)?.some((x) => `:${x.name}:` === e.key);
+					if (taken?.length && !taken.includes(e.key) && !own) {
+						throw new Refusal(400, 'invalid', 'the board does not take this reaction', { reason: 'reaction_not_allowed' });
+					}
+				}
 				{
 					const mine = mineOn(room!.log, e.target!, participant.id)[e.key];
 					if (mine) throw new Refusal(409, 'already', 'this reaction is there already', { event_id: mine });
@@ -1174,7 +1605,31 @@ export class FakeServer {
 				if (!target) throw new Refusal(404, 'not_found', 'target');
 				if (target.type !== 'm.message' || target.redacted) throw invalid('target');
 				if (target.held) throw forbidden('it is hidden');
+				if (target.poll) throw invalid('a poll cannot be edited');
 				if (target.sender.id !== participant.id) throw forbidden('only the sender edits a message');
+				break;
+			case 'm.vote':
+			case 'm.poll_close': {
+				if (!target) throw new Refusal(404, 'not_found', 'target');
+				if (!target.poll || target.redacted) throw invalid('the target is not a poll');
+				const over = this.#isClosed(target.poll);
+				if (type === 'm.poll_close') {
+					if (target.sender.id !== participant.id && !participant.roles.includes('moderator')) throw forbidden('the poll is somebody else\'s');
+					if (over) throw new Refusal(409, 'already', 'the poll is closed');
+					break;
+				}
+				if (!allowed(board.content?.polls?.vote ?? 'users', participant)) throw forbidden('the board takes no votes from you');
+				const options = d['options'] as number[];
+				if (!options?.length || new Set(options).size !== options.length) throw invalid('options');
+				if (over) throw forbidden('the poll is closed');
+				if (options.length > 1 && !target.poll.multiple) throw invalid('the poll takes one option');
+				if (options.some((o) => !(o in target.poll!.options))) throw invalid('the poll has no such option');
+				const standing = target.poll.votes[participant.id];
+				if (standing) throw new Refusal(409, 'already', 'already voted; take that back first', { event_id: standing.id });
+				e.options = [...options].sort((x, y) => x - y);
+				break;
+			}
+			case 'm.preview':
 				break;
 			case 'm.pin':
 				if (!target) throw new Refusal(404, 'not_found', 'target');
@@ -1195,9 +1650,13 @@ export class FakeServer {
 					this.#removeFiles((f) => f.event === e.target);
 					return { event: e, duplicate: false };
 				}
-				if (['m.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release'].includes(target.type)) throw invalid('target cannot be redacted');
+				if (['m.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release', 'm.poll_close', 'm.preview'].includes(target.type)) throw invalid('target cannot be redacted');
 				if (target.sender.id !== participant.id && !moderator) throw forbidden('not yours');
 				if (target.redacted) throw new Refusal(409, 'already', 'it is redacted already');
+				if (target.type === 'm.vote' && participant.kind !== 'staff') {
+					const of = room!.byId.get(target.target!)?.poll;
+					if (of && this.#isClosed(of)) throw forbidden('the poll is closed');
+				}
 				break;
 		}
 
@@ -1207,9 +1666,10 @@ export class FakeServer {
 			const queue = this.#held.get(key) ?? [];
 			this.#held.set(key, queue);
 			queue.push({ session, draft: { ...d, body }, event: e });
-			return { event: clone(e), duplicate: false };
+			return answer(e);
 		}
 
+		if (participant.kind === 'user' || participant.kind === 'anon') this.#known.set(participant.id, participant);
 		if (!room) {
 			room = this.#make(board.id, name);
 		}
@@ -1223,6 +1683,13 @@ export class FakeServer {
 		if (type === 'm.message' && !room.read.has(participant.id)) room.read.set(participant.id, e.seq);
 
 		if (type === 'm.message' && thread) thread.reply_count++;
+		if (type === 'm.vote') target!.poll!.votes[participant.id] = { id, options: e.options!, at: e.ts, participant: e.sender };
+		if (type === 'm.poll_close') target!.poll!.closed = true;
+		if (type === 'm.preview') {
+			for (const x of room.log) if (x.type === 'm.preview' && x.target === e.target) x.content = null;
+			target!.previews = (e.content as { previews: object[] }).previews;
+			if (target!.previews.length === 0) delete target!.previews;
+		}
 		if (type === 'm.reaction') {
 			target!.reactions[e.key!] = (target!.reactions[e.key!] ?? 0) + 1;
 			target!.score++;
@@ -1235,7 +1702,11 @@ export class FakeServer {
 		if (type === 'm.redaction') {
 			const t = target!;
 			t.redacted = true;
-			if (t.type === 'm.reaction') {
+			if (t.type === 'm.vote') {
+				e.relates_to = t.target;
+				e.options = t.options!;
+				delete room.byId.get(t.target!)?.poll?.votes[t.sender.id];
+			} else if (t.type === 'm.reaction') {
 				e.relates_to = t.target;
 				e.key = t.key;
 				const on = room.byId.get(t.target!);
@@ -1246,6 +1717,8 @@ export class FakeServer {
 				}
 			} else {
 				t.body = null;
+				delete t.poll;
+				delete t.previews;
 				t.mentions = [];
 				delete t.files;
 				this.#removeFiles((f) => f.event === t.id);
@@ -1268,10 +1741,31 @@ export class FakeServer {
 			if (!follows.has(name)) follows.set(name, e.ts);
 		}
 		room.byId.set(id, e);
-		const sent = clone(e);
+		const sent = clone(this.#show(key, e, undefined));
 		this.#publish(room, { op: 'event', board: board.id, room: name, event: sent });
-		for (const p of mentions) this.#tellPerson(board.id, p, { op: 'mention', board: board.id, room: name, event: sent });
-		return { event: sent, duplicate: false };
+		const hears = (p: string) => !this.isPrivate(board, name) || this.#members.get(key)?.has(p);
+		if (!e.silent) for (const p of mentions.filter(hears)) this.#tellPerson(board.id, p, { op: 'mention', board: board.id, room: name, event: sent });
+		return answer(e);
+	}
+
+	/** What a message may have besides its text. */
+	#fill(e: Event, d: Record<string, unknown>, { board, participant }: Session, decided: boolean): void {
+		const from = (seconds: unknown) => {
+			if (typeof seconds !== 'number' || seconds < 10) throw invalid('10 seconds at least');
+			return new Date(Date.now() + this.clockAhead + seconds * 1_000).toISOString();
+		};
+		if (d['silent']) e.silent = true;
+		if (d['expires_in']) e.expires_at = from(d['expires_in']);
+		const p = d['poll'] as (Partial<Ballot> & { closes_in?: number }) | undefined;
+		if (!p) return;
+		if (!decided && !(board.content?.polls && allowed(board.content.polls.create, participant))) throw forbidden('the board takes no polls from you');
+		if (!e.body?.trim()) throw invalid('the body of a poll is its question');
+		const options = (p.options ?? []).map((o) => o.trim());
+		if (options.length < 2 || options.length > 20 || new Set(options).size !== options.length || options.includes('')) throw invalid('options');
+		e.poll = {
+			options, multiple: p.multiple ?? false, named: p.named ?? false, results: p.results ?? 'always',
+			closes_at: p.closes_in ? from(p.closes_in) : null, closed: false, votes: {},
+		};
 	}
 
 	#markRead(session: Session, name: string, seq: number): number {
@@ -1340,6 +1834,7 @@ export class FakeServer {
 			const s = this.#session(String(f['token']));
 			if (c.session && c.session.board !== s.board) throw forbidden('the connection is for another board');
 			c.session = s;
+			this.#recheck(c);
 			clearTimeout(c.timer);
 			c.timer = setTimeout(() => this.#bye(c, 'expired'), s.expires - Date.now());
 			return say(c, {
@@ -1358,10 +1853,12 @@ export class FakeServer {
 		const key = keyOf(board.id, name);
 		switch (f.op) {
 			case 'sub': {
+				const floor = this.#enter(c.session, board, name)?.floor ?? 1;
 				this.#admit(participant, name, false);
 				if (!c.subs.has(key) && c.subs.size >= MAX_SUBS) throw new Refusal(413, 'too_large', 'a connection holds 50 subscriptions');
 				c.subs.add(key);
 				const frame = this.#subFrame(board.id, name);
+				frame.floor_seq = Math.max(frame.floor_seq, floor);
 				if (this.#cross.left > 0) {
 					this.#cross.left--;
 					say(c, frame);
@@ -1390,6 +1887,7 @@ export class FakeServer {
 				return;
 			}
 			case 'read':
+				this.#enter(c.session, board, name);
 				this.#markRead(c.session, name, Number(f['seq']));
 				return;
 			default:
@@ -1488,11 +1986,12 @@ function cut<T>(all: T[], q: URLSearchParams, name: (x: T) => string): { page: T
 }
 
 /** Hides what only staff and the sender may read. */
-function conceal(events: Event[], log: Event[], viewer: string | undefined): unknown[] {
+function conceal(events: Event[], log: Event[], viewer: string | undefined, show: (e: Event, viewer: string | undefined) => object): unknown[] {
 	return events.map((e) => {
 		const held = e.held || (e.type === 'm.edit' && log.some((x) => x.id === e.target && x.held));
-		if (!held) return e;
-		return { ...e, held: true, ...(e.sender.id === viewer ? {} : { body: null, content: null, files: undefined }) };
+		const shown = show(e, viewer);
+		if (!held) return shown;
+		return { ...shown, held: true, ...(e.sender.id === viewer ? {} : { body: null, content: null, files: undefined, poll: undefined, my_vote: undefined, previews: undefined }) };
 	});
 }
 

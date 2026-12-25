@@ -1,5 +1,6 @@
 import { type FluxError, isFluxError, type MessageDraft, type Participant, type UploadList } from '@lesomnus/flux';
 import { type Child, h, type VNode } from './dom.ts';
+import { PollForm } from './poll.ts';
 import type { RoomElement } from './room.ts';
 
 export interface ComposerOptions {
@@ -16,11 +17,16 @@ export interface ComposerOptions {
 	people?: () => Participant[];
 	above?: () => Child;
 	submit: (draft: MessageDraft & { body: string }) => Promise<unknown>;
+	/** Whether a poll may go with it, where the board has them. */
+	polls?: boolean;
 	cancel?: () => void;
 	typing?: (on: boolean) => void;
 }
 
 const CLIP = 'M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.8 17a1.7 1.7 0 0 1-2.4-2.4L15 7';
+
+const BARS = 'M5 20V11M12 20V4M19 20v-6';
+const SMILE = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.01M15 9.5v.01';
 
 export function icon(path: string): VNode {
 	const look = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
@@ -39,6 +45,10 @@ export class Composer {
 	readonly #named = new Map<string, string>();
 	#offer: { people: Participant[]; at: number; from: number } | null = null;
 	#over = false;
+	#poll: PollForm | null = null;
+	/** The question or an option is missing. */
+	#lacks = false;
+	#picking = false;
 
 	constructor(host: RoomElement, options: ComposerOptions) {
 		this.#host = host;
@@ -60,6 +70,22 @@ export class Composer {
 
 	get #attaches(): boolean {
 		return this.#uploads !== null && this.#host.limits !== null;
+	}
+
+	get #polls(): boolean {
+		return (this.options.polls ?? false) && this.#host.asks;
+	}
+
+	/** Puts an emoji where the caret is. */
+	#insert(key: string): void {
+		const field = this.#field;
+		if (!field) return;
+		const at = field.selectionStart;
+		const word = key.startsWith(':') && /\S$/.test(this.text.slice(0, at)) ? ` ${key}` : key;
+		field.value = this.text = this.text.slice(0, at) + word + this.text.slice(field.selectionEnd);
+		this.#picking = false;
+		this.#host.focusOn(this.options.id);
+		field.setSelectionRange(at + word.length, at + word.length);
 	}
 
 	#attach(files: FileList | null | undefined): boolean {
@@ -91,8 +117,14 @@ export class Composer {
 
 	async #send(): Promise<void> {
 		const body = this.text.trim();
+		const form = this.#polls ? this.#poll : null;
+		const poll = form?.draft;
+		this.#lacks = form !== null && !(body && poll);
+		if (this.#lacks) return this.#host.update();
 		const files = this.#uploads?.take() ?? [];
 		if (!body && files.length === 0) return;
+		this.#poll = null;
+		this.#picking = false;
 		const mentions = [...this.#named].filter(([name]) => body.includes(`@${name}`)).map(([, id]) => id);
 		this.#named.clear();
 		this.text = '';
@@ -101,7 +133,7 @@ export class Composer {
 		this.options.typing?.(false);
 		this.#host.focusOn(this.options.id);
 		try {
-			await this.options.submit({ body, ...(files.length ? { files } : {}), ...(mentions.length ? { mentions } : {}) });
+			await this.options.submit({ body, ...(files.length ? { files } : {}), ...(mentions.length ? { mentions } : {}), ...(poll ? { poll } : {}) });
 		} catch (e) {
 			if (isFluxError(e, 'aborted') || isFluxError(e, 'closed')) return;
 			this.error = e as FluxError;
@@ -110,6 +142,7 @@ export class Composer {
 			// rest stays where it is, with a button to try again.
 			if (!this.error.retryable && files.length === 0 && this.text === '') {
 				this.text = body;
+				this.#poll = form;
 				this.#host.drop(this.error);
 			}
 		}
@@ -177,7 +210,6 @@ export class Composer {
 		const attaches = this.#attaches;
 		const field = h('textarea', {
 			id,
-			class: attaches ? null : 'alone',
 			part: 'input',
 			rows: 1,
 			'aria-label': label(),
@@ -199,6 +231,26 @@ export class Composer {
 				if (this.#attach(e.clipboardData?.files)) e.preventDefault();
 			},
 		});
+		const tool = (text: 'addPoll' | 'removePoll' | 'emoji', path: string, on: boolean, press: () => void) =>
+			h(
+				'button',
+				{ key: path, id: `${id}-${path === BARS ? 'poll' : 'emoji'}`, type: 'button', class: 'icon', part: 'button', 'aria-label': host.t(text), title: host.t(text), 'aria-expanded': String(on), onclick: press },
+				icon(path),
+			);
+		const tools = [
+			this.#polls &&
+				tool(this.#poll ? 'removePoll' : 'addPoll', BARS, this.#poll !== null, () => {
+					this.#poll = this.#poll ? null : new PollForm(host, id);
+					this.#lacks = false;
+					host.focusOn(this.#poll ? `${id}-option-0` : `${id}-poll`);
+				}),
+			tool('emoji', SMILE, this.#picking, () => {
+				this.#picking = !this.#picking;
+				host.focusOn(this.#picking ? `${id}-pick` : `${id}-emoji`);
+			}),
+		];
+		const poll = this.#polls && this.#poll && wide('asking', this.#poll.view());
+		const pick = this.#picking && wide('picking', host.inserts(`${id}-pick`, (key) => this.#insert(key)));
 		const attach = attaches && [
 			h(
 				'button',
@@ -230,6 +282,7 @@ export class Composer {
 		const submit = h('button', { key: 'send', class: 'primary', part: 'button submit' }, button());
 		const people = offer && this.#people(offer);
 		const uploads = state && state.uploads.length > 0 && wide('uploading', this.#list(state.uploads));
+		const lacks = this.#lacks && wide('lacks', h('p', { class: 'error small', role: 'alert', part: 'error' }, host.t('pollNeeds')));
 		const wrong = problem && wide('wrong', h('p', { class: 'error small', role: 'alert', part: 'error' }, host.explain(problem)));
 		return h(
 			'form',
@@ -245,12 +298,13 @@ export class Composer {
 			},
 			wide('above', above?.()),
 			people,
-			compact ? [attach, field, submit, uploads, wrong] : [field, uploads, wrong],
+			compact ? [h('div', { key: 'tools', class: 'tools' }, attach, tools), field, submit, poll, pick, uploads, lacks, wrong] : [field, poll, pick, uploads, lacks, wrong],
 			!compact &&
 				h(
 					'div',
 					{ key: 'row', class: 'row' },
 					attach,
+					tools,
 					h('span', { class: 'grow' }),
 					cancel && h('button', { key: 'cancel', type: 'button', part: 'button', onclick: cancel }, host.t('cancel')),
 					submit,

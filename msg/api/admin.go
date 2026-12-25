@@ -67,6 +67,9 @@ func (s *Server) adminRoutes() {
 	ofBoard("GET "+room, admin.RoleModerator, s.adminRoom)
 	ofBoard("PATCH "+room, admin.RoleModerator, s.adminSetRoom)
 	ofBoard("DELETE "+room, admin.RoleAdmin, s.adminDeleteRoom)
+	ofBoard("GET "+room+"/members", admin.RoleModerator, s.adminMembers)
+	ofBoard("POST "+room+"/members", admin.RoleAdmin, s.adminSetMembers)
+	ofBoard("POST "+board+"/direct", admin.RoleAdmin, s.adminDirect)
 	ofBoard("GET "+room+"/events", admin.RoleModerator, s.adminEvents)
 	ofBoard("POST "+room+"/import", admin.RoleAdmin, s.adminImport)
 	ofBoard("POST "+room+"/events/{event}/redact", admin.RoleModerator, s.adminRedact)
@@ -77,6 +80,9 @@ func (s *Server) adminRoutes() {
 	ofBoard("POST "+board+"/filters", admin.RoleModerator, s.adminAddFilters)
 	ofBoard("DELETE "+board+"/filters/{id}", admin.RoleModerator, s.adminDeleteFilter)
 	ofBoard("GET "+board+"/usage", admin.RoleModerator, s.adminUsage)
+	ofBoard("GET "+board+"/analytics", admin.RoleModerator, s.adminStatsDays)
+	ofBoard("GET "+board+"/analytics/rooms", admin.RoleModerator, s.adminStatsRooms)
+	ofBoard("GET "+board+"/analytics/writers", admin.RoleModerator, s.adminStatsWriters)
 
 	ofTenant("GET "+tenant+"/grants", admin.RoleModerator, s.adminGrants)
 	ofTenant("POST "+tenant+"/grants", admin.RoleAdmin, s.adminGrant)
@@ -91,6 +97,9 @@ func (s *Server) adminRoutes() {
 	ofTenant("POST "+person+"/erase", admin.RoleAdmin, s.adminErase)
 	ofTenant("POST "+tenant+"/export", admin.RoleAdmin, s.adminExport)
 	ofTenant("GET "+tenant+"/usage", admin.RoleModerator, s.adminUsage)
+	ofTenant("GET "+tenant+"/analytics", admin.RoleModerator, s.adminStatsDays)
+	ofTenant("GET "+tenant+"/analytics/rooms", admin.RoleModerator, s.adminStatsRooms)
+	ofTenant("GET "+tenant+"/analytics/writers", admin.RoleModerator, s.adminStatsWriters)
 	ofTenant("GET "+tenant+"/log", admin.RoleAdmin, s.adminLog)
 
 	ofTenant("GET "+tenant+"/search", admin.RoleModerator, s.adminSearch)
@@ -107,6 +116,8 @@ func (s *Server) adminRoutes() {
 
 	operator("GET /v1/admin/tenants", s.adminTenants)
 	operator("GET /v1/admin/usage", s.adminDeploymentUsage)
+	operator("GET /v1/admin/analytics", s.adminDeploymentStatsDays)
+	operator("GET /v1/admin/analytics/tenants", s.adminStatsTenants)
 	operator("GET /v1/admin/stats", s.adminStats)
 	operator("DELETE "+tenant+"/data", s.adminPurge)
 }

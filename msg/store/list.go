@@ -53,6 +53,8 @@ type MessagesQuery struct {
 	Thread *string
 	Cursor string
 	Limit  int
+	// Floor is the first seq that the reader gets to see, if not all.
+	Floor int64
 	// Reader, when set, gets its own reactions with each message.
 	Reader string
 }
@@ -89,6 +91,9 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*Mess
 		sql += ` AND thread = ` + arg(*q.Thread)
 	} else {
 		sql += ` AND thread IS NULL`
+	}
+	if q.Floor > 1 {
+		sql += ` AND seq >= ` + arg(q.Floor)
 	}
 	score, seq, err := parseCursor(q.Order, q.Cursor)
 	if err != nil {

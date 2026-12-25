@@ -1,6 +1,18 @@
-import { type Flux, type FluxEvent, highlight, type Message, type SearchList, type SearchResult } from '@lesomnus/flux';
+import {
+	type Flux,
+	type FluxEvent,
+	highlight,
+	isErased,
+	type Member,
+	type MemberList,
+	type Message,
+	type Restriction,
+	type SearchList,
+	type SearchResult,
+} from '@lesomnus/flux';
 import { Composer, icon } from './composer.ts';
 import { type Child, h, type VNode } from './dom.ts';
+import { asPeople, letter } from './people.ts';
 import { RoomElement } from './room.ts';
 
 /** This near to the end counts as there, in px. */
@@ -38,6 +50,10 @@ export class FluxChat extends RoomElement {
 	#anchor: { el: Element; top: number } | null = null;
 	readonly #rows = new Map<string, { deps: unknown[]; node: VNode }>();
 	#search: { list: SearchList; text: string; stop: () => void } | null = null;
+	/** Who is in the room, while that is shown. */
+	#members: { list: MemberList; stop: () => void } | null = null;
+	/** What is asked about before it is done: to leave, or whom to remove. */
+	#asked: string | null = null;
 	#flash: string | null = null;
 	#jumping = 0;
 
@@ -56,6 +72,8 @@ export class FluxChat extends RoomElement {
 		this.#from = this.#anchor = null;
 		this.#rows.clear();
 		for (const store of [room.timeline, room.typing, room.presence, flux.connection]) this.watch(store);
+		this.onStop(flux.blocks.subscribe(() => this.redraw()));
+		this.onStop(() => this.#endMembers());
 		const sub = room.subscribe();
 		sub.ready.catch((error) => this.failed(error));
 		this.onStop(() => sub.close());
@@ -91,8 +109,8 @@ export class FluxChat extends RoomElement {
 			this.#stuck = true;
 			this.#line = 0;
 			this.bell.wrote();
-		} else if (event.body) {
-			this.arrived(`${this.nameOf(event.sender)}: ${event.body}`, 'arrived');
+		} else if (event.body && !this.flux?.blocks.has(event.sender?.id)) {
+			this.arrived(`${this.called(event.sender)}: ${this.plain(event.body)}`, 'arrived');
 		}
 	}
 
@@ -105,13 +123,14 @@ export class FluxChat extends RoomElement {
 			compact: true,
 			enter: true,
 			people: () => this.people(),
+			polls: true,
 			typing: (on) => this.inRoom?.setTyping(on),
 			above: () =>
 				this.#replyTo &&
 				h(
 					'div',
 					{ class: 'answer' },
-					h('span', { class: 'quote', dir: 'auto' }, `${this.t('replyingTo', { name: this.nameOf(this.#replyTo.sender) })}: ${this.#replyTo.body}`),
+					h('span', { class: 'quote', dir: 'auto' }, `${this.t('replyingTo', { name: this.called(this.#replyTo.sender) })}: ${this.#gist(this.#replyTo)}`),
 					h('button', { type: 'button', 'aria-label': this.t('cancel'), onclick: () => this.#answer(null) }, '✕'),
 				),
 			submit: (draft) => {
@@ -156,7 +175,7 @@ export class FluxChat extends RoomElement {
 
 	/** @internal The keys that scroll go to what has the focus. */
 	protected override resting(): HTMLElement | null {
-		return this.#log?.isConnected ? this.#log : null;
+		return this.#log?.isConnected ? this.#log : this.byId('shut');
 	}
 
 	/** Keeps the end in view, or else what is being read where it is. */
@@ -282,6 +301,7 @@ export class FluxChat extends RoomElement {
 		const typing = room.typing.getSnapshot();
 		const line = typing.length === 1 ? this.t('typingOne', { name: this.nameOf(typing[0]!) }) : this.t('typingMany', { n: this.number(typing.length) });
 		const finds = this.session.board?.features.search;
+		if (this.isShut) return [h('section', { class: 'chat', part: 'chat', 'aria-label': this.#title() }, this.shut())];
 		return [
 			h(
 				'section',
@@ -293,6 +313,21 @@ export class FluxChat extends RoomElement {
 					h('span', { key: 'here', class: 'muted small' }, !away && here !== null && this.t('here', { n: this.number(here) })),
 					h('span', { key: 'away', class: 'muted small', role: 'status' }, away && this.t('reconnecting')),
 					this.bell.button(),
+					this.#hasMembers &&
+						h(
+							'button',
+							{
+								key: 'members',
+								id: 'members',
+								type: 'button',
+								class: 'icon',
+								part: 'button',
+								'aria-label': this.t('members'),
+								'aria-expanded': String(this.#members !== null),
+								onclick: () => (this.#members ? this.#endMembers() : this.#beginMembers()),
+							},
+							icon('M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.9 3.5 2.9 3.5 5.6'),
+						),
 					finds &&
 						h(
 							'button',
@@ -310,6 +345,7 @@ export class FluxChat extends RoomElement {
 						),
 				),
 				this.bell.line(),
+				this.#hasMembers && this.#members && this.#panel(this.#members.list),
 				this.#search ? this.#found(this.#search) : [this.#pins(), this.#stage()],
 				h('div', { key: 'typing', class: 'typing', part: 'typing' }, typing.length > 0 && line),
 				h('div', { key: 'foot', class: 'foot' }, this.notes(), this.form()),
@@ -318,7 +354,104 @@ export class FluxChat extends RoomElement {
 	}
 
 	#title(): string {
-		return this.getAttribute('label') ?? this.t('chat');
+		const { info } = this.state;
+		const label = this.getAttribute('label');
+		if (label !== null) return label;
+		if (info?.direct) return asPeople(this, info.direct.people, this.session.participant?.id)[0];
+		return info?.title || this.t('chat');
+	}
+
+	// Who is in it.
+
+	/** Of a conversation of two its title says who is in it, and one does not leave it. */
+	get #hasMembers(): boolean {
+		const { info } = this.state;
+		return info?.access === 'members' && !(info.direct && info.direct.people.length <= 2);
+	}
+
+	#beginMembers(): void {
+		const list = this.inRoom!.memberList();
+		this.#members = { list, stop: list.subscribe(() => this.update()) };
+		void list.load();
+		this.update();
+	}
+
+	#endMembers(): void {
+		this.#members?.stop();
+		this.#members = this.#asked = null;
+		this.update();
+	}
+
+	#panel(list: MemberList): VNode {
+		const { members, status, error, hasMore, loadingMore } = list.getSnapshot();
+		const { role } = this.state.info!;
+		return h(
+			'div',
+			{ key: 'panel', class: 'members', part: 'members', role: 'group', 'aria-label': this.t('members') },
+			status === 'loading' && members.length === 0 && h('p', { key: 'loading', class: 'muted', role: 'status' }, this.t('loading')),
+			error && h('p', { key: 'error', role: 'alert' }, `${this.t('loadFailed')} `, this.button('tryAgain', () => void list.refresh())),
+			h('ul', { key: 'list' }, members.map((m) => this.#member(m))),
+			hasMore && this.button('more', () => void list.loadMore(), { disabled: loadingMore }),
+			role && h('div', { key: 'leave', class: 'row' }, this.#sure('', 'leave', 'leaveSure', () => this.inRoom!.leave())),
+		);
+	}
+
+	#member(m: Member): VNode {
+		const { participant } = this.session;
+		const me = m.id === participant?.id;
+		// The server has no name of somebody who wrote nothing yet.
+		const name = m.name || (me && participant.name) || this.t('someone');
+		const { info } = this.state;
+		return h(
+			'li',
+			{ key: m.id, class: 'row' },
+			letter(m.id, name),
+			h('span', { class: 'name', dir: 'auto' }, name),
+			me && h('span', { class: 'badge', part: 'badge' }, this.t('you')),
+			m.role === 'owner' && h('span', { class: 'badge', part: 'badge' }, this.t('owner')),
+			h('span', { class: 'grow' }),
+			!me && info?.role === 'owner' && !info.direct && this.#sure(m.id, 'removeMember', 'removeSure', () => this.inRoom!.removeMember({ id: m.id }), name),
+		);
+	}
+
+	/** A button that asks once more. */
+	#sure(id: string, text: 'leave' | 'removeMember', question: 'leaveSure' | 'removeSure', work: () => Promise<unknown>, name?: string): Child {
+		const ask = (on: boolean) => {
+			this.#asked = on ? id : null;
+			this.focusOn(`${on ? 'sure' : 'ask'}-${id}`);
+		};
+		const whom = name === undefined ? {} : { 'aria-label': `${this.t(text)}: ${name}` };
+		if (this.#asked !== id) return this.button(text, () => ask(true), { id: `ask-${id}`, ...whom });
+		return [
+			h('span', { key: 'sure', class: 'small' }, this.t(question)),
+			this.button(text, () => {
+				this.#asked = null;
+				this.act(work());
+			}, { key: 'yes', id: `sure-${id}`, class: 'link danger', ...whom }),
+			this.button('cancel', () => ask(false)),
+		];
+	}
+
+	/** Whom one could block: where people make rooms and conversations by themselves. */
+	#blockable(m: Message): boolean {
+		const { sender } = m;
+		if (m.mine || !sender || sender.kind === 'system' || sender.kind === 'staff' || isErased(sender) || !this.session.participant) return false;
+		const board = this.session.board;
+		return Boolean(board?.direct || board?.memberRooms) || this.state.info?.access === 'members';
+	}
+
+	#block(m: Message): void {
+		this.opened = null;
+		this.act(this.flux?.blocks.block(m.sender!.id).then(() => this.say(this.t('blockedNow', { name: this.nameOf(m.sender) }))));
+		this.focusOn(`m-${m.id}`);
+	}
+
+	/** @internal One's own block is taken back here. */
+	protected override beside(restriction: Restriction | null): Child {
+		if (restriction?.code !== 'blocked') return null;
+		const me = this.session.participant?.id;
+		const whom = this.state.info?.direct?.people.find((p) => p.id !== me && this.flux?.blocks.has(p.id));
+		return whom && [' ', this.button('unblock', () => this.act(this.flux?.blocks.unblock(whom.id)))];
 	}
 
 	#pins(): Child {
@@ -336,7 +469,7 @@ export class FluxChat extends RoomElement {
 						h(
 							'li',
 							{ key: m.id },
-							h('button', { type: 'button', class: 'quote', dir: 'auto', onclick: () => void this.#jump(m.id) }, `${this.nameOf(m.sender)}: ${this.#gist(m)}`),
+							h('button', { type: 'button', class: 'quote', dir: 'auto', onclick: () => void this.#jump(m.id) }, `${this.called(m.sender)}: ${this.#gist(m)}`),
 							this.state.canPin && this.button('unpin', () => this.act(this.inRoom?.unpin(m))),
 						),
 					),
@@ -345,8 +478,9 @@ export class FluxChat extends RoomElement {
 		);
 	}
 
-	#gist(m: { body: string | null; files: Message['files'] }): string {
-		return m.body || m.files.map((f) => f.name).join(', ');
+	#gist(m: { body: string | null; files: Message['files']; sender: Message['sender']; blocked?: boolean }): string {
+		if (m.blocked ?? this.flux?.blocks.has(m.sender?.id)) return this.t('blockedMessage');
+		return (m.body && this.plain(m.body)) || m.files.map((f) => f.name).join(', ');
 	}
 
 	#stage(): VNode {
@@ -371,7 +505,7 @@ export class FluxChat extends RoomElement {
 			const isNew = m === fresh;
 			if (isNew) rows.push(h('li', { key: 'new', class: 'rule new', part: 'divider' }, this.t('newMessages')));
 			const block =
-				!newDay && !isNew && last!.sender?.id === m.sender?.id && !m.replyTo && Date.parse(m.ts) - Date.parse(last!.ts) < BLOCK_MS;
+				!newDay && !isNew && last!.sender?.id === m.sender?.id && last!.sender?.name === m.sender?.name && !m.replyTo && Date.parse(m.ts) - Date.parse(last!.ts) < BLOCK_MS;
 			rows.push(this.#row(m, block, m.replyTo ? find(m.replyTo) : undefined));
 			last = m;
 		}
@@ -422,7 +556,7 @@ export class FluxChat extends RoomElement {
 		const me = this.session.participant;
 		const special = this.opened === m.id || this.editing?.id === m.id;
 		const deps = [
-			m, block, answers, canWrite, canReact, canPin, pins, me, this.version, this.#flash === m.id, this.language,
+			m, block, answers, canWrite, canReact, canPin, pins, me, this.version, this.state.content, this.state.canVote, this.#flash === m.id, this.language,
 			this.strings, this.getAttribute('reactions'),
 		];
 		const kept = this.#rows.get(m.id);
@@ -435,7 +569,7 @@ export class FluxChat extends RoomElement {
 
 	#message(m: Message, block: boolean, answers: Message | null | undefined, named: boolean): VNode {
 		const open = this.opened === m.id;
-		const acts = m.status === 'sent' && !m.redacted && this.editing?.id !== m.id;
+		const acts = m.status === 'sent' && !m.redacted && !m.blocked && this.editing?.id !== m.id;
 		const chips = this.chips(m, open && this.state.canReact);
 		const cls = ['message', block && 'more', named && 'named', m.status === 'pending' && 'pending', this.#flash === m.id && 'flash'];
 		return h(
@@ -454,12 +588,12 @@ export class FluxChat extends RoomElement {
 			h(
 				'div',
 				{ class: 'text' },
-				block ? h('span', { class: 'sr' }, `${this.nameOf(m.sender)}:`) : this.head(m, this.when(m.ts, { timeStyle: 'short' })),
+				block ? h('span', { class: 'sr' }, `${this.called(m.sender)}:`) : this.head(m, this.when(m.ts, { timeStyle: 'short' })),
 				named && h('span', { key: 'named', class: 'sr' }, this.t('mentionsYou')),
-				answers !== undefined && h('p', { key: 'answers', class: 'quote', dir: 'auto' }, answers ? `${this.nameOf(answers.sender)}: ${this.#gist(answers)}` : '…'),
+				answers !== undefined && h('p', { key: 'answers', class: 'quote', dir: 'auto' }, answers ? `${this.called(answers.sender)}: ${this.#gist(answers)}` : '…'),
 				this.body(m),
 				block && m.edited && !m.redacted && h('span', { key: 'edited', class: 'muted small' }, `(${this.t('edited')})`),
-				(chips.length > 0 || open) && h('div', { key: 'acts', id: `acts-${m.id}`, class: 'acts' }, chips, open && this.actions(m, () => this.#answer(m))),
+				(chips.length > 0 || open) && h('div', { key: 'acts', id: `acts-${m.id}`, class: 'acts' }, chips, open && this.actions(m, () => this.#answer(m)), open && this.#blockable(m) && this.button('block', () => this.#block(m))),
 			),
 			acts &&
 				h(
@@ -547,13 +681,13 @@ export class FluxChat extends RoomElement {
 			h(
 				'button',
 				{ type: 'button', onclick: () => void this.#jump(e.id) },
-				h('span', { class: 'who' }, this.nameOf(e.sender)),
+				h('span', { class: 'who' }, this.called(e.sender)),
 				' ',
 				h('time', { datetime: e.ts }, this.when(e.ts, { dateStyle: 'medium', timeStyle: 'short' })),
 				h(
 					'div',
 					{ class: 'body', dir: 'auto' },
-					matches.length > 0 ? highlight(e.body, matches).map((s) => (s.match ? h('mark', null, s.text) : s.text)) : this.#gist(e),
+					matches.length > 0 && !this.flux?.blocks.has(e.sender?.id) ? highlight(e.body, matches).map((s) => (s.match ? h('mark', null, s.text) : s.text)) : this.#gist(e),
 				),
 			),
 		);

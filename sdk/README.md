@@ -8,8 +8,10 @@ no components and no CSS.
 | --- | --- |
 | `@lesomnus/flux` | the client; no dependencies. Browsers and Node 22 or later |
 | `@lesomnus/flux-react` | hooks over it, for React 18 or later |
-| [`@lesomnus/flux-elements`](#tags-to-paste) | `<flux-comments>`, `<flux-chat>` and `<flux-count>`, for any page. No framework |
+| [`@lesomnus/flux-elements`](#tags-to-paste) | `<flux-comments>`, `<flux-chat>`, `<flux-directs>` and `<flux-count>`, for any page. No framework |
+| [`@lesomnus/flux-content`](#more-than-text) | the markup of a board as safe HTML or as text. No dependencies |
 | [`@lesomnus/flux-push`](#notifications) | push messages, with the service worker that shows them |
+| [`@lesomnus/flux-react-native`](../docs/mobile.md) | the client and the hooks for apps in React Native and Expo: storage, background, files, lists |
 | [`@lesomnus/flux-server`](#the-sites-backend) | signs who a user is; for the site's backend, on Node 22 or later |
 | [`@lesomnus/flux-admin`](#administration) | rooms, roles, bans, usage; for a backend or a console. No dependencies |
 
@@ -37,7 +39,7 @@ install. They are ESM only.
 | ![live comments, with a button for two new ones](packages/elements/docs/comments-live-light.png) | ![a search in the chat](packages/elements/docs/search-en-light.png) |
 
 The script is `dist/flux-elements.iife.js` of `@lesomnus/flux-elements`, one file with the
-client in it, 43 kB with gzip. `dist/flux-elements.js` is the same as a module;
+client in it, 58 kB with gzip. `dist/flux-elements.js` is the same as a module;
 `import '@lesomnus/flux-elements'` in a bundler shares the client with the rest of the
 page's code. [`examples/embed`](examples/embed/index.html) is a page with all three.
 
@@ -77,6 +79,44 @@ rest there are parts: `flux-chat::part(message)`, `mine`, `mentioned`, `author`,
 `files`, `file`, `image`, `reaction`, `button`, `submit`, `composer`, `input`, `uploads`, `people`, `notice`,
 `error`, `header`, `title`, `list`; of comments `comments`, `sort`, `replies`, `fresh`; of the chat `chat`, `log`, `pins`,
 `divider`, `jump`, `typing`, `found`; and `count`.
+
+### Markup, polls and emoji
+
+They come with the board: see [docs/content.md](../docs/content.md). On a board with `format: markdown` bodies are
+drawn as such. Where the board has polls, whoever may make one has a button for it in the form. The emoji of
+the board are in the pickers, and `reactions` offers only what the board takes. A message of
+the site itself has the badge "Automated", since its name may be any. More parts: `poll`, `option`,
+`new-poll`, `picker`, `previews`, `preview`.
+
+A page with a Content-Security-Policy needs in `img-src` what is behind previews, `images` and the avatars of the
+site's messages, which are at any https address. Without it they do not show.
+
+### Rooms for members and conversations
+
+They come with the board as well: see [docs/private-rooms.md](../docs/private-rooms.md). `<flux-chat>` in a room for members
+shows its title and has a list of who is in it, where an owner may remove people and anybody may leave. Who is
+not in it reads "This is only for its members." in place of the room, and the messages come by themselves once they are.
+
+```html
+<flux-directs></flux-directs> <!-- the conversations; the one that is chosen shows in place of the list -->
+
+<flux-directs for="dm"></flux-directs> <!-- or next to it -->
+<flux-chat id="dm" room=""></flux-chat>
+```
+
+```js
+await document.querySelector('flux-directs').openWith({ user: '42' }); // "Write to Ada", by the site's id of them
+addEventListener('flux-open', (e) => e.preventDefault()); // to show `e.detail.room` in your own way
+```
+
+| the conversations | one of them | a room for members |
+| --- | --- | --- |
+| ![a list of two conversations](packages/elements/docs/directs-en-light.png) | ![a conversation in the dark, in Korean](packages/elements/docs/direct-ko-dark.png) | ![a room with its members](packages/elements/docs/members-en-light.png) |
+
+`openWith` rejects, and the list says so, when the board or a block does not allow it. The menu of a message has "Block" on boards where people make
+rooms or conversations by themselves. What somebody blocked wrote is one line then, with "Unblock".
+The tags neither make rooms nor add people: which people there are, only the site knows. For that there is
+`flux.createRoom()` and `room.addMembers()`. More parts: `members`, `directs`, `direct`, `unread`; those of the chat go through `<flux-directs>`.
 
 ### Live comments
 
@@ -120,6 +160,7 @@ anything again or moving anything: [docs/seo.md](../docs/seo.md).
   shows the place among those, and the browser's own search on the page finds no others.
 - A screen reader is told what comes in every 5 seconds at most, and of more than 3 messages
   at once how many they are.
+- Somebody who never wrote on the board has no name at the server, and is "Somebody" in a list of members or conversations.
 - A report goes out with one press, and cannot be taken back.
 - A message that was found is looked for in the last 1000 or so events before it. When it is
   further back the chat only says so.
@@ -185,7 +226,7 @@ No hook suspends or throws what flux answers. Each has a state to show:
 | | not there yet | failed |
 | --- | --- | --- |
 | `useRoom` | `info` is null and `error` too | `error`, until `refresh()` works |
-| `useMessages`, `useRooms`, `useUnread`, `useMentions` | `loading` | `error` |
+| `useMessages`, `useRooms`, `useUnread`, `useMentions`, `useDirects`, `useMembers`, `useBlocks` | `loading` | `error` |
 | `useCount`, `useCounts` | the count is null | `error` |
 | `useTimeline` | `status` is `idle` or `loading`; `reconnecting` when it had messages | `status` is `error` |
 | `useSession` | `status` is `idle` or `opening` | `error` |
@@ -271,6 +312,43 @@ await room.pin(message); // for writers and moderators; useRoom(name).pins
 - Pins follow what the page hears; the reactions on them are as when they were read.
   Retention may remove a pinned message, and nobody tells.
 
+## Rooms for members, conversations, blocks
+
+[docs/private-rooms.md](../docs/private-rooms.md) says what a board sets up for them, and who reads what: flux is not end-to-end encrypted.
+
+```ts
+const room = await flux.createRoom({ title: 'Plans', people: [{ user: '42' }] }); // where `board.memberRooms` lets you
+await room.addMembers([{ user: '43' }], 'owner');
+await room.removeMember(id);
+await room.setTitle('Other plans');
+await room.leave();
+const { members, next } = await room.members(); // room.memberList() pages itself
+
+const { room: dm, created } = await flux.openDirect([{ user: '42' }]); // the same people, the same room
+await flux.rooms({ mine: true, direct: true }); // the last active first
+const stop = flux.onMembership(({ room, role, direct }) => …); // added or, with role null, removed
+
+await flux.blocks.block(participantId); // unblock, has, load
+```
+
+`room.info()` has `access`, `history`, `title`, `role`, and `direct` with the people of a conversation.
+
+```tsx
+const { rooms, open } = useDirects(); // rooms[0].direct.people, .unread
+const { members, add, remove, leave } = useMembers(name);
+const { blocks, isBlocked, block, unblock } = useBlocks();
+```
+
+- People are named by the site's id, `{ user }`, which takes anybody, or by a participant's id. Nobody is asked before
+  they are added.
+- **A room that is not for the visitor fails with `not_member`**, which is not tried again. When they are taken out, the
+  timeline, the lists and `info` are emptied and have that error; when they are added all of it comes back by itself.
+- **In a room that both are in, the server hides nothing of whom one blocks.** The SDK does: `blocked` of such a message is true, and
+  it has no text. Draw a line in its place. Search, mention lists, counts and reactions are as they were.
+- Between two people of whom one blocks the other `restriction.code` is `blocked`, for both, and `canWrite` false.
+- `useDirects` asks every 30 seconds, and at once when somebody begins a conversation with the visitor. What is new
+  in one that is there already shows with the next read.
+
 ## Files
 
 Where the board takes files, a message may carry some:
@@ -302,6 +380,36 @@ the hour; `useFileUrl(name, file)` gives a `url` and the `onError` that gets ano
 - Show as pictures only PNG, JPEG, GIF, WebP and AVIF. The type is what the sender said.
 
 What a board can set up is in [files.md](../docs/files.md).
+
+## More than text
+
+What a board takes is in `useRoom(name).content`, or `room.info()`: the `format`, `polls`, `reactions`.
+
+```ts
+import { toHTML } from '@lesomnus/flux-content';
+
+const { content } = await room.info();
+await flux.emoji.load();
+el.innerHTML = toHTML(m.body, { format: content.format, images: content.images, emoji: flux.emoji.url });
+
+const asked = await room.send({ body: 'Lunch?', poll: { options: ['yes', 'no'], results: 'voted', closesIn: 3600 } });
+await room.vote(asked, 0); // or [0, 1], where it is `multiple`; again to change it
+await room.unvote(asked);
+await room.closePoll(asked);
+const { votes, next } = await room.votes(asked); // of a `named` one
+
+await room.send({ body: 'moved to room 3', silent: true, expiresIn: 600 }); // nobody is notified; gone in 10 minutes
+await room.react(asked, ':party:');
+```
+
+A message has `poll`, `myVote`, `previews`, `silent` and `expiresAt`. A timeline and a list that is live count
+votes as they come. `preview.image` is at a stranger's address: show it with `referrerpolicy="no-referrer"`.
+Mark who has `sender.kind` `system`, since the name of such a sender is whatever the site's backend said.
+
+```tsx
+const { poll, myVote, canVote, vote, unvote, close, error } = usePoll(room, message);
+const { emoji, url } = useEmoji(); // read once for the page
+```
 
 ## Search
 
@@ -459,7 +567,8 @@ app.get('/api/flux-token', (req, res) => {
 [`examples/user-token`](examples/user-token/src) is that route with nothing but Node.
 `key` is PEM, a JWK or a `KeyObject`, or the secret for `HS256`. `roles` makes a user
 a `writer` or a `moderator`, `board` keeps the token to one board, and `expiresIn` is
-in seconds, 600 by default. A session that a token opened outlives it, by an hour at
+in seconds, 600 by default. `rooms` makes the user a member of up to 50 rooms, for a site that keeps
+who is in them itself. A session that a token opened outlives it, by an hour at
 most by default: that is how long a role taken out of the token still works.
 
 ## Administration
@@ -510,12 +619,38 @@ await admin.board('blog').addFilters(['바보', 'free*money'], 'mask'); // or 'h
 await admin.board('blog').room('post-42').set({ moderation: 'hold_all' });
 ```
 
+Rooms for members and conversations:
+
+```ts
+const room = admin.board('team').room('plans');
+await room.set({ access: 'members', history: 'since_join', title: 'Plans' });
+await room.setMembers({ add: [{ user: '42' }], role: 'owner' });
+for await (const { id, name, role } of room.members()) console.log(id, name, role);
+const { room: name } = await admin.board('team').openDirect([{ user: '42' }, { user: '43' }]);
+const { items, onlyReported } = await admin.board('team').room(name).messages().page();
+```
+
+`onlyReported` says that these are only the messages around what was reported, all in one page. Reading is in the log, as `read_direct`.
+
 Up to 100 items go into one `approve` or `reject`, and each has a result of its own.
 
 `acme.search({ q: '의자', board, room, participant })` finds messages on the boards that have
 search, and `room.pin(event)` and `room.unpin(event)` are there for staff who are nobody's
 participant; `(await room.get()).pins` has what is pinned. `body` of an event is null when it
 was redacted.
+
+### Messages of the site, and emoji
+
+```ts
+const { event } = await room.post({ body: 'Ann joined', silent: true, as: { id: 'greeter', name: 'Greeter' } }); // role admin
+await room.closePoll(event);
+await room.removePreviews(event);
+
+await admin.board('blog').setEmoji('party', await readFile('party.png')); // tenant('acme') for all of its boards
+await admin.board('blog').deleteEmoji('party');
+```
+
+`post` with an `id` writes once, however often it is called. A network failure does not repeat it by itself.
 
 ### Moving in
 

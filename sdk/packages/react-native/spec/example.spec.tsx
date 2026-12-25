@@ -3,6 +3,7 @@ import { freshRoom, until } from '@lesomnus/flux-testing';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Chat } from '../../../examples/react-native/src/Chat';
 import { Comments } from '../../../examples/react-native/src/Comments';
+import { nameOf } from '../../../examples/react-native/src/ui';
 import { setup } from './harness.ts';
 
 const t = setup();
@@ -34,6 +35,21 @@ it('chat: writes, reacts, deletes', async () => {
 	await screen.findByText('removed');
 	await fireEvent.press(screen.getByLabelText('Report'));
 	await screen.findByLabelText('Reported');
+});
+
+it('chat: votes in a poll, and says who is no person', async () => {
+	const { flux } = t.client({ board: 'rich' });
+	const { flux: other } = t.client({ board: 'rich' });
+	const name = freshRoom();
+	const asked = await other.room(name).send({ body: 'Lunch?', poll: { options: ['yes', 'no'] } });
+	await show(flux, name);
+	await fireEvent.press(await screen.findByLabelText('yes (0)'));
+	await screen.findByLabelText('yes (1)');
+	await screen.findByText('1 voted');
+	await until(() => flux.room(name).timeline.getSnapshot().messages[0]?.myVote);
+	await other.room(name).closePoll(asked);
+	await screen.findByText('1 voted, closed');
+	expect(nameOf({ id: 'system:bot', kind: 'system', name: 'Anna' })).toBe('Anna (automated)');
 });
 
 it('chat: mentions whoever is suggested, and marks a mention', async () => {

@@ -15,7 +15,7 @@ import (
 
 func (t tester) count() int64 {
 	t.Helper()
-	got, err := t.s.Counts(t.Context(), t.k.Tenant, t.k.Board, []string{t.k.Room})
+	got, err := t.s.Counts(t.Context(), t.k.Tenant, t.k.Board, Reader{}, []string{t.k.Room})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,13 +70,13 @@ func TestMessagesCounter(t *testing.T) {
 func TestCounts(t *testing.T) {
 	x := tester{t, open(t), key(t)}
 	x.must(who("a"), msg("1"))
-	got, err := x.s.Counts(t.Context(), x.k.Tenant, x.k.Board, []string{"none", "r", "none"})
+	got, err := x.s.Counts(t.Context(), x.k.Tenant, x.k.Board, Reader{}, []string{"none", "r", "none"})
 	if err != nil || len(got) != 2 || got[0].Room != "none" || got[0].Messages != 0 || got[0].LastActivity != nil ||
 		got[1].Messages != 1 || got[1].HeadSeq != 1 || got[1].LastActivity == nil {
 		t.Errorf("%+v %v", got, err)
 	}
 	for _, other := range []RoomKey{{Tenant: "other", Board: "b"}, {Tenant: x.k.Tenant, Board: "other"}} {
-		if got, err := x.s.Counts(t.Context(), other.Tenant, other.Board, []string{"r"}); err != nil || got[0].HeadSeq != 0 {
+		if got, err := x.s.Counts(t.Context(), other.Tenant, other.Board, Reader{}, []string{"r"}); err != nil || got[0].HeadSeq != 0 {
 			t.Errorf("%+v %v", got, err)
 		}
 	}
@@ -91,7 +91,7 @@ func TestPins(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		es, err := x.s.Pinned(t.Context(), &r)
+		es, err := x.s.Pinned(t.Context(), &r, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,7 +147,7 @@ func TestReaderRooms(t *testing.T) {
 		var out []string
 		for cursor, n := "", 0; n < 10; n++ {
 			rooms, next, err := x.s.ReaderRooms(t.Context(), x.k.Tenant, x.k.Board,
-				ReaderRoomsQuery{Which: which, Order: order, Reader: p, Cursor: cursor, Limit: 1})
+				ReaderRoomsQuery{Which: which, Order: order, Reader: Reader{ID: p}, Cursor: cursor, Limit: 1})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -209,7 +209,7 @@ func TestReaderRooms(t *testing.T) {
 	// The same participant id elsewhere finds nothing.
 	for _, k := range []RoomKey{{Tenant: "other", Board: "b"}, {Tenant: x.k.Tenant, Board: "other"}} {
 		rooms, _, err := x.s.ReaderRooms(t.Context(), k.Tenant, k.Board,
-			ReaderRoomsQuery{Which: RoomsMine, Order: RoomsByName, Reader: a.ID, Limit: 10})
+			ReaderRoomsQuery{Which: RoomsMine, Order: RoomsByName, Reader: Reader{ID: a.ID}, Limit: 10})
 		if err != nil || len(rooms) != 0 {
 			t.Errorf("%+v %v", rooms, err)
 		}
@@ -228,7 +228,7 @@ func TestMentions(t *testing.T) {
 		t.Helper()
 		var out []string
 		for cursor, n := "", 0; n < 10; n++ {
-			ms, next, err := x.s.Mentions(t.Context(), tenant, board, p, cursor, 1)
+			ms, next, err := x.s.Mentions(t.Context(), tenant, board, Reader{ID: p}, cursor, 1)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -210,7 +210,7 @@ func NewLevyan(c Config, db *ent.Client, drv dialect.Driver, contents audit.Cont
 		follower:   entitle.Follower{Source: pdpb.NewGrantServiceClient(conn), Copy: pd.EntitlementCopy(drv, contents)},
 		db:         db, at: strings.TrimRight(at, "/"), pass: newPasses(tokens), interval: interval,
 		client: &http.Client{Timeout: billingTimeout}, Now: time.Now,
-		told:   map[uuid.UUID]*told{},
+		told: map[uuid.UUID]*told{},
 	}, nil
 }
 

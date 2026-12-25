@@ -1,6 +1,6 @@
 import { randomUUID, webcrypto } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
-import { type ClientRequest, request } from 'node:http';
+import { Agent, type ClientRequest, request } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import type * as Lib from '@lesomnus/flux-react-native';
@@ -40,6 +40,8 @@ export class Realm {
 	/** Cuts the next upload off after so many bytes. */
 	breakAfter = Infinity;
 
+	/** Its own, so that its connections go with it and do not keep Jest. */
+	readonly #agent = new Agent({ keepAlive: true });
 	readonly #requests = new Map<number, ClientRequest>();
 	readonly #live = new Map<number, WebSocket>();
 	readonly #blobs = new Map<string, Buffer>();
@@ -170,6 +172,7 @@ export class Realm {
 		for (const t of this.#timers) clearTimeout(t);
 		for (const s of this.#live.values()) s.terminate();
 		for (const r of this.#requests.values()) r.destroy();
+		this.#agent.destroy();
 	}
 
 	request(
@@ -213,7 +216,7 @@ export class Realm {
 			} catch {
 				return fail(`Could not retrieve file for uri ${data.uri ?? url}`);
 			}
-			const req = request(url, { method, headers: { ...given, ...(body ? { 'content-length': body.length } : {}) } }, (res) => {
+			const req = request(url, { agent: this.#agent, method, headers: { ...given, ...(body ? { 'content-length': body.length } : {}) } }, (res) => {
 				const parts: Buffer[] = [];
 				res.on('data', (p: Buffer) => parts.push(p));
 				res.on('end', () => {

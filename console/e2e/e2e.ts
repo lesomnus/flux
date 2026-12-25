@@ -66,7 +66,12 @@ async function visitor(board: string, seed: string, name: string) {
 	const read = async (room: string) => ((await (await fetch(`${messages}/v1/boards/${board}/rooms/${encodeURIComponent(room)}/events`)).json()) as { events: { id: string; body: string | null }[] }).events;
 	const pins = async (room: string) => ((await (await fetch(`${messages}/v1/boards/${board}/rooms/${encodeURIComponent(room)}`)).json()) as { pins?: { id: string }[] }).pins ?? [];
 	const report = (room: string, event: string, reason: string) => post(`/v1/boards/${board}/rooms/${encodeURIComponent(room)}/events/${event}/report`, { reason }, s.body.token);
-	return { id: s.body.participant.id as string, upload, send, read, pins, report };
+	const notifications = async () => {
+		const res = await fetch(`${messages}/v1/boards/${board}/notifications`, { headers: { authorization: `Bearer ${s.body.token}` } });
+		return { status: res.status, body: await res.json() };
+	};
+	const converse = (people: string[]) => post(`/v1/boards/${board}/direct`, { people }, s.body.token);
+	return { id: s.body.participant.id as string, converse, notifications, upload, send, read, pins, report };
 }
 
 /** What an operator of levyan types there. */
@@ -74,6 +79,13 @@ function levyan(...args: string[]): string {
 	const [cmd, ...first] = (process.env.LEVYAN_ADMIN ?? '').split(' ');
 	assert.ok(cmd, 'LEVYAN_ADMIN: how levyan-admin is run');
 	return execFileSync(cmd, [...first, ...args], { encoding: 'utf8' });
+}
+
+/** Counts now what the message server would count within a minute. */
+function rollup() {
+	const [cmd, ...args] = (process.env.FLUX_ROLLUP ?? '').split(' ');
+	assert.ok(cmd, 'FLUX_ROLLUP: how `flux rollup` is run');
+	console.log(`    ${execFileSync(cmd, args, { encoding: 'utf8' }).trim()}`);
 }
 
 const browser = await chromium.launch();
@@ -108,11 +120,11 @@ try {
 	// The board changes, and a second change on top of the first is not refused.
 	await alice.goto(`${new URL(alice.url()).origin}/boards/${board}/settings`);
 	await alice.getByLabel('Number of events').fill('5000');
-	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Saved.').waitFor();
 	await alice.getByLabel('Number of events').fill('6000');
 	await alice.getByLabel('Description').fill('Under the articles');
-	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Under the articles').first().waitFor();
 	assert.equal(await alice.getByRole('alert').count(), 0);
 	console.log('ok: she changes its settings, twice');
@@ -186,7 +198,19 @@ try {
 	await alice.getByLabel('Files in one message').fill('3');
 	await alice.getByLabel('Allowed types').fill('image/*\ntext/plain');
 	await alice.getByLabel('Search', { exact: true }).check();
-	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByLabel('Tell people of what they miss').check();
+	await alice.getByLabel('Wait for more messages').fill('5');
+	await alice.getByLabel('Mentions and replies').check();
+	await alice.getByRole('group', { name: 'Formatting' }).getByLabel('Markdown').check();
+	await alice.getByLabel('Previews of links').selectOption('1');
+	await alice.getByText('Linked sites learn who reads').waitFor();
+	await alice.getByLabel('No pictures').check();
+	await alice.getByRole('group', { name: 'Who may make polls' }).getByLabel('Anyone').check();
+	await alice.getByRole('group', { name: 'Who may vote' }).getByLabel('Anyone').check();
+	await alice.getByRole('group', { name: 'Who may begin a conversation' }).getByLabel('Signed-in users').check();
+	await alice.getByText('Conversations are not end-to-end encrypted').waitFor();
+	await alice.getByLabel('Let anonymous visitors take part').check();
+	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Saved.').waitFor();
 	await alice.reload();
 	await alice.getByLabel('Size of one file').waitFor();
@@ -194,8 +218,10 @@ try {
 		[await alice.getByLabel('Size of one file').inputValue(), await alice.getByLabel('Files in one message').inputValue(), await alice.getByLabel('Allowed types').inputValue(), await alice.getByRole('group', { name: 'Who may upload' }).getByLabel(/^Anyone/).isChecked(), await alice.getByLabel('Search', { exact: true }).isChecked()],
 		['2', '3', 'image/*\ntext/plain', true, true],
 	);
+	assert.deepEqual([await alice.getByLabel('Tell people of what they miss').isChecked(), await alice.getByLabel('Wait for more messages').inputValue(), await alice.getByLabel('Mentions and replies').isChecked()], [true, '5', true]);
 	await shot(alice, 'board-files', true);
-	console.log('ok: she turns on files and search, and finds them as she left them');
+	assert.deepEqual([await alice.getByLabel('Previews of links').inputValue(), await alice.getByRole('group', { name: 'Who may vote' }).getByLabel('Anyone').isChecked()], ['1', true]);
+	console.log('ok: she turns on files, search, notifications and polls, and finds them as she left them');
 
 	// Visitors write, by the id that the console shows.
 	const jo = await visitor(board, `jo-${randomUUID()}`, 'Jo');
@@ -215,6 +241,8 @@ try {
 		up = await jo.upload('post-1', 'console.png', 'image/png', picture);
 	}
 	assert.equal(up.status, 200, JSON.stringify(up.body));
+	const told = await jo.notifications();
+	assert.deepEqual([told.status, told.body.default], [200, 'mentions'], JSON.stringify(told));
 	const shown = await jo.send('post-1', { body: '회의실의자를 새로 바꾼 모습입니다. This is how it looks now.', files: [{ id: up.body.file.id }] });
 	assert.equal(shown.status, 200, JSON.stringify(shown.body));
 
@@ -233,6 +261,81 @@ try {
 	await alice.getByRole('row', { name: /announcements/ }).waitFor();
 	await shot(alice, 'rooms');
 	console.log('ok: she sets up an announcement room, and a visitor may not write in it');
+
+	// A poll that two visitors vote in, and that she closes; a message of the site; an emoji of the board.
+	const poll = await jo.send('lunch', { body: 'Lunch?', poll: { options: ['noodles', 'rice'] } });
+	assert.equal(poll.status, 200, JSON.stringify(poll.body));
+	for (const [who, option] of [[jo, 0], [spam, 0]] as const) assert.equal((await who.send('lunch', { type: 'm.vote', target: poll.body.event.id, options: [option] })).status, 200);
+	await alice.goto(`${at}/room?name=lunch`);
+	await alice.getByText('2 people have voted').waitFor();
+	await alice.getByRole('button', { name: 'Close the poll' }).click();
+	await alice.getByRole('dialog').getByRole('button', { name: 'Close the poll' }).click();
+	await alice.getByText('2 people have voted. The poll is closed.').waitFor();
+	assert.equal((await jo.send('lunch', { type: 'm.vote', target: poll.body.event.id, options: [1] })).status, 403);
+	await alice.getByRole('button', { name: 'Write as the site…' }).click();
+	await alice.getByLabel('Message', { exact: true }).fill('The kitchen opens at noon');
+	await alice.getByLabel('Name of the sender').fill('Kitchen');
+	await alice.getByRole('button', { name: 'Send', exact: true }).click();
+	await alice.getByRole('listitem').filter({ hasText: 'The kitchen opens at noon' }).filter({ hasText: 'Kitchen' }).filter({ hasText: 'The site' }).waitFor();
+	await shot(alice, 'poll', true);
+	await alice.goto(`${at}/emoji`);
+	await alice.getByLabel('Image').setInputFiles({ name: 'party.png', mimeType: 'image/png', buffer: Buffer.from(await alice.screenshot({ clip: { x: 0, y: 0, width: 64, height: 64 } })) });
+	await alice.getByRole('button', { name: 'Add', exact: true }).click();
+	await alice.getByText(':party:', { exact: true }).waitFor();
+	await alice.waitForFunction(() => document.querySelector<HTMLImageElement>('img.emoji')?.naturalWidth === 64);
+	await shot(alice, 'emoji', true);
+	assert.equal((await jo.send('lunch', { type: 'm.reaction', target: poll.body.event.id, key: ':party:' })).status, 200);
+	await alice.getByRole('link', { name: 'Staff log' }).click();
+	for (const row of [/Closed a poll/, /Wrote as the site/, /Added an emoji.*Name: party/]) await alice.getByRole('row', { name: row }).first().waitFor();
+	console.log('ok: she closes a poll, writes as the site and adds an emoji, and the log has it');
+
+	// A room for members, that one visitor is let in to; a conversation, of which staff read what was reported.
+	await alice.goto(`${at}/rooms`);
+	await alice.getByRole('button', { name: 'Set up a room' }).click();
+	await alice.getByRole('dialog').getByLabel('Name').fill('crew');
+	await alice.getByRole('dialog').getByLabel('Members only').check();
+	await alice.getByRole('button', { name: 'Set up the room' }).click();
+	await alice.getByRole('button', { name: 'Add members…' }).click();
+	await alice.getByLabel('Who', { exact: true }).fill(`${jo.id}\nnobody-yet`);
+	await alice.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+	await alice.getByRole('row', { name: /^Jo/ }).waitFor();
+	await alice.getByRole('row', { name: /Never here/ }).waitFor();
+	assert.equal((await jo.send('crew', { body: 'Only we read this' })).status, 200);
+	const outside = await spam.send('crew', { body: 'let me in' });
+	assert.deepEqual([outside.status, outside.body.error?.code], [403, 'not_member']);
+	await alice.getByLabel('Name to show').fill('The crew');
+	await alice.getByRole('button', { name: 'Save access and name' }).click();
+	await alice.getByRole('heading', { name: 'The crew' }).waitFor();
+	await alice.getByRole('button', { name: 'Refresh' }).click();
+	await alice.getByText('Only we read this').waitFor();
+	await shot(alice, 'room-members', true);
+	await alice.getByRole('row', { name: /^Jo/ }).getByRole('button', { name: 'Take out' }).click();
+	await alice.getByText('Not a member any more.').waitFor();
+	assert.equal((await jo.send('crew', { body: 'still here?' })).body.error?.code, 'not_member');
+
+	const talk = await jo.converse([spam.id]);
+	assert.equal(talk.status, 200, JSON.stringify(talk.body));
+	await jo.send(talk.body.room, { body: 'Please stop selling watches' });
+	const threat = await spam.send(talk.body.room, { body: 'Or else what?' });
+	assert.equal(threat.status, 200, JSON.stringify(threat.body));
+	await alice.goto(`${at}/rooms`);
+	await alice.getByRole('button', { name: 'Conversations' }).click();
+	await alice.getByRole('row', { name: /Conversation of 2/ }).getByRole('link').click();
+	await alice.getByRole('row', { name: /best-deals/ }).waitFor();
+	await alice.getByRole('button', { name: 'Show what was reported' }).click();
+	await alice.getByText('No message of this conversation has an open report').waitFor();
+	assert.equal((await jo.report(talk.body.room, threat.body.event.id, 'abuse')).status, 200);
+	await alice.getByRole('button', { name: 'Refresh' }).click();
+	await alice.getByText('Or else what?').waitFor();
+	await shot(alice, 'conversation', true);
+	await alice.getByRole('link', { name: 'Staff log' }).click();
+	for (const row of [/Looked into a conversation/, /Changed the members/]) await alice.getByRole('row', { name: row }).first().waitFor();
+	rollup();
+	await alice.goto(`${at}/analytics`);
+	await alice.getByRole('link', { name: 'post-1' }).first().waitFor();
+	assert.equal(await alice.getByText('~dm-').count(), 0);
+	console.log('ok: she lets a visitor in to a room and out again, and reads of a conversation what was reported');
+	await alice.goto(`${at}/rooms`);
 
 	// A name with slashes in it survives a reload.
 	await alice.getByRole('link', { name: '2027/01/a-new-year' }).click();
@@ -294,9 +397,9 @@ try {
 	await mia.goto(`${at}/room?name=post-1`);
 	console.log('ok: mia finds it by a piece of a word');
 
-	await row.getByRole('button', { name: 'Remove' }).click();
+	await row.getByRole('button', { name: 'Remove', exact: true }).click();
 	await mia.getByLabel('Reason').fill('spam');
-	await mia.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+	await mia.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
 	await row.waitFor({ state: 'detached' });
 	await mia.getByRole('listitem').filter({ hasText: 'best-deals' }).getByRole('button', { name: 'Ban' }).click();
 	await mia.getByLabel(/This whole board/).check();
@@ -319,7 +422,7 @@ try {
 	// A room of its own mind: what a visitor writes in it waits, and is read once approved.
 	await alice.goto(`${at}/room?name=post-3`);
 	await alice.getByLabel('Moderation').selectOption({ label: 'Hold every message' });
-	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Saved.').waitFor();
 	const waits = await jo.send('post-3', { body: `May I say something here? ${run}` });
 	assert.equal(waits.body.event?.held, true, JSON.stringify(waits.body));
@@ -349,7 +452,7 @@ try {
 	await alice.goto(`${at}/settings`);
 	await alice.getByLabel('Reports that hide a message').fill('1');
 	await alice.getByLabel('Hold every message').check();
-	await alice.getByRole('button', { name: 'Save' }).click();
+	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Saved.').waitFor();
 	let whole = { body: {} as { event?: { held?: boolean } } };
 	for (let i = 0; i < 60 && !whole.body.event?.held; i++) {
@@ -415,6 +518,35 @@ try {
 	await shot(alice, 'usage', true);
 	console.log('ok: the log names who did it, and usage is counted');
 
+	// The same messages, counted by day, by hour and by room.
+	rollup();
+	await alice.getByRole('link', { name: 'Analytics', exact: true }).click();
+	await alice.getByRole('img', { name: /Messages a day: 30 days, the highest [1-9]/ }).waitFor();
+	await alice.getByRole('img', { name: /Messages by day of the week and hour, the most [1-9]/ }).waitFor();
+	const busiest = alice.getByRole('region', { name: 'Busiest rooms' });
+	await busiest.getByRole('row', { name: /post-1.*The journal/ }).waitFor();
+	await shot(alice, 'analytics', true);
+	const save = async (what: string) => {
+		const [file] = await Promise.all([alice.waitForEvent('download'), alice.getByRole('button', { name: `Save as CSV: ${what}` }).click()]);
+		return { name: file.suggestedFilename(), rows: readFileSync(await file.path(), 'utf8').replace(/^\ufeff/, '').trimEnd().split('\r\n').map((l) => l.split(',')) };
+	};
+	const daily = await save('By day');
+	assert.match(daily.name, /^flux-acme-\d{4}-\d\d-\d\d-\d{4}-\d\d-\d\d\.csv$/);
+	assert.equal(daily.rows.length, 31);
+	assert.deepEqual(daily.rows[0]?.slice(0, 2), ['day', 'messages']);
+	const total = daily.rows.slice(1).reduce((n, r) => n + Number(r[1]), 0);
+	assert.ok(total >= 8, `${total} messages`);
+	const about1 = (await save('Busiest rooms')).rows.find((r) => r[0] === board && r[1] === 'post-1');
+	assert.ok(Number(about1?.[2]) >= 4, String(about1));
+	const chart = alice.getByRole('figure', { name: 'Messages a day' });
+	await chart.getByRole('button', { name: 'Show table' }).click();
+	assert.equal(await chart.getByRole('row').count(), 31);
+	await alice.goto(`${at}/analytics?days=7`);
+	await alice.getByRole('img', { name: /Messages a day: 7 days, the highest [1-9]/ }).waitFor();
+	await alice.getByRole('region', { name: 'Busiest rooms' }).getByRole('link', { name: 'post-1' }).click();
+	await alice.getByRole('listitem').filter({ hasText: 'What a good read' }).first().waitFor();
+	console.log(`ok: she sees ${total} messages in the analytics of all boards and of one, and saves them as CSV`);
+
 	// Somebody wants what is known of them, and then to be forgotten.
 	await alice.goto(`${new URL(alice.url()).origin}/participants/${spam.id}`);
 	const [file] = await Promise.all([alice.waitForEvent('download'), alice.getByRole('button', { name: 'Export', exact: true }).click()]);
@@ -439,6 +571,30 @@ try {
 	assert.match(readFileSync(await all.path(), 'utf8'), /"kind":"end"[^\n]*\n$/);
 	await shot(alice, 'data', true);
 	console.log('ok: she exports what a participant wrote and erases them, and exports everything');
+
+	// One room of that goes into another, with who wrote it and when, and only once.
+	await alice.goto(`${at}/rooms`);
+	await alice.getByRole('link', { name: 'Import', exact: true }).click();
+	await alice.getByText(/This board keeps messages for 90 days/).waitFor();
+	for (const [imported, there] of [[true, false], [false, true]]) {
+		await alice.getByLabel('Room', { exact: true }).fill('moved');
+		await alice.getByLabel('File', { exact: true }).setInputFiles({ name: 'export.ndjson', mimeType: 'application/x-ndjson', buffer: readFileSync(await all.path()) });
+		const which = alice.getByLabel('Room in the file');
+		await which.selectOption({ label: await which.locator('option', { hasText: /^post-1: / }).first().innerText() });
+		await alice.getByRole('button', { name: 'Import into the room' }).click();
+		await alice.getByRole('heading', { name: 'The import is done' }).waitFor();
+		const stat = async (label: string) => Number(await alice.locator('.stat', { hasText: label }).locator('.value').innerText());
+		assert.equal((await stat('Imported')) > 5, imported);
+		assert.equal((await stat('Already there')) > 5, there);
+		assert.equal(await stat('Without their message'), 0);
+		if (imported) await shot(alice, 'import', true);
+		if (imported) await alice.reload();
+	}
+	await alice.getByRole('link', { name: 'Open the room moved' }).click();
+	await alice.getByRole('listitem').filter({ hasText: 'What a good read' }).filter({ hasText: 'Jo' }).first().waitFor();
+	await alice.getByRole('link', { name: 'Staff log' }).click();
+	await alice.getByRole('row', { name: /alice.*Imported history.*moved/ }).first().waitFor();
+	console.log('ok: she imports a room of the export into a new one, and once more without writing anything twice');
 
 	// The operator sees everybody, closes a tenant and reopens it.
 	const olga = await person(browser, 'ops', 'olga');
@@ -468,6 +624,13 @@ try {
 	await olga.getByText('NATS, shared with other servers').waitFor();
 	await shot(olga, 'deployment', true);
 	console.log('ok: olga sees every tenant, closes one and reopens it, and sees the servers');
+
+	await olga.getByRole('link', { name: 'Activity of tenants' }).click();
+	await olga.getByRole('region', { name: 'Busiest tenants' }).getByRole('link', { name: 'acme' }).waitFor();
+	await shot(olga, 'activity', true);
+	await olga.getByRole('region', { name: 'Busiest tenants' }).getByRole('link', { name: 'acme' }).click();
+	await olga.getByRole('img', { name: /Messages a day/ }).waitFor();
+	console.log('ok: olga sees which tenants are busy, and opens the analytics of one');
 
 	// What a tenant uses and is to pay, on the smallest plan and when nobody pays.
 	const call = (page: Page, method: string, body: unknown) => page.evaluate(async ([method, body]) => (await fetch(`/flux.${method}`, { method: 'POST', headers: { 'content-type': 'application/json', 'connect-protocol-version': '1' }, body: JSON.stringify(body) })).json(), [method, body] as const);
@@ -519,7 +682,7 @@ try {
 	complaints.splice(said, 1);
 	await shot(alice, 'billing-refused', true);
 	await alice.reload();
-	await corners.getByText('You can read here, but not write.').waitFor();
+	await corners.getByText(/^Writing is paused on this site/).first().waitFor();
 	await olga.getByRole('link', { name: 'Billing of tenants' }).click();
 	await olga.getByRole('row', { name: /acme.*Read-only/ }).waitFor();
 	await shot(olga, 'accounts', true);
@@ -550,7 +713,7 @@ try {
 	const korean = await person(browser, 'acme', 'alice', 'ko-KR');
 	assert.equal(await korean.evaluate(() => document.documentElement.lang), 'ko');
 	await jo.send('post-3', { body: '좋은 글 잘 읽었습니다. 다음 편은 언제 올라오나요?' });
-	const pages: [string, string][] = [['ko-boards', '/boards'], ['ko-board', `/boards/${board}`], ['ko-board-settings', `/boards/${board}/settings`], ['ko-rooms', `/boards/${board}/rooms`], ['ko-blocklist', `/boards/${board}/blocklist`], ['ko-room', `/boards/${board}/room?name=post-1`], ['ko-keys', '/keys'], ['ko-held', '/held'], ['ko-reports', '/reports'], ['ko-participants', '/participants'], ['ko-bans', '/bans'], ['ko-roles', '/roles'], ['ko-usage', '/usage'], ['ko-log', '/log'], ['ko-changes', '/changes'], ['ko-staff', '/staff'], ['ko-webhooks', '/webhooks'], ['ko-search', '/search?q=의자'], ['ko-data', '/data'], ['ko-start', `/start?board=${board}`], ['ko-participant', `/participants/${jo.id}`]];
+	const pages: [string, string][] = [['ko-boards', '/boards'], ['ko-board', `/boards/${board}`], ['ko-board-settings', `/boards/${board}/settings`], ['ko-rooms', `/boards/${board}/rooms`], ['ko-blocklist', `/boards/${board}/blocklist`], ['ko-room', `/boards/${board}/room?name=post-1`], ['ko-import', `/boards/${board}/import?name=post-1`], ['ko-emoji', `/boards/${board}/emoji`], ['ko-lunch', `/boards/${board}/room?name=lunch`], ['ko-keys', '/keys'], ['ko-held', '/held'], ['ko-reports', '/reports'], ['ko-participants', '/participants'], ['ko-bans', '/bans'], ['ko-roles', '/roles'], ['ko-analytics', '/analytics'], ['ko-board-analytics', `/boards/${board}/analytics`], ['ko-usage', '/usage'], ['ko-log', '/log'], ['ko-changes', '/changes'], ['ko-staff', '/staff'], ['ko-webhooks', '/webhooks'], ['ko-search', '/search?q=의자'], ['ko-data', '/data'], ['ko-start', `/start?board=${board}`], ['ko-participant', `/participants/${jo.id}`]];
 	for (const width of [1280, 390]) {
 		await korean.setViewportSize({ width, height: 860 });
 		for (const [name, path] of pages) {
@@ -580,6 +743,11 @@ try {
 	await alice.getByLabel('Theme').selectOption('dark');
 	await alice.getByRole('listitem').first().waitFor();
 	await shot(alice, 'dark');
+	await alice.goto(`${new URL(alice.url()).origin}/analytics`);
+	await alice.getByRole('img', { name: /Messages a day/ }).waitFor();
+	await shot(alice, 'dark-analytics', true);
+	await alice.goto(`${at}/room?name=post-1`);
+	await alice.getByRole('listitem').first().waitFor();
 	await alice.setViewportSize({ width: 390, height: 800 });
 	assert.ok((await alice.evaluate(() => document.documentElement.scrollWidth)) <= 390, 'the page is wider than a phone');
 	await shot(alice, 'narrow');

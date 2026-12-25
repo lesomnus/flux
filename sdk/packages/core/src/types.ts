@@ -1,3 +1,5 @@
+import { memberOf } from './people.ts';
+
 /** Any JSON value. */
 export type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };
 
@@ -13,11 +15,14 @@ export interface Participant {
 	readonly id: string;
 	/**
 	 * `user` when the site vouched for them, `anon` when they came with a seed.
-	 * `staff` is the sender of what staff do, and never a session's own.
+	 * `staff` is the sender of what staff do, and `system` the site itself or a bot of it: neither
+	 * is ever a session's own. The name of a `system` one may be anybody's, so mark it as such.
 	 */
-	readonly kind: 'anon' | 'user' | 'staff';
+	readonly kind: 'anon' | 'user' | 'staff' | 'system';
 	/** Display name; empty when they have none. For somebody whose data was erased see {@link isErased}. */
 	readonly name: string;
+	/** The picture of a `system` one, an `https:` URL. */
+	readonly avatar?: string;
 	/** `writer`, `moderator`. Only filled for the session's own participant. */
 	readonly roles?: readonly string[];
 }
@@ -73,6 +78,98 @@ export interface Board {
 	};
 	/** What this visitor may attach; null when that is nothing. */
 	readonly files: FileLimits | null;
+	readonly content: BoardContent;
+	/** Who sees the rooms that do not say it themselves. */
+	readonly access: RoomAccess;
+	/** Whether this visitor may make rooms for members, and how many of them they own at most; null when not. */
+	readonly memberRooms: { readonly max: number } | null;
+	/** What conversations this visitor may begin; null when none. */
+	readonly direct: DirectRules | null;
+}
+
+/** Who sees a room: whoever reads the board, or only its members. */
+export type RoomAccess = 'open' | 'members';
+
+export interface DirectRules {
+	/** With whom: any user of the site, or those with whom one shares a room for members. */
+	readonly from: 'users' | 'shared';
+	/** How many are in one, the visitor included. */
+	readonly maxPeople: number;
+	/** What moderators read: what was `reported` and what is around it, or `all`. Tell the people who write. */
+	readonly staff: 'reported' | 'all';
+}
+
+/** What a room says about who is in it. */
+export interface RoomFacts {
+	readonly access: RoomAccess;
+	/** With `since_join` members read from where they joined. */
+	readonly history: 'all' | 'since_join';
+	/** A name to show; empty when it has none. */
+	readonly title: string;
+	/** What the visitor is in a room for members; null in an open one. */
+	readonly role: import('./people.ts').MemberRole | null;
+	/** Set when it is a conversation: who is in it, the visitor included. */
+	readonly direct: { readonly people: readonly import('./people.ts').Member[] } | null;
+}
+
+/** What messages of a board may have in them. */
+export interface BoardContent {
+	/** What bodies are written in. `toHTML` and `parse` of `@lesomnus/flux-content` read both. */
+	readonly format: 'plain' | 'markdown';
+	/** Whether markdown shows images by their URL. */
+	readonly images: boolean;
+	/** How many links of a message are looked at for `previews`. */
+	readonly previews: number;
+	/** Whether this visitor may make polls and vote, if they may write and react; null when the board has none. */
+	readonly polls: { readonly create: boolean; readonly vote: boolean } | null;
+	/** The only reactions the board takes, `:*:` for all of its own emoji; null for any. */
+	readonly reactions: readonly string[] | null;
+}
+
+/** A poll. The question is the `body` of its message. */
+export interface Poll {
+	readonly options: readonly string[];
+	/** Whether one may vote for several options. */
+	readonly multiple: boolean;
+	/** Whether everybody may see who voted for what: `room.votes()`. */
+	readonly named: boolean;
+	/** When the results show: `always`, to those who `voted`, or once it is `closed`. */
+	readonly results: 'always' | 'voted' | 'closed';
+	readonly closesAt: string | null;
+	readonly closed: boolean;
+	/** By option; null while this visitor may not see them. */
+	readonly votes: readonly number[] | null;
+	readonly voters: number;
+}
+
+/** What a new poll is made of. */
+export interface PollDraft {
+	/** 2 to 20 different ones, of a line and 200 bytes each. */
+	options: readonly string[];
+	multiple?: boolean;
+	named?: boolean;
+	/** `always` by default. */
+	results?: Poll['results'];
+	/** In seconds from when it is sent, 10 at least; without it the poll is open until it is closed. */
+	closesIn?: number;
+}
+
+/** What this participant voted. */
+export interface MyVote {
+	readonly id: string;
+	/** Numbers of options, the first is 0. */
+	readonly options: readonly number[];
+}
+
+/** What is behind a link of a message. All of it is text by strangers. */
+export interface Preview {
+	/** The link as the body has it. */
+	readonly url: string;
+	readonly title: string;
+	readonly description?: string;
+	readonly site_name?: string;
+	/** Show it with `referrerpolicy="no-referrer"`. The sizes are what the page says. */
+	readonly image?: { readonly url: string; readonly width?: number; readonly height?: number };
 }
 
 /** One entry of a room's log, as the protocol's section 4 describes it. */
@@ -81,7 +178,7 @@ export interface FluxEvent {
 	readonly id: string;
 	/** Its position in the room. 0 is none: it waits for staff, or took back something that did. */
 	readonly seq: number;
-	/** `m.message`, `m.reaction`, `m.edit`, `m.redaction`, `m.pin`, `m.unpin`, or a type of the site's own. */
+	/** `m.message`, `m.reaction`, `m.edit`, `m.redaction`, `m.pin`, `m.unpin`, `m.vote`, `m.poll_close`, `m.preview`, or a type of the site's own. */
 	readonly type: string;
 	/** When the server stored it, RFC 3339. */
 	readonly ts: string;
@@ -112,6 +209,16 @@ export interface FluxEvent {
 	/** How many messages name it as their thread. */
 	readonly replyCount: number;
 	readonly score: number;
+	readonly poll: Poll | null;
+	/** What the reader voted, on a poll in a page of messages. */
+	readonly myVote: MyVote | null;
+	/** What an `m.vote` is for, and the redaction of one; null when the poll does not tell. */
+	readonly options: readonly number[] | null;
+	readonly previews: readonly Preview[];
+	/** Nobody was told of it, though it may mention somebody. */
+	readonly silent: boolean;
+	/** When it is redacted. */
+	readonly expiresAt: string | null;
 }
 
 /** A message as it should be shown: edits, redactions and reactions already applied. */
@@ -141,6 +248,11 @@ export interface Message {
 	readonly redacted: boolean;
 	/** Reports had it hidden until staff look at it. */
 	readonly hidden: boolean;
+	/**
+	 * The visitor blocks its sender. The message has nothing to show then, as if it were hidden. It is so in
+	 * every room but a conversation of two, once `flux.blocks` were read.
+	 */
+	readonly blocked: boolean;
 	/** How many of each reaction it has. */
 	readonly reactions: Readonly<Record<string, number>>;
 	/**
@@ -150,6 +262,15 @@ export interface Message {
 	readonly myReactions: readonly string[];
 	readonly replyCount: number;
 	readonly score: number;
+	/** With all the votes that were heard of. */
+	readonly poll: Poll | null;
+	/** What this session's participant voted. */
+	readonly myVote: MyVote | null;
+	/** What is behind its links, a moment after it was sent. */
+	readonly previews: readonly Preview[];
+	readonly silent: boolean;
+	/** When it ends. It is `redacted` here from then on, though the server may take a while. */
+	readonly expiresAt: string | null;
 	/**
 	 * `pending` while it is being sent, `failed` when the SDK gave up on it. `held`
 	 * while it waits for staff and only the visitor sees it, and `rejected` when they
@@ -161,7 +282,7 @@ export interface Message {
 }
 
 /** What `room.info()` answers. */
-export interface RoomInfo {
+export interface RoomInfo extends RoomFacts {
 	/** The seq of the newest event, 0 when nobody wrote yet. */
 	readonly headSeq: number;
 	/** The oldest seq still kept. */
@@ -189,6 +310,8 @@ export interface RoomInfo {
 	readonly readSeq: number;
 	/** That it is muted or banned here, and until when. */
 	readonly refused: Restriction | null;
+	/** That of the board; for a reader its `polls` are what an anonymous visitor may do. */
+	readonly content: BoardContent;
 }
 
 /** How much there is in a room. */
@@ -202,7 +325,7 @@ export interface RoomCount {
 }
 
 /** A room as a list of rooms has it. */
-export interface RoomListing extends RoomCount {
+export interface RoomListing extends RoomCount, RoomFacts {
 	readonly write: Policy;
 	readonly react: Policy;
 	readonly closed: boolean;
@@ -230,9 +353,10 @@ export interface Mention {
 export interface Restriction {
 	/**
 	 * `muted` and `banned` are what staff did to this participant. `restricted` is of everybody:
-	 * the site takes nothing for now, and nobody here did anything wrong.
+	 * the site takes nothing for now, and nobody here did anything wrong. `blocked` is of a conversation
+	 * of two, where one blocks the other: `flux.blocks` says whether it is the visitor who does.
 	 */
-	readonly code: 'muted' | 'banned' | 'restricted';
+	readonly code: 'muted' | 'banned' | 'restricted' | 'blocked';
 	/** When it ends, RFC 3339; null when it does not end by itself, or nobody knows. */
 	readonly until: string | null;
 	/** With `restricted` why, once a write was refused for it; null before. */
@@ -258,6 +382,14 @@ export interface MessageDraft {
 	 * first. The message shows at once and goes out when all are there.
 	 */
 	files?: readonly (import('./files.ts').Upload | Blob | import('./files.ts').LocalFile | { readonly id: string })[];
+	/** Asks something; `body` is the question. */
+	poll?: PollDraft;
+	/** Tells nobody of it: no notification, and no `onMention`. */
+	silent?: boolean;
+	/** Has it redacted after so many seconds, 10 at least. */
+	expiresIn?: number;
+	/** False keeps its links from being looked at. */
+	previews?: boolean;
 }
 
 /** What may be written with `room.sendEvent`. */
@@ -266,6 +398,8 @@ export interface EventDraft extends MessageDraft {
 	type: string;
 	target?: string;
 	key?: string;
+	/** Of an `m.vote`. */
+	options?: readonly number[];
 }
 
 /**
@@ -312,6 +446,24 @@ export interface WireEvent {
 	score?: number;
 	/** key -> id of the caller's reaction */
 	my_reactions?: Record<string, string> | null;
+	poll?: WirePoll | null;
+	my_vote?: MyVote | null;
+	options?: number[] | null;
+	previews?: Preview[] | null;
+	silent?: boolean;
+	expires_at?: string | null;
+}
+
+/** @internal */
+export type WirePoll = Omit<Poll, 'closesAt'> & { closes_at?: string | null };
+
+/** @internal */
+export interface WireContent {
+	format?: string;
+	images?: boolean;
+	previews?: number;
+	polls?: { create: boolean; vote: boolean } | null;
+	reactions?: string[] | null;
 }
 
 /** @internal */
@@ -327,6 +479,11 @@ export interface WireDraft {
 	mentions?: readonly string[];
 	mention_users?: readonly string[];
 	files?: { id: string }[];
+	options?: readonly number[];
+	poll?: Omit<PollDraft, 'closesIn'> & { closes_in?: number };
+	silent?: boolean;
+	expires_in?: number;
+	previews?: boolean;
 }
 
 /** @internal */
@@ -337,10 +494,63 @@ export interface WireSession {
 	expires_in: number;
 	participant: Participant | null;
 	can_write: boolean;
-	board: Omit<Board, 'features' | 'files'> & {
+	board: Omit<Board, 'features' | 'files' | 'content' | 'access' | 'memberRooms' | 'direct'> & {
 		features?: { typing?: boolean; presence?: boolean; room_list?: boolean; files?: boolean; search?: boolean; notifications?: boolean };
 		files?: { max_bytes: number; max_count: number; types: string[] } | null;
+		content?: WireContent | null;
+		access?: RoomAccess;
+		member_rooms?: { max: number } | null;
+		direct?: { from: 'users' | 'shared'; max_people: number; staff: 'reported' | 'all' } | null;
 	};
+}
+
+/** @internal */
+export interface WireFacts {
+	access?: RoomAccess;
+	history?: 'all' | 'since_join';
+	title?: string;
+	role?: import('./people.ts').MemberRole | null;
+	direct?: { people: import('./people.ts').WireMember[] } | null;
+}
+
+/** @internal A server that does not know of it has open rooms only. */
+export function factsOf(w: WireFacts): RoomFacts {
+	return {
+		access: w.access ?? 'open',
+		history: w.history ?? 'all',
+		title: w.title ?? '',
+		role: w.role ?? null,
+		direct: w.direct ? { people: w.direct.people.map(memberOf) } : null,
+	};
+}
+
+/** @internal A message of somebody whom the visitor blocks. */
+export function veiled(m: Message): Message {
+	return { ...m, blocked: true, body: '', content: null, mentions: [], files: [], previews: [], poll: null, myVote: null };
+}
+
+/** @internal A server that does not know of it has plain text, and nothing else. */
+export function contentOf(w: WireContent | null | undefined): BoardContent {
+	return {
+		format: w?.format === 'markdown' ? 'markdown' : 'plain',
+		images: w?.images ?? false,
+		previews: w?.previews ?? 0,
+		polls: w?.polls ?? null,
+		reactions: w?.reactions?.length ? w.reactions : null,
+	};
+}
+
+/** @internal */
+export function pollOf(w: WirePoll | null | undefined): Poll | null {
+	if (!w) return null;
+	const { closes_at, ...poll } = w;
+	return { ...poll, closesAt: closes_at ?? null, votes: w.votes ?? null };
+}
+
+/** @internal What an `m.preview` says; null for one that a later one replaced. */
+export function previewsIn(e: FluxEvent): readonly Preview[] | null {
+	const c = e.content as { previews?: unknown } | null;
+	return Array.isArray(c?.previews) ? (c.previews as Preview[]) : null;
 }
 
 /** @internal */
@@ -371,6 +581,12 @@ export function decodeEvent(w: WireEvent): FluxEvent {
 		reactions: w.reactions ?? {},
 		replyCount: w.reply_count ?? 0,
 		score: w.score ?? 0,
+		poll: pollOf(w.poll),
+		myVote: w.my_vote ?? null,
+		options: w.options ?? null,
+		previews: w.previews ?? [],
+		silent: w.silent ?? false,
+		expiresAt: w.expires_at ?? null,
 	};
 }
 
@@ -414,6 +630,14 @@ export function encodeDraft(id: string, d: Omit<EventDraft, 'files'> & { files?:
 	if (d.mentions?.length) w.mentions = d.mentions;
 	if (d.mentionUsers?.length) w.mention_users = d.mentionUsers;
 	if (d.files?.length) w.files = d.files.map(({ id }) => ({ id }));
+	if (d.options !== undefined) w.options = d.options;
+	if (d.poll) {
+		const { closesIn, ...poll } = d.poll;
+		w.poll = { ...poll, ...(closesIn ? { closes_in: closesIn } : {}) };
+	}
+	if (d.silent) w.silent = true;
+	if (d.expiresIn) w.expires_in = d.expiresIn;
+	if (d.previews === false) w.previews = false;
 	return w;
 }
 

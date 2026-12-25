@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lesomnus/flux/msg/bus"
+	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 )
@@ -20,8 +21,10 @@ import (
 // hub knows which sockets of this process are subscribed to which rooms. It has
 // one bus subscription per room that has any.
 type hub struct {
+	looks    looks
 	bus      bus.Bus
 	store    *store.Store // whose memory of what staff change is dropped
+	boards   directory.Directory
 	log      *slog.Logger
 	node     string // names this process among those on the bus
 	interval time.Duration
@@ -86,14 +89,15 @@ const (
 	signalPresence = "presence"
 )
 
-func newHub(b bus.Bus, st *store.Store, log *slog.Logger, interval time.Duration, m hubMetrics) *hub {
+func newHub(b bus.Bus, st *store.Store, dir directory.Directory, log *slog.Logger, interval time.Duration, m hubMetrics) *hub {
 	h := &hub{
-		bus: b, store: st, log: log, node: rand.Text(), interval: interval, stop: make(chan struct{}), gaps: newGaps(),
+		bus: b, store: st, boards: dir, log: log, node: rand.Text(), interval: interval, stop: make(chan struct{}), gaps: newGaps(),
 		rooms: map[string]*room{}, conns: map[*conn]struct{}{},
 		people: newPeople(), metrics: m,
 	}
 	h.listen()
 	go h.countPresence()
+	go h.keepOutsidersOut()
 	return h
 }
 

@@ -29,10 +29,14 @@ their convenience: the two servers refuse it in any case.
 | screen | what for |
 | --- | --- |
 | Getting started | comes up once when there is no board, and can be skipped: make a board, copy its snippet, add a key if you have users to sign in, write in the very tag that visitors get, comments or chat by the kind of the board, and see the message arrive as staff see it. A board's overview leads back to it |
-| Boards | make one, change every setting of it, files and search among them, copy its id and the snippet that embeds it (a tag, React or plain JavaScript), delete it |
-| Rooms of a board | look one up by the beginning of its name; set one up, for announcements or not, before anybody writes |
-| A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; pin and unpin; open the files of a message; its own rule for who writes, who reacts and what waits, with one button for announcements; close, reopen, delete |
+| Boards | make one, change every setting of it, files, search, formatting, previews of links, polls, allowed reactions, [rooms for members and conversations](private-rooms.md) among them, copy its id and the snippet that embeds it (a tag, React or plain JavaScript), delete it |
+| Rooms of a board | look one up by the beginning of its name; set one up, for announcements, for members only or neither, before anybody writes; list the conversations alone |
+| A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; pin and unpin; open the files of a message; its own rule for who writes, who reacts and what waits, with one button for announcements; close, reopen, delete; close a poll, take the previews off a message, and, for administrators, [write as the site](content.md#messages-of-the-site) |
+| Members of a room | who reads it and from where, the name it shows; who is in it, added a line each by the site's own user id or a participant id, or taken out. Administrators only, but moderators see who is in a room for members |
+| A conversation | who is in it. Its messages come only after a click, as that is in the staff log, and only what was reported where the board says so. To begin one there is only the [API](protocol.md#10-rooms-for-members) |
+| Emoji | of one board, or of all boards of the tenant: add one, give it another image, delete it |
 | Blocklist of a board | add words, many at once; say what each does; delete them |
+| Import | administrators only, from the rooms of a board or a room: takes one room of a file, an export of flux or [lines like it](protocol.md#moving-in), into a room, and says how much was imported, was there already, is about nothing in the room, or is older than the board keeps. The files of Disqus, WordPress and others are read by the [command](import.md) alone, which the page shows |
 | Waiting messages | what waits for approval and why; approve or reject one or many |
 | Reports | the reported messages with their reasons; dismiss the reports or remove the message |
 | Search | find messages by pieces of words, on the boards that have search ([search.md](search.md)), by board, room and who wrote them |
@@ -41,6 +45,7 @@ their convenience: the two servers refuse it in any case.
 | Participants | find one by name, by participant id or by the site's own user id; what they wrote, their bans and roles. The page of a user id is there before they ever wrote. Export what there is about them, or erase it |
 | Bans and mutes | make one for all boards, a board or a room, with an end or without; lift it |
 | Roles | give or take away writer and moderator, by participant or by the site's own user id |
+| Analytics | messages, people, replies, reactions, connections by day, when in the week messages are written, what waited, was reported or removed, the busiest rooms and the users who wrote the most: of all boards, and on a board's own page of that board. 7, 30 or 90 days, or a year. Every chart has a table, and each part is saved as CSV ([analytics.md](analytics.md)) |
 | Usage | events, active participants and bytes a day, and totals by board, those of files apart |
 | Plan and usage | only where tenants are [billed](billing.md): the plan, use against its limits, what the month comes to so far, the statements before, payments that failed and what follows. From 80 % of a limit, and while a bill is unpaid, a notice is on every page. What is not in the plan is switched off in the board's settings |
 | Staff log | who did what at the message server |
@@ -63,6 +68,11 @@ and reopen rooms.
 ![Search](console/search.png)
 ![Waiting messages](console/held.png)
 ![Reports](console/reports.png)
+![Analytics](console/analytics.png)
+![Import](console/import.png)
+![A poll, and a message of the site](console/poll.png)
+![A room for members](console/room-members.png)
+![A conversation, as staff see it](console/conversation.png)
 ![Usage](console/usage.png)
 ![Plan and usage](console/billing.png)
 
@@ -98,6 +108,7 @@ An operator is of the tenant `roster.operator` names (docs/control.md).
 | Tenants | every customer with what it stores and when it was last active, marked when it has reached a limit or a bill is unpaid |
 | Billing of tenants | only where they are billed: use and state of all, those that need a look first, and the commands with which prices, plans and payers are set at levyan |
 | A tenant | its usage and state; close and reopen it; replace the secret anonymous identities come from; remove all of its messages; and all of the screens above, for that tenant |
+| Activity of tenants | the tenants with the most messages, and the analytics of all of them together |
 | Usage and servers | usage of the deployment, the figures of the message server that answered, and what the control plane was configured with |
 
 ![A tenant](console/tenant.png)
@@ -202,6 +213,7 @@ cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool 
 | a change of a board | the control plane has it at once, the message server when its copy is read again (docs/msg.md) |
 | a role taken away at roster | the pass works for up to 5 minutes more |
 | usage | about 10 seconds behind; days are of UTC |
+| analytics | a minute or two behind, and the page says up to when; days and hours are of UTC. The lists show 20, and the CSV has those 20. The rest is in [analytics.md](analytics.md) |
 | plan and usage | use as the control plane last read it, minutes behind ([limits.md](limits.md), the rows that begin with "billing"); amounts are asked of levyan when the page is opened. The notice is asked for once a minute |
 | billing of tenants | the 1,000 that need a look most |
 | the figures of a server | of the one that answered. Several servers are not added up |
@@ -211,13 +223,18 @@ cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool 
 | the numbers of waiting messages and reports | up to a minute behind, and `100+` for more than 100 |
 | deciding on many messages | 100 a call, one after the other. When one fails the rest are still decided on, and the page says how many were not |
 | images in messages | loaded when somebody presses Show, at full size, as flux makes no small ones |
+| previews of links | shown as text; their pictures are not loaded, since the pages are strangers' |
+| emoji of all boards | their pictures come from the list of the first board, so a tenant without boards sees names alone |
+| messages of the site | text alone. Polls, answers and times to go away are in the [API](protocol.md#messages-of-the-site) |
+| imports | one room at a time, in calls of up to 1000 lines or 4 MiB. The file is read in the browser, twice, and the page has to stay open; stopped or failed, the same file again goes on where it was. For a whole board use `flux import flux` |
 | exports | go through the browser, which has to hold them: for many gigabytes use `flux export` on the server. The page has to stay open |
 | erasing a person, removing a tenant's messages | go on while the dialog is open, and stop within a call when it is closed. Somebody who writes meanwhile makes it longer |
 | bans on a board with a new identity each session | an anonymous visitor is somebody else after a reload. The page says so where one bans |
 | search | what waits, was hidden or was removed is not found; a page may be short with more to come. The rest is in [search.md](search.md) |
 | the script of the tag | loaded from the console by the snippet. It is asked for again on each page (`no-cache`, answered 304), and comments are missing while the control plane is away |
 | trying a board out | leaves a room `try-it` with what was written. It cannot be sent where the board does not allow the console's address or anonymous writing |
-| change history | which settings, not from what to what |
+| change history | which settings, not from what to what. Of the plan it says that a grant changed or ended, one line for each, and not which: the trail does not keep that. Plan and usage shows what is granted now |
+| notifications of a board | whether the message server can send push messages (`FLUX_PUSH_CONTACT`) is not known here; the page says that it has to be set |
 | what waits on a deleted board | stays in the list until it is decided on or 30 days old |
 
 ## Not here

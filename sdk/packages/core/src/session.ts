@@ -1,7 +1,7 @@
 import { asFluxError, FluxError, isFluxError } from './errors.ts';
 import type { Http } from './http.ts';
 import { Value } from './store.ts';
-import type { Board, Participant, Restriction, WireSession } from './types.ts';
+import { type Board, contentOf, type Participant, type Restriction, type WireSession } from './types.ts';
 
 /** What `flux.session` holds. */
 export interface SessionSnapshot {
@@ -185,7 +185,7 @@ export class Sessions {
 			else if (seed) body['seed'] = seed;
 			if (this.#identity.name) body['name'] = this.#identity.name;
 
-			const open = (body: object) => this.#http.once<WireSession>({ method: 'POST', path: '/v1/session', body });
+			const open = (body: object) => this.#http.once<WireSession>({ method: 'POST', path: '/v1/session', body, idle: true });
 			let restriction: Restriction | null = null;
 			const kept = mayKeep && seed ? await this.#kept() : null;
 			const w = kept ?? await open(body).catch(async (e: unknown) => {
@@ -217,12 +217,13 @@ export class Sessions {
 			if (user || seed !== this.#beenAs) this.#been.clear();
 			this.#beenAs = seed;
 			if (w.participant) this.#been.add(w.participant.id);
+			const { member_rooms, direct, ...board } = w.board;
 			this.state.set({
 				status: 'open',
 				participant: w.participant ?? null,
 				canWrite: w.can_write,
 				board: {
-					...w.board,
+					...board,
 					features: {
 						typing: w.board.features?.typing ?? false,
 						presence: w.board.features?.presence ?? false,
@@ -234,6 +235,10 @@ export class Sessions {
 					files: w.board.files
 						? { maxBytes: w.board.files.max_bytes, maxCount: w.board.files.max_count, types: w.board.files.types }
 						: null,
+					content: contentOf(w.board.content),
+					access: w.board.access ?? 'open',
+					memberRooms: member_rooms ?? null,
+					direct: direct ? { from: direct.from, maxPeople: direct.max_people, staff: direct.staff } : null,
 				},
 				restriction,
 				error: null,

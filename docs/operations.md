@@ -179,7 +179,7 @@ the schema: `git diff <old>..<new> -- msg/store/migrations`.
 table above says, which is what lets both run beside each other; `helm rollback` does it.
 Versions further back were not tried. To undo a migration is to restore a backup.
 
-`flux sweep`, `reindex`, `export` and `purge` update the schema like a server: run them from the
+`flux sweep`, `reindex`, `rollup`, `export` and `purge` update the schema like a server: run them from the
 version that the servers have.
 
 **PostgreSQL's own major versions**: stop the servers, `pg_upgrade`, start. Nothing is lost, and the

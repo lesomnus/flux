@@ -913,6 +913,11 @@ func TestContentPolicy(t *testing.T) {
 	if c := of("chat"); c["polls"] != nil {
 		t.Error(c)
 	}
+	// Whoever only reads has no session to be told by.
+	c := e.want(200, "GET", "/v1/boards/rich/rooms/r", "", nil)["content"].(obj)
+	if c["format"] != "markdown" || c["polls"].(obj)["create"] != true {
+		t.Error(c)
+	}
 }
 
 // What retention and a purge take along.

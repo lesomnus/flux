@@ -1,8 +1,16 @@
-import { erased, type FluxEvent, type Message, type Participant } from './types.ts';
+import type { PollView } from './polls.ts';
+import { erased, type FluxEvent, type Message, type Participant, type Preview, previewsIn } from './types.ts';
 
 interface Node {
 	event: FluxEvent;
 	view: Message | null;
+}
+
+/** @internal What a state asks of its room about a message. */
+export interface Known {
+	poll(id: string): PollView | null;
+	/** Whether its time is over. */
+	over(e: FluxEvent): boolean;
 }
 
 interface Reaction {
@@ -35,6 +43,14 @@ export class TimelineState {
 	readonly #replies = new Map<string, number>();
 	/** target -> whether it was hidden or shown again last */
 	readonly #holds = new Map<string, { seq: number; hides: boolean }>();
+
+	/** target -> what was found behind its links last */
+	readonly #previews = new Map<string, { seq: number; previews: readonly Preview[] }>();
+	readonly #known: Known;
+
+	constructor(known: Known = { poll: () => null, over: () => false }) {
+		this.#known = known;
+	}
 
 	idAt(seq: number): string | undefined {
 		return this.#idAt.get(seq);
@@ -78,6 +94,14 @@ export class TimelineState {
 						this.#touch(e.target);
 					}
 					break;
+				case 'm.preview': {
+					const previews = previewsIn(e);
+					if (e.target && previews && e.seq > (this.#previews.get(e.target)?.seq ?? 0)) {
+						this.#previews.set(e.target, { seq: e.seq, previews });
+						this.#touch(e.target);
+					}
+					break;
+				}
 				case 'm.hold':
 				case 'm.release':
 					if (e.target && e.seq > (this.#holds.get(e.target)?.seq ?? 0)) {
@@ -133,6 +157,11 @@ export class TimelineState {
 		}
 	}
 
+	/** What is known of the message is something else now. */
+	touch(id: string): void {
+		this.#touch(id);
+	}
+
 	#touch(id: string): void {
 		const node = this.#byId.get(id);
 		if (node) node.view = null;
@@ -156,7 +185,7 @@ export class TimelineState {
 	#view(e: FluxEvent, me: Participant | null, wrote: boolean): Message {
 		const erasure = this.#erasures.get(e.id);
 		const mine = wrote && !erasure;
-		const redacted = this.#redacted.has(e.id);
+		const redacted = this.#redacted.has(e.id) || this.#known.over(e);
 		const reactions: Record<string, number> = {};
 		const keys: string[] = [];
 		let score = 0;
@@ -175,6 +204,7 @@ export class TimelineState {
 		const hold = this.#holds.get(e.id);
 		const hidden = !redacted && (hold ? hold.hides || lacksText(e) : e.held);
 		const blank = redacted || (hidden && !mine);
+		const poll = blank ? null : this.#known.poll(e.id);
 		return {
 			id: e.id,
 			seq: e.seq,
@@ -190,10 +220,16 @@ export class TimelineState {
 			edited: edit !== undefined || e.editedSeq !== null,
 			redacted,
 			hidden,
+			blocked: false,
 			reactions,
 			myReactions: keys,
 			replyCount: this.#replies.get(e.id) ?? 0,
 			score,
+			poll: blank ? null : (poll?.poll ?? e.poll),
+			myVote: poll?.myVote ?? null,
+			previews: blank ? [] : (this.#previews.get(e.id)?.previews ?? e.previews),
+			silent: e.silent,
+			expiresAt: e.expiresAt,
 			status: 'sent',
 			error: null,
 		};

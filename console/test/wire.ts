@@ -4,7 +4,7 @@
 
 type Who = 'anyone' | 'users' | 'writers';
 type Mode = 'none' | 'hold_anonymous' | 'hold_all' | 'hold_links';
-type Kind = 'anon' | 'user' | 'staff';
+type Kind = 'anon' | 'user' | 'staff' | 'system';
 
 interface Attachment {
 	id: string;
@@ -30,7 +30,11 @@ export interface Room {
 	react: Who | null;
 	moderation: Mode | null;
 	closed: boolean;
-	effective: { write: Who; react: Who; moderation: Mode };
+	effective: { write: Who; react: Who; moderation: Mode; access: 'open' | 'members' };
+	access: 'open' | 'members' | null;
+	history: 'all' | 'since_join';
+	title: string;
+	direct: number | null;
 	created_at: string;
 	last_activity: string | null;
 	pins?: Event[];
@@ -55,6 +59,10 @@ export interface Event {
 	reactions?: Record<string, number> | null;
 	reply_count?: number;
 	files?: Attachment[];
+	poll?: unknown;
+	options?: number[];
+	previews?: unknown[];
+	silent?: boolean;
 }
 
 export interface Grant {
@@ -157,3 +165,6 @@ export interface Delivery {
 	status: number | null;
 	error: string | null;
 }
+
+/** The analytics of a day, as counted from what the tests need. */
+export const counts = (v: Record<string, number> = {}) => ({ messages: 0, anonymous_messages: 0, replies: 0, reactions: 0, polls: 0, votes: 0, files: 0, file_bytes: 0, users: 0, anonymous: 0, new_users: 0, new_anonymous: 0, held: 0, approved: 0, rejected: 0, reported: 0, dismissed: 0, removed: 0, withdrawn: 0, peak_sockets: 0, ...v });

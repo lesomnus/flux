@@ -54,6 +54,7 @@ variable, since flags show in the process list.
 | `FLUX_SWEEP_INTERVAL` | `-sweep-interval` | `30s` | |
 | `FLUX_SWEEP_ROOMS` | `-sweep-rooms` | `5000` | how many rooms a sweep looks at |
 | `FLUX_SWEEP_BATCH` | `-sweep-batch` | `1000` | about how many events go in one transaction, while which the room takes no sends |
+| `FLUX_ROLLUP_INTERVAL` | `-rollup-interval` | `1m` | how often the [analytics](analytics.md) are filled in. `0` leaves it to `flux rollup`, and samples no sockets |
 | `FLUX_RATE_SESSIONS` | `-rate-sessions` | `300/m:100` | sessions opened per client address |
 | `FLUX_RATE_SOCKETS` | `-rate-sockets` | `300/m:100` | sockets opened per client address |
 | `FLUX_RATE_TYPING` | `-rate-typing` | `2/s:10` | typing signals per socket |
@@ -173,6 +174,9 @@ boards:
       max_count: 10          # in one message
       types: ["image/*", "audio/*", "video/*", "application/pdf", "text/plain"]
       upload: users          # writers, or anyone: who, of those who may write
+    access: open             # members: rooms are for their members unless they say. private-rooms.md
+    member_rooms: { create: off, max: 20 } # who makes rooms for members: anyone, users or writers
+    direct: { from: off, anonymous: false, max_people: 8, staff: reported } # direct messages: users, shared or staff
     content:                 # content.md says what comes of these
       format: plain          # or markdown: what clients take bodies for
       images: false          # markdown shows images by their URL
@@ -217,7 +221,7 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
   `operators` and `staff` count, and its boards and keys do not exist. An operator there
   sees every tenant.
 - What a control plane does not know of a board, one of an earlier version, is the default:
-  the rates above, no `room_list`, and no `moderation`.
+  the rates above, no `room_list`, no `moderation`, and no [private rooms](private-rooms.md).
 - A board there has its `features`, `files` and `search` among them, and the rules for its
   files, `maxBytes`, `maxCount`, `types` and `upload`, where what is absent is the
   default. Files take a store here as well, `FLUX_FILES`.
@@ -294,7 +298,7 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_send_seconds` | histogram: from a checked session to the event stored, HTTP and sockets alike |
 | `flux_page_seconds` | histogram: to answer a `GET` of the events of a room |
 | `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
-| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search`, `restricted` (a board that takes no writes for now, not a rate) |
+| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search`, `members`, `restricted` (a board that takes no writes for now, not a rate) |
 | `flux_searches_total{result}` | `found`, `nothing`, `left` when the client did not wait, or the code of the refusal: `unavailable` are those that took too long |
 | `flux_search_seconds` | histogram: how long they took, those that were stopped included |
 | `flux_search_filled_total` | messages of before that this server added to the search index |
@@ -307,6 +311,9 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_held_decided_total{result}` | `approved`, `rejected`, `withdrawn` by the sender, and `restored` after being hidden |
 | `flux_filter_hits_total{action}` | sends that a blocklist had a say in: `reject`, `hold`, `mask`; one for each send, the strongest |
 | `flux_reports_total` | reports made |
+| `flux_member_changes_total{change}` | `created` rooms, `direct` conversations begun, participants that `joined` or `left`, `blocked`, `unblocked` |
+| `flux_not_member_total` | calls and frames refused since the room is for its members |
+| `flux_subscriptions_ended_total` | subscriptions that flux ended for the same reason |
 | `flux_polls_total{what}` | `created`, `voted`, `closed` by somebody |
 | `flux_system_messages_total` | messages that backends of sites posted |
 | `flux_preview_pages_total{result}` | links looked at: `found`, `nothing`, `failed`, `remembered`, `blocked` by the words of the board, `delayed` for the sake of the host |
@@ -327,6 +334,8 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_digests_total` | digests made |
 | `flux_sweeps_total{result}`, `flux_sweep_{rooms,events,bytes,failed_rooms}_total` | retention, of the turns this server took |
 | `flux_sweep_age_seconds` | since when every room was looked at by this server. Each has its own circle, so take the least of them |
+| `flux_rollups_total{result}`, `flux_rollup_events_total`, `flux_rollup_missed_total` | the analytics: turns of this server at counting, what it counted, and what retention had removed before |
+| `flux_rollup_age_seconds` | since when everything is counted for the analytics. Every server says the same |
 | `flux_directory_age_seconds` | since the control plane last said what changed, or the directory file was last read and good |
 | `flux_directory_lookups_total{kind,result}` | with a control plane: `hit`, `stale`, `miss` |
 | `flux_directory_calls_total{method,result}` | calls to it |
@@ -448,6 +457,7 @@ or to erase, and one of them does it.
 | `msg/retention` | goes around the rooms; what a sweep removes is decided in `Store.SweepRoom`, under the room's lock |
 | `msg/ratelimit` | token buckets in memory |
 | `msg/search` | cuts texts into pairs of characters, reads queries, and has the last word on whether one is in a text. The index is `msg/store/search.go` |
+| `msg/stats` | goes around the rooms and counts for the [analytics](analytics.md); the counting is `msg/store/stats.go` |
 | `msg/reindex` | fills the search index in for a board that turned search on, and erases it for one that turned it off |
 | `msg/moderation` | finds words and links in a text, and knows of nothing else |
 | `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go |
@@ -497,6 +507,10 @@ before each attempt.
 Usage per day is counted in memory and added to `usage_days` every 10 s, so a send
 writes no counter that others wait for. `usage_active` has who was counted today, and
 is emptied after two days.
+
+Analytics are made afterwards, from the logs: `stats_cursors` has for each room the seq up to which
+it is counted, and moves in the transaction that adds to `stats_days`. So nothing is counted twice,
+whoever counts and however often it is interrupted, and no send knows of it.
 
 An original text stays in its row when the message is edited, and nobody can read
 it over the protocol but in an export. A redaction erases it, and its edits.

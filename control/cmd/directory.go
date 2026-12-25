@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -202,6 +203,8 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 			RoomList: b.Features.GetRoomList(),
 			Files:    b.Features.GetFiles() && g.Files && !g.Restricted,
 			Search:   b.Features.GetSearch() && g.Search,
+
+			Notifications: b.Features.GetNotifications(),
 		}.Build(),
 		Limits: app.DirectoryLimits_builder{
 			Participant: b.Limits.GetParticipant(),
@@ -209,6 +212,11 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		}.Build(),
 		Moderation:      moderation(b.Moderation),
 		Files:           files(b.Files),
+		Notifications:   notifications(b.Notifications),
+		Content:         content(b.Content),
+		Access:          named(b.MemberRooms.GetAccess(), "ROOM_ACCESS_"),
+		MemberRooms:     memberRooms(b.MemberRooms),
+		Direct:          direct(b.Direct),
 		AnonymousSecret: secret,
 		Restricted:      restricted(g),
 		Webhooks:        g.Webhooks,
@@ -245,6 +253,59 @@ func files(v *app.Files) *app.DirectoryFiles {
 	}
 
 	return o
+}
+
+// notifications are nothing for a board of before there were any, as files are.
+func notifications(v *app.Notifications) *app.DirectoryNotifications {
+	o := app.DirectoryNotifications_builder{
+		AutoFollow: v.GetAutoFollow(), WindowSeconds: v.GetWindowSeconds(), PauseSeconds: v.GetPauseSeconds(),
+		Daily: v.GetDaily(), Snippet: v.GetSnippet(), DigestHour: v.GetDigestHour(),
+	}.Build()
+	if l := v.GetLevel(); l != app.NotifyLevel_NOTIFY_LEVEL_UNSPECIFIED {
+		o.SetLevel(strings.ToLower(strings.TrimPrefix(l.String(), "NOTIFY_LEVEL_")))
+	}
+
+	return o
+}
+
+// content is nothing for a board of before there was any, as files are.
+func content(v *app.Content) *app.DirectoryContent {
+	o := app.DirectoryContent_builder{Images: v.GetImages(), Previews: v.GetPreviews(), Reactions: v.GetReactions()}.Build()
+	if f := v.GetFormat(); f != app.BodyFormat_BODY_FORMAT_UNSPECIFIED {
+		o.SetFormat(strings.ToLower(strings.TrimPrefix(f.String(), "BODY_FORMAT_")))
+	}
+	if i := v.GetPreviewImages(); i != app.PreviewImages_PREVIEW_IMAGES_UNSPECIFIED {
+		o.SetPreviewImages(strings.ToLower(strings.TrimPrefix(i.String(), "PREVIEW_IMAGES_")))
+	}
+	if p := v.GetPolls(); p != app.Pollers_POLLERS_UNSPECIFIED {
+		o.SetPolls(word(p.String()))
+	}
+	if w := v.GetVote(); w != app.Who_WHO_UNSPECIFIED {
+		o.SetVote(word(w.String()))
+	}
+
+	return o
+}
+
+// memberRooms are nothing for a board of before there were any, as files are.
+func memberRooms(v *app.MemberRooms) *app.DirectoryMemberRooms {
+	return app.DirectoryMemberRooms_builder{Create: named(v.GetCreate(), "ROOM_MAKERS_"), Max: v.GetMax()}.Build()
+}
+
+// direct is nothing for a board of before there was any, as files are.
+func direct(v *app.Direct) *app.DirectoryDirect {
+	return app.DirectoryDirect_builder{
+		From: named(v.GetFrom(), "DIRECT_FROM_"), Anonymous: v.GetAnonymous(), MaxPeople: v.GetMaxPeople(), Staff: named(v.GetStaff(), "DIRECT_STAFF_"),
+	}.Build()
+}
+
+// named is an enum value without its prefix as the message server spells it, and empty
+// for one that is not said.
+func named(v fmt.Stringer, prefix string) string {
+	if v, _ := strings.CutPrefix(v.String(), prefix); v != "UNSPECIFIED" {
+		return strings.ToLower(v)
+	}
+	return ""
 }
 
 // word is an enum value as the message server spells it: WHO_ANYONE is anyone.

@@ -46,6 +46,13 @@ describe('signUserToken', () => {
 		expect(good(alg, keys[alg].key, token)).toBe(true);
 	});
 
+	it('names rooms for members, and not too many', () => {
+		const sign = (rooms: string[]) => signUserToken({ ...keys.HS256, alg: 'HS256', sub: 'ada', rooms });
+		expect(parse(sign(['a', 'b'])).claims.rooms).toEqual(['a', 'b']);
+		expect(() => sign(Array.from({ length: 51 }, String))).toThrow(TypeError);
+		expect(() => sign(['가'.repeat(683)])).toThrow(TypeError);
+	});
+
 	it('leaves out what is not given', () => {
 		expect(Object.keys(parse(signUserToken({ ...keys.EdDSA, alg: 'EdDSA', sub: 'a' })).claims)).toEqual(['sub', 'exp']);
 	});

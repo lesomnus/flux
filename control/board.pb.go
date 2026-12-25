@@ -269,34 +269,431 @@ func (x Reporters) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
+// What participants are told of who did not choose.
+type NotifyLevel int32
+
+const (
+	NotifyLevel_NOTIFY_LEVEL_UNSPECIFIED NotifyLevel = 0
+	NotifyLevel_NOTIFY_LEVEL_OFF         NotifyLevel = 1
+	// Mentions and replies.
+	NotifyLevel_NOTIFY_LEVEL_MENTIONS NotifyLevel = 2
+	// Those, and all in the rooms they follow.
+	NotifyLevel_NOTIFY_LEVEL_ALL NotifyLevel = 3
+)
+
+// Enum value maps for NotifyLevel.
+var (
+	NotifyLevel_name = map[int32]string{
+		0: "NOTIFY_LEVEL_UNSPECIFIED",
+		1: "NOTIFY_LEVEL_OFF",
+		2: "NOTIFY_LEVEL_MENTIONS",
+		3: "NOTIFY_LEVEL_ALL",
+	}
+	NotifyLevel_value = map[string]int32{
+		"NOTIFY_LEVEL_UNSPECIFIED": 0,
+		"NOTIFY_LEVEL_OFF":         1,
+		"NOTIFY_LEVEL_MENTIONS":    2,
+		"NOTIFY_LEVEL_ALL":         3,
+	}
+)
+
+func (x NotifyLevel) Enum() *NotifyLevel {
+	p := new(NotifyLevel)
+	*p = x
+	return p
+}
+
+func (x NotifyLevel) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NotifyLevel) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[5].Descriptor()
+}
+
+func (NotifyLevel) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[5]
+}
+
+func (x NotifyLevel) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// What the bodies of a board are written in.
+type BodyFormat int32
+
+const (
+	BodyFormat_BODY_FORMAT_UNSPECIFIED BodyFormat = 0
+	BodyFormat_BODY_FORMAT_PLAIN       BodyFormat = 1
+	// The markup of docs/content.md.
+	BodyFormat_BODY_FORMAT_MARKDOWN BodyFormat = 2
+)
+
+// Enum value maps for BodyFormat.
+var (
+	BodyFormat_name = map[int32]string{
+		0: "BODY_FORMAT_UNSPECIFIED",
+		1: "BODY_FORMAT_PLAIN",
+		2: "BODY_FORMAT_MARKDOWN",
+	}
+	BodyFormat_value = map[string]int32{
+		"BODY_FORMAT_UNSPECIFIED": 0,
+		"BODY_FORMAT_PLAIN":       1,
+		"BODY_FORMAT_MARKDOWN":    2,
+	}
+)
+
+func (x BodyFormat) Enum() *BodyFormat {
+	p := new(BodyFormat)
+	*p = x
+	return p
+}
+
+func (x BodyFormat) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BodyFormat) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[6].Descriptor()
+}
+
+func (BodyFormat) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[6]
+}
+
+func (x BodyFormat) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Where the browsers of readers get the pictures of previews from.
+type PreviewImages int32
+
+const (
+	PreviewImages_PREVIEW_IMAGES_UNSPECIFIED PreviewImages = 0
+	// From where the page has them, which learns the addresses of the readers.
+	PreviewImages_PREVIEW_IMAGES_LINK PreviewImages = 1
+	// Through flux.
+	PreviewImages_PREVIEW_IMAGES_PROXY PreviewImages = 2
+	PreviewImages_PREVIEW_IMAGES_NONE  PreviewImages = 3
+)
+
+// Enum value maps for PreviewImages.
+var (
+	PreviewImages_name = map[int32]string{
+		0: "PREVIEW_IMAGES_UNSPECIFIED",
+		1: "PREVIEW_IMAGES_LINK",
+		2: "PREVIEW_IMAGES_PROXY",
+		3: "PREVIEW_IMAGES_NONE",
+	}
+	PreviewImages_value = map[string]int32{
+		"PREVIEW_IMAGES_UNSPECIFIED": 0,
+		"PREVIEW_IMAGES_LINK":        1,
+		"PREVIEW_IMAGES_PROXY":       2,
+		"PREVIEW_IMAGES_NONE":        3,
+	}
+)
+
+func (x PreviewImages) Enum() *PreviewImages {
+	p := new(PreviewImages)
+	*p = x
+	return p
+}
+
+func (x PreviewImages) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PreviewImages) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[7].Descriptor()
+}
+
+func (PreviewImages) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[7]
+}
+
+func (x PreviewImages) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Who may make polls, of those who may write.
+type Pollers int32
+
+const (
+	Pollers_POLLERS_UNSPECIFIED Pollers = 0
+	Pollers_POLLERS_OFF         Pollers = 1
+	Pollers_POLLERS_ANYONE      Pollers = 2
+	Pollers_POLLERS_USERS       Pollers = 3
+	Pollers_POLLERS_WRITERS     Pollers = 4
+)
+
+// Enum value maps for Pollers.
+var (
+	Pollers_name = map[int32]string{
+		0: "POLLERS_UNSPECIFIED",
+		1: "POLLERS_OFF",
+		2: "POLLERS_ANYONE",
+		3: "POLLERS_USERS",
+		4: "POLLERS_WRITERS",
+	}
+	Pollers_value = map[string]int32{
+		"POLLERS_UNSPECIFIED": 0,
+		"POLLERS_OFF":         1,
+		"POLLERS_ANYONE":      2,
+		"POLLERS_USERS":       3,
+		"POLLERS_WRITERS":     4,
+	}
+)
+
+func (x Pollers) Enum() *Pollers {
+	p := new(Pollers)
+	*p = x
+	return p
+}
+
+func (x Pollers) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Pollers) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[8].Descriptor()
+}
+
+func (Pollers) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[8]
+}
+
+func (x Pollers) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Who gets to know anything of a room.
+type RoomAccess int32
+
+const (
+	RoomAccess_ROOM_ACCESS_UNSPECIFIED RoomAccess = 0
+	// Whoever reads the board.
+	RoomAccess_ROOM_ACCESS_OPEN RoomAccess = 1
+	// The members of the room, and staff.
+	RoomAccess_ROOM_ACCESS_MEMBERS RoomAccess = 2
+)
+
+// Enum value maps for RoomAccess.
+var (
+	RoomAccess_name = map[int32]string{
+		0: "ROOM_ACCESS_UNSPECIFIED",
+		1: "ROOM_ACCESS_OPEN",
+		2: "ROOM_ACCESS_MEMBERS",
+	}
+	RoomAccess_value = map[string]int32{
+		"ROOM_ACCESS_UNSPECIFIED": 0,
+		"ROOM_ACCESS_OPEN":        1,
+		"ROOM_ACCESS_MEMBERS":     2,
+	}
+)
+
+func (x RoomAccess) Enum() *RoomAccess {
+	p := new(RoomAccess)
+	*p = x
+	return p
+}
+
+func (x RoomAccess) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RoomAccess) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[9].Descriptor()
+}
+
+func (RoomAccess) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[9]
+}
+
+func (x RoomAccess) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Which participants make rooms for members and look after them.
+type RoomMakers int32
+
+const (
+	RoomMakers_ROOM_MAKERS_UNSPECIFIED RoomMakers = 0
+	RoomMakers_ROOM_MAKERS_OFF         RoomMakers = 1
+	RoomMakers_ROOM_MAKERS_ANYONE      RoomMakers = 2
+	RoomMakers_ROOM_MAKERS_USERS       RoomMakers = 3
+	RoomMakers_ROOM_MAKERS_WRITERS     RoomMakers = 4
+)
+
+// Enum value maps for RoomMakers.
+var (
+	RoomMakers_name = map[int32]string{
+		0: "ROOM_MAKERS_UNSPECIFIED",
+		1: "ROOM_MAKERS_OFF",
+		2: "ROOM_MAKERS_ANYONE",
+		3: "ROOM_MAKERS_USERS",
+		4: "ROOM_MAKERS_WRITERS",
+	}
+	RoomMakers_value = map[string]int32{
+		"ROOM_MAKERS_UNSPECIFIED": 0,
+		"ROOM_MAKERS_OFF":         1,
+		"ROOM_MAKERS_ANYONE":      2,
+		"ROOM_MAKERS_USERS":       3,
+		"ROOM_MAKERS_WRITERS":     4,
+	}
+)
+
+func (x RoomMakers) Enum() *RoomMakers {
+	p := new(RoomMakers)
+	*p = x
+	return p
+}
+
+func (x RoomMakers) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RoomMakers) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[10].Descriptor()
+}
+
+func (RoomMakers) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[10]
+}
+
+func (x RoomMakers) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Who begins conversations.
+type DirectFrom int32
+
+const (
+	DirectFrom_DIRECT_FROM_UNSPECIFIED DirectFrom = 0
+	DirectFrom_DIRECT_FROM_OFF         DirectFrom = 1
+	DirectFrom_DIRECT_FROM_USERS       DirectFrom = 2
+	// Users, with whom they share a room for members.
+	DirectFrom_DIRECT_FROM_SHARED DirectFrom = 3
+	DirectFrom_DIRECT_FROM_STAFF  DirectFrom = 4
+)
+
+// Enum value maps for DirectFrom.
+var (
+	DirectFrom_name = map[int32]string{
+		0: "DIRECT_FROM_UNSPECIFIED",
+		1: "DIRECT_FROM_OFF",
+		2: "DIRECT_FROM_USERS",
+		3: "DIRECT_FROM_SHARED",
+		4: "DIRECT_FROM_STAFF",
+	}
+	DirectFrom_value = map[string]int32{
+		"DIRECT_FROM_UNSPECIFIED": 0,
+		"DIRECT_FROM_OFF":         1,
+		"DIRECT_FROM_USERS":       2,
+		"DIRECT_FROM_SHARED":      3,
+		"DIRECT_FROM_STAFF":       4,
+	}
+)
+
+func (x DirectFrom) Enum() *DirectFrom {
+	p := new(DirectFrom)
+	*p = x
+	return p
+}
+
+func (x DirectFrom) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DirectFrom) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[11].Descriptor()
+}
+
+func (DirectFrom) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[11]
+}
+
+func (x DirectFrom) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// What staff read of conversations.
+type DirectStaff int32
+
+const (
+	DirectStaff_DIRECT_STAFF_UNSPECIFIED DirectStaff = 0
+	// Messages with open reports and those around them.
+	DirectStaff_DIRECT_STAFF_REPORTED DirectStaff = 1
+	DirectStaff_DIRECT_STAFF_ALL      DirectStaff = 2
+)
+
+// Enum value maps for DirectStaff.
+var (
+	DirectStaff_name = map[int32]string{
+		0: "DIRECT_STAFF_UNSPECIFIED",
+		1: "DIRECT_STAFF_REPORTED",
+		2: "DIRECT_STAFF_ALL",
+	}
+	DirectStaff_value = map[string]int32{
+		"DIRECT_STAFF_UNSPECIFIED": 0,
+		"DIRECT_STAFF_REPORTED":    1,
+		"DIRECT_STAFF_ALL":         2,
+	}
+)
+
+func (x DirectStaff) Enum() *DirectStaff {
+	p := new(DirectStaff)
+	*p = x
+	return p
+}
+
+func (x DirectStaff) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DirectStaff) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[12].Descriptor()
+}
+
+func (DirectStaff) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[12]
+}
+
+func (x DirectStaff) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 // Board is one place a customer embeds: a comment section, a chat. Its `id`,
 // written as a UUID string, is the board id the SDK is handed.
 //
 // The settings are read by the message server through `DirectoryService`, which
 // caches them, so a change is felt there a moment later (docs/control.md).
 type Board struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Id          []byte                 `protobuf:"bytes,1,opt,name=id"`
-	xxx_hidden_Tenant      *Tenant                `protobuf:"bytes,2,opt,name=tenant"`
-	xxx_hidden_Alias       string                 `protobuf:"bytes,4,opt,name=alias"`
-	xxx_hidden_Name        string                 `protobuf:"bytes,5,opt,name=name"`
-	xxx_hidden_Desc        string                 `protobuf:"bytes,6,opt,name=desc"`
-	xxx_hidden_Preset      Preset                 `protobuf:"varint,8,opt,name=preset,enum=flux.Preset"`
-	xxx_hidden_Anonymity   Anonymity              `protobuf:"varint,9,opt,name=anonymity,enum=flux.Anonymity"`
-	xxx_hidden_PublicRead  bool                   `protobuf:"varint,10,opt,name=public_read,json=publicRead"`
-	xxx_hidden_Write       Who                    `protobuf:"varint,11,opt,name=write,enum=flux.Who"`
-	xxx_hidden_React       Who                    `protobuf:"varint,12,opt,name=react,enum=flux.Who"`
-	xxx_hidden_Origins     *Origins               `protobuf:"bytes,16,opt,name=origins"`
-	xxx_hidden_Retention   *Retention             `protobuf:"bytes,17,opt,name=retention"`
-	xxx_hidden_Features    *Features              `protobuf:"bytes,18,opt,name=features"`
-	xxx_hidden_Limits      *Limits                `protobuf:"bytes,19,opt,name=limits"`
-	xxx_hidden_Moderation  *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
-	xxx_hidden_Files       *Files                 `protobuf:"bytes,21,opt,name=files"`
-	xxx_hidden_DateUpdated *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=date_updated,json=dateUpdated"`
-	xxx_hidden_DateErased  *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=date_erased,json=dateErased"`
-	xxx_hidden_DateCreated *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id            []byte                 `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Tenant        *Tenant                `protobuf:"bytes,2,opt,name=tenant"`
+	xxx_hidden_Alias         string                 `protobuf:"bytes,4,opt,name=alias"`
+	xxx_hidden_Name          string                 `protobuf:"bytes,5,opt,name=name"`
+	xxx_hidden_Desc          string                 `protobuf:"bytes,6,opt,name=desc"`
+	xxx_hidden_Preset        Preset                 `protobuf:"varint,8,opt,name=preset,enum=flux.Preset"`
+	xxx_hidden_Anonymity     Anonymity              `protobuf:"varint,9,opt,name=anonymity,enum=flux.Anonymity"`
+	xxx_hidden_PublicRead    bool                   `protobuf:"varint,10,opt,name=public_read,json=publicRead"`
+	xxx_hidden_Write         Who                    `protobuf:"varint,11,opt,name=write,enum=flux.Who"`
+	xxx_hidden_React         Who                    `protobuf:"varint,12,opt,name=react,enum=flux.Who"`
+	xxx_hidden_Origins       *Origins               `protobuf:"bytes,16,opt,name=origins"`
+	xxx_hidden_Retention     *Retention             `protobuf:"bytes,17,opt,name=retention"`
+	xxx_hidden_Features      *Features              `protobuf:"bytes,18,opt,name=features"`
+	xxx_hidden_Limits        *Limits                `protobuf:"bytes,19,opt,name=limits"`
+	xxx_hidden_Moderation    *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
+	xxx_hidden_Files         *Files                 `protobuf:"bytes,21,opt,name=files"`
+	xxx_hidden_Notifications *Notifications         `protobuf:"bytes,22,opt,name=notifications"`
+	xxx_hidden_Content       *Content               `protobuf:"bytes,23,opt,name=content"`
+	xxx_hidden_MemberRooms   *MemberRooms           `protobuf:"bytes,24,opt,name=member_rooms,json=memberRooms"`
+	xxx_hidden_Direct        *Direct                `protobuf:"bytes,25,opt,name=direct"`
+	xxx_hidden_DateUpdated   *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=date_updated,json=dateUpdated"`
+	xxx_hidden_DateErased    *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=date_erased,json=dateErased"`
+	xxx_hidden_DateCreated   *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *Board) Reset() {
@@ -436,6 +833,34 @@ func (x *Board) GetFiles() *Files {
 	return nil
 }
 
+func (x *Board) GetNotifications() *Notifications {
+	if x != nil {
+		return x.xxx_hidden_Notifications
+	}
+	return nil
+}
+
+func (x *Board) GetContent() *Content {
+	if x != nil {
+		return x.xxx_hidden_Content
+	}
+	return nil
+}
+
+func (x *Board) GetMemberRooms() *MemberRooms {
+	if x != nil {
+		return x.xxx_hidden_MemberRooms
+	}
+	return nil
+}
+
+func (x *Board) GetDirect() *Direct {
+	if x != nil {
+		return x.xxx_hidden_Direct
+	}
+	return nil
+}
+
 func (x *Board) GetDateUpdated() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_DateUpdated
@@ -524,6 +949,22 @@ func (x *Board) SetFiles(v *Files) {
 	x.xxx_hidden_Files = v
 }
 
+func (x *Board) SetNotifications(v *Notifications) {
+	x.xxx_hidden_Notifications = v
+}
+
+func (x *Board) SetContent(v *Content) {
+	x.xxx_hidden_Content = v
+}
+
+func (x *Board) SetMemberRooms(v *MemberRooms) {
+	x.xxx_hidden_MemberRooms = v
+}
+
+func (x *Board) SetDirect(v *Direct) {
+	x.xxx_hidden_Direct = v
+}
+
 func (x *Board) SetDateUpdated(v *timestamppb.Timestamp) {
 	x.xxx_hidden_DateUpdated = v
 }
@@ -585,6 +1026,34 @@ func (x *Board) HasFiles() bool {
 	return x.xxx_hidden_Files != nil
 }
 
+func (x *Board) HasNotifications() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Notifications != nil
+}
+
+func (x *Board) HasContent() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Content != nil
+}
+
+func (x *Board) HasMemberRooms() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_MemberRooms != nil
+}
+
+func (x *Board) HasDirect() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Direct != nil
+}
+
 func (x *Board) HasDateUpdated() bool {
 	if x == nil {
 		return false
@@ -632,6 +1101,22 @@ func (x *Board) ClearModeration() {
 
 func (x *Board) ClearFiles() {
 	x.xxx_hidden_Files = nil
+}
+
+func (x *Board) ClearNotifications() {
+	x.xxx_hidden_Notifications = nil
+}
+
+func (x *Board) ClearContent() {
+	x.xxx_hidden_Content = nil
+}
+
+func (x *Board) ClearMemberRooms() {
+	x.xxx_hidden_MemberRooms = nil
+}
+
+func (x *Board) ClearDirect() {
+	x.xxx_hidden_Direct = nil
 }
 
 func (x *Board) ClearDateUpdated() {
@@ -684,7 +1169,16 @@ type Board_builder struct {
 	Moderation *Moderation
 	// What messages may carry, where `features.files` is on. Replaced whole by an
 	// Update that names it.
-	Files       *Files
+	Files *Files
+	// How participants are told of what they miss, where `features.notifications` is on.
+	// Replaced whole by an Update that names it.
+	Notifications *Notifications
+	// What messages may have in them. Replaced whole by an Update that names it.
+	Content *Content
+	// Rooms that only their members read. Replaced whole by an Update that names it.
+	MemberRooms *MemberRooms
+	// Conversations between a few participants. Replaced whole by an Update that names it.
+	Direct      *Direct
 	DateUpdated *timestamppb.Timestamp
 	DateErased  *timestamppb.Timestamp
 	DateCreated *timestamppb.Timestamp
@@ -710,6 +1204,10 @@ func (b0 Board_builder) Build() *Board {
 	x.xxx_hidden_Limits = b.Limits
 	x.xxx_hidden_Moderation = b.Moderation
 	x.xxx_hidden_Files = b.Files
+	x.xxx_hidden_Notifications = b.Notifications
+	x.xxx_hidden_Content = b.Content
+	x.xxx_hidden_MemberRooms = b.MemberRooms
+	x.xxx_hidden_Direct = b.Direct
 	x.xxx_hidden_DateUpdated = b.DateUpdated
 	x.xxx_hidden_DateErased = b.DateErased
 	x.xxx_hidden_DateCreated = b.DateCreated
@@ -861,16 +1359,17 @@ func (b0 Retention_builder) Build() *Retention {
 }
 
 type Features struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Typing      bool                   `protobuf:"varint,1,opt,name=typing"`
-	xxx_hidden_Presence    bool                   `protobuf:"varint,2,opt,name=presence"`
-	xxx_hidden_RoomList    bool                   `protobuf:"varint,3,opt,name=room_list,json=roomList"`
-	xxx_hidden_Files       bool                   `protobuf:"varint,4,opt,name=files"`
-	xxx_hidden_Search      bool                   `protobuf:"varint,5,opt,name=search"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Typing        bool                   `protobuf:"varint,1,opt,name=typing"`
+	xxx_hidden_Presence      bool                   `protobuf:"varint,2,opt,name=presence"`
+	xxx_hidden_RoomList      bool                   `protobuf:"varint,3,opt,name=room_list,json=roomList"`
+	xxx_hidden_Files         bool                   `protobuf:"varint,4,opt,name=files"`
+	xxx_hidden_Search        bool                   `protobuf:"varint,5,opt,name=search"`
+	xxx_hidden_Notifications bool                   `protobuf:"varint,6,opt,name=notifications"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *Features) Reset() {
@@ -933,14 +1432,21 @@ func (x *Features) GetSearch() bool {
 	return false
 }
 
+func (x *Features) GetNotifications() bool {
+	if x != nil {
+		return x.xxx_hidden_Notifications
+	}
+	return false
+}
+
 func (x *Features) SetTyping(v bool) {
 	x.xxx_hidden_Typing = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
 func (x *Features) SetPresence(v bool) {
 	x.xxx_hidden_Presence = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
 func (x *Features) SetRoomList(v bool) {
@@ -953,6 +1459,10 @@ func (x *Features) SetFiles(v bool) {
 
 func (x *Features) SetSearch(v bool) {
 	x.xxx_hidden_Search = v
+}
+
+func (x *Features) SetNotifications(v bool) {
+	x.xxx_hidden_Notifications = v
 }
 
 func (x *Features) HasTyping() bool {
@@ -993,6 +1503,9 @@ type Features_builder struct {
 	// Whether whoever reads the board may search it (docs/search.md). About doubles
 	// what a message takes on disk. Off when nobody said.
 	Search bool
+	// Whether participants can be told of what they miss, by push messages and webhooks
+	// (docs/notifications.md). Off when nobody said.
+	Notifications bool
 }
 
 func (b0 Features_builder) Build() *Features {
@@ -1000,16 +1513,17 @@ func (b0 Features_builder) Build() *Features {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Typing != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
 		x.xxx_hidden_Typing = *b.Typing
 	}
 	if b.Presence != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_Presence = *b.Presence
 	}
 	x.xxx_hidden_RoomList = b.RoomList
 	x.xxx_hidden_Files = b.Files
 	x.xxx_hidden_Search = b.Search
+	x.xxx_hidden_Notifications = b.Notifications
 	return m0
 }
 
@@ -1317,11 +1831,508 @@ func (b0 Files_builder) Build() *Files {
 	return m0
 }
 
+// Notifications are what docs/notifications.md says of a board. What is left out of it
+// is filled in.
+type Notifications struct {
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Level         NotifyLevel            `protobuf:"varint,1,opt,name=level,enum=flux.NotifyLevel"`
+	xxx_hidden_AutoFollow    bool                   `protobuf:"varint,2,opt,name=auto_follow,json=autoFollow"`
+	xxx_hidden_WindowSeconds uint32                 `protobuf:"varint,3,opt,name=window_seconds,json=windowSeconds"`
+	xxx_hidden_PauseSeconds  uint32                 `protobuf:"varint,4,opt,name=pause_seconds,json=pauseSeconds"`
+	xxx_hidden_Daily         uint32                 `protobuf:"varint,5,opt,name=daily"`
+	xxx_hidden_Snippet       bool                   `protobuf:"varint,6,opt,name=snippet"`
+	xxx_hidden_DigestHour    uint32                 `protobuf:"varint,7,opt,name=digest_hour,json=digestHour"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *Notifications) Reset() {
+	*x = Notifications{}
+	mi := &file_app_board_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Notifications) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Notifications) ProtoMessage() {}
+
+func (x *Notifications) ProtoReflect() protoreflect.Message {
+	mi := &file_app_board_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Notifications) GetLevel() NotifyLevel {
+	if x != nil {
+		return x.xxx_hidden_Level
+	}
+	return NotifyLevel_NOTIFY_LEVEL_UNSPECIFIED
+}
+
+func (x *Notifications) GetAutoFollow() bool {
+	if x != nil {
+		return x.xxx_hidden_AutoFollow
+	}
+	return false
+}
+
+func (x *Notifications) GetWindowSeconds() uint32 {
+	if x != nil {
+		return x.xxx_hidden_WindowSeconds
+	}
+	return 0
+}
+
+func (x *Notifications) GetPauseSeconds() uint32 {
+	if x != nil {
+		return x.xxx_hidden_PauseSeconds
+	}
+	return 0
+}
+
+func (x *Notifications) GetDaily() uint32 {
+	if x != nil {
+		return x.xxx_hidden_Daily
+	}
+	return 0
+}
+
+func (x *Notifications) GetSnippet() bool {
+	if x != nil {
+		return x.xxx_hidden_Snippet
+	}
+	return false
+}
+
+func (x *Notifications) GetDigestHour() uint32 {
+	if x != nil {
+		return x.xxx_hidden_DigestHour
+	}
+	return 0
+}
+
+func (x *Notifications) SetLevel(v NotifyLevel) {
+	x.xxx_hidden_Level = v
+}
+
+func (x *Notifications) SetAutoFollow(v bool) {
+	x.xxx_hidden_AutoFollow = v
+}
+
+func (x *Notifications) SetWindowSeconds(v uint32) {
+	x.xxx_hidden_WindowSeconds = v
+}
+
+func (x *Notifications) SetPauseSeconds(v uint32) {
+	x.xxx_hidden_PauseSeconds = v
+}
+
+func (x *Notifications) SetDaily(v uint32) {
+	x.xxx_hidden_Daily = v
+}
+
+func (x *Notifications) SetSnippet(v bool) {
+	x.xxx_hidden_Snippet = v
+}
+
+func (x *Notifications) SetDigestHour(v uint32) {
+	x.xxx_hidden_DigestHour = v
+}
+
+type Notifications_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Unsaid is stored as `NOTIFY_LEVEL_ALL`.
+	Level NotifyLevel
+	// Whether who writes in a room follows it.
+	AutoFollow bool
+	// From the first message to the notification, an hour at most. 0 is stored as 60.
+	WindowSeconds uint32
+	// Between two notifications of a room that is not read, a day at most. 0 is stored
+	// as 600.
+	PauseSeconds uint32
+	// For each participant, in a day of UTC, 1000 at most. 0 is stored as 20.
+	Daily uint32
+	// Whether push messages have the sender and the beginning of the text.
+	Snippet bool
+	// The hour of UTC when the digests of a day are made, 0 to 23.
+	DigestHour uint32
+}
+
+func (b0 Notifications_builder) Build() *Notifications {
+	m0 := &Notifications{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Level = b.Level
+	x.xxx_hidden_AutoFollow = b.AutoFollow
+	x.xxx_hidden_WindowSeconds = b.WindowSeconds
+	x.xxx_hidden_PauseSeconds = b.PauseSeconds
+	x.xxx_hidden_Daily = b.Daily
+	x.xxx_hidden_Snippet = b.Snippet
+	x.xxx_hidden_DigestHour = b.DigestHour
+	return m0
+}
+
+// Content is what docs/content.md says of a board. What is left out of it is filled in.
+type Content struct {
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Format        BodyFormat             `protobuf:"varint,1,opt,name=format,enum=flux.BodyFormat"`
+	xxx_hidden_Images        bool                   `protobuf:"varint,2,opt,name=images"`
+	xxx_hidden_Previews      uint32                 `protobuf:"varint,3,opt,name=previews"`
+	xxx_hidden_PreviewImages PreviewImages          `protobuf:"varint,4,opt,name=preview_images,json=previewImages,enum=flux.PreviewImages"`
+	xxx_hidden_Polls         Pollers                `protobuf:"varint,5,opt,name=polls,enum=flux.Pollers"`
+	xxx_hidden_Vote          Who                    `protobuf:"varint,6,opt,name=vote,enum=flux.Who"`
+	xxx_hidden_Reactions     []string               `protobuf:"bytes,7,rep,name=reactions"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *Content) Reset() {
+	*x = Content{}
+	mi := &file_app_board_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Content) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Content) ProtoMessage() {}
+
+func (x *Content) ProtoReflect() protoreflect.Message {
+	mi := &file_app_board_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Content) GetFormat() BodyFormat {
+	if x != nil {
+		return x.xxx_hidden_Format
+	}
+	return BodyFormat_BODY_FORMAT_UNSPECIFIED
+}
+
+func (x *Content) GetImages() bool {
+	if x != nil {
+		return x.xxx_hidden_Images
+	}
+	return false
+}
+
+func (x *Content) GetPreviews() uint32 {
+	if x != nil {
+		return x.xxx_hidden_Previews
+	}
+	return 0
+}
+
+func (x *Content) GetPreviewImages() PreviewImages {
+	if x != nil {
+		return x.xxx_hidden_PreviewImages
+	}
+	return PreviewImages_PREVIEW_IMAGES_UNSPECIFIED
+}
+
+func (x *Content) GetPolls() Pollers {
+	if x != nil {
+		return x.xxx_hidden_Polls
+	}
+	return Pollers_POLLERS_UNSPECIFIED
+}
+
+func (x *Content) GetVote() Who {
+	if x != nil {
+		return x.xxx_hidden_Vote
+	}
+	return Who_WHO_UNSPECIFIED
+}
+
+func (x *Content) GetReactions() []string {
+	if x != nil {
+		return x.xxx_hidden_Reactions
+	}
+	return nil
+}
+
+func (x *Content) SetFormat(v BodyFormat) {
+	x.xxx_hidden_Format = v
+}
+
+func (x *Content) SetImages(v bool) {
+	x.xxx_hidden_Images = v
+}
+
+func (x *Content) SetPreviews(v uint32) {
+	x.xxx_hidden_Previews = v
+}
+
+func (x *Content) SetPreviewImages(v PreviewImages) {
+	x.xxx_hidden_PreviewImages = v
+}
+
+func (x *Content) SetPolls(v Pollers) {
+	x.xxx_hidden_Polls = v
+}
+
+func (x *Content) SetVote(v Who) {
+	x.xxx_hidden_Vote = v
+}
+
+func (x *Content) SetReactions(v []string) {
+	x.xxx_hidden_Reactions = v
+}
+
+type Content_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Unsaid is stored as `BODY_FORMAT_PLAIN`.
+	Format BodyFormat
+	// Whether markdown shows images by their URL.
+	Images bool
+	// How many links of a message flux looks at, 5 at most. 0 is none.
+	Previews uint32
+	// Unsaid is stored as `PREVIEW_IMAGES_LINK`.
+	PreviewImages PreviewImages
+	// Unsaid is stored as `POLLERS_OFF`.
+	Polls Pollers
+	// Who may vote, of those who may react. Unsaid is stored as `WHO_USERS`: with
+	// `WHO_ANYONE` whoever makes up a visitor has another vote.
+	Vote Who
+	// The only keys that may be reacted with, 100 at most of 64 bytes, and `:*:` for all
+	// emoji of the board. Empty is any.
+	Reactions []string
+}
+
+func (b0 Content_builder) Build() *Content {
+	m0 := &Content{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Format = b.Format
+	x.xxx_hidden_Images = b.Images
+	x.xxx_hidden_Previews = b.Previews
+	x.xxx_hidden_PreviewImages = b.PreviewImages
+	x.xxx_hidden_Polls = b.Polls
+	x.xxx_hidden_Vote = b.Vote
+	x.xxx_hidden_Reactions = b.Reactions
+	return m0
+}
+
+// MemberRooms is what docs/private-rooms.md says of a board. What is left out of it is
+// filled in.
+type MemberRooms struct {
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Access RoomAccess             `protobuf:"varint,1,opt,name=access,enum=flux.RoomAccess"`
+	xxx_hidden_Create RoomMakers             `protobuf:"varint,2,opt,name=create,enum=flux.RoomMakers"`
+	xxx_hidden_Max    uint32                 `protobuf:"varint,3,opt,name=max"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *MemberRooms) Reset() {
+	*x = MemberRooms{}
+	mi := &file_app_board_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MemberRooms) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MemberRooms) ProtoMessage() {}
+
+func (x *MemberRooms) ProtoReflect() protoreflect.Message {
+	mi := &file_app_board_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *MemberRooms) GetAccess() RoomAccess {
+	if x != nil {
+		return x.xxx_hidden_Access
+	}
+	return RoomAccess_ROOM_ACCESS_UNSPECIFIED
+}
+
+func (x *MemberRooms) GetCreate() RoomMakers {
+	if x != nil {
+		return x.xxx_hidden_Create
+	}
+	return RoomMakers_ROOM_MAKERS_UNSPECIFIED
+}
+
+func (x *MemberRooms) GetMax() uint32 {
+	if x != nil {
+		return x.xxx_hidden_Max
+	}
+	return 0
+}
+
+func (x *MemberRooms) SetAccess(v RoomAccess) {
+	x.xxx_hidden_Access = v
+}
+
+func (x *MemberRooms) SetCreate(v RoomMakers) {
+	x.xxx_hidden_Create = v
+}
+
+func (x *MemberRooms) SetMax(v uint32) {
+	x.xxx_hidden_Max = v
+}
+
+type MemberRooms_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Of rooms that do not say. Unsaid is stored as `ROOM_ACCESS_OPEN`.
+	Access RoomAccess
+	// Unsaid is stored as `ROOM_MAKERS_OFF`.
+	Create RoomMakers
+	// How many one participant owns, 10000 at most. 0 is stored as 20.
+	Max uint32
+}
+
+func (b0 MemberRooms_builder) Build() *MemberRooms {
+	m0 := &MemberRooms{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Access = b.Access
+	x.xxx_hidden_Create = b.Create
+	x.xxx_hidden_Max = b.Max
+	return m0
+}
+
+// Direct is of the conversations of a board. What is left out of it is filled in. They are
+// not end-to-end encrypted, whatever is set here.
+type Direct struct {
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_From      DirectFrom             `protobuf:"varint,1,opt,name=from,enum=flux.DirectFrom"`
+	xxx_hidden_Anonymous bool                   `protobuf:"varint,2,opt,name=anonymous"`
+	xxx_hidden_MaxPeople uint32                 `protobuf:"varint,3,opt,name=max_people,json=maxPeople"`
+	xxx_hidden_Staff     DirectStaff            `protobuf:"varint,4,opt,name=staff,enum=flux.DirectStaff"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *Direct) Reset() {
+	*x = Direct{}
+	mi := &file_app_board_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Direct) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Direct) ProtoMessage() {}
+
+func (x *Direct) ProtoReflect() protoreflect.Message {
+	mi := &file_app_board_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Direct) GetFrom() DirectFrom {
+	if x != nil {
+		return x.xxx_hidden_From
+	}
+	return DirectFrom_DIRECT_FROM_UNSPECIFIED
+}
+
+func (x *Direct) GetAnonymous() bool {
+	if x != nil {
+		return x.xxx_hidden_Anonymous
+	}
+	return false
+}
+
+func (x *Direct) GetMaxPeople() uint32 {
+	if x != nil {
+		return x.xxx_hidden_MaxPeople
+	}
+	return 0
+}
+
+func (x *Direct) GetStaff() DirectStaff {
+	if x != nil {
+		return x.xxx_hidden_Staff
+	}
+	return DirectStaff_DIRECT_STAFF_UNSPECIFIED
+}
+
+func (x *Direct) SetFrom(v DirectFrom) {
+	x.xxx_hidden_From = v
+}
+
+func (x *Direct) SetAnonymous(v bool) {
+	x.xxx_hidden_Anonymous = v
+}
+
+func (x *Direct) SetMaxPeople(v uint32) {
+	x.xxx_hidden_MaxPeople = v
+}
+
+func (x *Direct) SetStaff(v DirectStaff) {
+	x.xxx_hidden_Staff = v
+}
+
+type Direct_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Unsaid is stored as `DIRECT_FROM_OFF`.
+	From DirectFrom
+	// Whether participants that the site did not vouch for take part.
+	Anonymous bool
+	// In one conversation, 2 to 20. 0 is stored as 8.
+	MaxPeople uint32
+	// Unsaid is stored as `DIRECT_STAFF_REPORTED`.
+	Staff DirectStaff
+}
+
+func (b0 Direct_builder) Build() *Direct {
+	m0 := &Direct{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_From = b.From
+	x.xxx_hidden_Anonymous = b.Anonymous
+	x.xxx_hidden_MaxPeople = b.MaxPeople
+	x.xxx_hidden_Staff = b.Staff
+	return m0
+}
+
 var File_app_board_proto protoreflect.FileDescriptor
 
 const file_app_board_proto_rawDesc = "" +
 	"\n" +
-	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xea\a\n" +
+	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xaa\t\n" +
 	"\x05Board\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\fB\v\xea\x82\x16\a\x10@(\x01\x82\x01\x00R\x02id\x12,\n" +
 	"\x06tenant\x18\x02 \x01(\v2\f.flux.TenantB\x06\xf2\x82\x16\x02@\x01R\x06tenant\x12\x14\n" +
@@ -1342,7 +2353,11 @@ const file_app_board_proto_rawDesc = "" +
 	"\n" +
 	"moderation\x18\x14 \x01(\v2\x10.flux.ModerationR\n" +
 	"moderation\x12!\n" +
-	"\x05files\x18\x15 \x01(\v2\v.flux.FilesR\x05files\x12F\n" +
+	"\x05files\x18\x15 \x01(\v2\v.flux.FilesR\x05files\x129\n" +
+	"\rnotifications\x18\x16 \x01(\v2\x13.flux.NotificationsR\rnotifications\x12'\n" +
+	"\acontent\x18\x17 \x01(\v2\r.flux.ContentR\acontent\x124\n" +
+	"\fmember_rooms\x18\x18 \x01(\v2\x11.flux.MemberRoomsR\vmemberRooms\x12$\n" +
+	"\x06direct\x18\x19 \x01(\v2\f.flux.DirectR\x06direct\x12F\n" +
 	"\fdate_updated\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x8a\x01\x00R\vdateUpdated\x12D\n" +
 	"\vdate_erased\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x92\x01\x00R\n" +
 	"dateErased\x12H\n" +
@@ -1370,13 +2385,14 @@ const file_app_board_proto_rawDesc = "" +
 	"\x0fmax_age_seconds\x18\x01 \x01(\rR\rmaxAgeSeconds\x12\x1d\n" +
 	"\n" +
 	"max_events\x18\x02 \x01(\rR\tmaxEvents\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"\x97\x01\n" +
+	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"\xbd\x01\n" +
 	"\bFeatures\x12\x1d\n" +
 	"\x06typing\x18\x01 \x01(\bB\x05\xaa\x01\x02\b\x01R\x06typing\x12!\n" +
 	"\bpresence\x18\x02 \x01(\bB\x05\xaa\x01\x02\b\x01R\bpresence\x12\x1b\n" +
 	"\troom_list\x18\x03 \x01(\bR\broomList\x12\x14\n" +
 	"\x05files\x18\x04 \x01(\bR\x05files\x12\x16\n" +
-	"\x06search\x18\x05 \x01(\bR\x06search\">\n" +
+	"\x06search\x18\x05 \x01(\bR\x06search\x12$\n" +
+	"\rnotifications\x18\x06 \x01(\bR\rnotifications\">\n" +
 	"\x06Limits\x12 \n" +
 	"\vparticipant\x18\x01 \x01(\tR\vparticipant\x12\x12\n" +
 	"\x04room\x18\x02 \x01(\tR\x04room\"\xb5\x01\n" +
@@ -1392,7 +2408,35 @@ const file_app_board_proto_rawDesc = "" +
 	"\tmax_bytes\x18\x01 \x01(\x03R\bmaxBytes\x12\x1b\n" +
 	"\tmax_count\x18\x02 \x01(\rR\bmaxCount\x12\x14\n" +
 	"\x05types\x18\x03 \x03(\tR\x05types\x12!\n" +
-	"\x06upload\x18\x04 \x01(\x0e2\t.flux.WhoR\x06upload*F\n" +
+	"\x06upload\x18\x04 \x01(\x0e2\t.flux.WhoR\x06upload\"\xf6\x01\n" +
+	"\rNotifications\x12'\n" +
+	"\x05level\x18\x01 \x01(\x0e2\x11.flux.NotifyLevelR\x05level\x12\x1f\n" +
+	"\vauto_follow\x18\x02 \x01(\bR\n" +
+	"autoFollow\x12%\n" +
+	"\x0ewindow_seconds\x18\x03 \x01(\rR\rwindowSeconds\x12#\n" +
+	"\rpause_seconds\x18\x04 \x01(\rR\fpauseSeconds\x12\x14\n" +
+	"\x05daily\x18\x05 \x01(\rR\x05daily\x12\x18\n" +
+	"\asnippet\x18\x06 \x01(\bR\asnippet\x12\x1f\n" +
+	"\vdigest_hour\x18\a \x01(\rR\n" +
+	"digestHour\"\x85\x02\n" +
+	"\aContent\x12(\n" +
+	"\x06format\x18\x01 \x01(\x0e2\x10.flux.BodyFormatR\x06format\x12\x16\n" +
+	"\x06images\x18\x02 \x01(\bR\x06images\x12\x1a\n" +
+	"\bpreviews\x18\x03 \x01(\rR\bpreviews\x12:\n" +
+	"\x0epreview_images\x18\x04 \x01(\x0e2\x13.flux.PreviewImagesR\rpreviewImages\x12#\n" +
+	"\x05polls\x18\x05 \x01(\x0e2\r.flux.PollersR\x05polls\x12\x1d\n" +
+	"\x04vote\x18\x06 \x01(\x0e2\t.flux.WhoR\x04vote\x12\x1c\n" +
+	"\treactions\x18\a \x03(\tR\treactions\"s\n" +
+	"\vMemberRooms\x12(\n" +
+	"\x06access\x18\x01 \x01(\x0e2\x10.flux.RoomAccessR\x06access\x12(\n" +
+	"\x06create\x18\x02 \x01(\x0e2\x10.flux.RoomMakersR\x06create\x12\x10\n" +
+	"\x03max\x18\x03 \x01(\rR\x03max\"\x94\x01\n" +
+	"\x06Direct\x12$\n" +
+	"\x04from\x18\x01 \x01(\x0e2\x10.flux.DirectFromR\x04from\x12\x1c\n" +
+	"\tanonymous\x18\x02 \x01(\bR\tanonymous\x12\x1d\n" +
+	"\n" +
+	"max_people\x18\x03 \x01(\rR\tmaxPeople\x12'\n" +
+	"\x05staff\x18\x04 \x01(\x0e2\x11.flux.DirectStaffR\x05staff*F\n" +
 	"\x06Preset\x12\x16\n" +
 	"\x12PRESET_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fPRESET_COMMENTS\x10\x01\x12\x0f\n" +
@@ -1419,49 +2463,118 @@ const file_app_board_proto_rawDesc = "" +
 	"\x15REPORTERS_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10REPORTERS_ANYONE\x10\x01\x12\x13\n" +
 	"\x0fREPORTERS_USERS\x10\x02\x12\x11\n" +
-	"\rREPORTERS_OFF\x10\x03B'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
+	"\rREPORTERS_OFF\x10\x03*r\n" +
+	"\vNotifyLevel\x12\x1c\n" +
+	"\x18NOTIFY_LEVEL_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10NOTIFY_LEVEL_OFF\x10\x01\x12\x19\n" +
+	"\x15NOTIFY_LEVEL_MENTIONS\x10\x02\x12\x14\n" +
+	"\x10NOTIFY_LEVEL_ALL\x10\x03*Z\n" +
+	"\n" +
+	"BodyFormat\x12\x1b\n" +
+	"\x17BODY_FORMAT_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11BODY_FORMAT_PLAIN\x10\x01\x12\x18\n" +
+	"\x14BODY_FORMAT_MARKDOWN\x10\x02*{\n" +
+	"\rPreviewImages\x12\x1e\n" +
+	"\x1aPREVIEW_IMAGES_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13PREVIEW_IMAGES_LINK\x10\x01\x12\x18\n" +
+	"\x14PREVIEW_IMAGES_PROXY\x10\x02\x12\x17\n" +
+	"\x13PREVIEW_IMAGES_NONE\x10\x03*o\n" +
+	"\aPollers\x12\x17\n" +
+	"\x13POLLERS_UNSPECIFIED\x10\x00\x12\x0f\n" +
+	"\vPOLLERS_OFF\x10\x01\x12\x12\n" +
+	"\x0ePOLLERS_ANYONE\x10\x02\x12\x11\n" +
+	"\rPOLLERS_USERS\x10\x03\x12\x13\n" +
+	"\x0fPOLLERS_WRITERS\x10\x04*X\n" +
+	"\n" +
+	"RoomAccess\x12\x1b\n" +
+	"\x17ROOM_ACCESS_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10ROOM_ACCESS_OPEN\x10\x01\x12\x17\n" +
+	"\x13ROOM_ACCESS_MEMBERS\x10\x02*\x86\x01\n" +
+	"\n" +
+	"RoomMakers\x12\x1b\n" +
+	"\x17ROOM_MAKERS_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fROOM_MAKERS_OFF\x10\x01\x12\x16\n" +
+	"\x12ROOM_MAKERS_ANYONE\x10\x02\x12\x15\n" +
+	"\x11ROOM_MAKERS_USERS\x10\x03\x12\x17\n" +
+	"\x13ROOM_MAKERS_WRITERS\x10\x04*\x84\x01\n" +
+	"\n" +
+	"DirectFrom\x12\x1b\n" +
+	"\x17DIRECT_FROM_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fDIRECT_FROM_OFF\x10\x01\x12\x15\n" +
+	"\x11DIRECT_FROM_USERS\x10\x02\x12\x16\n" +
+	"\x12DIRECT_FROM_SHARED\x10\x03\x12\x15\n" +
+	"\x11DIRECT_FROM_STAFF\x10\x04*\\\n" +
+	"\vDirectStaff\x12\x1c\n" +
+	"\x18DIRECT_STAFF_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15DIRECT_STAFF_REPORTED\x10\x01\x12\x14\n" +
+	"\x10DIRECT_STAFF_ALL\x10\x02B'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
-var file_app_board_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_app_board_proto_enumTypes = make([]protoimpl.EnumInfo, 13)
+var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_app_board_proto_goTypes = []any{
 	(Preset)(0),                   // 0: flux.Preset
 	(Anonymity)(0),                // 1: flux.Anonymity
 	(Who)(0),                      // 2: flux.Who
 	(ModerationMode)(0),           // 3: flux.ModerationMode
 	(Reporters)(0),                // 4: flux.Reporters
-	(*Board)(nil),                 // 5: flux.Board
-	(*Origins)(nil),               // 6: flux.Origins
-	(*Retention)(nil),             // 7: flux.Retention
-	(*Features)(nil),              // 8: flux.Features
-	(*Limits)(nil),                // 9: flux.Limits
-	(*Moderation)(nil),            // 10: flux.Moderation
-	(*Files)(nil),                 // 11: flux.Files
-	(*Tenant)(nil),                // 12: flux.Tenant
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
+	(NotifyLevel)(0),              // 5: flux.NotifyLevel
+	(BodyFormat)(0),               // 6: flux.BodyFormat
+	(PreviewImages)(0),            // 7: flux.PreviewImages
+	(Pollers)(0),                  // 8: flux.Pollers
+	(RoomAccess)(0),               // 9: flux.RoomAccess
+	(RoomMakers)(0),               // 10: flux.RoomMakers
+	(DirectFrom)(0),               // 11: flux.DirectFrom
+	(DirectStaff)(0),              // 12: flux.DirectStaff
+	(*Board)(nil),                 // 13: flux.Board
+	(*Origins)(nil),               // 14: flux.Origins
+	(*Retention)(nil),             // 15: flux.Retention
+	(*Features)(nil),              // 16: flux.Features
+	(*Limits)(nil),                // 17: flux.Limits
+	(*Moderation)(nil),            // 18: flux.Moderation
+	(*Files)(nil),                 // 19: flux.Files
+	(*Notifications)(nil),         // 20: flux.Notifications
+	(*Content)(nil),               // 21: flux.Content
+	(*MemberRooms)(nil),           // 22: flux.MemberRooms
+	(*Direct)(nil),                // 23: flux.Direct
+	(*Tenant)(nil),                // 24: flux.Tenant
+	(*timestamppb.Timestamp)(nil), // 25: google.protobuf.Timestamp
 }
 var file_app_board_proto_depIdxs = []int32{
-	12, // 0: flux.Board.tenant:type_name -> flux.Tenant
+	24, // 0: flux.Board.tenant:type_name -> flux.Tenant
 	0,  // 1: flux.Board.preset:type_name -> flux.Preset
 	1,  // 2: flux.Board.anonymity:type_name -> flux.Anonymity
 	2,  // 3: flux.Board.write:type_name -> flux.Who
 	2,  // 4: flux.Board.react:type_name -> flux.Who
-	6,  // 5: flux.Board.origins:type_name -> flux.Origins
-	7,  // 6: flux.Board.retention:type_name -> flux.Retention
-	8,  // 7: flux.Board.features:type_name -> flux.Features
-	9,  // 8: flux.Board.limits:type_name -> flux.Limits
-	10, // 9: flux.Board.moderation:type_name -> flux.Moderation
-	11, // 10: flux.Board.files:type_name -> flux.Files
-	13, // 11: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
-	13, // 12: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
-	13, // 13: flux.Board.date_created:type_name -> google.protobuf.Timestamp
-	3,  // 14: flux.Moderation.mode:type_name -> flux.ModerationMode
-	4,  // 15: flux.Moderation.reports:type_name -> flux.Reporters
-	2,  // 16: flux.Files.upload:type_name -> flux.Who
-	17, // [17:17] is the sub-list for method output_type
-	17, // [17:17] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	14, // 5: flux.Board.origins:type_name -> flux.Origins
+	15, // 6: flux.Board.retention:type_name -> flux.Retention
+	16, // 7: flux.Board.features:type_name -> flux.Features
+	17, // 8: flux.Board.limits:type_name -> flux.Limits
+	18, // 9: flux.Board.moderation:type_name -> flux.Moderation
+	19, // 10: flux.Board.files:type_name -> flux.Files
+	20, // 11: flux.Board.notifications:type_name -> flux.Notifications
+	21, // 12: flux.Board.content:type_name -> flux.Content
+	22, // 13: flux.Board.member_rooms:type_name -> flux.MemberRooms
+	23, // 14: flux.Board.direct:type_name -> flux.Direct
+	25, // 15: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
+	25, // 16: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
+	25, // 17: flux.Board.date_created:type_name -> google.protobuf.Timestamp
+	3,  // 18: flux.Moderation.mode:type_name -> flux.ModerationMode
+	4,  // 19: flux.Moderation.reports:type_name -> flux.Reporters
+	2,  // 20: flux.Files.upload:type_name -> flux.Who
+	5,  // 21: flux.Notifications.level:type_name -> flux.NotifyLevel
+	6,  // 22: flux.Content.format:type_name -> flux.BodyFormat
+	7,  // 23: flux.Content.preview_images:type_name -> flux.PreviewImages
+	8,  // 24: flux.Content.polls:type_name -> flux.Pollers
+	2,  // 25: flux.Content.vote:type_name -> flux.Who
+	9,  // 26: flux.MemberRooms.access:type_name -> flux.RoomAccess
+	10, // 27: flux.MemberRooms.create:type_name -> flux.RoomMakers
+	11, // 28: flux.Direct.from:type_name -> flux.DirectFrom
+	12, // 29: flux.Direct.staff:type_name -> flux.DirectStaff
+	30, // [30:30] is the sub-list for method output_type
+	30, // [30:30] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_app_board_proto_init() }
@@ -1475,8 +2588,8 @@ func file_app_board_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_app_board_proto_rawDesc), len(file_app_board_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   7,
+			NumEnums:      13,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

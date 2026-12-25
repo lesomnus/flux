@@ -9,6 +9,7 @@ export default {
 	resolve: {
 		alias: [
 			{ find: '@lesomnus/flux-elements/static', replacement: at('../elements/src/static.ts') },
+			{ find: /^@lesomnus\/flux-content$/, replacement: at('../content/src/index.ts') },
 			{ find: /^@lesomnus\/flux$/, replacement: at('../core/src/index.ts') },
 		],
 	},

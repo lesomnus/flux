@@ -4,6 +4,7 @@ Formatting, previews of links, polls, emoji, messages of the site and messages t
 wire format is in the [protocol](protocol.md#richer-messages); here is what the settings of a
 board do, how to show it all, and what it costs. flux renders nothing: it stores what was sent,
 and `@lesomnus/flux-content` in [`sdk/packages/content`](../sdk/packages/content) makes HTML of it.
+The tags `<flux-comments>` and `<flux-chat>` show all of it, and [the SDK](../sdk/README.md#more-than-text) has calls and hooks.
 
 All of it is off until the board says otherwise, but for emoji, `silent`, `expires_in` and
 messages of the site, which nobody gets who does not ask. The settings are `content` of a board, in

@@ -13,18 +13,20 @@ import (
 
 // serverMetrics is what the protocol counts. docs/msg.md lists it.
 type serverMetrics struct {
-	requests *metrics.Counter
-	sends    *metrics.Counter
-	latency  *metrics.Histogram
-	pages    *metrics.Histogram
-	refused  *metrics.Counter
-	held     *metrics.Counter
-	decided  *metrics.Counter
-	reports  *metrics.Counter
-	filtered *metrics.Counter
-	posted   *metrics.Counter
-	polls    *metrics.Counter
-	hub      hubMetrics
+	requests  *metrics.Counter
+	sends     *metrics.Counter
+	latency   *metrics.Histogram
+	pages     *metrics.Histogram
+	refused   *metrics.Counter
+	held      *metrics.Counter
+	decided   *metrics.Counter
+	reports   *metrics.Counter
+	members   *metrics.Counter
+	outsiders *metrics.Counter
+	filtered  *metrics.Counter
+	posted    *metrics.Counter
+	polls     *metrics.Counter
+	hub       hubMetrics
 
 	searches   *metrics.Counter
 	searchTime *metrics.Histogram
@@ -35,6 +37,7 @@ type hubMetrics struct {
 	failed    *metrics.Counter
 	gaps      *metrics.Counter
 	byes      *metrics.Counter
+	evicted   *metrics.Counter
 }
 
 func newServerMetrics(r *metrics.Registry) *serverMetrics {
@@ -47,6 +50,8 @@ func newServerMetrics(r *metrics.Registry) *serverMetrics {
 		held:       r.Counter("flux_held_total", "Messages kept back for staff or hidden until they look, by cause.", "cause"),
 		decided:    r.Counter("flux_held_decided_total", "Messages that waited, by what became of them.", "result"),
 		reports:    r.Counter("flux_reports_total", "Reports made by participants."),
+		members:    r.Counter("flux_member_changes_total", "Changes of who is in member-only rooms: created, direct, joined, left, blocked or unblocked.", "change"),
+		outsiders:  r.Counter("flux_not_member_total", "Calls and frames refused since the room is for its members."),
 		filtered:   r.Counter("flux_filter_hits_total", "Sends that the blocklist of a board changed the fate of, by action.", "action"),
 		searches:   r.Counter("flux_searches_total", "Searches made: found, nothing, left when the client did not wait, or the code of the refusal.", "result"),
 		searchTime: r.Histogram("flux_search_seconds", "Time to search, of those that were not refused outright.", metrics.Latencies),
@@ -57,6 +62,7 @@ func newServerMetrics(r *metrics.Registry) *serverMetrics {
 			failed:    r.Counter("flux_bus_publish_failures_total", "Payloads that other servers may not have heard."),
 			gaps:      r.Counter("flux_bus_gaps_total", "Occasions on which this server may have missed payloads. Not how many payloads."),
 			byes:      r.Counter("flux_socket_byes_total", "Sockets the server closed, by code.", "code"),
+			evicted:   r.Counter("flux_subscriptions_ended_total", "Subscriptions ended since the participant is not in the room any more."),
 		},
 	}
 }

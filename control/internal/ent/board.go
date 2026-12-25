@@ -48,6 +48,14 @@ type Board struct {
 	Moderation *control.Moderation `json:"moderation,omitempty"`
 	// Files holds the value of the "files" field.
 	Files *control.Files `json:"files,omitempty"`
+	// Notifications holds the value of the "notifications" field.
+	Notifications *control.Notifications `json:"notifications,omitempty"`
+	// Content holds the value of the "content" field.
+	Content *control.Content `json:"content,omitempty"`
+	// MemberRooms holds the value of the "member_rooms" field.
+	MemberRooms *control.MemberRooms `json:"member_rooms,omitempty"`
+	// Direct holds the value of the "direct" field.
+	Direct *control.Direct `json:"direct,omitempty"`
 	// DateUpdated holds the value of the "date_updated" field.
 	DateUpdated time.Time `json:"date_updated,omitempty"`
 	// DateErased holds the value of the "date_erased" field.
@@ -109,6 +117,14 @@ func (*Board) scanValues(columns []string) ([]any, error) {
 			values[i] = entboard.ValueScanner.Moderation.ScanValue()
 		case entboard.FieldFiles:
 			values[i] = entboard.ValueScanner.Files.ScanValue()
+		case entboard.FieldNotifications:
+			values[i] = entboard.ValueScanner.Notifications.ScanValue()
+		case entboard.FieldContent:
+			values[i] = entboard.ValueScanner.Content.ScanValue()
+		case entboard.FieldMemberRooms:
+			values[i] = entboard.ValueScanner.MemberRooms.ScanValue()
+		case entboard.FieldDirect:
+			values[i] = entboard.ValueScanner.Direct.ScanValue()
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -213,6 +229,30 @@ func (_m *Board) assignValues(columns []string, values []any) error {
 				return err
 			} else {
 				_m.Files = value
+			}
+		case entboard.FieldNotifications:
+			if value, err := entboard.ValueScanner.Notifications.FromValue(values[i]); err != nil {
+				return err
+			} else {
+				_m.Notifications = value
+			}
+		case entboard.FieldContent:
+			if value, err := entboard.ValueScanner.Content.FromValue(values[i]); err != nil {
+				return err
+			} else {
+				_m.Content = value
+			}
+		case entboard.FieldMemberRooms:
+			if value, err := entboard.ValueScanner.MemberRooms.FromValue(values[i]); err != nil {
+				return err
+			} else {
+				_m.MemberRooms = value
+			}
+		case entboard.FieldDirect:
+			if value, err := entboard.ValueScanner.Direct.FromValue(values[i]); err != nil {
+				return err
+			} else {
+				_m.Direct = value
 			}
 		case entboard.FieldDateUpdated:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -321,6 +361,18 @@ func (_m *Board) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("files=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Files))
+	builder.WriteString(", ")
+	builder.WriteString("notifications=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Notifications))
+	builder.WriteString(", ")
+	builder.WriteString("content=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Content))
+	builder.WriteString(", ")
+	builder.WriteString("member_rooms=")
+	builder.WriteString(fmt.Sprintf("%v", _m.MemberRooms))
+	builder.WriteString(", ")
+	builder.WriteString("direct=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Direct))
 	builder.WriteString(", ")
 	builder.WriteString("date_updated=")
 	builder.WriteString(_m.DateUpdated.Format(time.ANSIC))

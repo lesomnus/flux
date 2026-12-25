@@ -1541,6 +1541,74 @@ func (m *BoardMutation) OldFiles(ctx context.Context) (v *control.Files, err err
 	return oldValue.Files, nil
 }
 
+// OldNotifications returns the old "notifications" field's value of the Board entity.
+// If the Board object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BoardMutation) OldNotifications(ctx context.Context) (v *control.Notifications, err error) {
+	if !m.Op().Is(OpUpdateOne) {
+		return v, errors.New("OldNotifications is only allowed on UpdateOne operations")
+	}
+	if _, exists := m.Id(); !exists || m.oldValue == nil {
+		return v, errors.New("OldNotifications requires an Id field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNotifications: %w", err)
+	}
+	return oldValue.Notifications, nil
+}
+
+// OldContent returns the old "content" field's value of the Board entity.
+// If the Board object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BoardMutation) OldContent(ctx context.Context) (v *control.Content, err error) {
+	if !m.Op().Is(OpUpdateOne) {
+		return v, errors.New("OldContent is only allowed on UpdateOne operations")
+	}
+	if _, exists := m.Id(); !exists || m.oldValue == nil {
+		return v, errors.New("OldContent requires an Id field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldContent: %w", err)
+	}
+	return oldValue.Content, nil
+}
+
+// OldMemberRooms returns the old "member_rooms" field's value of the Board entity.
+// If the Board object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BoardMutation) OldMemberRooms(ctx context.Context) (v *control.MemberRooms, err error) {
+	if !m.Op().Is(OpUpdateOne) {
+		return v, errors.New("OldMemberRooms is only allowed on UpdateOne operations")
+	}
+	if _, exists := m.Id(); !exists || m.oldValue == nil {
+		return v, errors.New("OldMemberRooms requires an Id field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMemberRooms: %w", err)
+	}
+	return oldValue.MemberRooms, nil
+}
+
+// OldDirect returns the old "direct" field's value of the Board entity.
+// If the Board object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BoardMutation) OldDirect(ctx context.Context) (v *control.Direct, err error) {
+	if !m.Op().Is(OpUpdateOne) {
+		return v, errors.New("OldDirect is only allowed on UpdateOne operations")
+	}
+	if _, exists := m.Id(); !exists || m.oldValue == nil {
+		return v, errors.New("OldDirect requires an Id field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDirect: %w", err)
+	}
+	return oldValue.Direct, nil
+}
+
 // OldDateUpdated returns the old "date_updated" field's value of the Board entity.
 // If the Board object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
@@ -1642,6 +1710,14 @@ func (m *BoardMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldModeration(ctx)
 	case entboard.FieldFiles:
 		return m.OldFiles(ctx)
+	case entboard.FieldNotifications:
+		return m.OldNotifications(ctx)
+	case entboard.FieldContent:
+		return m.OldContent(ctx)
+	case entboard.FieldMemberRooms:
+		return m.OldMemberRooms(ctx)
+	case entboard.FieldDirect:
+		return m.OldDirect(ctx)
 	case entboard.FieldDateUpdated:
 		return m.OldDateUpdated(ctx)
 	case entboard.FieldDateErased:

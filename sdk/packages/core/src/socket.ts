@@ -1,4 +1,5 @@
 import { asFluxError, FluxError, type WireError, wireError } from './errors.ts';
+import type { Membership } from './people.ts';
 import type { Sessions } from './session.ts';
 import { type Activity, isActive, type Store, Value } from './store.ts';
 import { decodeEvent, type FluxEvent, type Participant, type RoomChange, type WireDraft, type WireEvent } from './types.ts';
@@ -67,6 +68,8 @@ export interface PersonSink {
 	onMention(room: string, event: FluxEvent): void;
 	/** Staff changed what the participant may do in a room, or with null on the board. */
 	onStanding(room: string | null): void;
+	/** Somebody made it a member of a room or took it out, or gave it another role. */
+	onMembership(m: Membership): void;
 }
 
 type Frame = { op: string; [key: string]: unknown };
@@ -116,6 +119,8 @@ export class Connection {
 	#answer: ReturnType<typeof setTimeout> | undefined;
 	#renewal: ReturnType<typeof setTimeout> | undefined;
 	#lingering: ReturnType<typeof setTimeout> | undefined;
+	/** Rooms that are subscribed again after a while. */
+	readonly #later = new Set<ReturnType<typeof setTimeout>>();
 	#disposed = false;
 	readonly #activity: Store<Activity> | undefined;
 	readonly #deaf: (() => void) | undefined;
@@ -361,6 +366,21 @@ export class Connection {
 			case 'standing':
 				if (f['board'] === this.#board) this.#person.onStanding((f['room'] as string | null | undefined) ?? null);
 				return;
+			case 'membership':
+				if (f['board'] === this.#board) {
+					const role = (f['role'] as Membership['role'] | undefined) ?? null;
+					this.#person.onMembership({ room: String(f['room']), role, direct: f['direct'] === true });
+				}
+				return;
+			case 'unsub': {
+				// The room is for its members, and the visitor is none, or not any more.
+				const sink = this.#sink(f);
+				if (!sink) return;
+				this.#rooms.delete(String(f['room']));
+				sink.onError(wireError(f as WireError));
+				this.#linger();
+				return;
+			}
 			case 'err':
 				this.#refused(f['ref'], wireError(f as WireError));
 				return;
@@ -451,7 +471,11 @@ export class Connection {
 		if (p.reject) {
 			p.reject(error);
 		} else if (error.retryable) {
-			setTimeout(() => this.#sub(p.room), Math.max(error.retryAfter ?? 0, backoff(1, 1_000, 5_000)));
+			const timer = setTimeout(() => {
+				this.#later.delete(timer);
+				this.#sub(p.room);
+			}, Math.max(error.retryAfter ?? 0, backoff(1, 1_000, 5_000)));
+			this.#later.add(timer);
 		} else {
 			this.#rooms.get(p.room)?.onError(error);
 		}
@@ -539,6 +563,8 @@ export class Connection {
 		clearTimeout(this.#answer);
 		clearTimeout(this.#renewal);
 		clearInterval(this.#pinger);
+		for (const t of this.#later) clearTimeout(t); // all rooms are, with the next socket
+		this.#later.clear();
 		const ws = this.#ws;
 		const was = this.#ready;
 		this.#ws = null;

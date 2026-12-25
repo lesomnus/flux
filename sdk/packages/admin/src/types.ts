@@ -40,10 +40,56 @@ export interface AdminRoom {
 	readonly closed: boolean;
 	readonly moderation: Moderation | null;
 	/** What comes of the room's policy and the board's. */
-	readonly effective: { readonly write: Policy; readonly react: Policy; readonly moderation: Moderation };
+	readonly effective: { readonly write: Policy; readonly react: Policy; readonly moderation: Moderation; readonly access: RoomAccess };
+	/** Who gets to know anything of the room; null when it follows its board. */
+	readonly access: RoomAccess | null;
+	/** `since_join` when members read from where they joined. */
+	readonly history: History;
+	/** A name to show, `''` when it has none. */
+	readonly title: string;
+	/** For how many people a conversation was opened; null for a room that is none. */
+	readonly direct: number | null;
 	readonly createdAt: string;
 	/** Null when nothing was ever written. */
 	readonly lastActivity: string | null;
+}
+
+/** `open` for whoever reads the board, `members` for the members of the room and staff. */
+export type RoomAccess = 'open' | 'members';
+
+export type History = 'all' | 'since_join';
+
+/** Somebody in a room for members. */
+export interface RoomMember {
+	readonly id: string;
+	/** Null, as `name` is, for who was never here. */
+	readonly kind: 'user' | 'anon' | null;
+	readonly name: string | null;
+	readonly role: MemberRole;
+	readonly joinedAt: string;
+}
+
+export type MemberRole = 'member' | 'owner';
+
+/** Whom to add and to take out, 1000 at most together: participants by id, or users by the site's own. */
+export interface MemberChange {
+	add?: readonly (string | { readonly user: string })[];
+	remove?: readonly (string | { readonly user: string })[];
+	/** Of all in `add`. Without it those new are members, and the others keep theirs. */
+	role?: MemberRole;
+}
+
+/** The ids of the participants for whom something changed. */
+export interface MembersChanged {
+	readonly added: readonly string[];
+	readonly removed: readonly string[];
+}
+
+/** A conversation that was found or begun. */
+export interface Conversation {
+	readonly room: string;
+	readonly created: boolean;
+	readonly people: readonly RoomMember[];
 }
 
 /** What to change of a room. What is left out stays, and null goes back to the board's policy. */
@@ -52,6 +98,10 @@ export interface RoomPatch {
 	react?: Policy | null;
 	/** Which messages wait for staff. */
 	moderation?: Moderation | null;
+	/** Not of a conversation, as `history`. */
+	access?: RoomAccess | null;
+	history?: History;
+	title?: string;
 	closed?: boolean;
 }
 
@@ -112,6 +162,16 @@ export type ExportLine =
 	| { readonly kind: 'follow'; readonly board: string; readonly room: string; readonly following: boolean; readonly at: string }
 	/** A browser that push messages go to: only at whose service, since the address is a secret. */
 	| { readonly kind: 'push'; readonly board: string; readonly service: string; readonly at: string }
+	| {
+			readonly kind: 'member';
+			readonly board: string;
+			readonly room: string;
+			readonly participantId: string;
+			readonly role: MemberRole;
+			readonly joinedAt: string;
+	  }
+	/** Whom a participant blocks. */
+	| { readonly kind: 'block'; readonly participantId: string; readonly blockedId: string; readonly at: string }
 	| { readonly kind: 'end'; readonly lines: number };
 
 /** What a purge removed. */
@@ -129,7 +189,15 @@ export interface AdminEvent {
 	readonly type: string;
 	readonly ts: string;
 	/** `staff` is the sender of what staff redact. */
-	readonly sender: { readonly id: string; readonly kind: 'anon' | 'user' | 'staff'; readonly name: string };
+	readonly sender: {
+		/** `voter` is anybody who votes in a poll that is not named. */
+		readonly id: string;
+		/** `system` is the site itself, under a name that it chose. */
+		readonly kind: 'anon' | 'user' | 'staff' | 'system';
+		readonly name: string;
+		/** Of the site's own alone. */
+		readonly avatar?: string;
+	};
 	/** Null when redacted. */
 	readonly body: string | null;
 	readonly content: Json;
@@ -149,6 +217,71 @@ export interface AdminEvent {
 	readonly reactions: Readonly<Record<string, number>>;
 	readonly replyCount: number;
 	readonly score: number;
+	/** The poll that a message is the question of. */
+	readonly poll?: AdminPoll;
+	/** What a vote is for, from 0. Absent where not everybody may see the results yet. */
+	readonly options?: readonly number[];
+	/** What is behind the links of a message. All of it is text by strangers. */
+	readonly previews?: readonly LinkPreview[];
+	/** The mentioned were not told. */
+	readonly silent?: boolean;
+	/** When the server redacts it. */
+	readonly expiresAt?: string;
+}
+
+/** A poll; staff see its votes whoever else may. */
+export interface AdminPoll {
+	readonly options: readonly string[];
+	readonly multiple: boolean;
+	readonly named: boolean;
+	readonly results: 'always' | 'voted' | 'closed';
+	readonly closesAt: string | null;
+	readonly closed: boolean;
+	/** By option. */
+	readonly votes: readonly number[] | null;
+	readonly voters: number;
+}
+
+export interface LinkPreview {
+	readonly url: string;
+	readonly title: string;
+	readonly description?: string;
+	readonly siteName?: string;
+	readonly image?: { readonly url: string; readonly width?: number; readonly height?: number };
+}
+
+/** An image with a name, for reactions and texts: `:name:`. */
+export interface Emoji {
+	readonly name: string;
+	/** Absent from the list of a tenant. */
+	readonly url?: string;
+	readonly type: string;
+	readonly size: number;
+	readonly width: number;
+	readonly height: number;
+	/** Whether all boards of the tenant have it. */
+	readonly shared: boolean;
+	readonly createdBy?: string;
+	readonly createdAt: string;
+}
+
+/** A message in the name of the site. */
+export interface PostInput {
+	/** A UUID. The same is written once. */
+	id?: string;
+	body?: string;
+	content?: Json;
+	thread?: string;
+	replyTo?: string;
+	/** Tells nobody who is mentioned. */
+	silent?: boolean;
+	/** Seconds until the server redacts it, 10 to 366 days' worth. */
+	expiresIn?: number;
+	/** `false` keeps its links from being looked at. */
+	previews?: false;
+	poll?: { options: readonly string[]; multiple?: boolean; named?: boolean; results?: 'always' | 'voted' | 'closed'; closesIn?: number };
+	/** Who it is from: `system` when left out. `id` is 1 to 32 of `a-z`, `0-9`, `_` and `-`. */
+	as?: { id?: string; name?: string; avatar?: string };
 }
 
 /** An event and where it is. */
@@ -280,6 +413,93 @@ export interface TenantUsage extends Usage {
 	readonly boards: readonly (Totals & { readonly board: string })[];
 }
 
+/** What is counted for the analytics, of a UTC day or summed over some. */
+export interface Counts {
+	/** Replies among them, and those removed since. */
+	readonly messages: number;
+	readonly anonymousMessages: number;
+	readonly replies: number;
+	readonly reactions: number;
+	/** Among the messages. */
+	readonly polls: number;
+	/** As cast: one that is changed is two. */
+	readonly votes: number;
+	readonly files: number;
+	readonly fileBytes: number;
+	/** How many different users of the site wrote a message. */
+	readonly users: number;
+	/** How many different anonymous participants did. */
+	readonly anonymous: number;
+	/** Of `users`, those never seen before. */
+	readonly newUsers: number;
+	readonly newAnonymous: number;
+	/** Messages that began to wait for staff. */
+	readonly held: number;
+	readonly approved: number;
+	readonly rejected: number;
+	/** Reports that were made. */
+	readonly reported: number;
+	/** Messages whose reports staff set aside. */
+	readonly dismissed: number;
+	/** Messages removed by somebody else than who wrote them. */
+	readonly removed: number;
+	/** Messages removed by who wrote them, or at their request. */
+	readonly withdrawn: number;
+	/** The most sockets there were at the beginning of a minute. */
+	readonly peakSockets: number;
+}
+
+export interface AnalyticsDay extends Counts {
+	/** `YYYY-MM-DD` */
+	readonly day: string;
+}
+
+interface Counted {
+	readonly tenant?: string;
+	readonly board?: string;
+	readonly from: string;
+	readonly to: string;
+	/** Everything written before then is counted; null when nothing ever was. */
+	readonly asOf: string | null;
+}
+
+export interface Analytics extends Counted {
+	/** Days on which nothing was counted are left out. */
+	readonly days: readonly AnalyticsDay[];
+	/** The messages of all days: 7 days, Monday first, of 24 hours of UTC. */
+	readonly hours: readonly (readonly number[])[];
+}
+
+export interface BusyRoom {
+	readonly board: string;
+	readonly room: string;
+	readonly messages: number;
+	readonly reactions: number;
+}
+
+/** The rooms with the most messages, the first 50 of each day and board taken together. */
+export interface BusyRooms extends Counted {
+	readonly rooms: readonly BusyRoom[];
+}
+
+/** A user of the site. Anonymous participants are never listed. */
+export interface BusyWriter {
+	readonly participant: string;
+	/** The site's own id. */
+	readonly user: string;
+	readonly name: string;
+	readonly messages: number;
+}
+
+export interface BusyWriters extends Counted {
+	readonly writers: readonly BusyWriter[];
+}
+
+/** Tenants by how many messages they had. People are summed over the days. */
+export interface BusyTenants extends Counted {
+	readonly tenants: readonly (Counts & { readonly tenant: string })[];
+}
+
 /** A tenant that has rooms. */
 export interface TenantTotals extends Totals {
 	readonly tenant: string;
@@ -307,7 +527,10 @@ export type LogEntry =
 	| Logged<'import', { readonly events: number }>
 	| Logged<'delete_room', { readonly headSeq: number }>
 	| Logged<'redact' | 'reject' | 'dismiss', { readonly reason: string }>
-	| Logged<'pin' | 'unpin' | 'approve' | 'export' | 'erase', null>
+	| Logged<'set_members', { readonly add?: readonly string[]; readonly remove?: readonly string[]; readonly role?: MemberRole }>
+	| Logged<'open_direct', { readonly people: readonly string[] }>
+	| Logged<'read_direct' | 'pin' | 'unpin' | 'approve' | 'export' | 'erase' | 'post' | 'remove_previews' | 'close_poll', null>
+	| Logged<'set_emoji' | 'delete_emoji', { readonly name: string }>
 	| Logged<'add_filter', { readonly patterns: readonly string[]; readonly action: FilterAction }>
 	| Logged<'delete_filter', { readonly pattern: string }>
 	| Logged<'add_webhook', { readonly id: number; readonly url: string; readonly kinds: readonly WebhookKind[] }>
@@ -537,6 +760,12 @@ export interface ParticipantsQuery extends ListQuery {
 export interface UsageQuery extends CallOptions {
 	from?: string | Date;
 	to?: string | Date;
+}
+
+/** Days as of usage. */
+export interface TopQuery extends UsageQuery {
+	/** How many: 50 by default, 200 at most. */
+	limit?: number;
 }
 
 /** Who wrote something that is imported: a user by the site's own id, or somebody by any text that tells them apart. */

@@ -49,6 +49,22 @@ type (
 		Event    *Event    `json:"event"`
 		Original *original `json:"original,omitempty"`
 	}
+	exportMember struct {
+		Kind     string    `json:"kind"`
+		Board    string    `json:"board"`
+		Room     string    `json:"room"`
+		ID       string    `json:"participant_id"`
+		Role     string    `json:"role"`
+		JoinedAt time.Time `json:"joined_at"`
+
+		room int64
+	}
+	exportBlock struct {
+		Kind    string    `json:"kind"`
+		ID      string    `json:"participant_id"`
+		Blocked string    `json:"blocked_id"`
+		At      time.Time `json:"at"`
+	}
 	exportHeld struct {
 		Kind  string `json:"kind"`
 		Board string `json:"board"`
@@ -127,7 +143,7 @@ func scanStored(row pgx.CollectableRow, dest ...any) (storedEvent, error) {
 }
 
 func (x *exporter) event(v *storedEvent) any {
-	x.link(v.Board, v.Event)
+	x.link(v.Board, v.Room, v.Event)
 	return exportEvent{"event", v.Board, v.Room, v.Event, v.original}
 }
 
@@ -159,8 +175,8 @@ func (s *Store) eventsOf(ctx context.Context, tenant, participant string, reacti
 	})
 }
 
-// LinkFiles gives the files of an event of a board their URLs.
-type LinkFiles func(board string, e *Event)
+// LinkFiles gives the files of an event of a room their URLs.
+type LinkFiles func(board, room string, e *Event)
 
 // exporter writes the lines of one export.
 type exporter struct {
@@ -174,7 +190,7 @@ type exporter struct {
 func (s *Store) exporter(w io.Writer, link LinkFiles, tenant, participant string) (*exporter, error) {
 	x := &exporter{s: s, tenant: tenant, enc: json.NewEncoder(w), link: link}
 	if link == nil {
-		x.link = func(string, *Event) {}
+		x.link = func(string, string, *Event) {}
 	}
 	x.enc.SetEscapeHTML(false)
 	return x, x.put(exportHead{"export", tenant, participant, time.Now().UTC()})
@@ -253,6 +269,25 @@ func (x *exporter) people(ctx context.Context, participant string) error {
 	if err != nil {
 		return err
 	}
+	err = export(x, func(last *exportBlock) ([]exportBlock, error) {
+		if last == nil {
+			last = &exportBlock{}
+		}
+		rows, err := x.s.pool.Query(ctx, `SELECT 'block', participant_id, blocked_id, created_at FROM blocks
+			WHERE tenant = $1 AND (participant_id, blocked_id) > ($2, $3) AND ($4 = '' OR participant_id = $4)
+			ORDER BY participant_id, blocked_id LIMIT $5`, x.tenant, last.ID, last.Blocked, participant, exportPage)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, func(row pgx.CollectableRow) (v exportBlock, err error) {
+			err = row.Scan(&v.Kind, &v.ID, &v.Blocked, &v.At)
+			v.At = v.At.UTC()
+			return v, err
+		})
+	}, func(v *exportBlock) any { return v })
+	if err != nil {
+		return err
+	}
 	return exportList(x, func(cursor string) ([]Grant, string, error) {
 		q.Cursor = cursor
 		return x.s.Grants(ctx, x.tenant, q)
@@ -292,7 +327,7 @@ func (s *Store) ExportParticipant(ctx context.Context, tenant, participant strin
 		}
 		return pgx.CollectRows(rows, scanHeld)
 	}, func(h *HeldItem) any {
-		x.link(h.Board, h.Event)
+		x.link(h.Board, h.Room, h.Event)
 		return exportHeld{"held", h.Board, h.Room, h.Cause, h.Event}
 	})
 	if err != nil {
@@ -338,6 +373,10 @@ func (s *Store) ExportParticipant(ctx context.Context, tenant, participant strin
 			return v, err
 		})
 	}, func(v *exportRead) any { return v })
+	if err != nil {
+		return err
+	}
+	err = x.members(ctx, `m.participant_id = $2`, participant)
 	if err != nil {
 		return err
 	}
@@ -443,8 +482,33 @@ func (s *Store) ExportTenant(ctx context.Context, tenant string, w io.Writer, li
 	}
 }
 
+// members writes who is in which rooms, for those that a condition on m and $2 is true of.
+func (x *exporter) members(ctx context.Context, where string, arg any) error {
+	return export(x, func(last *exportMember) ([]exportMember, error) {
+		if last == nil {
+			last = &exportMember{}
+		}
+		rows, err := x.s.pool.Query(ctx, `
+			SELECT 'member', r.board, r.key, m.participant_id, m.role, m.joined_at, r.id
+			FROM room_members m JOIN rooms r ON r.id = m.room_id
+			WHERE r.tenant = $1 AND `+where+` AND (m.room_id, m.participant_id) > ($3, $4)
+			ORDER BY m.room_id, m.participant_id LIMIT $5`, x.tenant, arg, last.room, last.ID, exportPage)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, func(row pgx.CollectableRow) (v exportMember, err error) {
+			err = row.Scan(&v.Kind, &v.Board, &v.Room, &v.ID, &v.Role, &v.JoinedAt, &v.room)
+			v.JoinedAt = v.JoinedAt.UTC()
+			return v, err
+		})
+	}, func(v *exportMember) any { return v })
+}
+
 func (x *exporter) room(ctx context.Context, r RoomInfo) error {
-	if err := x.put(exportRoom{"room", r}); err != nil || r.Events == 0 {
+	if err := x.put(exportRoom{"room", r}); err != nil {
+		return err
+	}
+	if err := x.members(ctx, `m.room_id = $2`, r.id); err != nil || r.Events == 0 {
 		return err
 	}
 	return export(x, func(after *storedEvent) ([]storedEvent, error) {

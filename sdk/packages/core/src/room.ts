@@ -3,25 +3,32 @@ import type { Answer, Api } from './api.ts';
 import { checkCount, isSource, type LocalFile, Upload, UploadList, type UploadOptions } from './files.ts';
 import { type Request, retrying } from './http.ts';
 import { type InitialRoom, isFresh } from './initial.ts';
-import { type ListHost, type ListOptions, MessageList, type Page } from './list.ts';
+import { type ListHost, type ListOptions, gone, MessageList, type Page } from './list.ts';
 import { type Attached, heldBack, type Outgoing, outgoingView } from './outbox.ts';
 import type { Notifications } from './notifications.ts';
+import { type Blocks, call, type MemberChange, type MemberList, type MemberPage, type MemberRole, nameOf, type PersonRef, readMembers } from './people.ts';
+import type { PageQuery } from './board.ts';
+import type { PagedOptions } from './paged.ts';
 import type { SearchPage, SearchQuery } from './search.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
 import { type Store, Value } from './store.ts';
+import { Polls } from './polls.ts';
 import { type RoomSnapshot, RoomState, stateOf } from './room-state.ts';
 import { type LogPage, Timeline, type TimelineOptions } from './timeline.ts';
 import {
+	contentOf,
 	decodeEvent,
 	encodeDraft,
 	type EventDraft,
+	factsOf,
 	type FileLimits,
 	type FluxEvent,
 	type Json,
 	type Message,
 	type MessageDraft,
 	type Moderation,
+	type MyVote,
 	type Order,
 	type Participant,
 	type Policy,
@@ -30,11 +37,16 @@ import {
 	type RoomCount,
 	type RoomInfo,
 	type Target,
+	type WireContent,
 	type WireEvent,
+	type WireFacts,
+	type WirePoll,
+	veiled,
 } from './types.ts';
+import { Due } from './util.ts';
 import { uuidv7 } from './uuid.ts';
 
-interface WireRoom {
+interface WireRoom extends WireFacts {
 	head_seq: number;
 	floor_seq: number;
 	generation: string | null;
@@ -50,6 +62,7 @@ interface WireRoom {
 	pins?: WireEvent[];
 	read_seq?: number | null;
 	refused?: Restriction | null;
+	content?: WireContent | null;
 }
 
 interface WirePage {
@@ -85,6 +98,29 @@ export interface MessagePage {
 	 * nobody wrote to.
 	 */
 	readonly generation: string | null;
+}
+
+/** What a room's `votes()` takes. */
+export interface VotesQuery {
+	/** `next` of the page before. */
+	cursor?: string;
+	/** 50 by default, 200 at most. */
+	limit?: number;
+	signal?: AbortSignal;
+}
+
+/** Who voted for what. */
+export interface Vote {
+	readonly participant: Participant;
+	readonly options: readonly number[];
+	readonly at: string;
+}
+
+/** One page of votes, the latest first. */
+export interface VotePage {
+	readonly votes: readonly Vote[];
+	/** Pass it as `cursor` to read on; null on the last page. */
+	readonly next: string | null;
 }
 
 /** What a room's `log()` takes: `after` or `before`, not both. Either is exclusive. */
@@ -127,6 +163,12 @@ export interface RoomHost {
 	/** A server counted the room's messages already. */
 	counted(count: RoomCount): void;
 	notifications: Notifications;
+	blocks: Blocks;
+	/** The visitor is something else in the room, or with null out of it. */
+	membership(room: string, role: MemberRole | null): void;
+	/** This page changed who is in the room. */
+	membersChanged(room: string): void;
+	memberList(room: string, options: PagedOptions): MemberList;
 }
 
 const TYPING_REPEAT_MS = 3_000;
@@ -201,6 +243,14 @@ export class Room {
 	readonly #uploads = new Set<Upload>();
 	readonly #links = new Map<string, Promise<string | null>>();
 	#asking: ReturnType<typeof setTimeout> | true | undefined;
+	readonly #polls: Polls;
+	readonly #ending: Due;
+	/** Why the room is not for the visitor, once somebody said so. */
+	#out: FluxError | null = null;
+	/** Bumped when the visitor may have been let in, so that an answer from before is told apart. */
+	#joins = 0;
+	/** Messages of who is blocked, as they are shown. */
+	readonly #veils = new WeakMap<Message, Message>();
 
 	/** @internal */
 	constructor(name: string, host: RoomHost) {
@@ -211,15 +261,36 @@ export class Room {
 		this.presence = this.#presence;
 		this.#state = new RoomState(host.sessions.state, host.sessions.serverNow, () => this.info(), (id) =>
 			this.#find(id),
+			this.#veil,
 		);
 		this.state = this.#state;
+		this.#polls = new Polls({
+			read: (id) => this.#pollOf(id),
+			me: () => host.sessions.participant,
+			isMe: (id) => host.sessions.isMe(id),
+			serverNow: host.sessions.serverNow,
+			changed: (id) => {
+				this.timeline.touch(id);
+				const view = this.#polls.view(id)!;
+				for (const list of this.#lists) list.polled(id, view);
+			},
+		});
+		this.#ending = new Due(host.sessions.serverNow, (id) => {
+			this.#polls.heard({ type: 'm.redaction', target: id } as FluxEvent);
+			this.timeline.touch(id);
+			for (const list of this.#lists) list.expired(id);
+			this.#state.invalidate();
+		});
 		this.timeline = new Timeline(
 			{
+				poll: (id) => this.#polls.view(id),
+				over: (e) => this.#isOver(e),
 				read: async (q) => {
 					const page = await this.#log(q, true);
 					page.events.sort((a, b) => a.seq - b.seq);
 					return page;
 				},
+				closing: host.api.http.closing,
 				me: () => host.sessions.participant,
 				isMe: (id) => host.sessions.isMe(id),
 				outbox: this.#outbox,
@@ -232,6 +303,7 @@ export class Room {
 					for (const e of events) for (const list of this.#lists) list.receive(e, () => this.#message(e));
 				},
 				reveal: (id, seq) => this.#reveal(id, seq),
+				veil: this.#veil,
 				restarted: () => {
 					this.#generation = undefined;
 					this.#lives++;
@@ -260,6 +332,7 @@ export class Room {
 		// There is no read position without a participant.
 		done(info, w.read_seq == null ? null : (this.#host.sessions.participant?.id ?? null));
 		if (this.#bannedOut && !info.refused) this.#acquire();
+		if (info.access === 'members') this.#host.blocks.load().catch(() => {});
 		return info;
 	}
 
@@ -278,7 +351,7 @@ export class Room {
 		);
 		this.#heard(w.generation, w.head_seq, life, shared);
 		for (const e of w.events) for (const [key, id] of Object.entries(e.my_reactions ?? {})) this.#noteMine(id, e.id, key);
-		return this.#pageOf(w);
+		return this.#pageOf(w, !shared);
 	}
 
 	#infoOf(w: WireRoom): RoomInfo {
@@ -297,12 +370,17 @@ export class Room {
 			pins: (w.pins ?? []).map((e) => this.#message(decodeEvent(e))),
 			readSeq: w.read_seq ?? 0,
 			refused: w.refused ?? null,
+			...factsOf(w),
+			content: contentOf(w.content),
 		};
 	}
 
-	#pageOf(w: WirePage): MessagePage {
+	/** With `whole` it says what the visitor has on the messages. */
+	#pageOf(w: WirePage, whole: boolean): MessagePage {
+		const events = w.events.map(decodeEvent);
+		for (const e of events) this.#seen(e, w.head_seq ?? e.seq, whole);
 		return {
-			messages: w.events.map((e) => this.#message(decodeEvent(e))),
+			messages: events.map((e) => this.#message(e)),
 			headSeq: w.head_seq ?? 0,
 			next: w.next || null,
 			generation: w.generation ?? null,
@@ -351,6 +429,7 @@ export class Room {
 			isMe: (id) => this.#host.sessions.isMe(id),
 			outbox: this.#outbox,
 			reactionOf: (id) => this.#reactions.get(id),
+			veil: this.#veil,
 			attach: (list) => {
 				this.#lists.add(list);
 				return () => void this.#lists.delete(list);
@@ -362,7 +441,7 @@ export class Room {
 		const page = (options.order ?? 'new') !== (thread === null ? initial.order : 'old') ? undefined : thread === null ? initial.page : initial.threads[thread];
 		if (!page) return new MessageList(host, options);
 		const fresh = this.#host.api.bare && isFresh(initial);
-		return new MessageList(host, options, { page: this.#pageOf(page as WirePage) as Page, fresh });
+		return new MessageList(host, options, { page: this.#pageOf(page as WirePage, false) as Page, fresh });
 	}
 
 	/**
@@ -519,6 +598,82 @@ export class Room {
 	}
 
 	/**
+	 * Votes in a poll for one option, or for several where it is `multiple`; the first is 0.
+	 * Who voted already votes anew: the vote before is taken back, and is gone also when
+	 * the new one fails then. `forbidden` once the poll is closed.
+	 */
+	async vote(target: Target, options: number | readonly number[]): Promise<FluxEvent> {
+		const id = idOf(target);
+		const cast = () => this.#write({ type: 'm.vote', target: id, options: typeof options === 'number' ? [options] : options });
+		return this.#voting(id, async () => {
+			const before = this.#polls.view(id)?.myVote;
+			if (before) await this.#takeBack(before.id);
+			try {
+				return await cast();
+			} catch (e) {
+				// It was voted in another tab.
+				if (!isFluxError(e, 'already') || !e.eventId) throw e;
+				await this.#takeBack(e.eventId);
+				return cast();
+			}
+		});
+	}
+
+	/** Takes the vote back. Resolves to null when there is none. */
+	async unvote(target: Target): Promise<FluxEvent | null> {
+		const id = idOf(target);
+		return this.#voting(id, async () => {
+			const known = this.#polls.view(id)?.myVote;
+			const vote = known ?? (await this.#pollOf(id)).my_vote;
+			return vote ? this.#takeBack(vote.id) : null;
+		});
+	}
+
+	/** Closes a poll before its time: one's own, or anybody's for a moderator. Null when it is closed already. */
+	async closePoll(target: Target): Promise<FluxEvent | null> {
+		const id = idOf(target);
+		return this.#voting(id, async () => {
+			try {
+				return await this.#write({ type: 'm.poll_close', target: id });
+			} catch (e) {
+				if (!isFluxError(e, 'already')) throw e;
+				this.#polls.refresh(id);
+				return null;
+			}
+		});
+	}
+
+	/** Reads who voted for what, the latest first. Only of a `named` poll whose results show; `forbidden` elsewhere. */
+	async votes(target: Target, { signal, ...query }: VotesQuery = {}): Promise<VotePage> {
+		const path = `/events/${encodeURIComponent(idOf(target))}/votes`;
+		const { answer } = await this.#get<{ votes: Vote[] | null; next?: string }>(path, { ...query }, signal);
+		return { votes: answer.votes ?? [], next: answer.next || null };
+	}
+
+	async #pollOf(id: string): Promise<{ poll: WirePoll; my_vote: MyVote | null }> {
+		const path = `/events/${encodeURIComponent(id)}/poll`;
+		return (await this.#get<{ poll: WirePoll; my_vote: MyVote | null }>(path, {}, undefined, { fresh: true })).answer;
+	}
+
+	async #voting<T>(id: string, work: () => Promise<T>): Promise<T> {
+		try {
+			return await work();
+		} catch (e) {
+			this.#polls.refresh(id); // it may be closed, or somebody's vote not what it was taken for
+			throw e;
+		}
+	}
+
+	async #takeBack(vote: string): Promise<FluxEvent | null> {
+		try {
+			return await this.redact(vote);
+		} catch (e) {
+			if (isFluxError(e, 'already') || isFluxError(e, 'not_found')) return null;
+			throw e;
+		}
+	}
+
+	/**
 	 * Replaces what one of this participant's own messages shows: `body` and
 	 * `content` together, so the one left out is gone. Where messages wait for staff
 	 * an edit does too: the event is `held` then, and the old text shows until they
@@ -578,7 +733,7 @@ export class Room {
 		const { api, retryDelay } = this.#host;
 		const path = `${this.#path}/events/${encodeURIComponent(idOf(target))}/report`;
 		try {
-			await retrying(3, retryDelay, undefined, () =>
+			await retrying(3, retryDelay, undefined, api.http.closing, () =>
 				api.authed((token) => api.http.once({ method: 'POST', path, body: reason ? { reason } : {}, token })),
 			);
 			return true;
@@ -603,6 +758,56 @@ export class Room {
 		return this.#host.notifications.follow(this.name, false);
 	}
 
+	// Who is in it, for a room for members.
+
+	/** Reads one page of who is in the room. `not_member` for who is not, and `forbidden` of an open room. */
+	async members(query: PageQuery = {}): Promise<MemberPage> {
+		const joins = this.#joins;
+		const { items, next } = await readMembers(this.#host.api, this.#path, query).catch((e: unknown) => this.#asRefused(e, joins));
+		return { members: items, next };
+	}
+
+	/** The same as a self-paging store. Nothing is read before its `load()`; it is read again after what this page changes. */
+	memberList(options: PagedOptions = {}): MemberList {
+		return this.#host.memberList(this.name, options);
+	}
+
+	/**
+	 * Adds up to 50 people, which takes an owner. Nobody is asked before. With `role` it is given to those
+	 * who are in the room as well. `forbidden` when one of them and the visitor block each other.
+	 */
+	addMembers(people: readonly PersonRef[], role?: MemberRole): Promise<MemberChange> {
+		return this.#changeMembers('POST', '/members', { people: people.map(nameOf), ...(role ? { role } : {}) });
+	}
+
+	/** Takes somebody out, which takes an owner. */
+	removeMember(who: PersonRef): Promise<MemberChange> {
+		return this.#changeMembers('DELETE', `/members/${encodeURIComponent(nameOf(who))}`);
+	}
+
+	/** Leaves the room; nothing of it is shown after. Of a conversation of two nobody can: `forbidden`. */
+	async leave(): Promise<void> {
+		await this.#call('DELETE', '/members/me');
+		this.#shut(new FluxError('not_member', 'you left the room'));
+	}
+
+	/** Gives the room another name to show, which takes an owner. */
+	async setTitle(title: string): Promise<void> {
+		await this.#call('PATCH', '', { title });
+		if (this.#state.asked) await this.info().catch(() => {});
+	}
+
+	async #changeMembers(method: 'POST' | 'DELETE', path: string, body?: unknown): Promise<MemberChange> {
+		const change = await this.#call<MemberChange>(method, path, body);
+		this.#host.membersChanged(this.name);
+		return change;
+	}
+
+	#call<T>(method: Request['method'], path: string, body?: unknown): Promise<T> {
+		const joins = this.#joins;
+		return call<T>(this.#host.api, method, this.#path + path, body).catch((e: unknown) => this.#asRefused(e, joins));
+	}
+
 	/** Moves this participant's read position forward. A seq behind it is ignored. */
 	async markRead(seq: number = this.timeline.getSnapshot().headSeq): Promise<void> {
 		if (seq <= this.#read) return;
@@ -624,6 +829,75 @@ export class Room {
 			throw e;
 		}
 	}
+
+	/** @internal Somebody made the visitor a member, gave it another role or took it out. */
+	membership(role: MemberRole | null): void {
+		if (role !== null) this.#joins++;
+		if (this.#out) {
+			if (role !== null) this.#letIn();
+		} else if (role === null ? this.#shows : this.#state.info) {
+			// It may still be let in by its token, or since the room is open: the server knows.
+			this.info().catch(() => {});
+		}
+	}
+
+	/** @internal There is another session, which may be let in where the one before was not. */
+	renewed(): void {
+		if (!this.#out) return;
+		this.#joins++;
+		this.#letIn();
+	}
+
+	/** @internal Whom the visitor blocks is known, or has changed. */
+	blocksChanged(): void {
+		for (const { id } of this.#typing.getSnapshot()) if (this.#host.blocks.has(id)) this.#stopped(id);
+		this.#state.invalidate();
+		this.#changed();
+	}
+
+	get #shows(): boolean {
+		return this.#state.info !== null || this.#lists.size > 0;
+	}
+
+	#letIn(): void {
+		this.#out = null;
+		this.#acquire();
+		if (this.#state.asked) this.info().catch(() => {});
+		for (const list of this.#lists) list.restarted();
+	}
+
+	/** Passes an error on. When it is that the room is not for the visitor, what is shown of it goes. */
+	#asRefused(e: unknown, joins: number): never {
+		if (isFluxError(e, 'not_member') && joins === this.#joins) this.#shut(e);
+		throw e;
+	}
+
+	#shut(error: FluxError): void {
+		if (this.#out) return;
+		this.#out = error;
+		this.#generation = undefined;
+		this.#lives++;
+		this.#opened = false;
+		this.#forget();
+		this.#links.clear();
+		this.#quiet();
+		if (this.#held) {
+			this.#held = false;
+			this.#host.socket.release(this.name);
+		}
+		this.timeline.shut(error);
+		for (const list of this.#lists) list.shut(error);
+		this.#state.shut(error);
+		this.#host.membership(this.name, null);
+	}
+
+	/** What a message of somebody who is blocked shows, which is nothing. Two people in a conversation see all of it. */
+	readonly #veil = (m: Message): Message => {
+		if (m.mine || m.redacted || !this.#host.blocks.has(m.sender?.id) || this.#state.info?.direct?.people.length === 2) return m;
+		let v = this.#veils.get(m);
+		if (!v) this.#veils.set(m, (v = veiled(m)));
+		return v;
+	};
 
 	#acquire(): void {
 		this.#bannedOut = false;
@@ -724,9 +998,12 @@ export class Room {
 		}
 		this.#heldAt = 0;
 		if (this.#opened) this.#open();
+		this.#polls.viewerChanged();
 		this.timeline.viewerChanged();
 		for (const list of this.#lists) list.viewerChanged();
 		this.#state.viewerChanged();
+		// Nothing else would tell that it is not for who the visitor is now.
+		if (this.#lists.size > 0 && !this.#state.info && this.name.startsWith('~')) this.info().catch(() => {});
 	}
 
 	/** @internal The server says how far this participant has read, here or in another tab. */
@@ -752,6 +1029,8 @@ export class Room {
 		this.#quiet();
 		for (const u of this.#uploads) u.cancel();
 		this.#state.dispose();
+		this.#polls.dispose();
+		this.#ending.clear();
 		if (this.#asking !== true) clearTimeout(this.#asking);
 	}
 
@@ -777,7 +1056,7 @@ export class Room {
 			this.timeline.receive(e);
 		},
 		onTyping: (p, on) => {
-			if (this.#host.sessions.isMe(p.id)) return;
+			if (this.#host.sessions.isMe(p.id) || this.#host.blocks.has(p.id)) return;
 			clearTimeout(this.#typists.get(p.id));
 			this.#typists.delete(p.id);
 			if (on) {
@@ -801,6 +1080,7 @@ export class Room {
 		},
 		onError: (error) => {
 			this.#held = false;
+			if (error.code === 'not_member') return this.#shut(error);
 			this.#quiet();
 			this.#state.refused(error);
 			this.timeline.down('error', error);
@@ -864,6 +1144,8 @@ export class Room {
 		this.#gone++;
 		this.#read = 0;
 		this.#state.forget();
+		this.#polls.clear();
+		this.#ending.clear();
 		this.#reactions.clear();
 		for (const [id, o] of this.#outbox) if (o.event) this.#outbox.delete(id);
 	}
@@ -871,6 +1153,8 @@ export class Room {
 	/** The room is shown: its visitor's messages that wait belong there. */
 	#open(): void {
 		this.#opened = true;
+		const { board } = this.#host.sessions.state.getSnapshot();
+		if (this.#host.sessions.participant && (board?.direct || board?.memberRooms)) void this.#host.blocks.load();
 		if (!this.#host.sessions.participant || Date.now() - this.#heldAt < HELD_GAP_MS) return;
 		this.#heldAt = Date.now();
 		this.held().catch(() => {}); // the room is there without them
@@ -1004,9 +1288,10 @@ export class Room {
 	 */
 	#write(draft: Parameters<typeof encodeDraft>[1], id = uuidv7(), stored?: (e: FluxEvent) => void): Promise<FluxEvent> {
 		const run = async () => {
+			const joins = this.#joins;
 			const event = await this.#deliver(encodeDraft(id, draft)).catch((e: unknown) => {
 				this.#state.refused(asFluxError(e));
-				throw e;
+				return this.#asRefused(e, joins);
 			});
 			this.#state.wrote(event.type);
 			stored?.(event);
@@ -1048,7 +1333,7 @@ export class Room {
 			);
 			return decodeEvent(w.event);
 		};
-		return retrying(sendAttempts, retryDelay, undefined, async (n) => {
+		return retrying(sendAttempts, retryDelay, undefined, this.#host.api.http.closing, async (n) => {
 			try {
 				return await attempt(n);
 			} catch (e) {
@@ -1069,7 +1354,12 @@ export class Room {
 		signal: AbortSignal | undefined,
 		opts: { mine?: boolean; fresh?: boolean; session?: boolean } = {},
 	): Promise<Answer<T>> {
-		return this.#host.api.get<T>(this.#path + path, query, signal, opts);
+		const joins = this.#joins;
+		// Of a room for members nothing is the same for everybody.
+		const own = this.#state.info?.access === 'members' || this.name.startsWith('~');
+		return this.#host.api
+			.get<T>(this.#path + path, query, signal, own ? { ...opts, session: true } : opts)
+			.catch((e: unknown) => this.#asRefused(e, joins));
 	}
 
 	async #log(query: LogQuery, fresh: boolean): Promise<LogPage> {
@@ -1083,7 +1373,10 @@ export class Room {
 		);
 		this.#heard(w.generation, w.head_seq, life, shared);
 		const events = w.events.map(decodeEvent);
-		for (const e of events) this.#note(e);
+		for (const e of events) {
+			this.#note(e);
+			this.#seen(e, w.head_seq ?? e.seq, false);
+		}
 		return { events, head: w.head_seq ?? null };
 	}
 
@@ -1100,6 +1393,8 @@ export class Room {
 
 	#spread(e: FluxEvent): void {
 		this.#note(e);
+		this.#seen(e, e.seq, false);
+		this.#polls.heard(e);
 		if (e.sender) this.#stopped(e.sender.id);
 		for (const list of this.#lists) list.receive(e, () => this.#message(e));
 		const waited = this.#outbox.get(e.id);
@@ -1111,6 +1406,17 @@ export class Room {
 		this.#state.heard(e);
 		this.#host.heard(this.name, e);
 		if (e.type === 'm.redaction' && e.target) this.#reactions.delete(e.target);
+	}
+
+	/** A message was read, or came: what of it changes without an event about it is kept apart. */
+	#seen(e: FluxEvent, asOf: number, whole: boolean): void {
+		if (e.type !== 'm.message' || e.redacted) return;
+		this.#polls.saw(e, asOf, whole);
+		if (e.expiresAt) this.#ending.add(e.id, Date.parse(e.expiresAt));
+	}
+
+	#isOver(e: FluxEvent): boolean {
+		return e.expiresAt !== null && Date.parse(e.expiresAt) <= this.#host.sessions.serverNow();
 	}
 
 	#find(id: string): Message | undefined {
@@ -1131,7 +1437,8 @@ export class Room {
 				if (r.target === e.id && r.sender === me.id) mine.push(r.key);
 			}
 		}
-		return {
+		const poll = this.#polls.view(e.id);
+		const m: Message = {
 			id: e.id,
 			seq: e.seq,
 			ts: e.ts,
@@ -1146,13 +1453,20 @@ export class Room {
 			edited: e.editedSeq !== null,
 			redacted: e.redacted,
 			hidden: e.held && !e.redacted,
+			blocked: false,
 			reactions: e.reactions,
 			myReactions: mine,
 			replyCount: e.replyCount,
 			score: e.score,
+			poll: e.poll && (poll?.poll ?? e.poll),
+			myVote: e.poll && (poll?.myVote ?? e.myVote),
+			previews: e.previews,
+			silent: e.silent,
+			expiresAt: e.expiresAt,
 			status: 'sent',
 			error: null,
 		};
+		return !m.redacted && this.#isOver(e) ? gone(m) : m;
 	}
 
 	async #findMine(target: Target, key: string): Promise<string | null> {

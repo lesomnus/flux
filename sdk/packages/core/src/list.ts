@@ -2,7 +2,8 @@ import { asFluxError, type FluxError } from './errors.ts';
 import type { InitialRoom } from './initial.ts';
 import { type Outgoing, outgoingView, weave } from './outbox.ts';
 import { Derived, type Store } from './store.ts';
-import { erased, type FluxEvent, type Message, type Order, type Participant } from './types.ts';
+import type { PollView } from './polls.ts';
+import { erased, type FluxEvent, type Message, type Order, type Participant, previewsIn } from './types.ts';
 
 /** Which messages a list holds. */
 export interface ListOptions {
@@ -73,6 +74,8 @@ export interface ListHost {
 	reactionOf(id: string): Reaction | undefined;
 	/** A message is shown again, and its text has to be read. */
 	reveal(id: string, seq: number): void;
+	/** A message as the visitor sees it, who may block its sender. */
+	veil(m: Message): Message;
 	attach(list: MessageList): () => void;
 }
 
@@ -218,10 +221,10 @@ export class MessageList implements Store<ListSnapshot> {
 
 	/** Puts the messages in that `waiting` counts, and gives them. */
 	showNew(): readonly Message[] {
-		const fresh = this.#waiting;
+		const fresh = this.#waiting.map(this.#host.veil);
 		if (fresh.length === 0) return fresh;
+		this.#pages = [...this.#pages, ...this.#waiting];
 		this.#waiting = [];
-		this.#pages = [...this.#pages, ...fresh];
 		// The visitor's own were not held, and may be among them.
 		const down = this.#order === 'new' ? -1 : 1;
 		if (this.#order !== 'top') this.#pages.sort((a, b) => down * ((a.seq ?? 0) - (b.seq ?? 0)));
@@ -241,6 +244,16 @@ export class MessageList implements Store<ListSnapshot> {
 				? m
 				: { ...now, reactions: m.reactions, myReactions: m.myReactions, replyCount: m.replyCount, score: m.score },
 		);
+	}
+
+	/** @internal Votes were cast, or it is known what the visitor voted. */
+	polled(id: string, { poll, myVote }: PollView): void {
+		this.#update(id, (m) => (m.poll ? { ...m, poll, myVote } : m));
+	}
+
+	/** @internal Its time is over. */
+	expired(id: string): void {
+		this.#update(id, (m) => (m.redacted ? m : gone(m)));
 	}
 
 	/** @internal */
@@ -268,6 +281,19 @@ export class MessageList implements Store<ListSnapshot> {
 		this.#gen++;
 		this.#pages = this.#tail = this.#waiting = [];
 		this.#next = null;
+		this.#store.invalidate();
+	}
+
+	/** @internal The room is not for the visitor any more: nothing of it is kept. */
+	shut(error: FluxError): void {
+		if (this.#status === 'idle') return;
+		this.#forget();
+		this.#gen++;
+		this.#first = null;
+		this.#pages = this.#tail = this.#waiting = [];
+		this.#next = null;
+		this.#status = 'error';
+		this.#error = error;
 		this.#store.invalidate();
 	}
 
@@ -333,10 +359,15 @@ export class MessageList implements Store<ListSnapshot> {
 					change(e.target, (m) => (m.redacted ? m : { ...m, body: e.body ?? '', content: e.content, edited: true }));
 				}
 				return;
+			case 'm.preview': {
+				const previews = previewsIn(e);
+				if (e.target && previews) change(e.target, (m) => (m.redacted ? m : { ...m, previews }));
+				return;
+			}
 			case 'm.hold':
 				if (!e.target) return;
 				change(e.target, (m) =>
-					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null, files: [] }) },
+					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null, files: [], poll: null, myVote: null, previews: [] }) },
 				);
 				return;
 			case 'm.release':
@@ -354,19 +385,7 @@ export class MessageList implements Store<ListSnapshot> {
 				// A reaction this page never saw: the server says what it was on.
 				else if (e.relatesTo && e.key !== null) change(e.relatesTo, this.#reacted(e.key, -1, undefined));
 				else {
-					change(e.target, (m) => ({
-						...m,
-						...(erased(e, null) ? { sender: erased(e, m.sender), mine: false } : {}),
-						body: '',
-						content: null,
-						mentions: [],
-						files: [],
-						redacted: true,
-						hidden: false,
-						reactions: {},
-						myReactions: [],
-						score: 0,
-					}));
+					change(e.target, (m) => ({ ...gone(m), ...(erased(e, null) ? { sender: erased(e, m.sender), mine: false } : {}) }));
 				}
 		}
 	}
@@ -455,7 +474,7 @@ export class MessageList implements Store<ListSnapshot> {
 				: [...this.#pages, ...this.#tail, ...going, ...(this.#order === 'top' ? rejected : [])];
 		if (this.#order !== 'top') weave(messages, rejected, this.#order, this.#status !== 'ready' || this.#next !== null);
 		return {
-			messages,
+			messages: messages.map(this.#host.veil),
 			status: this.#status,
 			error: this.#error,
 			hasMore: this.#next !== null,
@@ -463,4 +482,12 @@ export class MessageList implements Store<ListSnapshot> {
 			waiting: this.#waiting.length,
 		};
 	}
+}
+
+/** @internal What is left of a message that was redacted. */
+export function gone(m: Message): Message {
+	return {
+		...m, body: '', content: null, mentions: [], files: [], redacted: true, hidden: false, reactions: {}, myReactions: [], score: 0,
+		poll: null, myVote: null, previews: [],
+	};
 }

@@ -60,6 +60,9 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
 - **The name of a `system` sender is free text**, and may be that of a user. No visitor can be the
   sender of one, so the pages have to show `sender.kind`, or a bot named "Ann" looks like Ann.
 - **Spoilers are for politeness.** The text is in every read, webhook and export; only notifications leave it out.
+- **Messages are not end-to-end encrypted**, direct ones neither: the operator, exports, webhooks and
+  backups have them as text. What staff see of them is a setting ([private-rooms.md](private-rooms.md)).
+- **Somebody let in to a private room by their user token** stays until their session ends.
 - **A file can be replaced for 15 minutes** by its sender, with a bucket: also after staff
   approved the message. The upload link is the bucket's and cannot be taken back. With a
   directory it ends with the message.

@@ -1,12 +1,12 @@
 import { create } from '@bufbuild/protobuf';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillingFeaturesSchema, BillingStatementSchema, BillingUseSchema } from '../gen/app/billing_pb.js';
-import { Anonymity, FeaturesSchema, OriginsSchema, Who } from '../gen/app/board_pb.js';
+import { Anonymity, FeaturesSchema, OriginsSchema, RetentionSchema, Who } from '../gen/app/board_pb.js';
 import { uuid } from '../src/api/ids.ts';
 import { Start } from '../src/start.tsx';
-import { acme, ann, type As, blog, type Fakes, fakes, message } from './fakes.ts';
+import { acme, ann, type As, blog, type Fakes, fakes, message, room } from './fakes.ts';
 
 function open(path: string, as: As = 'admin', change: (f: Fakes) => void = () => {}) {
 	const f = fakes(as);
@@ -95,6 +95,50 @@ describe('boards', () => {
 		await screen.findByText('Somebody else changed this');
 		expect(screen.getByRole('button', { name: 'Load again' })).toBeTruthy();
 	});
+	it('has notifications, which are sent only when they are on', async () => {
+		const { f, user } = open(`/boards/${blog}/settings`);
+		await user.click(await screen.findByLabelText('Tell people of what they miss'));
+		await screen.findByText(/FLUX_PUSH_CONTACT/);
+		const wait = screen.getByLabelText('Wait for more messages');
+		await user.clear(wait);
+		await user.type(wait, '61');
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		expect(f.did).toEqual([]);
+		await screen.findByText('A whole number, an hour at most');
+		await user.clear(wait);
+		await user.type(wait, '5');
+		await user.click(screen.getByLabelText('Mentions and replies'));
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByText('Saved.');
+		expect(f.did[0]?.[1]).toMatchObject({ features: { notifications: true }, notifications: { level: 2, windowSeconds: 300, pauseSeconds: 600, daily: 20, snippet: false } });
+	});
+	it('says that conversations are not encrypted, and what staff read', async () => {
+		const { f, user } = open(`/boards/${blog}/settings`);
+		const from = within(await screen.findByRole('group', { name: 'Who may begin a conversation' }));
+		expect(screen.queryByText('Conversations are not end-to-end encrypted')).toBeNull();
+		await user.click(from.getByLabelText('Users who share a room for members'));
+		await screen.findByText('Conversations are not end-to-end encrypted');
+		expect((screen.getByLabelText('Only what was reported') as HTMLInputElement).checked).toBe(true);
+		await user.click(within(screen.getByRole('group', { name: 'Who gets to read a room' })).getByLabelText('Members only'));
+		await screen.findByText(/All rooms that do not say “open” themselves close/);
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByText('Saved.');
+		expect(f.did[0]?.[1]).toMatchObject({ memberRooms: { access: 2, create: 1, max: 20 }, direct: { from: 3, anonymous: false, maxPeople: 8, staff: 1 } });
+	});
+	it('says what previews and votes of anyone mean', async () => {
+		const { f, user } = open(`/boards/${blog}/settings`);
+		await user.selectOptions(await screen.findByLabelText('Previews of links'), '3');
+		await screen.findByText('flux opens the linked pages');
+		await screen.findByText('Linked sites learn who reads');
+		await user.click(screen.getByLabelText('Through flux'));
+		expect(screen.queryByText('Linked sites learn who reads')).toBeNull();
+		await user.click(within(screen.getByRole('group', { name: 'Who may make polls' })).getByLabelText('Anyone'));
+		await user.click(within(screen.getByRole('group', { name: 'Who may vote' })).getByLabelText('Anyone'));
+		await screen.findByText(/vote as often as they like/);
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByText('Saved.');
+		expect(f.did[0]?.[1]).toMatchObject({ content: { format: 1, previews: 3, previewImages: 2, polls: 2, vote: Who.ANYONE, reactions: [] } });
+	});
 	it('is deleted only by its name', async () => {
 		const { f, user } = open(`/boards/${blog}/settings`);
 		await user.click(await screen.findByRole('button', { name: 'Delete the board…' }));
@@ -159,6 +203,126 @@ describe('rooms', () => {
 	});
 });
 
+describe('richer messages', () => {
+	const at = `/boards/${blog}/room?name=post-1`;
+	it('show polls and links, which staff can end and take off', async () => {
+		const { f, user } = open(at, 'moderator', (f) => {
+			f.events.push(
+				message(3, 'Lunch?', { poll: { options: ['noodles', 'rice'], multiple: false, named: false, results: 'closed', closes_at: null, closed: false, votes: [3, 1], voters: 4 } }),
+				message(4, 'https://x.test', { previews: [{ url: 'https://x.test', title: 'A page', image: { url: 'https://x.test/spy.png' } }] }),
+				message(5, '', { type: 'm.vote', body: null, sender: { id: 'voter', kind: 'anon', name: 'voter' }, options: [1] }),
+				message(6, 'Ann joined', { sender: { id: 'system:bot', kind: 'system', name: 'Greeter' } }),
+			);
+		});
+		const row = async (text: string) => within((await screen.findByText(text)).closest('.event') as HTMLElement);
+		expect((await row('noodles')).getByText(/4 people have voted/)).toBeTruthy();
+		await user.click((await row('noodles')).getByRole('button', { name: 'Close the poll' }));
+		await user.click(dialog().getByRole('button', { name: 'Close the poll' }));
+		await (await row('noodles')).findByText(/The poll is closed/);
+		expect(document.querySelector('img')).toBeNull();
+		await user.click((await row('A page')).getByRole('button', { name: 'Remove previews' }));
+		await user.click(dialog().getByRole('button', { name: 'Remove previews' }));
+		await screen.findByText('The previews are removed.');
+		expect(f.asked.filter((v) => /close_poll|remove_previews/.test(v))).toHaveLength(2);
+		// Nobody to ban, and no page of theirs.
+		for (const text of ['Voted for option 2', 'Ann joined']) {
+			expect((await row(text)).queryByRole('button', { name: 'Ban' })).toBeNull();
+			expect((await row(text)).queryByRole('link')).toBeNull();
+		}
+		expect((await row('Ann joined')).getByText('Greeter')).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Write as the site…' })).toBeNull();
+	});
+	it('are written as the site by administrators', async () => {
+		const { f, user } = open(at);
+		await user.click(await screen.findByRole('button', { name: 'Write as the site…' }));
+		await user.click(dialog().getByRole('button', { name: 'Send' }));
+		await dialog().findByText('Write something');
+		await user.type(dialog().getByLabelText('Message'), 'We are closed today');
+		await user.type(dialog().getByLabelText('Name of the sender'), 'Shop news');
+		await user.click(dialog().getByRole('button', { name: 'Send' }));
+		await screen.findByText('We are closed today');
+		expect(f.did).toEqual([['post', { id: expect.any(String), body: 'We are closed today', as: { name: 'Shop news' } }]]);
+	});
+});
+
+describe('rooms for members', () => {
+	it('are closed, named and filled by administrators', async () => {
+		const { f, user } = open(`/boards/${blog}/room?name=post-1`);
+		await user.type(await screen.findByLabelText('Name to show'), 'Plans');
+		await user.selectOptions(screen.getByLabelText('Who may read'), 'Members only');
+		await user.selectOptions(screen.getByLabelText('New members read'), 'From when they joined');
+		await user.click(screen.getByRole('button', { name: 'Save access and name' }));
+		await screen.findByRole('heading', { name: /Plans/ });
+		expect(f.asked).toContain(`PATCH /boards/${blog}/rooms/post-1 ${JSON.stringify({ access: 'members', history: 'since_join', title: 'Plans' })}`);
+
+		await user.click(await screen.findByRole('button', { name: 'Add members…' }));
+		await user.click(dialog().getByRole('button', { name: 'Add' }));
+		expect(f.asked.filter((v) => v.startsWith('POST'))).toEqual([]);
+		await user.type(dialog().getByLabelText('Who'), `42{enter}user:7{enter} ${ann} {enter}42`);
+		await user.click(dialog().getByLabelText('As owners'));
+		await user.click(dialog().getByRole('button', { name: 'Add' }));
+		await screen.findByText('Added: 3');
+		expect(f.asked).toContain(`POST /boards/${blog}/rooms/post-1/members ${JSON.stringify({ add: ['user:42', 'user:7', ann], role: 'owner' })}`);
+		await user.click(within(await screen.findByRole('row', { name: new RegExp(ann) })).getByRole('button', { name: 'Take out' }));
+		await screen.findByText('Not a member any more.');
+		expect(f.asked).toContain(`POST /boards/${blog}/rooms/post-1/members ${JSON.stringify({ remove: [ann] })}`);
+	});
+	it('show moderators who is in them, and nothing to change', async () => {
+		open(`/boards/${blog}/room?name=crew`, 'moderator', (f) => {
+			f.rooms.push(room('crew', { access: 'members' }));
+			f.members = [{ id: ann, kind: 'user', name: 'Ann', role: 'owner', joined_at: '2026-12-25T00:00:00Z' }];
+		});
+		await screen.findByRole('row', { name: /Ann.*Owner/ });
+		for (const name of ['Add members…', 'Take out']) expect(screen.queryByRole('button', { name })).toBeNull();
+		expect(screen.queryByLabelText('Name to show')).toBeNull();
+	});
+	it('that are conversations are read only when asked, and only what was reported', async () => {
+		const { f, user } = open(`/boards/${blog}/room?name=~dm-x&view=log`, 'admin', (f) => {
+			f.rooms.push(room('~dm-x', { access: 'members', history: 'since_join', direct: 2 }));
+			f.members = [{ id: ann, kind: 'user', name: 'Ann', role: 'member', joined_at: '2026-12-25T00:00:00Z' }];
+			f.events = [message(1, 'Hello'), message(2, 'You are rude'), message(3, '', { type: 'm.reaction', body: null, key: '👎' })];
+			f.onlyReported = true;
+		});
+		await screen.findByText('Conversation of 2');
+		await screen.findByRole('row', { name: /Ann/ });
+		for (const name of ['Add members…', 'Take out']) expect(screen.queryByRole('button', { name })).toBeNull();
+		const looks = () => f.asked.filter((v) => /\/events/.test(v));
+		expect(looks()).toEqual([]);
+		await user.click(screen.getByRole('button', { name: 'Show what was reported' }));
+		await screen.findByText(/The rest of the conversation is not shown/);
+		// A read that names a place is not in the staff log, so this one names none.
+		expect(looks()).toEqual([`GET /boards/${blog}/rooms/~dm-x/events?view=messages`]);
+		expect([...document.querySelectorAll('.event .body')].map((e) => e.textContent)).toEqual(['You are rude', 'Hello']);
+		expect(screen.queryByRole('button', { name: 'All events' })).toBeNull();
+	});
+});
+
+describe('emoji', () => {
+	const png = (name: string, size = 100, type = 'image/png') => new File([new Uint8Array(size)], name, { type });
+	it('are added to a board under the name of the file, and deleted', async () => {
+		const { f, user } = open(`/boards/${blog}/emoji`);
+		await user.upload(await screen.findByLabelText('Image'), png('Party Parrot.png', 300 * 1024));
+		await screen.findByText('Larger than 256 KiB');
+		await user.upload(screen.getByLabelText('Image'), png('other.png'));
+		await user.click(screen.getByRole('button', { name: 'Add' }));
+		await screen.findByText(':party_parrot:');
+		expect(f.asked).toContain(`PUT /boards/${blog}/emoji/party_parrot`);
+		await user.click(screen.getByRole('button', { name: 'Delete :party_parrot:' }));
+		await user.click(dialog().getByRole('button', { name: 'Delete' }));
+		await screen.findByText('The emoji is deleted.');
+		expect(f.emoji).toEqual([]);
+	});
+	it('of all boards have their pictures from one of them', async () => {
+		const { f, user } = open('/boards', 'moderator');
+		await user.click(await screen.findByRole('link', { name: 'Emoji' }));
+		await user.upload(await screen.findByLabelText('Image'), png('party.png'));
+		await user.click(screen.getByRole('button', { name: 'Add' }));
+		await screen.findByText(':party:');
+		expect(document.querySelector('img.emoji')?.getAttribute('src')).toBe('https://msg.test/emoji/party');
+		expect(f.asked).toContain(`PUT /tenants/${acme}/emoji/party`);
+	});
+});
+
 describe('moderation', () => {
 	it('removes a message', async () => {
 		const { f, user } = open(`/boards/${blog}/room?name=post-1`, 'moderator');
@@ -215,6 +379,81 @@ describe('usage', () => {
 		await screen.findByRole('img', { name: /Events a day: 7 days, the highest 4/ });
 		await user.click(screen.getAllByRole('button', { name: 'Show table' })[0] as HTMLElement);
 		expect(within(screen.getByRole('region', { name: 'Events a day, as a table' })).getAllByRole('row')).toHaveLength(8);
+	});
+});
+
+describe('an import', () => {
+	const line = (room: string, id: string) => JSON.stringify({ kind: 'event', board: blog, room, event: { id, type: 'm.message', ts: '2019-05-01T10:00:00Z', sender: { kind: 'anon', id: 'x' }, body: 'hi' } });
+	it('takes one room of a file into a room, and says what came of it', async () => {
+		const { f, user } = open(`/boards/${blog}/rooms`, 'admin', (f) => {
+			if (f.boards[0]) f.boards[0].retention = create(RetentionSchema, { maxAgeSeconds: 86_400 });
+		});
+		await user.click(await screen.findByRole('link', { name: 'Import' }));
+		await screen.findByText('This board keeps messages for 1 day');
+		await user.type(screen.getByLabelText('Room'), 'post-1');
+		await user.tab();
+		await screen.findByText(/already has a history/);
+		await user.click(screen.getByRole('button', { name: 'Import into the room' }));
+		await screen.findByText('Choose a file');
+		await user.upload(screen.getByLabelText('File'), new File([[line('a', '1'), line('b', '2'), line('b', '3')].join('\n')], 'x.ndjson'));
+		await user.selectOptions(await screen.findByLabelText('Room in the file'), 'b: 2 events');
+		await user.click(screen.getByRole('button', { name: 'Import into the room' }));
+		await screen.findByRole('heading', { name: 'The import is done' });
+		expect(f.asked).toContain(`POST /boards/${blog}/rooms/post-1/import 2 lines`);
+		await screen.findByText(/gone within minutes/);
+		expect(screen.getByRole('link', { name: 'Open the room post-1' })).toBeTruthy();
+	});
+	it('is told that a file is another system’s', async () => {
+		const { user } = open(`/boards/${blog}/import`);
+		await user.upload(await screen.findByLabelText('File'), new File(['<?xml version="1.0"?>'], 'disqus.ndjson'));
+		await screen.findByText(/^Line 1 is not what an export has/);
+	});
+	it('is not for moderators', async () => {
+		open(`/boards/${blog}/import`, 'moderator');
+		await screen.findByText('There is no such page');
+	});
+});
+
+describe('analytics', () => {
+	it('are charted, with tables, and a room leads to its page', async () => {
+		const { user } = open('/analytics?days=7');
+		await screen.findByRole('img', { name: /Messages a day: 7 days, the highest 50/ });
+		expect(screen.getByText('60% by anonymous visitors')).toBeTruthy();
+		expect(screen.getByRole('img', { name: /the most 50 in one hour/ })).toBeTruthy();
+		const people = screen.getByRole('figure', { name: 'People who wrote a day' });
+		await user.click(within(people).getByRole('button', { name: 'Show table' }));
+		expect(within(people).getAllByRole('row').at(-1)?.textContent).toMatch(/311$/);
+		expect(within(screen.getByRole('table', { name: 'Messages that waited for approval' })).getByRole('row', { name: /Approved/ }).textContent).toContain('75%');
+		expect((await screen.findByRole('link', { name: '=cmd()' })).getAttribute('href')).toBe(`/boards/${blog}/room?name=%3Dcmd()`);
+		expect((await screen.findByRole('link', { name: 'Ann' })).getAttribute('href')).toBe(`/participants/${ann}`);
+	});
+	it('are saved as they are shown', async () => {
+		const saved: Blob[] = [];
+		URL.createObjectURL = (v) => (saved.push(v as Blob), 'blob:x');
+		URL.revokeObjectURL = () => {};
+		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+		const { user } = open(`/boards/${blog}/analytics?days=7`);
+		await user.click(await screen.findByRole('button', { name: 'Save as CSV: By day' }));
+		await user.click(await screen.findByRole('button', { name: 'Save as CSV: Busiest rooms' }));
+		click.mockRestore();
+		const [days, rooms] = await Promise.all(saved.map((v) => v.text()));
+		expect(days?.split('\r\n')).toHaveLength(9);
+		expect(days).toContain('day,messages,anonymous_messages,');
+		expect(rooms).toContain(`${blog},'=cmd(),40,2`);
+	});
+	it('say when nothing was counted yet', async () => {
+		open('/analytics', 'moderator', (f) => {
+			f.counted = null;
+		});
+		await screen.findByText(/^Nothing is counted yet/);
+	});
+	it('rank the tenants for the operator, and for nobody else', async () => {
+		open('/activity', 'operator');
+		const row = await screen.findByRole('row', { name: /1,234/ });
+		expect((await within(row).findByRole('link', { name: 'Acme' })).getAttribute('href')).toBe(`/tenants/${acme}/analytics`);
+		cleanup();
+		open('/activity');
+		await screen.findByText('There is no such page');
 	});
 });
 
@@ -397,6 +636,7 @@ describe('the change history', () => {
 		open('/changes', 'admin', (f) => {
 			f.audits = [
 				{ action: '/flux.BoardService/Update', domain: 7, objectId: bytesOf(blog), actorId: alice, actorTenantId: bytesOf(acme), fields: [10, 20] },
+				{ action: 'payday.entitle.apply', domain: 11, objectId: bytesOf(blog), actorId: new Uint8Array(16), actorTenantId: new Uint8Array(16), fields: [] },
 				{ action: '/flux.TenantService/Close', domain: 1, objectId: bytesOf(acme), actorId: bytesOf(blog), actorTenantId: bytesOf(blog), fields: [] },
 			];
 		});
@@ -404,6 +644,7 @@ describe('the change history', () => {
 		await within(row).findByText('Alice');
 		within(row).getByText('Public reading, Moderation');
 		screen.getByRole('row', { name: /operator/i });
+		screen.getByRole('row', { name: /The system A grant of the plan changed The plan/ });
 	});
 });
 

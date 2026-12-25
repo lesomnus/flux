@@ -24,6 +24,14 @@ export type WebhookKind =
 	| 'notify.digest'
 	| 'webhook.test';
 
+/** What `data` of a webhook has besides, and each of the `items` of a digest, when it is about a room for members. */
+export interface WebhookPrivacy {
+	/** Not everybody who reads the board may see it: do not post it where they do. */
+	private?: true;
+	/** It is from a conversation between a few people. */
+	direct?: true;
+}
+
 /** The body of a webhook, with the names of the protocol. */
 export interface WebhookPayload<Data = Record<string, unknown>> {
 	/** The same when it is sent again: remember those of the last hours. */
@@ -34,7 +42,7 @@ export interface WebhookPayload<Data = Record<string, unknown>> {
 	tenant: string;
 	board: string | null;
 	room: string | null;
-	data: Data;
+	data: Data & WebhookPrivacy;
 }
 
 /**

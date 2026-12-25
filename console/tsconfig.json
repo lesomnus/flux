@@ -19,6 +19,7 @@
     "paths": {
       "@lesomnus/flux": ["../sdk/packages/core/src/index.ts"],
       "@lesomnus/flux-admin": ["../sdk/packages/admin/src/index.ts"],
+      "@lesomnus/flux-content": ["../sdk/packages/content/src/index.ts"],
       "@lesomnus/flux-elements": ["../sdk/packages/elements/src/index.ts"]
     },
     "skipLibCheck": true

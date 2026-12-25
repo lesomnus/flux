@@ -98,6 +98,35 @@ boards:
     anonymity: tenant
     features: { typing: true, presence: true, notifications: true }
     notifications: { auto_follow: true, window: 1s, pause: 1m, snippet: true }
+  - id: rich
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    public_read: true
+    content: { format: markdown, images: true, previews: 3, polls: anyone, vote: anyone }
+  - id: picky
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    content: { polls: anyone, vote: users, reactions: ["👍", ":*:"] }
+  - id: circle
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    features: { typing: true, presence: true, room_list: true, search: true }
+    member_rooms: { create: anyone, max: 2 }
+    direct: { from: users, anonymous: true, max_people: 3, staff: all }
+  - id: closed
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    public_read: true
+    access: members
+    direct: { from: shared }
   - id: leaving
     tenant: leaving
     preset: chat

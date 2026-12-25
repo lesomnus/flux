@@ -132,7 +132,7 @@ func (s *Store) Followed(ctx context.Context, tenant, board, participant, cursor
 func (s *Store) NoteMessages(ctx context.Context, k RoomKey, from, to int64, n *directory.Notifications, hook, digest bool) error {
 	_, err := s.pool.Exec(ctx, `
 		WITH r AS (
-			SELECT id FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3
+			SELECT id, direct > 0 AS talk FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3
 		), m AS (
 			SELECT e.room_id, e.seq, e.sender_id, e.sender_kind, e.mentions, e.reply_to, e.thread FROM events e JOIN r ON e.room_id = r.id
 			WHERE e.seq BETWEEN $4 AND $5 AND `+notifiable+`
@@ -146,6 +146,9 @@ func (s *Store) NoteMessages(ctx context.Context, k RoomKey, from, to int64, n *
 				UNION ALL
 				SELECT o.sender_id, m.seq, m.sender_id FROM m
 				JOIN events o ON o.room_id = m.room_id AND o.id IN (m.reply_to, m.thread)
+				UNION ALL
+				SELECT vm.participant_id, m.seq, m.sender_id FROM m
+				JOIN r ON r.talk JOIN room_members vm ON vm.room_id = m.room_id
 			) d WHERE p <> sender_id
 			UNION ALL
 			SELECT f.participant_id, x.seq, false FROM follows f
@@ -228,11 +231,18 @@ type Notified struct {
 	Name string `json:"name"`
 }
 
+// placeKind says of a room for members that it is one, and of a conversation.
+type placeKind struct {
+	Private bool `json:"private,omitempty"`
+	Direct  bool `json:"direct,omitempty"`
+}
+
 // Missed is what a participant is told of a room.
 type Missed struct {
-	Key         RoomKey  `json:"-"`
+	Key RoomKey `json:"-"`
+	placeKind
 	Participant Notified `json:"participant"`
-	// Reason is the strongest there is: mention, reply or follow.
+	// Reason is the strongest there is: mention, reply, direct or follow.
 	Reason string `json:"reason"`
 	Count  int    `json:"count"`
 	// Text is how the message begins, without its markup. Whoever composes sets it.
@@ -253,7 +263,8 @@ const (
 
 // missed reads what a participant missed of a room, of the strongest reason first and
 // the latest first within one. Its arguments: the room, the participant, the tenant, the
-// board, the name of the room, the level of the board, from and to which seq.
+// board, the name of the room, the level of the board, from and to which seq, and the access
+// of rooms of the board that do not say. Of a room for members there is nothing for others.
 const missed = `
 	WITH me AS (
 		SELECT coalesce((SELECT level FROM notify_prefs WHERE tenant = $3 AND participant_id = $2 AND board = $4), $6) AS level,
@@ -263,19 +274,22 @@ const missed = `
 		SELECT e.*, CASE WHEN $2 = ANY(e.mentions) THEN 1
 			WHEN EXISTS (SELECT 1 FROM events o
 				WHERE o.room_id = $1 AND o.id IN (e.reply_to, e.thread) AND o.sender_id = $2) THEN 2
-			WHEN me.following AND me.level = 'all' THEN 3 END AS reason
-		FROM events e, me WHERE e.room_id = $1 AND e.seq > me.read AND e.seq BETWEEN $7 AND $8 AND e.sender_id <> $2
+			WHEN v.direct > 0 THEN 3
+			WHEN me.following AND me.level = 'all' THEN 4 END AS reason
+		FROM events e, me, rooms v WHERE v.id = $1 AND e.room_id = $1 AND e.seq > me.read AND e.seq BETWEEN $7 AND $8 AND e.sender_id <> $2
 			AND me.level <> 'off' AND ` + notifiable + `
+			AND (coalesce(v.access, $9) = 'open' OR EXISTS (SELECT 1 FROM room_members vm
+				WHERE vm.room_id = $1 AND vm.participant_id = $2 AND (NOT v.since_join OR vm.joined_seq <= e.seq)))
 	), counted AS (
-		SELECT * FROM found WHERE reason IS NOT NULL ORDER BY reason = 3, seq DESC LIMIT 200
+		SELECT * FROM found WHERE reason IS NOT NULL ORDER BY reason = 4, seq DESC LIMIT 200
 	)
 	SELECT (count(*) OVER ())::integer, reason, ` + eventColumns + ` FROM counted events `
 
-var reasons = [...]string{1: "mention", 2: "reply", 3: "follow"}
+var reasons = [...]string{1: "mention", 2: "reply", 3: "direct", 4: "follow"}
 
 // SendNotice takes a notice that is due, and queues what it has for the browsers of the
 // participant and for the webhooks. compose makes the push message.
-func (s *Store) SendNotice(ctx context.Context, d DueNotice, n *directory.Notifications, hooks []int64,
+func (s *Store) SendNotice(ctx context.Context, d DueNotice, n *directory.Notifications, access directory.RoomAccess, hooks []int64,
 	kind string, compose func(*Missed) (push, hook []byte, err error)) (result string, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Whoever notes more of the room for them waits for this lock, and finds that
@@ -292,7 +306,7 @@ func (s *Store) SendNotice(ctx context.Context, d DueNotice, n *directory.Notifi
 		if err != nil {
 			return err
 		}
-		result, err = s.sendNotice(ctx, tx, d, from, head, n, hooks, kind, compose)
+		result, err = s.sendNotice(ctx, tx, d, from, head, n, access, hooks, kind, compose)
 		if err != nil {
 			return err
 		}
@@ -305,10 +319,10 @@ func (s *Store) SendNotice(ctx context.Context, d DueNotice, n *directory.Notifi
 }
 
 func (s *Store) sendNotice(ctx context.Context, tx pgx.Tx, d DueNotice, from, head int64, n *directory.Notifications,
-	hooks []int64, kind string, compose func(*Missed) (push, hook []byte, err error)) (string, error) {
+	access directory.RoomAccess, hooks []int64, kind string, compose func(*Missed) (push, hook []byte, err error)) (string, error) {
 	v := Missed{Key: d.Key}
 	rows, err := tx.Query(ctx, missed+`ORDER BY reason, seq DESC LIMIT 1`,
-		d.room, d.Participant, d.Key.Tenant, d.Key.Board, d.Key.Room, string(n.Level), max(from, head-maxLooked), head)
+		d.room, d.Participant, d.Key.Tenant, d.Key.Board, d.Key.Room, string(n.Level), max(from, head-maxLooked), head, string(access))
 	if err != nil {
 		return "", err
 	}
@@ -322,6 +336,10 @@ func (s *Store) sendNotice(ctx context.Context, tx pgx.Tx, d DueNotice, from, he
 		return NoticeNothing, nil
 	}
 	if err != nil {
+		return "", err
+	}
+	if err := tx.QueryRow(ctx, `SELECT coalesce(access, $2) = 'members', direct > 0 FROM rooms WHERE id = $1`,
+		d.room, string(access)).Scan(&v.Private, &v.placeKind.Direct); err != nil {
 		return "", err
 	}
 	if v.Participant, err = notified(ctx, tx, d.Key.Tenant, d.Participant); err != nil {
@@ -384,7 +402,8 @@ func notified(ctx context.Context, tx pgx.Tx, tenant, participant string) (Notif
 
 // DigestItem is a message in a digest.
 type DigestItem struct {
-	Room   string `json:"room"`
+	Room string `json:"room"`
+	placeKind
 	Reason string `json:"reason"`
 	Text   string `json:"text"`
 	Event  *Event `json:"event"`
@@ -435,7 +454,7 @@ func (s *Store) DigestFor(ctx context.Context, b BoardOf, before time.Time, limi
 
 // SendDigest takes what there is for the digest of a participant, and queues the digest
 // for the webhooks when something of it is unread. Rooms are left out that skip says.
-func (s *Store) SendDigest(ctx context.Context, b BoardOf, participant string, level directory.NotifyLevel, hooks []int64,
+func (s *Store) SendDigest(ctx context.Context, b BoardOf, participant string, level directory.NotifyLevel, access directory.RoomAccess, hooks []int64,
 	kind string, skip func(room string) bool, compose func(*Digest) ([]byte, error)) (sent bool, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		sent = false
@@ -443,8 +462,8 @@ func (s *Store) SendDigest(ctx context.Context, b BoardOf, participant string, l
 			WITH gone AS (
 				DELETE FROM digests WHERE tenant = $1 AND participant_id = $2 AND board = $3 RETURNING room_id, from_seq
 			)
-			SELECT r.id, r.key, gone.from_seq, r.head_seq FROM gone JOIN rooms r ON r.id = gone.room_id
-			ORDER BY r.updated_at DESC LIMIT $4`, b.Tenant, participant, b.Board, digestRooms)
+			SELECT r.id, r.key, gone.from_seq, r.head_seq, coalesce(r.access, $5) = 'members', r.direct > 0 FROM gone JOIN rooms r ON r.id = gone.room_id
+			ORDER BY r.updated_at DESC LIMIT $4`, b.Tenant, participant, b.Board, digestRooms, string(access))
 		if err != nil {
 			return err
 		}
@@ -452,6 +471,8 @@ func (s *Store) SendDigest(ctx context.Context, b BoardOf, participant string, l
 			ID         int64
 			Key        string
 			From, Head int64
+			Private    bool
+			Direct     bool
 		}
 		places, err := pgx.CollectRows(rows, pgx.RowToStructByPos[place])
 		if err != nil {
@@ -462,8 +483,8 @@ func (s *Store) SendDigest(ctx context.Context, b BoardOf, participant string, l
 			if skip(p.Key) {
 				continue
 			}
-			rows, err := tx.Query(ctx, missed+`WHERE reason < 3 ORDER BY seq DESC LIMIT $9`,
-				p.ID, participant, b.Tenant, b.Board, p.Key, string(level), max(p.From, p.Head-maxLooked), p.Head, digestItems)
+			rows, err := tx.Query(ctx, missed+`WHERE reason < 4 ORDER BY seq DESC LIMIT $10`,
+				p.ID, participant, b.Tenant, b.Board, p.Key, string(level), max(p.From, p.Head-maxLooked), p.Head, string(access), digestItems)
 			if err != nil {
 				return err
 			}
@@ -471,7 +492,7 @@ func (s *Store) SendDigest(ctx context.Context, b BoardOf, participant string, l
 			items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (v DigestItem, err error) {
 				var reason int
 				v.Event, err = scanEventAfter(row, &n, &reason)
-				v.Room, v.Reason = p.Key, reasons[reason]
+				v.Room, v.Reason, v.placeKind = p.Key, reasons[reason], placeKind{p.Private, p.Direct}
 				return v, err
 			})
 			if err != nil {

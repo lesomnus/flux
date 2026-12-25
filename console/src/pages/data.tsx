@@ -1,21 +1,12 @@
 // Taking data along and having it gone: of one participant, and of a tenant.
 
 import { useEffect, useRef, useState } from 'react';
-import { keep } from '../api/export.ts';
+import { keep, save } from '../api/export.ts';
 import { useAdmin, useArea } from '../context.tsx';
 import { count, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction } from '../load.ts';
 import { Button, Card, Confirm, Link, Note, Problem, say, Title } from '../ui/index.tsx';
-
-/** Hands a file to the browser, as a download would. */
-function save(file: Blob, name: string) {
-	const a = document.createElement('a');
-	a.href = URL.createObjectURL(file);
-	a.download = name;
-	a.click();
-	setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-}
 
 export function ExportCard({ title, hint, name, act }: { title: string; hint: string; name: string; act: (signal: AbortSignal) => AsyncIterable<Uint8Array<ArrayBuffer>> }) {
 	const [got, setGot] = useState<number>();

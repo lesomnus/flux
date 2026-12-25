@@ -96,7 +96,7 @@ type Ways struct {
 	// Present tells which of them have a socket subscribed to the room.
 	Present func(ctx context.Context, who []store.DueNotice) []bool
 	// Link gives the files of an event their URLs.
-	Link store.LinkFiles
+	Link func(k store.RoomKey, e *store.Event)
 }
 
 type Service struct {
@@ -177,7 +177,7 @@ func (s *Service) Use(w Ways) {
 		w.Present = func(_ context.Context, who []store.DueNotice) []bool { return make([]bool, len(who)) }
 	}
 	if w.Link == nil {
-		w.Link = func(string, *store.Event) {}
+		w.Link = func(store.RoomKey, *store.Event) {}
 	}
 	s.ways = w
 }
@@ -427,12 +427,12 @@ func (s *Service) notice(ctx context.Context, d store.DueNotice, present bool) (
 	if err != nil {
 		return "", err
 	}
-	return s.Store.SendNotice(ctx, d, &b.Notifications, hooks, webhook.Notify, func(n *store.Missed) (push, hook []byte, err error) {
+	return s.Store.SendNotice(ctx, d, &b.Notifications, b.Access, hooks, webhook.Notify, func(n *store.Missed) (push, hook []byte, err error) {
 		n.Text = textOf(b, n.Event)
 		if push, err = json.Marshal(payloadOf(n, b.Notifications.Snippet)); err != nil {
 			return nil, nil, err
 		}
-		s.ways.Link(k.Board, n.Event)
+		s.ways.Link(k, n.Event)
 		hook, err = json.Marshal(n)
 		return push, hook, err
 	})
@@ -671,7 +671,7 @@ func (s *Service) digestBoard(ctx context.Context, at store.BoardOf, now time.Ti
 		for _, id := range who {
 			compose := func(d *store.Digest) ([]byte, error) {
 				for i, v := range d.Items {
-					s.ways.Link(at.Board, v.Event)
+					s.ways.Link(store.RoomKey{Tenant: at.Tenant, Board: at.Board, Room: v.Room}, v.Event)
 					d.Items[i].Text = textOf(b, v.Event)
 				}
 				return json.Marshal(d)
@@ -684,7 +684,7 @@ func (s *Service) digestBoard(ctx context.Context, at store.BoardOf, now time.Ti
 				v := st.Sanction(at.Board, room)
 				return v != nil && v.Kind == store.Ban
 			}
-			sent, err := s.Store.SendDigest(ctx, at, id, b.Notifications.Level, hooks, webhook.NotifyDigest, banned, compose)
+			sent, err := s.Store.SendDigest(ctx, at, id, b.Notifications.Level, b.Access, hooks, webhook.NotifyDigest, banned, compose)
 			if err != nil {
 				return err
 			}
