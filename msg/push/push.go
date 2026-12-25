@@ -32,7 +32,8 @@ import (
 )
 
 const (
-	poll = time.Second
+	// defaultPoll is how often what waits is looked for.
+	defaultPoll = time.Second
 	// maxRooms is how many rooms with new messages wait to be looked at, and maxSpan how
 	// many of their events one statement does.
 	maxRooms = 10_000
@@ -55,7 +56,8 @@ const (
 	maxWait = time.Hour
 
 	snippetSize = 200
-	digestEvery = time.Minute
+	// digestEvery is of the turns of polling.
+	digestEvery = 60
 	digestBatch = 100
 )
 
@@ -83,6 +85,8 @@ type Config struct {
 	Private bool
 	// Retries is [DefaultRetries] when nil.
 	Retries []time.Duration
+	// Poll is how often a process looks for what is due. Zero is a second.
+	Poll    time.Duration
 	Metrics *metrics.Registry
 }
 
@@ -124,6 +128,9 @@ func New(c Config) *Service {
 	}
 	if c.Retries == nil {
 		c.Retries = DefaultRetries
+	}
+	if c.Poll <= 0 {
+		c.Poll = defaultPoll
 	}
 	if c.Hosts == nil {
 		c.Hosts = DefaultHosts
@@ -252,9 +259,9 @@ func (s *Service) look(k store.RoomKey, v span) {
 func (s *Service) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	wg.Go(func() { every(ctx, poll, nil, func() { s.note(ctx) }) })
-	wg.Go(func() { every(ctx, poll, nil, func() { s.tell(ctx) }) })
-	wg.Go(func() { every(ctx, digestEvery, nil, func() { s.digest(ctx, time.Now()) }) })
+	wg.Go(func() { every(ctx, s.Poll, nil, func() { s.note(ctx) }) })
+	wg.Go(func() { every(ctx, s.Poll, nil, func() { s.tell(ctx) }) })
+	wg.Go(func() { every(ctx, digestEvery*s.Poll, nil, func() { s.digest(ctx, time.Now()) }) })
 	if s.Contact != "" {
 		wg.Go(func() { s.send(ctx) })
 	}
@@ -478,7 +485,7 @@ func (s *Service) send(ctx context.Context) {
 	defer wg.Wait()
 	slots := make(chan struct{}, maxSending)
 	down := false
-	every(ctx, poll, s.wake, func() {
+	every(ctx, s.Poll, s.wake, func() {
 		for ctx.Err() == nil {
 			free := maxSending - len(slots)
 			if free == 0 {

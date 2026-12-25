@@ -455,7 +455,7 @@ GET /v1/boards/demo/notifications
 
 **Several become one.** A participant hears of a room once some time after the first
 message (a minute, or as the board says), with all that came until then. As long as they do
-not read the room, the next comes 10 minutes after that at the earliest. What they have read by then does
+not read the room, the next comes 10 minutes after that at the earliest, with what is new since. What they have read by then does
 not count, and there is none when nothing is left, or when a socket of theirs is subscribed
 to the room at that moment. There are 20 a day on a board at most. All of this is approximate:
 [limits.md](limits.md).

@@ -140,7 +140,7 @@ func vapid(endpoint, contact string, private []byte, now time.Time) (string, err
 	return "vapid t=" + token + ", k=" + public, nil
 }
 
-// DecodeKey reads a key of a subscription, of so many bytes, with or without padding.
+// decodeKey reads a key of a subscription, of so many bytes, with or without padding.
 func decodeKey(s string, size int) ([]byte, error) {
 	b, err := b64.DecodeString(strings.TrimRight(s, "="))
 	if err == nil && len(b) != size {

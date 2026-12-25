@@ -93,15 +93,15 @@ func (s *Server) putNotifications(w http.ResponseWriter, r *http.Request, q *req
 		return nil, err
 	}
 	// Absent is not null: a misspelled name must not change anything.
-	level := directory.NotifyLevel("?")
-	p := &level
+	missing := directory.NotifyLevel("?")
+	p := &missing
 	body := struct {
 		Level **directory.NotifyLevel `json:"level"`
 	}{&p}
 	if err := decode(w, r, maxSessionRequest, &body); err != nil {
 		return nil, err
 	}
-	level = ""
+	level := directory.NotifyLevel("")
 	if body.Level != nil && *body.Level != nil {
 		if level = **body.Level; !level.Valid() {
 			return nil, refuse("invalid", "level is off, mentions, all or null")
@@ -174,6 +174,11 @@ func (s *Server) postPush(w http.ResponseWriter, r *http.Request, q *request) (a
 	b, err := s.Push.Browser(&body)
 	if err != nil {
 		return nil, refuse("invalid", err.Error())
+	}
+	// Nothing can be sent there without one. The browser has it already, or it would have
+	// no subscription.
+	if _, err := s.Push.Key(r.Context(), q.key.Tenant); err != nil {
+		return nil, err
 	}
 	if err := s.Store.AddBrowser(r.Context(), q.key.Tenant, q.key.Board, q.participant(), b); err != nil {
 		return nil, err
