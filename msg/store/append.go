@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -30,6 +31,8 @@ type Draft struct {
 	Mentions []string
 	// Files are those of a message, found by [Store.FilesFor].
 	Files []File `json:",omitempty"`
+	// Extra is what few events have, or nil.
+	Extra *Extra `json:",omitempty"`
 	// Staff is set on what staff do, and goes to the staff log with the event.
 	Staff *StaffAction `json:"-"`
 	// Held is the row of [Store.Hold] that the event comes from. It goes with the
@@ -47,9 +50,9 @@ const insertEvent = `
 		WHERE id = $1 RETURNING head_seq
 	)
 	INSERT INTO events (room_id, seq, id, type, ts, sender_id, sender_kind, sender_name,
-		body, content, target, thread, reply_to, key, relates_to, size, mentions, files)
+		body, content, target, thread, reply_to, key, relates_to, size, mentions, files, extra, expires_at)
 	SELECT $1::bigint, head.head_seq, $2::uuid, $3::text, clock_timestamp(), $4::text, $5::text, $6::text,
-		$7::text, $8::json, $9::uuid, $10::uuid, $11::uuid, $12::text, $13::uuid, $14::integer, $16::text[], $18::json
+		$7::text, $8::json, $9::uuid, $10::uuid, $11::uuid, $12::text, $13::uuid, $14::integer, $16::text[], $18::json, $19::jsonb, $20::timestamptz
 	FROM head
 	RETURNING seq, ts`
 
@@ -72,6 +75,9 @@ func (s *Store) Append(ctx context.Context, k RoomKey, from *session.Participant
 var errAgain = errors.New("store: the room keeps changing")
 
 func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant, d Draft) (*Event, bool, error) {
+	if d.Extra == nil && (d.Type == TypeVote || d.Type == TypeRedaction) {
+		d.Extra = &Extra{} // for prepare to say what it is of
+	}
 	effect, relatesTo, key, err := s.prepare(ctx, k, from, d)
 	if refusal := (*Refusal)(nil); errors.As(err, &refusal) {
 		// What refuses it may be itself, sent before: a second redaction, say.
@@ -83,7 +89,8 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		return nil, false, err
 	}
 
-	if from.Kind != session.KindStaff && d.Held == 0 {
+	somebody := from.Kind != session.KindStaff && from.Kind != session.KindSystem
+	if somebody && d.Held == 0 {
 		if err := s.ensureParticipant(ctx, k.Tenant, from); err != nil {
 			return nil, false, err
 		}
@@ -120,21 +127,32 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		return nil, false, err
 	}
 
+	extra, expires := d.Extra.written(time.Now())
+	rawExtra, err := extra.encode()
+	if err != nil {
+		return nil, false, err
+	}
+
 	e := &Event{
 		ID: d.ID, Type: d.Type, Sender: Sender{ID: from.ID, Kind: from.Kind, Name: from.Name},
 		Body: d.Body, Content: d.Content, Target: d.Target, Thread: d.Thread, ReplyTo: d.ReplyTo,
 		Key: key, RelatesTo: relatesTo, Reactions: json.RawMessage(`{}`),
 		Mentions: append([]string{}, d.Mentions...), Files: append([]File(nil), d.Files...),
 	}
+	if e.ExpiresAt = expires; rawExtra != nil {
+		if err := e.fill(extra, nil); err != nil {
+			return nil, false, err
+		}
+	}
 	joined := joinedKey{room.ID, from.ID}
-	if _, known := s.joined.get(joined); known || d.Type != TypeMessage {
+	if _, known := s.joined.get(joined); known || !somebody || d.Type != TypeMessage {
 		joined = joinedKey{}
 	}
 	// All of it is under the lock of the room that the insert takes, where the head is
 	// the seq of this event until the insert of the next.
 	err = s.commit(ctx, room.ID, &write{key: k, e: e, size: size, queue: func(batch *pgx.Batch) {
 		batch.Queue(insertEvent, room.ID, d.ID, d.Type, from.ID, string(from.Kind), from.Name,
-			d.Body, content, d.Target, d.Thread, d.ReplyTo, key, relatesTo, size, int64(size), d.Mentions, messages, files).
+			d.Body, content, d.Target, d.Thread, d.ReplyTo, key, relatesTo, size, int64(size), d.Mentions, messages, files, rawExtra, expires).
 			QueryRow(func(row pgx.Row) error {
 				err := row.Scan(&e.Seq, &e.TS)
 				e.TS = e.TS.UTC()
@@ -192,6 +210,9 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		if d.Type == TypeReaction {
 			return nil, false, s.standing(ctx, k, from, d)
 		}
+		if d.Type == TypeVote {
+			return nil, false, s.standingVote(ctx, k, from, *d.Target)
+		}
 		return nil, false, errAgain
 	case errors.As(err, &pg) && pg.Code == "23503": // the room went between the two
 		s.rooms.drop(k)
@@ -208,7 +229,8 @@ type joinedKey struct {
 // aboutAnother is of the types that only say something of another event.
 func aboutAnother(typ string) bool {
 	switch typ {
-	case TypeReaction, TypeEdit, TypeRedaction, TypePin, TypeUnpin, TypeHold, TypeRelease:
+	case TypeReaction, TypeEdit, TypeRedaction, TypePin, TypeUnpin, TypeHold, TypeRelease,
+		TypeVote, TypePollClose, TypePreview:
 		return true
 	}
 	return false
@@ -232,6 +254,9 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 	case TypePin, TypeUnpin:
 		do, err := s.preparePin(ctx, k, d)
 		return do, nil, key, err
+	case TypeVote, TypePollClose, TypePreview:
+		do, err := s.prepareContent(ctx, k, from, d)
+		return do, nil, key, err
 	}
 	if other == nil {
 		return nil, nil, key, nil
@@ -243,20 +268,27 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 			target, thread, key *string
 			redacted, held      bool
 		}
-		keys   int
-		hasKey bool
+		keys     int
+		hasKey   bool
+		rawExtra []byte
 	)
 	err := s.pool.QueryRow(ctx, `
 		SELECT type, sender_id, target::text, thread::text, key, redacted, held,
-			(SELECT count(*) FROM jsonb_object_keys(reactions)), reactions ? coalesce($5, '')
+			(SELECT count(*) FROM jsonb_object_keys(reactions)), reactions ? coalesce($5, ''), extra
 		FROM events WHERE room_id = `+roomID+` AND id = $4`,
 		k.Tenant, k.Board, k.Room, *other, d.Key,
-	).Scan(&o.typ, &o.sender, &o.target, &o.thread, &o.key, &o.redacted, &o.held, &keys, &hasKey)
+	).Scan(&o.typ, &o.sender, &o.target, &o.thread, &o.key, &o.redacted, &o.held, &keys, &hasKey, &rawExtra)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, nil, refuse("not_found", "no event %s in the room", *other)
 	}
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	var extra Extra
+	if rawExtra != nil {
+		if err := json.Unmarshal(rawExtra, &extra); err != nil {
+			return nil, nil, nil, err
+		}
 	}
 
 	switch d.Type {
@@ -294,6 +326,8 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 			return nil, nil, nil, refuse("invalid", "the target is redacted")
 		case o.held:
 			return nil, nil, nil, refuse("forbidden", "the target waits for staff")
+		case extra.Poll != nil:
+			return nil, nil, nil, refuse("invalid", "a poll cannot be edited")
 		}
 		return func(b *pgx.Batch, room int64) {
 			b.Queue(`
@@ -319,8 +353,9 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 				)
 				UPDATE rooms r SET messages = greatest(r.messages + CASE WHEN $3 THEN -1 ELSE 1 END, 0)
 				FROM changed WHERE r.id = $1 AND changed.type = 'm.message'`, room, *other, hold)
-			b.Queue(`UPDATE events SET held = $3 WHERE room_id = $1 AND target = $2 AND type = 'm.edit'`,
-				room, *other, hold)
+			for _, of := range []string{`'m.edit'`, `'m.preview'`} { // each has an index of its own
+				b.Queue(`UPDATE events SET held = $3 WHERE room_id = $1 AND target = $2 AND type = `+of, room, *other, hold)
+			}
 			if !hold {
 				b.Queue(resolveReports, room, *other)
 			}
@@ -329,12 +364,16 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 
 	// A redaction.
 	switch {
-	case o.typ != TypeReaction && aboutAnother(o.typ):
+	case o.typ != TypeReaction && o.typ != TypeVote && aboutAnother(o.typ):
 		return nil, nil, nil, refuse("invalid", "%s cannot be redacted", o.typ)
 	case o.sender != from.ID && !from.HasRole(session.RoleModerator):
 		return nil, nil, nil, refuse("forbidden", "the event is somebody else's")
 	case o.redacted:
 		return nil, nil, nil, refuse("already", "the target is redacted")
+	}
+	if o.typ == TypeVote && extra.Vote != nil {
+		do, err := s.prepareUnvote(ctx, k, from, d, *o.target, extra.Vote)
+		return do, o.target, nil, err
 	}
 	if o.typ == TypeReaction {
 		return func(b *pgx.Batch, room int64) {
@@ -356,7 +395,8 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 		b.Queue(`
 			WITH gone AS (
 				UPDATE events SET redacted = true, body = NULL, content = NULL, mentions = NULL, files = NULL,
-					edited_body = NULL, edited_content = NULL, reactions = '{}', score = 0
+					edited_body = NULL, edited_content = NULL, reactions = '{}', score = 0,
+					extra = NULL, tally = NULL, previews = NULL
 				WHERE room_id = $1 AND id = $2 AND NOT redacted RETURNING seq, type, held
 			), unmentioned AS (
 				DELETE FROM mentions m USING gone WHERE m.room_id = $1 AND m.seq = gone.seq
@@ -368,6 +408,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 			b.Queue(`
 				UPDATE events SET redacted = true, body = NULL, content = NULL
 				WHERE room_id = $1 AND target = $2 AND type = 'm.edit'`, room, *other)
+			b.Queue(`UPDATE events SET content = NULL WHERE room_id = $1 AND target = $2 AND type = 'm.preview'`, room, *other)
 		}
 		b.Queue(resolveReports, room, *other)
 		// Whether the board is searched or not: it may have been until a moment ago.

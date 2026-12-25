@@ -27,6 +27,8 @@ type Sender struct {
 	ID   string       `json:"id"`
 	Kind session.Kind `json:"kind"`
 	Name string       `json:"name"`
+	// Avatar is the URL of a picture, of senders that the site's backend made up.
+	Avatar string `json:"avatar,omitempty"`
 }
 
 // Event is an event as the protocol shows it.
@@ -55,6 +57,17 @@ type Event struct {
 	Score      int             `json:"score"`
 	// MyReactions maps a key to the id of the caller's reaction.
 	MyReactions map[string]string `json:"my_reactions,omitempty"`
+
+	Silent    bool       `json:"silent,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// Previews are what the last [TypePreview] of it said.
+	Previews json.RawMessage `json:"previews,omitempty"`
+	Poll     *Poll           `json:"poll,omitempty"`
+	MyVote   *MyVote         `json:"my_vote,omitempty"`
+	// Options are what a vote is for.
+	Options []int `json:"options,omitempty"`
+
+	extra *Extra
 }
 
 const eventColumns = `id::text, seq, type, ts, sender_id, sender_kind, sender_name,
@@ -62,7 +75,7 @@ const eventColumns = `id::text, seq, type, ts, sender_id, sender_kind, sender_na
 	CASE WHEN edited_seq IS NULL THEN content ELSE edited_content END,
 	target::text, thread::text, reply_to::text, key, relates_to::text,
 	coalesce(mentions, '{}'), edited_seq, redacted, held AND NOT redacted, reactions, reply_count, score,
-	CASE WHEN redacted THEN NULL ELSE files END`
+	CASE WHEN redacted THEN NULL ELSE files END, extra, tally, previews, CASE WHEN redacted THEN NULL ELSE expires_at END`
 
 func scanEvent(row pgx.CollectableRow) (*Event, error) { return scanEventAfter(row) }
 
@@ -71,15 +84,23 @@ func scanEventAfter(row pgx.CollectableRow, dest ...any) (*Event, error) {
 	var (
 		e                         Event
 		content, reactions, files []byte
+		rawExtra, votes, previews []byte
 	)
 	err := row.Scan(append(dest, &e.ID, &e.Seq, &e.Type, &e.TS, &e.Sender.ID, &e.Sender.Kind, &e.Sender.Name,
 		&e.Body, &content, &e.Target, &e.Thread, &e.ReplyTo, &e.Key, &e.RelatesTo,
-		&e.Mentions, &e.EditedSeq, &e.Redacted, &e.Held, &reactions, &e.ReplyCount, &e.Score, &files)...)
+		&e.Mentions, &e.EditedSeq, &e.Redacted, &e.Held, &reactions, &e.ReplyCount, &e.Score, &files,
+		&rawExtra, &votes, &previews, &e.ExpiresAt)...)
 	if err == nil && files != nil {
 		err = json.Unmarshal(files, &e.Files)
 	}
-	e.TS = e.TS.UTC()
-	e.Content, e.Reactions = content, reactions
+	if err == nil && rawExtra != nil {
+		x := &Extra{}
+		if err = json.Unmarshal(rawExtra, x); err == nil {
+			err = e.fill(x, votes)
+		}
+	}
+	e.TS, e.ExpiresAt = e.TS.UTC(), utc(e.ExpiresAt)
+	e.Content, e.Reactions, e.Previews = content, reactions, previews
 	return &e, err
 }
 
@@ -87,6 +108,6 @@ func scanEventAfter(row pgx.CollectableRow, dest ...any) (*Event, error) {
 // Everything read for a participant goes through it.
 func (e *Event) Conceal(viewer string) {
 	if e.Held && (viewer == "" || e.Sender.ID != viewer) {
-		e.Body, e.Content, e.Files = nil, nil, nil
+		e.Body, e.Content, e.Files, e.Previews, e.Poll = nil, nil, nil, nil, nil
 	}
 }

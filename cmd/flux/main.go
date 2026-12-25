@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -23,6 +24,7 @@ import (
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/files"
 	"github.com/lesomnus/flux/msg/metrics"
+	"github.com/lesomnus/flux/msg/preview"
 	"github.com/lesomnus/flux/msg/push"
 	"github.com/lesomnus/flux/msg/reindex"
 	"github.com/lesomnus/flux/msg/session"
@@ -78,6 +80,8 @@ type config struct {
 	webhooksInside bool
 	rollupEvery    time.Duration
 	files          filesConfig
+	previews       bool
+	previewsURL    string
 	push           pushConfig
 }
 
@@ -132,6 +136,15 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	}
 	fs.BoolVar(&c.webhooksInside, "webhooks-private", c.webhooksInside,
 		"let webhooks go to http and to private addresses, for development ($FLUX_WEBHOOKS_PRIVATE)")
+	c.previews = true
+	if v := getenv("FLUX_PREVIEWS"); v != "" {
+		var err error
+		if c.previews, err = strconv.ParseBool(v); err != nil {
+			errs = append(errs, fmt.Errorf("FLUX_PREVIEWS: %w", err))
+		}
+	}
+	fs.BoolVar(&c.previews, "previews", c.previews, "look at the pages that messages link to, for boards that want it ($FLUX_PREVIEWS)")
+	fs.StringVar(&c.previewsURL, "previews-url", env("FLUX_PREVIEWS_URL", ""), "URL at which browsers reach this server for the images of previews; that of files when empty ($FLUX_PREVIEWS_URL)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -248,13 +261,22 @@ func serve(ctx context.Context, args []string) error {
 
 	hooks := webhook.New(webhook.Config{Store: st, Log: log, Private: c.webhooksInside, Metrics: reg, Withheld: directory.NoWebhooks(dir)})
 	go hooks.Run(ctx)
+	var previews *preview.Service
+	if c.previews {
+		keys := make([][]byte, len(secrets))
+		for i, s := range secrets {
+			keys[i] = s.Key
+		}
+		previews = preview.New(preview.Config{Store: st, Directory: dir, Log: log, Metrics: reg, URL: cmp.Or(c.previewsURL, c.files.url), Secrets: keys})
+		go previews.Run(ctx)
+	}
 	notices := push.New(push.Config{
 		Store: st, Directory: dir, Log: log, Metrics: reg,
 		Contact: c.push.contact, Hosts: c.push.services(), Private: c.push.inside,
 	})
 	app := api.New(api.Config{
 		Directory: dir, Admin: staff, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
-		Limits: c.soft.limits, Metrics: reg, Webhooks: hooks, Files: kept, Push: notices,
+		Limits: c.soft.limits, Metrics: reg, Webhooks: hooks, Files: kept, Previews: previews, Push: notices,
 	})
 	go notices.Run(ctx) // it uses what the API lends it
 	if c.soft.sweep {

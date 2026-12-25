@@ -336,7 +336,9 @@ type PlacedEvent struct {
 // EventsBy lists what a participant wrote, reactions aside, the latest first.
 func (s *Store) EventsBy(ctx context.Context, tenant, participant, cursor string, limit int) ([]PlacedEvent, string, error) {
 	q := &query{args: []any{tenant, participant}}
-	where := `e.sender_id = $2 AND e.type <> 'm.reaction' AND r.tenant = $1`
+	// Votes are left out as well, and that one was taken back, or the staff would know who
+	// voted where nobody is to.
+	where := `e.sender_id = $2 AND e.type <> 'm.reaction' AND e.extra -> 'vote' IS NULL AND r.tenant = $1`
 	if cursor != "" {
 		var (
 			at        time.Time

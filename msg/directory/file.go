@@ -141,6 +141,7 @@ type fileDoc struct {
 		} `yaml:"features"`
 		Files         Files         `yaml:"files"`
 		Notifications Notifications `yaml:"notifications"`
+		Content       Content       `yaml:"content"`
 	} `yaml:"boards"`
 }
 
@@ -201,7 +202,7 @@ func parse(raw []byte) (*snapshot, error) {
 			ID: d.ID, Tenant: d.Tenant, Preset: d.Preset, Anonymity: d.Anonymity,
 			PublicRead: d.PublicRead, Write: d.Write, React: d.React, Origins: d.Origins,
 			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation, Files: d.Files,
-			Notifications: d.Notifications,
+			Notifications: d.Notifications, Content: d.Content,
 		}
 		if err := b.Normalize(); err != nil {
 			return nil, err

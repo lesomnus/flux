@@ -216,7 +216,7 @@ own settings arrive as they were, with the ids they had. Users are the same user
 keep their id: their browser is recognised only if the tenant here has the same id and `secret`.
 
 Not carried: bans, roles, filters and webhooks, messages that wait for approval, read positions,
-reports, and files, whose names stand in where a message was nothing else. The command counts the
+reports, votes, whose polls become messages with the options in them, custom emoji, previews, and files, whose names stand in where a message was nothing else. The command counts the
 lines it passes over. An export that was cut short is imported as far as it goes, with an error.
 
 ## Not supported

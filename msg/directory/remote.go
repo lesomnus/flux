@@ -255,6 +255,16 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Types    []string `json:"types"`
 			Upload   Access   `json:"upload"`
 		} `json:"files"`
+		// What is absent is the default, which is plain text and nothing else.
+		Content struct {
+			Format        Format        `json:"format"`
+			Images        bool          `json:"images"`
+			Previews      int           `json:"previews"`
+			PreviewImages PreviewImages `json:"previewImages"`
+			Polls         Access        `json:"polls"`
+			Vote          Access        `json:"vote"`
+			Reactions     []string      `json:"reactions"`
+		} `json:"content"`
 		Notifications struct {
 			Level         NotifyLevel `json:"level"`
 			AutoFollow    bool        `json:"autoFollow"`
@@ -282,6 +292,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		Features:   Features(a.Features),
 		Moderation: Moderation(a.Moderation),
 		Files:      Files(a.Files),
+		Content:    Content(a.Content),
 		Notifications: Notifications{
 			Level: a.Notifications.Level, AutoFollow: a.Notifications.AutoFollow,
 			Window: time.Duration(a.Notifications.WindowSeconds) * time.Second,

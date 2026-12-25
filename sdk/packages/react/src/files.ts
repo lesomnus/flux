@@ -1,4 +1,4 @@
-import type { FileInfo, FileLimits, FluxError, Upload, UploadListSnapshot } from '@lesomnus/flux';
+import type { FileInfo, FileLimits, FluxError, LocalFile, Upload, UploadListSnapshot } from '@lesomnus/flux';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFlux } from './context.ts';
 import { useStore } from './use-store.ts';
@@ -8,7 +8,7 @@ export interface UploadState extends UploadListSnapshot {
 	/** What this visitor may attach; null when that is nothing, and until a session is open. */
 	limits: FileLimits | null;
 	/** Starts to upload files, from an `<input type="file">`, a drop or a paste. */
-	add: (files: Iterable<Blob>) => void;
+	add: (files: Iterable<Blob | LocalFile>) => void;
 	/** Cancels one and takes it away. */
 	remove: (key: string) => void;
 	/** Uploads one again that failed. */
@@ -28,7 +28,7 @@ export function useUpload(name: string): UploadState {
 		return {
 			list,
 			actions: {
-				add: (files: Iterable<Blob>) => list.add(files),
+				add: (files: Iterable<Blob | LocalFile>) => list.add(files),
 				remove: (key: string) => list.remove(key),
 				retry: (key: string) => list.retry(key),
 				take: () => list.take(),

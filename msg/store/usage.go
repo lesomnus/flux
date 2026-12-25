@@ -57,7 +57,7 @@ func (u *usageCounter) add(k RoomKey, e *Event, size int) {
 		c := u.at(usageKey{day, k.Tenant, board})
 		c.events++
 		c.bytes += int64(size)
-		if e.Sender.Kind != session.KindStaff {
+		if e.Sender.Kind != session.KindStaff && e.Sender.Kind != session.KindSystem {
 			c.seen[e.Sender.ID] = struct{}{}
 		}
 	}
