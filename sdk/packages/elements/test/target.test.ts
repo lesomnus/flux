@@ -42,6 +42,8 @@ it('comments are there for the next visitor, with their replies and their number
 	fireEvent.click(await a.ui.findByRole('button', { name: 'Reply' }));
 	await a.write('Write a reply', 'second');
 	await a.ui.findByText('second');
+	// It is shown while it is being sent, and counted once the server has it.
+	await a.ui.findByText('2 comments');
 	const b = put('flux-comments', target.comments, room, 'Bob');
 	await b.ui.findByText('2 comments');
 	fireEvent.click(await b.ui.findByRole('button', { name: '1 reply' }));

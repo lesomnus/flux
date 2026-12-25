@@ -162,6 +162,8 @@ export interface RoomHost {
 	/** The room is in another life than before. */
 	replaced(room: string): void;
 	search(room: string, q: string, query: SearchQuery): Promise<SearchPage>;
+	/** The room is followed from there on. */
+	joined(room: string, seq: number): void;
 	/** A server counted the room's messages already. */
 	counted(count: RoomCount): void;
 	notifications: Notifications;
@@ -306,6 +308,7 @@ export class Room {
 				// A list may have been read before the room was live, and knows what it has seen.
 				loaded: (events) => {
 					for (const e of events) for (const list of this.#lists) list.receive(e, () => this.#message(e));
+					if (events.length > 0) host.joined(name, events.at(-1)!.seq);
 				},
 				reveal: (id, seq) => this.#reveal(id, seq),
 				veil: this.#veil,

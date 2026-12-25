@@ -1360,8 +1360,11 @@ export class FakeServer {
 	#search(board: FakeBoard, rooms: Room[], session: Session | null, q: URLSearchParams): unknown {
 		if (!board.search) throw forbidden('the board has no search');
 		const text = q.get('q') ?? '';
-		if ([...text].length > 100) throw new Refusal(413, 'too_large', 'a query has 100 characters at most');
-		const words = [...text.matchAll(/"([^"]*)"|[^\s"]+/g)].map((m) => (m[1] ?? m[0]).trim().toLowerCase()).filter(Boolean);
+		const plain = text.normalize('NFKC').replace(/\p{Cf}/gu, '').toLowerCase();
+		if ([...plain].length > 100) throw new Refusal(413, 'too_large', 'a query has 100 characters at most');
+		// Every other part is in quotes, of which phones type the curly ones. One that is not closed goes to the end.
+		const parts = plain.split(/["“”„]/).map((p) => p.split(/\s+/).filter(Boolean));
+		const words = [...new Set(parts.flatMap((p, i) => (i % 2 === 1 ? [p.join(' ')] : p)))].filter(Boolean);
 		if (words.length === 0) throw invalid('there is nothing to look for');
 		if (words.length > 10) throw new Refusal(413, 'too_large', 'a query has 10 words at most');
 		const limit = Math.min(200, intOf(q, 'limit') ?? 50);

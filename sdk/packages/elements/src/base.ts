@@ -2,7 +2,7 @@ import { type CaptchaParams, createFlux, type Flux, type FluxOptions, type Store
 import type { PushLike } from './bell.ts';
 import { adopt, patch } from './dom.ts';
 import { isMissing, load, part } from './later.ts';
-import type { Child } from './node.ts';
+import type { Child, Props } from './node.ts';
 import { type Part, type Parts, worker } from './parts.ts';
 import { en, fill, ko, type Strings } from './strings.ts';
 import { css } from './style.ts';
@@ -412,6 +412,17 @@ export abstract class FluxElement extends Base {
 	/** @internal */
 	need<K extends Part>(name: K): Promise<Parts[K]> {
 		return load(name);
+	}
+
+	/** @internal Loads what is likely to be needed. When that fails, whoever needs it tries again. */
+	ahead(name: Part): void {
+		load(name).catch(() => {});
+	}
+
+	/** @internal For a button that needs it: it is on its way before the button is pressed. */
+	soon(name: Part): Props {
+		const go = () => this.ahead(name);
+		return { onpointerenter: go, onfocus: go };
 	}
 
 	/** @internal Draws all of it again. */

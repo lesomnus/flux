@@ -25,6 +25,8 @@ interface Entry {
 	count: RoomCount | null;
 	/** The head as of the last answer. */
 	base: number;
+	/** What was written until here is not all heard, so an answer from before it will not do. */
+	due: number;
 	/** Events heard since, or shortly before, for an answer that was read before them. */
 	heard: { id: string; seq: number; by: number; at: number; ts: string }[];
 	lists: Set<CountList>;
@@ -66,7 +68,7 @@ export class Counter {
 
 	entry(name: string): Entry {
 		let e = this.#entries.get(name);
-		if (!e) this.#entries.set(name, (e = { count: null, base: 0, heard: [], lists: new Set() }));
+		if (!e) this.#entries.set(name, (e = { count: null, base: 0, due: 0, heard: [], lists: new Set() }));
 		return e;
 	}
 
@@ -89,12 +91,29 @@ export class Counter {
 		if (entry.count) this.#set(entry, add(entry.count, [h]));
 	}
 
+	/**
+	 * The room is followed from `seq` on. What was written since it was counted is not
+	 * told one by one, so it is counted again.
+	 */
+	joined(room: string, seq: number): void {
+		const entry = this.#entries.get(room);
+		if (!entry) return;
+		entry.due = seq;
+		// Without a count there is one on its way, or nobody asked.
+		if (entry.count && entry.base < seq) this.#again(room);
+	}
+
+	/** Past any cache. When it fails the count stays what it was. */
+	#again(room: string): void {
+		void this.#ask([room], new Map(), true);
+	}
+
 	/** The room was deleted, or is in another life. */
 	gone(room: string): void {
 		const entry = this.#entries.get(room);
 		if (!entry) return;
 		entry.heard = [];
-		entry.base = 0;
+		entry.base = entry.due = 0;
 		if (entry.count) this.#set(entry, { room, messages: 0, headSeq: 0, lastActivity: null });
 		for (const list of entry.lists) void list.refresh();
 	}
@@ -124,11 +143,11 @@ export class Counter {
 		send();
 	}
 
-	async #ask(names: string[], batch: Map<string, Asked>): Promise<void> {
+	async #ask(names: string[], batch: Map<string, Asked>, fresh = false): Promise<void> {
 		try {
 			const { answer } = await this.#api.get<{
 				rooms: { room: string; messages: number; head_seq: number; last_activity: string | null }[];
-			}>(this.#path, { room: names }, undefined);
+			}>(this.#path, { room: names }, undefined, { fresh });
 			for (const w of answer.rooms) {
 				const read = { room: w.room, messages: w.messages, headSeq: w.head_seq, lastActivity: w.last_activity };
 				const entry = this.#entries.get(w.room);
@@ -142,6 +161,7 @@ export class Counter {
 				const count = add(read, entry.heard.filter((x) => x.seq > read.headSeq));
 				this.#set(entry, count);
 				batch.get(w.room)?.resolve(count);
+				if (!fresh && entry.base < entry.due) this.#again(w.room);
 			}
 			for (const n of names) batch.get(n)?.reject(new FluxError('unavailable', 'the answer lacks a room'));
 		} catch (e) {

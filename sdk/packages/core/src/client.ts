@@ -188,6 +188,7 @@ export class Flux {
 				changed: (room, change) => reads.changed(room, change),
 				replaced: (room) => reads.replaced(room),
 				search: (room, q, query) => reads.search(q, room, query),
+				joined: (room, seq) => reads.counter.joined(room, seq),
 				counted: (count) => reads.counter.prime(count),
 				notifications,
 				blocks,
