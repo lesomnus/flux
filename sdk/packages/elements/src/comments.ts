@@ -1,5 +1,5 @@
 import type { CountList, Flux, InitialRoom, Message, MessageList, Order } from '@lesomnus/flux';
-import { isOn } from './base.ts';
+import { isOn } from './node.ts';
 import { Composer } from './composer.ts';
 import { type Child, h, type VNode } from './node.ts';
 import { RoomElement } from './room.ts';

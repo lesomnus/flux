@@ -616,13 +616,13 @@ step('colours of an older browser');
 	await chat.context().close();
 
 	// One file, for who wants one.
-	script.file = 'flux-elements.all.iife.js';
+	script.files = ['flux-elements.all.iife.js'];
 	const all = await open(`<flux-comments board="rich" room="rich-en"></flux-comments><flux-chat board="chat" room="lobby-en"></flux-chat>`);
 	await all.locator('flux-chat li.message').nth(5).waitFor();
 	await all.locator('flux-comments pre').first().waitFor();
 	assert.equal(names(), 'all.iife');
 	await all.context().close();
-	script.file = 'flux-elements.iife.js';
+	script.files = ['flux-elements.iife.js'];
 
 	// A site that copied one file of them says so, and what can be read is read.
 	const alone = await open('<p></p>');
@@ -649,6 +649,37 @@ step('colours of an older browser');
 	await alone.context().close();
 }
 step('files loaded as they are needed');
+
+// Counts alone, by the small script; then both scripts on a page, in either order.
+{
+	const { flux } = who('blog', 'counter', 'Counter');
+	await flux.room('counted').send('one');
+	const tags = '<ul><li><flux-count board="blog" room="counted"></flux-count><li><flux-count board="blog" room="empty" plain>…</flux-count></ul>';
+	const shows = (page: any, text: string) =>
+		page.waitForFunction((want: string) => [...document.querySelectorAll('flux-count')].map((c) => c.shadowRoot?.querySelector('[part=count]')?.textContent).join() === want, text);
+	const { files } = script;
+	const looks: string[] = [];
+	const [small, whole] = ['flux-elements.count.iife.js', 'flux-elements.iife.js'];
+	for (const both of [[small], [small, whole], [whole, small]]) {
+		script.files = both;
+		loaded.length = fake.requests.length = 0;
+		const page = await open(tags + (both.length > 1 ? '<flux-comments board="blog" room="counted"></flux-comments>' : ''));
+		await shows(page, '1 comment,0');
+		if (both.length > 1) await page.locator('flux-comments .body', { hasText: 'one' }).waitFor();
+		else {
+			assert.deepEqual(loaded, both);
+			assert.equal(fake.requests.filter((r) => !r.startsWith('OPTIONS')).length, 1, 'one request for all counts');
+		}
+		looks.push(await page.evaluate(() => {
+			const { display, font, color, backgroundColor } = getComputedStyle(document.querySelector('flux-count')!);
+			return [display, font, color, backgroundColor].join();
+		}));
+		await page.context().close();
+	}
+	script.files = files;
+	assert.equal(new Set(looks).size, 1, 'a count looks the same by either script');
+}
+step('counts by the small script');
 
 // What keeps strangers off. The strict policy allows a worker of the page's own origin only.
 for (const lang of ['en', 'ko'] as const) {
@@ -701,7 +732,7 @@ for (const lang of ['en', 'ko'] as const) {
 }
 // In one file there is no worker that the policy allows, so the page does it itself.
 {
-	script.file = 'flux-elements.all.iife.js';
+	script.files = ['flux-elements.all.iife.js'];
 	const page = await open('<flux-comments board="quick" room="r"></flux-comments>');
 	await page.getByLabel('Write a comment').fill('hello');
 	await page.keyboard.press('Control+Enter');
@@ -710,7 +741,7 @@ for (const lang of ['en', 'ko'] as const) {
 	assert.ok(problems.every((p) => /worker|blob:|Content.Security.Policy|script-src/i.test(p)), problems.join('\n'));
 	problems.length = 0;
 	await page.context().close();
-	script.file = 'flux-elements.iife.js';
+	script.files = ['flux-elements.iife.js'];
 }
 step('proof of work, a captcha and slow mode');
 

@@ -167,7 +167,8 @@ The build has the tags in it, `/flux-elements.iife.js` and `/flux-elements.js` w
 that these load from next to them, for anybody to load (`Access-Control-Allow-Origin: *` on
 `/flux-elements.*` alone), so the snippet of a board works on any page as it was copied. For a
 real site, copy `/flux-elements.all.iife.js`, which is all of it in one file, to the site: then the comments do not depend on the control plane being up,
-and an upgrade does not change them unasked. A CDN will do once the packages are on npm.
+and an upgrade does not change them unasked. `/flux-elements.count.iife.js` is
+for pages with [counts alone](../sdk/README.md#counts-alone). A CDN will do once the packages are on npm.
 
 ## Working on it
 

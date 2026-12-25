@@ -36,7 +36,7 @@ export const token = (sub: string, name: string, roles: string[] = []) =>
 
 let html = '';
 /** Changes the script before it is served, to try what an older browser would do. */
-export const script = { change: (js: string) => js, file: 'flux-elements.iife.js' };
+export const script = { change: (js: string) => js, files: ['flux-elements.iife.js'] };
 /** What the pages loaded of it, in the order they did. */
 export const loaded: string[] = [];
 const site = createServer(async (req, res) => {
@@ -63,7 +63,7 @@ export const problems: string[] = [];
 /** 403 and 404 are provoked. In WebKit the style that Playwright adds for a screenshot is refused. */
 const expected = /favicon|404|403|Refused to apply a stylesheet/;
 export async function open(body: string, o: Record<string, unknown> = {}, lang = 'en', dir = 'ltr') {
-	html = `<!doctype html><html lang="${lang}" dir="${dir}"><meta charset="utf-8"><title>t</title><script src="/${script.file}" data-url="${fake.url}" defer></script><body>${body}</body></html>`;
+	html = `<!doctype html><html lang="${lang}" dir="${dir}"><meta charset="utf-8"><title>t</title>${script.files.map((f) => `<script src="/${f}" data-url="${fake.url}" defer></script>`).join('')}<body>${body}</body></html>`;
 	const context = await browser.newContext({ viewport: { width: 640, height: 760 }, deviceScaleFactor: 1.5, ...o });
 	const page = await context.newPage();
 	page.setDefaultTimeout(8_000);

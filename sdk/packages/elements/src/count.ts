@@ -1,6 +1,6 @@
 import type { CountList, Flux } from '@lesomnus/flux';
-import { FluxElement, isOn } from './base.ts';
-import { type Child, h } from './node.ts';
+import { FluxElement } from './base.ts';
+import { type Child, h, isOn } from './node.ts';
 
 /**
  * `<flux-count url board room>`: how many messages a room has, for a listing of

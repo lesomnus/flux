@@ -9,9 +9,10 @@ import { have } from './later.ts';
 import { type Child, flatten } from './node.ts';
 import * as poll from './poll.ts';
 import * as rich from './rich.ts';
-import { en, fill, ko, type Strings } from './strings.ts';
+import type { Strings } from './strings.ts';
 import { css } from './style.ts';
 
+export { countText } from './count-text.ts';
 export type { Strings };
 
 export interface StillOptions {
@@ -114,22 +115,6 @@ export function drawStill(data: InitialRoom, { url, board, attributes, strings, 
 /** The tag alone, which reads everything itself. */
 export const bareTag = (name: string, attributes: Readonly<Record<string, string>>, text = ''): string =>
 	`<${name}${attributesOf(attributes)}>${escape(text)}</${name}>`;
-
-/** "3 comments", as `<flux-count>` says it, or the number alone. */
-export function countText(n: number, lang: string, plain: boolean, strings: Partial<Strings> = {}): string {
-	const base = /^ko\b/i.test(lang) ? ko : en;
-	const number = n.toLocaleString(locale(lang));
-	if (plain) return number;
-	return n === 1 ? fill(strings.commentsOne ?? base.commentsOne) : fill(strings.comments ?? base.comments, { n: number });
-}
-
-function locale(lang: string): string | undefined {
-	try {
-		return Intl.getCanonicalLocales(lang)[0];
-	} catch {
-		return undefined;
-	}
-}
 
 /** JSON inside of a `<script>`, which nothing in it can end. */
 export const inScript = (v: unknown): string =>

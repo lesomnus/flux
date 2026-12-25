@@ -38,6 +38,13 @@ export function checkRoom(name: string): FluxError | null {
 	return new FluxError('invalid', `${JSON.stringify(name)} cannot be the name of a room`);
 }
 
+/** @internal The address of a server, without the slashes at its end. */
+export function baseURL(url: string): string {
+	const base = url.replace(/\/+$/, '');
+	if (!/^https?:\/\//.test(base)) throw new FluxError('invalid', 'url must begin with http:// or https://');
+	return base;
+}
+
 const MAX_TIMEOUT = 2 ** 31 - 1;
 
 /** @internal Says of many things when their time has come, with one timer. */

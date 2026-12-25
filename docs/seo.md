@@ -118,6 +118,9 @@ One read for each 100 rooms. `html(room)` is `<flux-count>` with the number insi
 script counted again, one call for the page. `count(room)` is the number, or null, and
 `initial` is for `useCounts(rooms, { initial })`.
 
+Where the page has no other tag of flux, load `flux-elements.count.iife.js`, 5 kB in place of 52, and mind
+[what it does not do](../sdk/README.md#counts-alone).
+
 ## Structured data
 
 ```json

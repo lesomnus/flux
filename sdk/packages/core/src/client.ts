@@ -3,7 +3,6 @@ import { type InitialCounts, isFresh } from './initial.ts';
 import { Api } from './api.ts';
 import { BoardReads, type MentionPage, type PageQuery, type RoomPage, type RoomsQuery, type UnreadQuery } from './board.ts';
 import type { CountList } from './counts.ts';
-import { FluxError } from './errors.ts';
 import { Http } from './http.ts';
 import { Blocks, call, type Member, type Membership, memberOf, nameOf, type PersonRef, type RoomDraft, type WireMember } from './people.ts';
 import type { MentionList, MentionListOptions } from './mention-list.ts';
@@ -19,7 +18,7 @@ import { defaultStorage, loadSeed, type SeedStorage } from './storage.ts';
 import type { Activity, Store } from './store.ts';
 import type { TimelineOptions } from './timeline.ts';
 import type { Mention, RoomCount } from './types.ts';
-import { checkRoom } from './util.ts';
+import { baseURL, checkRoom } from './util.ts';
 
 /** What {@link createFlux} takes. */
 export interface FluxOptions {
@@ -117,8 +116,7 @@ export class Flux {
 	/** @internal */
 	constructor(options: FluxOptions) {
 		const { userToken, seed, storage } = options;
-		const base = options.url.replace(/\/+$/, '');
-		if (!/^https?:\/\//.test(base)) throw new FluxError('invalid', 'url must begin with http:// or https://');
+		const base = baseURL(options.url);
 
 		const http = new Http(base, options.fetch ?? ((...args) => globalThis.fetch(...args)));
 		let kept: string | undefined;

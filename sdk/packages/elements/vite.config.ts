@@ -12,6 +12,7 @@ const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 //   flux-elements.js           the same for `import`
 //   flux-elements.<part>.js    what these two load when something needs it
 //   flux-elements.all.iife.js  all of it in one file
+//   flux-elements.count.iife.js, flux-elements.count.js   <flux-count> alone, small
 //
 // Each is built by itself, so that a part never loads the first files again. The console
 // builds with this too, with a Vite of its own (`npm run elements` there), so nothing here
@@ -33,11 +34,11 @@ const build = createHash('sha256');
 for (const dir of ['src/', '../core/src/', '../content/src/'])
 	for (const name of readdirSync(at(dir)).sort()) if (name.endsWith('.ts')) build.update(`${name}\n`).update(readFileSync(at(dir + name)));
 
-const lib = (entry: string, files: { es?: string; iife?: string }) => ({
+const lib = (entry: string, files: { es?: string; iife?: string }, name = 'FluxElements') => ({
 	build: {
 		lib: {
 			entry: at(entry),
-			name: 'FluxElements',
+			name,
 			formats: Object.keys(files) as ('es' | 'iife')[],
 			fileName: (format: string) => files[format as 'es']!,
 		},
@@ -66,6 +67,8 @@ export default {
 	environments: {
 		client: lib('src/index.ts', { es: 'flux-elements.js', iife: 'flux-elements.iife.js' }),
 		all: { consumer: 'client', ...lib('src/all.ts', { iife: 'flux-elements.all.iife.js' }) },
+		// Another name, so that it takes nothing from the elements on a page with both.
+		count: { consumer: 'client', ...lib('src/count-only.ts', { es: 'flux-elements.count.js', iife: 'flux-elements.count.iife.js' }, 'FluxCount') },
 		...Object.fromEntries(Object.entries(parts).map(([name, entry]) => [`part_${name}`, { consumer: 'client' as const, ...lib(entry, { es: `flux-elements.${name}.js` }) }])),
 	},
 	// Has `vite build` build all of them.

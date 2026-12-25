@@ -36,6 +36,9 @@ function flat(children: Child[], out: (VNode | string)[]): (VNode | string)[] {
 	return out;
 }
 
+/** What a framework sets for an attribute without a value: `true`, or the empty text that it has in HTML. */
+export const isOn = (v: unknown): boolean => v === '' || Boolean(v);
+
 export function icon(path: string): VNode {
 	const look = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
 	return h('svg', { ...look, 'aria-hidden': 'true' }, h('path', { d: path }));

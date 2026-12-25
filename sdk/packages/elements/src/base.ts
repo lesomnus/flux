@@ -1,11 +1,12 @@
 import { type CaptchaParams, createFlux, type Flux, type FluxOptions, type Store } from '@lesomnus/flux';
 import type { PushLike } from './bell.ts';
+import { fill, isKorean, languageOf, localeOf } from './count-text.ts';
 import { adopt, patch } from './dom.ts';
 import { isMissing, load, part } from './later.ts';
 import type { Child, Props } from './node.ts';
 import { type Part, type Parts, worker } from './parts.ts';
-import { en, fill, ko, type Strings } from './strings.ts';
-import { css } from './style.ts';
+import { en, ko, type Strings } from './strings.ts';
+import { css, dresser } from './style.ts';
 
 /** What every element of a page falls back to when it does not say it itself. */
 export interface Defaults {
@@ -116,29 +117,8 @@ function seen(): boolean {
 	}
 }
 
-let sheet: CSSStyleSheet | null | undefined;
 /** Gives a shadow root its looks; what is returned goes into it. */
-function dress(root: ShadowRoot): Node[] {
-	if (sheet === undefined) {
-		try {
-			sheet = new CSSStyleSheet();
-			sheet.replaceSync(css);
-		} catch {
-			sheet = null;
-		}
-	}
-	// A sheet of its own needs no exception in the page's Content-Security-Policy.
-	if (sheet && 'adoptedStyleSheets' in root) {
-		root.adoptedStyleSheets = [sheet];
-		return [];
-	}
-	const style = document.createElement('style');
-	style.textContent = css;
-	return [style];
-}
-
-/** What a framework sets for an attribute without a value: `true`, or the empty text that it has in HTML. */
-export const isOn = (v: unknown): boolean => v === '' || Boolean(v);
+const dress = dresser(css);
 
 /** Making one takes longer than all else about a message. */
 const formats = new Map<string, Intl.DateTimeFormat>();
@@ -446,12 +426,12 @@ export abstract class FluxElement extends Base {
 
 	/** @internal The language that is asked for: here, around it, or on the page. */
 	get language(): string {
-		return this.closest('[lang]')?.getAttribute('lang') || navigator.language || 'en';
+		return languageOf(this);
 	}
 
 	/** @internal */
 	t(key: keyof Strings, values?: Record<string, string | number>): string {
-		const base = /^ko\b/i.test(this.language) ? ko : en;
+		const base = isKorean(this.language) ? ko : en;
 		return fill(this.#strings[key] ?? defaults.strings?.[key] ?? base[key], values);
 	}
 
@@ -491,13 +471,8 @@ export abstract class FluxElement extends Base {
 		return this.when(ts, { dateStyle: 'medium' });
 	}
 
-	/** What is no language makes `Intl` throw. */
 	get #locale(): string | undefined {
-		try {
-			return Intl.getCanonicalLocales(this.language)[0];
-		} catch {
-			return undefined;
-		}
+		return localeOf(this.language);
 	}
 
 	/** @internal Tells the page. It passes the borders of shadow trees. */
