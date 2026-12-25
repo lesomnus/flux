@@ -287,6 +287,7 @@ adds:
 ```sh
 export FLUX_BOARDS=$(realpath ../my-site/boards.yaml)
 docker compose -f deploy/compose.yaml -f deploy/compose.files.yaml up -d
+until curl -sf http://localhost:8080/healthz; do sleep 1; done
 ```
 
 After another change of the file, `docker compose -f deploy/compose.yaml -f deploy/compose.files.yaml restart flux`.
@@ -310,11 +311,13 @@ what flux does not see.
 default is your own users.
 
 **Search.** The chat gets a button for it when its board has `search: true`; comments have none of
-their own. Messages from before are added over the first minutes. It finds parts of words:
+their own. Messages from before are added about a minute after the first
+search or visit, and `complete` in the answer is `false` until then. It finds parts of words,
+here `Nice post`, if somebody wrote that:
 
 ```sh
 T=$(curl -s http://localhost:8080/v1/session -d '{"board":"demo","seed":"quickstart"}' | jq -r .token)
-curl -s "http://localhost:8080/v1/boards/demo/search?q=omme" -H "Authorization: Bearer $T" | jq '.results[].event.body'
+curl -s "http://localhost:8080/v1/boards/demo/search?q=ost" -H "Authorization: Bearer $T" | jq '.results[].event.body'
 ```
 
 [search.md](search.md) has what it costs.
@@ -327,6 +330,7 @@ on the same machine:
 
 ```sh
 FLUX_WEBHOOKS_PRIVATE=true docker compose -f deploy/compose.yaml -f deploy/compose.files.yaml up -d
+until curl -sf http://localhost:8080/healthz; do sleep 1; done
 curl -s $A/tenants/demo/webhooks -H "$ADMIN" \
   -d '{"url":"http://host.docker.internal:5500/flux-hook","kinds":["message.created","message.held"]}' | jq '{id, secret}'
 ```
