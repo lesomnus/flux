@@ -198,6 +198,15 @@ func (s *Server) listEvents(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if page, ok := out.(*encodedPage); ok {
+		if page.kept {
+			w.Header().Set("Cache-Control", keptPage)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(page.body)
+		return
+	}
 	reply(w, out)
 }
 
@@ -265,17 +274,24 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		if p := q.participant(); p != nil {
 			mq.Reader = p.ID
 		}
-		page, err := s.Store.Messages(r.Context(), q.key, mq)
-		if err != nil {
-			return nil, err
+		read := func(ctx context.Context) (any, error) {
+			page, err := s.Store.Messages(ctx, q.key, mq)
+			if err != nil {
+				return nil, err
+			}
+			s.show(q, page.Events)
+			return struct {
+				Events     []*store.Event `json:"events"`
+				HeadSeq    int64          `json:"head_seq"`
+				Generation *string        `json:"generation"`
+				Next       string         `json:"next,omitempty"`
+			}{orEmpty(page.Events), page.HeadSeq, page.Generation, page.Next}, nil
 		}
-		s.show(q, page.Events)
-		return struct {
-			Events     []*store.Event `json:"events"`
-			HeadSeq    int64          `json:"head_seq"`
-			Generation *string        `json:"generation"`
-			Next       string         `json:"next,omitempty"`
-		}{orEmpty(page.Events), page.HeadSeq, page.Generation, page.Next}, nil
+		// What everybody who comes by asks for, and nobody's own.
+		if q.sess == nil && !q.staff && mq.Cursor == "" && mq.Thread == nil {
+			return s.pages.get(r.Context(), pageKey{q.key, mq.Order, limit}, read)
+		}
+		return read(r.Context())
 	}
 	return nil, refuse("invalid", "view is log or messages")
 }

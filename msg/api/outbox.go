@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/lesomnus/flux/msg/store"
@@ -76,6 +77,21 @@ func (o *outbox) wait(ctx context.Context) error {
 		o.taken.Wait()
 	}
 	return ctx.Err()
+}
+
+// stored hears of what was written to the log before whoever sent it is answered.
+func (s *Server) stored(k store.RoomKey, es []*store.Event) {
+	// What was redacted, hidden or edited is not shown any more, not by this server.
+	if slices.ContainsFunc(es, func(e *store.Event) bool {
+		switch e.Type {
+		case store.TypeRedaction, store.TypeEdit, store.TypeHold, store.TypeRelease:
+			return true
+		}
+		return false
+	}) {
+		s.pages.drop(k)
+	}
+	s.outbox.add(k, es)
 }
 
 // publishStored tells everybody of an event of the log.

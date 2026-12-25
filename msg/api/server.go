@@ -60,6 +60,7 @@ type Server struct {
 	limits  *limiters
 	metrics *serverMetrics
 	outbox  *outbox
+	pages   *pages
 	started time.Time
 }
 
@@ -81,8 +82,9 @@ func New(c Config) *Server {
 		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(), metrics: m,
 		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval, m.hub),
 	}
+	s.pages = newPages()
 	s.outbox = newOutbox(s.publishStored)
-	c.Store.OnStored(s.outbox.add)
+	c.Store.OnStored(s.stored)
 	s.observe(c.Metrics)
 	c.Bus.OnGap(func(subject string) {
 		m.hub.gaps.Inc()
