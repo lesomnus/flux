@@ -10,7 +10,7 @@ participant; the message server asks it for settings and is otherwise on its own
 | listener | for | default in `flux.yaml` | in the compose file |
 | --- | --- | --- | --- |
 | gRPC | programs | `127.0.0.1:50061` | not published |
-| HTTP | browsers and anything that speaks JSON: the same services, `/oidc/*`, a page that says who is signed in, `/healthz`, `/readyz` | `127.0.0.1:18080` | `https://<tenant>.flux.localhost:18443` |
+| HTTP | browsers and anything that speaks JSON: the same services, `/oidc/*`, the [console](console.md), `/healthz`, `/readyz` | `127.0.0.1:18080` | `https://<tenant>.flux.localhost:18443` |
 | directory | the message server, and nobody else | `127.0.0.1:18081` | `127.0.0.1:18081` |
 
 ## Running it
@@ -46,7 +46,8 @@ says `Authorization: Plain @acme/admin` and lets it do anything in that tenant.
 Changing it: edit `proto/app/*.proto` (entities, plain services) or
 `proto/ext/**` (methods added to a generated service, fields added to payday's
 own entities), run `go tool pd gen .`, and commit what it wrote; CI runs `pd gen
---check`. Tests are `go test ./...` on SQLite; `PDTEST_POSTGRES=<dsn>` puts them
+--check`. The console's client, `ts/gen`, is written by `pd gen --ts`
+([how](console.md#working-on-it)). Tests are `go test ./...` on SQLite; `PDTEST_POSTGRES=<dsn>` puts them
 on PostgreSQL, and `FLUX_TEST_ROSTER=<path to a roster binary>` adds the tests of
 signing in, which put a real roster up as a process. That is a workaround for
 [roster#817](https://github.com/lesomnus/roster/issues/817), its server packages
