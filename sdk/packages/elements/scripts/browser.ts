@@ -473,6 +473,8 @@ step('a chat by keyboard');
 	assert.ok((await place()).left < 2, 'a picture does not push the end away');
 
 	await el.getByRole('button', { name: 'Search messages' }).click();
+	// The search is in a file that is loaded now: what is typed before its field is there goes nowhere.
+	await page.waitForFunction(() => document.querySelector('flux-chat')!.shadowRoot!.activeElement?.id === 'query');
 	await page.keyboard.type('"message 4"');
 	await el.locator('.found li').first().waitFor();
 	await el.screenshot({ path: `${shots}/search-en-light.png` });
