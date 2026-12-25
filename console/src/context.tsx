@@ -3,6 +3,7 @@ import type { Admin } from './api/admin.ts';
 import { type Board, byId, type Control, covers, everything, type Me } from './api/control.ts';
 import { uuid } from './api/ids.ts';
 import { short } from './format.ts';
+import { t } from './i18n/index.ts';
 import { type Loaded, useLoad } from './load.ts';
 
 /** `/console.json`: what the control plane tells the page before anybody signs in. */
@@ -25,6 +26,8 @@ export interface Can {
 	renameKey: boolean;
 	eraseKey: boolean;
 	seePeople: boolean;
+	/** The control plane's trail. */
+	seeChanges: boolean;
 	/** Redact, ban, mute, close rooms, read usage. */
 	moderate: boolean;
 	/** The rest of the message server's administration. */
@@ -45,6 +48,7 @@ export function abilities(me: Me): Can {
 		renameKey: may('/flux.OperatorKeyService/Rename'),
 		eraseKey: may('/flux.OperatorKeyService/Erase'),
 		seePeople: may('/flux.HolderService/List'),
+		seeChanges: may('/flux.AuditService/List'),
 		moderate: administer || may('/flux.Permission/Moderate'),
 		administer,
 	};
@@ -103,5 +107,5 @@ export function AreaProvider({ id, alias, name, base, children }: { id: string; 
 	);
 	const names = new Map(boards.data?.items.map((b) => [uuid(b.id), b.name || b.alias]));
 	const gone = (b: string) => !!boards.data && !boards.data.more && !names.has(b);
-	return <AreaContext value={{ id, alias, name, base, boards, boardName: (b) => names.get(b) ?? (gone(b) ? `Deleted board ${short(b)}` : b), gone }}>{children}</AreaContext>;
+	return <AreaContext value={{ id, alias, name, base, boards, boardName: (b) => names.get(b) ?? (gone(b) ? t.boards.deleted(short(b)) : b), gone }}>{children}</AreaContext>;
 }

@@ -1,6 +1,7 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { Anonymity, type Board, Preset, Who } from '../gen/app/board_pb.js';
 import type { BoardUpdateRequestSchema } from '../gen/app/board_svc_pb.js';
+import { t } from './i18n/index.ts';
 
 export const ageUnits = { days: 86_400, hours: 3600, minutes: 60, seconds: 1 } as const;
 export const byteUnits = { GiB: 2 ** 30, MiB: 2 ** 20, KiB: 1024, bytes: 1 } as const;
@@ -23,6 +24,10 @@ export interface Draft {
 	bytesUnit: keyof typeof byteUnits;
 	typing: boolean;
 	presence: boolean;
+	roomList: boolean;
+	/** Rates as the server writes them, `120/m:20`; empty is its default. */
+	participantRate: string;
+	roomRate: string;
 }
 
 export function newDraft(): Draft {
@@ -43,6 +48,9 @@ export function newDraft(): Draft {
 		bytesUnit: 'MiB',
 		typing: false,
 		presence: false,
+		roomList: false,
+		participantRate: '',
+		roomRate: '',
 	};
 }
 
@@ -66,6 +74,9 @@ export function draftOf(b: Board): Draft {
 		bytesUnit,
 		typing: b.features?.typing ?? false,
 		presence: b.features?.presence ?? false,
+		roomList: b.features?.roomList ?? false,
+		participantRate: b.limits?.participant ?? '',
+		roomRate: b.limits?.room ?? '',
 	};
 }
 
@@ -82,20 +93,28 @@ const uint32 = 2 ** 32 - 1;
 
 export function mistakes(d: Draft): Mistakes {
 	const m: Mistakes = {};
-	if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(d.alias)) m.alias = 'Small letters, digits, - and _, beginning with a letter or a digit; 63 at most.';
+	if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(d.alias)) m.alias = t.form.badAlias;
 	const bound = (field: 'age' | 'events' | 'bytes', unit: number, max: number) => {
 		const v = d[field].trim();
 		if (!v) return;
-		if (!/^\d+$/.test(v) || Number(v) === 0) m[field] = 'A whole number above 0, or nothing for no bound.';
-		else if (Number(v) * unit > max) m[field] = 'More than can be kept here. Leave it empty for no bound.';
+		if (!/^\d+$/.test(v) || Number(v) === 0) m[field] = t.form.badNumber;
+		else if (Number(v) * unit > max) m[field] = t.form.tooMuch;
 	};
 	bound('age', ageUnits[d.ageUnit], uint32);
 	bound('events', 1, uint32);
 	bound('bytes', byteUnits[d.bytesUnit], Number.MAX_SAFE_INTEGER);
 	const bad = origins(d).find((o) => !/^https?:\/\/[^/?#\s]+$/i.test(o));
-	if (bad) m.origins = `“${bad}” is no origin. It is https://, a host, and a port if it has one, with nothing after.`;
-	else if (origins(d).length > 100) m.origins = '100 at most.';
+	if (bad) m.origins = t.form.badOrigin(bad);
+	else if (origins(d).length > 100) m.origins = t.form.tooManyOrigins;
+	for (const k of ['participantRate', 'roomRate'] as const) if (!isRate(d[k].trim())) m[k] = t.form.badRate;
 	return m;
+}
+
+/** What the control plane takes for a rate. */
+export function isRate(v: string): boolean {
+	if (v === '' || v === 'off') return true;
+	const [, n, burst] = /^([1-9]\d{0,6})\/[smh](?::([1-9]\d{0,6}))?$/.exec(v) ?? [];
+	return n !== undefined && Number(n) <= 1_000_000 && Number(burst ?? 1) <= 1_000_000;
 }
 
 function origins(d: Draft): string[] {
@@ -107,11 +126,12 @@ function origins(d: Draft): string[] {
 
 const n = (v: string) => Number(v.trim() || 0);
 const retention = (d: Draft) => ({ maxAgeSeconds: n(d.age) * ageUnits[d.ageUnit], maxEvents: n(d.events), maxBytes: BigInt(n(d.bytes) * byteUnits[d.bytesUnit]) });
-const features = (d: Draft) => ({ typing: d.typing, presence: d.presence });
+const features = (d: Draft) => ({ typing: d.typing, presence: d.presence, roomList: d.roomList });
+const limits = (d: Draft) => ({ participant: d.participantRate.trim(), room: d.roomRate.trim() });
 
 export function toAdd(d: Draft) {
 	const { alias, name, desc, preset, anonymity, publicRead, write, react } = d;
-	return { alias, name, desc, preset, anonymity, publicRead, write, react, origins: { items: origins(d) }, retention: retention(d), features: features(d) };
+	return { alias, name, desc, preset, anonymity, publicRead, write, react, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d) };
 }
 
 /** What of a board the draft changes; undefined when that is nothing. */
@@ -123,6 +143,7 @@ export function toUpdate(from: Board, d: Draft): MessageInitShape<typeof BoardUp
 	if (!same(origins(d), origins(was))) v.origins = { items: origins(d) };
 	if (!same(retention(d), retention(was))) v.retention = retention(d);
 	if (!same(features(d), features(was))) v.features = { ...from.features, ...features(d) }; // Replaced whole: one this form does not know stays.
+	if (!same(limits(d), limits(was))) v.limits = limits(d);
 	if (!Object.keys(v).length) return undefined;
 	return { ...v, ref: { key: { case: 'id', value: from.id } }, dateUpdated: from.dateUpdated };
 }

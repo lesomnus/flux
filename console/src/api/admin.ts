@@ -3,6 +3,7 @@
 // Every call to it is made here and nowhere else, so that `@lesomnus/flux-admin`
 // can take this module's place.
 
+import { t as text } from '../i18n/index.ts';
 import { Failure } from './failure.ts';
 import type { TokenSource } from './pass.ts';
 
@@ -164,7 +165,7 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 			try {
 				res = await send(target, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 			} catch {
-				throw new Failure('network', `The message server at ${url} did not answer.`);
+				throw new Failure('network', text.errors.message(url));
 			}
 			// A pass that ended on the way; one more with another.
 			if (res.status === 401 && again) {
@@ -221,9 +222,9 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 async function refusal(res: Response): Promise<Failure> {
 	try {
 		const { error } = (await res.json()) as { error: { code: string; message: string } };
-		if (error?.code) return new Failure(error.code, error.message);
+		if (error?.code) return new Failure(error.code, error.message, true);
 	} catch {
 		// Not from the server itself; what follows says as much.
 	}
-	return new Failure(`http_${res.status}`, 'Something answered that is not the message server, or one that lacks this call.');
+	return new Failure(`http_${res.status}`, text.errors.notMessage);
 }

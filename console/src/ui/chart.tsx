@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
-import { compact } from '../format.ts';
+import { compact, dayName } from '../format.ts';
+import { t } from '../i18n/index.ts';
 
 export interface Bar {
 	/** `YYYY-MM-DD` */
@@ -22,10 +23,6 @@ export function ceiling(max: number): number {
 	return 10 * step;
 }
 
-function name(day: string): string {
-	return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-}
-
 /** One number a day, as columns, with the same as a table for who cannot see them. */
 export function Days({ title, bars, format = compact }: { title: string; bars: Bar[]; format?: (n: number) => string }) {
 	const [at, setAt] = useState<number>();
@@ -44,16 +41,16 @@ export function Days({ title, bars, format = compact }: { title: string; bars: B
 		<figure className="chart" aria-labelledby={id}>
 			<figcaption id={id}>
 				<span>{title}</span>
-				<button type="button" className="aslink" aria-pressed={table} onClick={() => setTable(!table)}>
-					{table ? 'Chart' : 'Table'}
+				<button type="button" className="aslink" onClick={() => setTable(!table)}>
+					{table ? t.usage.chart : t.usage.table}
 				</button>
 			</figcaption>
 			{table ? (
-				<div className="scroll low" role="region" aria-label={`${title}, as a table`} tabIndex={0}>
+				<div className="scroll low" role="region" aria-label={t.usage.asTable(title)} tabIndex={0}>
 					<table>
 						<thead>
 							<tr>
-								<th scope="col">Day (UTC)</th>
+								<th scope="col">{t.usage.day}</th>
 								<th scope="col">{title}</th>
 							</tr>
 						</thead>
@@ -72,7 +69,7 @@ export function Days({ title, bars, format = compact }: { title: string; bars: B
 					<svg
 						viewBox={`0 0 ${W} ${H}`}
 						role="img"
-						aria-label={`${title}: ${bars.length} days, the highest ${format(Math.max(0, ...bars.map((b) => b.value)))}`}
+						aria-label={t.usage.summary(title, bars.length, format(Math.max(0, ...bars.map((b) => b.value))))}
 						onPointerMove={(e) => {
 							const box = e.currentTarget.getBoundingClientRect();
 							const i = Math.floor((((e.clientX - box.left) / box.width) * W - left) / slot);
@@ -94,16 +91,16 @@ export function Days({ title, bars, format = compact }: { title: string; bars: B
 								{b.value > 0 && <path className="bar" d={column(left + i * slot + (slot - wide) / 2, y(b.value), wide, H - bottom - y(b.value))} />}
 								{i % every === 0 && i <= bars.length - every / 2 && (
 									<text x={left + i * slot + slot / 2} y={H - 4} textAnchor={i === 0 ? 'start' : 'middle'}>
-										{name(b.day)}
+										{dayName(b.day)}
 									</text>
 								)}
 							</g>
 						))}
 					</svg>
-					{total === 0 && <p className="none">Nothing in these days</p>}
+					{total === 0 && <p className="none">{t.usage.nothing}</p>}
 					{pointed && at !== undefined && (
 						<div className="tip" style={{ left: `${((left + (at + 0.5) * slot) / W) * 100}%`, transform: `translateX(${at > bars.length / 2 ? '-100%' : '0'})` }}>
-							<strong>{format(pointed.value)}</strong> {name(pointed.day)}
+							<strong>{format(pointed.value)}</strong> {dayName(pointed.day)}
 						</div>
 					)}
 				</div>

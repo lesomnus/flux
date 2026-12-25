@@ -1,6 +1,7 @@
 import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { type Failure, failure } from '../api/failure.ts';
 import { ago, short, when } from '../format.ts';
+import { t } from '../i18n/index.ts';
 import { Link, usePath } from '../router.tsx';
 
 export { Link };
@@ -151,32 +152,18 @@ export function Problem({ error, retry }: { error?: Failure; retry?: () => void 
 	if (!error) return null;
 	return (
 		<div className="note bad" role="alert">
-			<strong>{titles[error.code] ?? 'That did not work'}</strong>
+			<strong>{t.errors.titles[error.code] ?? t.errors.other}</strong>
 			<div>
-				{error.message} <code className="code">{error.code}</code>
+				{error.server ? t.errors.said(error.message) : error.message} <code className="code">{error.code}</code>
 			</div>
 			{retry && (
 				<Button small onClick={retry}>
-					Try again
+					{t.common.retry}
 				</Button>
 			)}
 		</div>
 	);
 }
-
-const titles: Record<string, string> = {
-	network: 'No answer',
-	unavailable: 'Not available right now',
-	not_found: 'Not found',
-	permission_denied: 'Not yours to do',
-	forbidden: 'Not yours to do',
-	unauthenticated: 'Not signed in',
-	aborted: 'Somebody else changed this',
-	already: 'Already there',
-	already_exists: 'Already there',
-	invalid: 'Something in it is not right',
-	invalid_argument: 'Something in it is not right',
-};
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
 	return (
@@ -190,7 +177,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 export function Loading() {
 	return (
 		<p className="loading" role="status">
-			Loading…
+			{t.common.loading}
 		</p>
 	);
 }
@@ -316,14 +303,14 @@ export function More({ of }: { of: { more: boolean; loading: boolean; loadMore()
 	return (
 		<div className="more">
 			<Button onClick={of.loadMore} busy={of.loading}>
-				Load more
+				{t.common.loadMore}
 			</Button>
 		</div>
 	);
 }
 
 export function Time({ at }: { at?: string | Date | null }) {
-	if (!at) return <span className="faint">never</span>;
+	if (!at) return <span className="faint">{t.common.never}</span>;
 	const d = typeof at === 'string' ? new Date(at) : at;
 	return (
 		<time dateTime={d.toISOString()} title={when(d)}>
@@ -332,7 +319,7 @@ export function Time({ at }: { at?: string | Date | null }) {
 	);
 }
 
-export function Copy({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function Copy({ text, }: { text: string }) {
 	const [done, setDone] = useState(false);
 	useEffect(() => {
 		if (!done) return;
@@ -340,8 +327,8 @@ export function Copy({ text, label = 'Copy' }: { text: string; label?: string })
 		return () => clearTimeout(t);
 	}, [done]);
 	return (
-		<Button small look="quiet" onClick={() => navigator.clipboard.writeText(text).then(() => setDone(true), () => say('The browser did not let the page copy.'))}>
-			{done ? 'Copied' : label}
+		<Button small look="quiet" onClick={() => navigator.clipboard.writeText(text).then(() => setDone(true), () => say(t.common.copyFailed))}>
+			{done ? t.common.copied : t.common.copy}
 		</Button>
 	);
 }
@@ -429,18 +416,14 @@ export function Confirm({ title, children, act, does, word, onClose, danger = tr
 				<div className="prose">{children}</div>
 				{word !== undefined && (
 					<TextField
-						label={
-							<>
-								Type <code>{word}</code> to go on
-							</>
-						}
+						label={t.common.typeWord(<code>{word}</code>)}
 						value={typed}
 						onChange={(e) => setTyped(e.target.value)}
 					/>
 				)}
 				<Problem error={state.error} />
 				<div className="buttons">
-					<Button onClick={onClose}>Cancel</Button>
+					<Button onClick={onClose}>{t.common.cancel}</Button>
 					<Button type="submit" look={danger ? 'danger' : 'primary'} busy={state.busy} disabled={word !== undefined && typed !== word}>
 						{act}
 					</Button>

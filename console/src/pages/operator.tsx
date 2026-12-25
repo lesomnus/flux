@@ -5,7 +5,7 @@ import { failure } from '../api/failure.ts';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
 import { compact, count, duration, size } from '../format.ts';
-import { text } from '../limits.ts';
+import { t } from '../i18n/index.ts';
 import { type Loaded, useLoad } from '../load.ts';
 import { Stat } from '../ui/chart.tsx';
 import { Badge, Button, Card, Confirm, Empty, Facts, Id, Link, Problem, Read, say, Table, Time, Title } from '../ui/index.tsx';
@@ -21,22 +21,22 @@ export function Tenants() {
 		let cursor: string | undefined;
 		do {
 			const v = await admin?.tenants({ limit: 200, cursor });
-			for (const t of v?.items ?? []) by.set(t.tenant, t);
+			for (const of of v?.items ?? []) by.set(of.tenant, of);
 			cursor = v?.next;
 		} while (cursor && by.size < mostTotals);
 		return { by, more: cursor !== undefined };
 	});
-	const known = new Set(tenants.data?.items.map((t) => uuid(t.id)));
+	const known = new Set(tenants.data?.items.map((v) => uuid(v.id)));
 	const strays = tenants.data && !tenants.data.more ? [...(totals.data?.by.keys() ?? [])].filter((id) => !known.has(id)) : [];
 	const cells = (id: string) => {
-		const t = totals.data?.by.get(id);
-		if (totals.data?.more && !t) return <td colSpan={4} className="faint">Open it to see</td>;
+		const v = totals.data?.by.get(id);
+		if (totals.data?.more && !v) return <td colSpan={4} className="faint">{t.operator.openToSee}</td>;
 		return (
 			<>
-				<td className="num">{totals.data ? count(t?.rooms ?? 0) : '…'}</td>
-				<td className="num">{totals.data ? count(t?.events ?? 0) : '…'}</td>
-				<td className="num">{totals.data ? size(t?.bytes ?? 0) : '…'}</td>
-				<td className="num">{totals.data ? <Time at={t?.last_activity} /> : '…'}</td>
+				<td className="num">{totals.data ? count(v?.rooms ?? 0) : '…'}</td>
+				<td className="num">{totals.data ? count(v?.events ?? 0) : '…'}</td>
+				<td className="num">{totals.data ? size(v?.bytes ?? 0) : '…'}</td>
+				<td className="num">{totals.data ? <Time at={v?.last_activity} /> : '…'}</td>
 			</>
 		);
 	};
@@ -44,39 +44,39 @@ export function Tenants() {
 	return (
 		<>
 			<Title
-				sub="The customers of this deployment. One is made at roster, and is here within a minute of flux being installed in it."
+				sub={t.operator.tenantsSub}
 				actions={
 					info.roster && !info.roster.includes('{tenant}') && (
 						<a className="button" href={at} target="_blank" rel="noreferrer">
-							Tenants at roster
+							{t.operator.atRoster}
 						</a>
 					)
 				}
 			>
-				Tenants
+				{t.operator.tenants}
 			</Title>
 			<Problem error={totals.error} retry={totals.reload} />
 			<Card flush>
 				<Read of={tenants}>
 					{({ items }) =>
 						items.length === 0 ? (
-							<Empty title="No tenants yet">Install flux in a tenant at roster.</Empty>
+							<Empty title={t.operator.empty}>{t.operator.emptyHint}</Empty>
 						) : (
-							<Table label="Tenants" head={['Tenant', 'Rooms', 'Events', 'Content', 'Last active']}>
-								{items.map((t) => (
-									<tr key={uuid(t.id)}>
+							<Table label={t.operator.tenants} head={[t.operator.tenant, t.common.rooms, t.common.events, t.common.content, t.common.lastActive]}>
+								{items.map((v) => (
+									<tr key={uuid(v.id)}>
 										<td className="name">
-											<Link to={`/tenants/${uuid(t.id)}`}>{t.name || t.alias}</Link> {t.dateClosed && <Badge tone="warn">Closed</Badge>}
-											{t.name && t.name !== t.alias && <div className="hint">{t.alias}</div>}
+											<Link to={`/tenants/${uuid(v.id)}`}>{v.name || v.alias}</Link> {v.dateClosed && <Badge tone="warn">{t.operator.closed}</Badge>}
+											{v.name && v.name !== v.alias && <div className="hint">{v.alias}</div>}
 										</td>
-										{cells(uuid(t.id))}
+										{cells(uuid(v.id))}
 									</tr>
 								))}
 								{strays.map((id) => (
 									<tr key={id}>
 										<td className="name">
 											<code>{id}</code>
-											<div className="hint">Not a tenant of the control plane</div>
+											<div className="hint">{t.operator.stray}</div>
 										</td>
 										{cells(id)}
 									</tr>
@@ -86,7 +86,7 @@ export function Tenants() {
 					}
 				</Read>
 			</Card>
-			<p className="hint">Totals are what is stored now. {text.usage}</p>
+			<p className="hint">{t.operator.totals}</p>
 		</>
 	);
 }
@@ -104,94 +104,94 @@ export function TenantOverview({ tenant }: { tenant: Loaded<Tenant> }) {
 		}),
 	);
 	const [asking, setAsking] = useState<'close' | 'reopen' | 'rotate'>();
-	const t = tenant.data;
-	const closed = t?.dateClosed;
+	const row = tenant.data;
+	const closed = row?.dateClosed;
 	const done = () => setAsking(undefined);
 	const again = (v: Tenant) => {
 		// The answer may leave fields out; the whole row is read again.
-		if (t) tenant.set({ ...t, dateClosed: v.dateClosed });
+		if (row) tenant.set({ ...row, dateClosed: v.dateClosed });
 		tenant.reload();
 	};
 	return (
 		<>
 			<Title
-				above={<Link to="/tenants">Tenants</Link>}
-				badges={closed && <Badge tone="warn">Closed</Badge>}
+				above={<Link to="/tenants">{t.operator.tenants}</Link>}
+				badges={closed && <Badge tone="warn">{t.operator.closed}</Badge>}
 				actions={range.pick}
 			>
-				{t?.name || t?.alias || 'Tenant'}
+				{row?.name || row?.alias || t.operator.tenant}
 			</Title>
 			<Card>
 				<Facts
 					items={[
-						['Tenant id', <Id key="i" id={id} />],
-						['Alias', alias],
-						['Here since', <Time key="s" at={dateOf(t?.dateCreated)} />],
-						['Status', closed ? <>Closed <Time at={dateOf(closed)} /></> : 'Open'],
-						['Anonymous secret replaced', <Time key="r" at={dateOf(secret.data?.dateRotated)} />],
+						[t.operator.tenantId, <Id key="i" id={id} />],
+						[t.common.alias, alias],
+						[t.operator.since, <Time key="s" at={dateOf(row?.dateCreated)} />],
+						[t.operator.status, closed ? t.operator.closedAt(<Time at={dateOf(closed)} />) : t.operator.open],
+						[t.operator.rotated, <Time key="r" at={dateOf(secret.data?.dateRotated)} />],
 					]}
 				/>
 			</Card>
 			{admin && <Read of={{ ...usage, data: usage.data }}>{(u) => u && <UsageCharts usage={u} />}</Read>}
 			<div className="pair">
-				<Card title={closed ? 'Reopen the tenant' : 'Close the tenant'}>
-					<p>{closed ? 'Its boards and keys come back as they were.' : text.close}</p>
+				<Card title={closed ? t.operator.reopen : t.operator.close}>
+					<p>{closed ? t.operator.reopenHint : t.operator.closeHint}</p>
 					<div>
 						<Button onClick={() => setAsking(closed ? 'reopen' : 'close')}>
-							{closed ? 'Reopen…' : 'Close…'}
+							{closed ? t.operator.reopenAsk : t.operator.closeAsk}
 						</Button>
 					</div>
 				</Card>
-				<Card title="Replace the anonymous secret">
-					<p>What anonymous visitors get their identity from. Replace it only when it has leaked: every one of them becomes somebody else.</p>
+				<Card title={t.operator.rotate}>
+					<p>{t.operator.rotateShort}</p>
 					<div>
 						<Button onClick={() => setAsking('rotate')}>
-							Replace the secret…
+							{t.operator.rotateAsk}
 						</Button>
 					</div>
 				</Card>
 			</div>
 			{asking === 'close' && (
 				<Confirm
-					title={`Close ${alias}?`}
-					act="Close the tenant"
+					title={t.operator.closeTitle(alias)}
+					act={t.operator.close}
 					word={alias}
 					onClose={done}
 					does={async () => {
 						again(await control.tenant.close({ ref: byId(id) }));
-						say('The tenant is closed.');
+						say(t.operator.wasClosed);
 					}}
 				>
-					<p>{text.close}</p>
+					<p>{t.operator.closeHint}</p>
 				</Confirm>
 			)}
 			{asking === 'reopen' && (
 				<Confirm
-					title={`Reopen ${alias}?`}
-					act="Reopen the tenant"
+					title={t.operator.reopenTitle(alias)}
+					act={t.operator.reopen}
 					danger={false}
 					onClose={done}
 					does={async () => {
 						again(await control.tenant.reopen({ ref: byId(id) }));
-						say('The tenant is open again.');
+						say(t.operator.reopened);
 					}}
 				>
-					<p>Its boards and keys work again within moments, as they were.</p>
+					<p>{t.operator.reopenHint}</p>
 				</Confirm>
 			)}
 			{asking === 'rotate' && (
 				<Confirm
-					title={`Replace the anonymous secret of ${alias}?`}
-					act="Replace the secret"
+					title={t.operator.rotateTitle(alias)}
+					act={t.operator.rotateAct}
 					word={alias}
 					onClose={done}
 					does={async () => {
 						await control.secret.rotate({ tenant: byId(id) });
 						secret.reload();
-						say('The secret is replaced.');
+						say(t.operator.wasRotated);
 					}}
 				>
-					<p>{text.rotate}</p>
+					<p>{t.operator.rotateHint}</p>
 				</Confirm>
 			)}
 		</>
@@ -202,20 +202,20 @@ export function Deployment() {
 	const { info, admin } = useApp();
 	return (
 		<>
-			<Title sub="All tenants together, and the servers behind them.">Deployment</Title>
+			<Title sub={t.operator.deploymentSub}>{t.operator.deployment}</Title>
 			{admin && <AllUsage />}
 			{admin && <Process />}
-			<Card title="Control plane">
+			<Card title={t.operator.control}>
 				<Facts
 					items={[
-						['Version', info.version || '—'],
-						['Message server', info.messageServer || 'Not configured (console.message_server)'],
-						['Directory', info.directory ? 'Served: the message server can ask for boards and keys' : 'Not served (directory.addr), so staff passes cannot be read either'],
-						['People sign in at', info.signIn ? info.issuer : 'Nobody signs in (auth_plain)'],
-						['People are managed at', info.roster || 'Not configured (console.roster)'],
+						[t.operator.version, info.version || t.common.unknown],
+						[t.operator.message, info.messageServer || t.operator.notConfigured('console.message_server')],
+						[t.operator.directory, info.directory ? t.operator.served : t.operator.notServed],
+						[t.operator.signInAt, info.signIn ? info.issuer : t.operator.nobodySignsIn],
+						[t.operator.managedAt, info.roster || t.operator.notConfigured('console.roster')],
 					]}
 				/>
-				<p className="hint">These are of the control plane’s configuration file and are changed there. The message server has its own; docs/msg.md lists it.</p>
+				<p className="hint">{t.operator.configHint}</p>
 			</Card>
 		</>
 	);
@@ -238,10 +238,10 @@ function Process() {
 	const stats = useLoad('stats', () => admin.stats());
 	return (
 		<Card
-			title="Message server"
+			title={t.operator.message}
 			actions={
 				<Button small onClick={stats.reload} busy={stats.loading}>
-					Refresh
+					{t.common.refresh}
 				</Button>
 			}
 		>
@@ -249,24 +249,24 @@ function Process() {
 				{(s) => (
 					<>
 						<div className="stats">
-							<Stat label="Connections" value={compact(s.connections)} />
-							<Stat label="Subscriptions" value={compact(s.subscriptions)} />
-							<Stat label="Rooms with sockets" value={compact(s.rooms)} />
-							<Stat label="Database in use" value={`${s.database.in_use} of ${s.database.max}`} />
+							<Stat label={t.operator.connections} value={compact(s.connections)} />
+							<Stat label={t.operator.subscriptions} value={compact(s.subscriptions)} />
+							<Stat label={t.operator.roomsOpen} value={compact(s.rooms)} />
+							<Stat label={t.operator.database} value={t.operator.inUse(s.database.in_use, s.database.max)} />
 						</div>
 						<Facts
 							items={[
-								['Node', s.node],
-								['Version', s.version || '—'],
-								['Up for', duration(s.uptime_seconds)],
-								['Bus', s.bus === 'nats' ? 'NATS, with other servers' : 'Within this process alone'],
-								['Goroutines', count(s.goroutines)],
-								['Waited for the database', `${count(s.database.waited)} of ${count(s.database.acquires)} times`],
-								['An acquire took', s.database.acquires ? `${(s.database.acquire_ms / s.database.acquires).toFixed(2)} ms on average` : '—'],
-								['Go', s.go],
+								[t.operator.node, s.node],
+								[t.operator.version, s.version || t.common.unknown],
+								[t.operator.uptime, duration(s.uptime_seconds)],
+								[t.operator.bus, s.bus === 'nats' ? t.operator.nats : t.operator.local],
+								[t.operator.goroutines, count(s.goroutines)],
+								[t.operator.waited, t.operator.waitedOf(count(s.database.waited), count(s.database.acquires))],
+								[t.operator.acquire, s.database.acquires ? t.operator.average((s.database.acquire_ms / s.database.acquires).toFixed(2)) : t.common.unknown],
+								[t.operator.goVersion, s.go],
 							]}
 						/>
-						<p className="hint">{text.stats}</p>
+						<p className="hint">{t.operator.statsHint}</p>
 					</>
 				)}
 			</Read>

@@ -2,15 +2,17 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { byId } from './api/control.ts';
 import { uuid } from './api/ids.ts';
 import { AreaProvider, useApp, useArea } from './context.tsx';
+import { chooseLanguage, type Language, languages, t, useLanguage } from './i18n/index.ts';
 import { useLoad } from './load.ts';
 import { BoardPages, Boards, NewBoard } from './pages/boards.tsx';
+import { Changes } from './pages/changes.tsx';
 import { Keys } from './pages/keys.tsx';
 import { Deployment, TenantOverview, Tenants } from './pages/operator.tsx';
 import { Bans, ParticipantPage, Participants, Roles, Staff, StaffLog } from './pages/people.tsx';
 import { RoomPage } from './pages/rooms.tsx';
 import { TenantUsage } from './pages/usage.tsx';
 import { Link, navigate, usePath, useSearch } from './router.tsx';
-import { Button, Empty, Loading, Note, Problem, Said } from './ui/index.tsx';
+import { Button, Empty, Loading, Note, Problem, Said, SelectField } from './ui/index.tsx';
 
 export function Console() {
 	const { me, can } = useApp();
@@ -65,10 +67,11 @@ function Area({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 	}
 	if (page === 'keys' && can.seeKeys) return <Keys />;
 	if (page === 'staff' && can.seePeople) return <Staff />;
+	if (page === 'changes' && can.seeChanges) return <Changes />;
 
 	// The rest is the message server's.
 	const theirs = page === 'boards' || ['participants', 'bans', 'roles', 'usage', 'log'].includes(page ?? '');
-	if (theirs && !admin) return <Note tone="warn" title="No message server">The control plane was not told where it is (console.message_server), so there is nothing to show of rooms and messages.</Note>;
+	if (theirs && !admin) return <Note tone="warn" title={t.start.noServer}>{t.start.noServerHint}</Note>;
 	if (theirs && can.moderate) {
 		if (page === 'boards' && id) {
 			const name = q.get('name');
@@ -82,8 +85,8 @@ function Area({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 		if (page === 'log' && can.administer) return <StaffLog />;
 	}
 	return (
-		<Empty title="There is no such page">
-			Or none that your role shows. <Link to="/">Go to the start</Link>
+		<Empty title={t.start.noPage}>
+			{t.start.noPageHint} <Link to="/">{t.start.home}</Link>
 		</Empty>
 	);
 }
@@ -102,7 +105,7 @@ function Frame({ children, opened, bare }: { children: ReactNode; opened?: boole
 	return (
 		<div className="frame">
 			<a className="skip" href="#main">
-				Skip to the page
+				{t.nav.skip}
 			</a>
 			<div className="side">
 				<div className="brand">
@@ -110,21 +113,24 @@ function Frame({ children, opened, bare }: { children: ReactNode; opened?: boole
 					<span className="hint">{me.tenantName || me.tenantAlias}</span>
 				</div>
 				{can.operate && (
-					<nav aria-label="Deployment">
-						<h2>Deployment</h2>
+					<nav aria-label={t.nav.deployment}>
+						<h2>{t.nav.deployment}</h2>
 						<Nav to="/tenants" also={!opened}>
-							Tenants
+							{t.nav.tenants}
 						</Nav>
-						<Nav to="/deployment">Usage and servers</Nav>
+						<Nav to="/deployment">{t.nav.servers}</Nav>
 					</nav>
 				)}
 				{!bare && <TenantNav />}
 				<div className="foot">
 					<span>
 						{me.holderName || me.holderAlias}
-						{can.operate && <span className="hint">, operator</span>}
+						{can.operate && <span className="hint">, {t.nav.operator}</span>}
 					</span>
-					<Theme />
+					<div className="prefs">
+						<Theme />
+						<LanguageSwitch />
+					</div>
 					<SignOut />
 				</div>
 			</div>
@@ -155,21 +161,22 @@ function TenantNav() {
 			{(can.operate || base) && <h2>{name}</h2>}
 			{base && (
 				<Nav to={base} also={false}>
-					Overview
+					{t.nav.overview}
 				</Nav>
 			)}
-			<Nav to={`${base}/boards`}>Boards</Nav>
-			{can.seeKeys && <Nav to={`${base}/keys`}>Keys</Nav>}
+			<Nav to={`${base}/boards`}>{t.nav.boards}</Nav>
+			{can.seeKeys && <Nav to={`${base}/keys`}>{t.nav.keys}</Nav>}
 			{messages && (
 				<>
-					<Nav to={`${base}/participants`}>Participants</Nav>
-					<Nav to={`${base}/bans`}>Bans and mutes</Nav>
-					<Nav to={`${base}/roles`}>Roles</Nav>
-					<Nav to={`${base}/usage`}>Usage</Nav>
-					{can.administer && <Nav to={`${base}/log`}>Staff log</Nav>}
+					<Nav to={`${base}/participants`}>{t.nav.participants}</Nav>
+					<Nav to={`${base}/bans`}>{t.nav.bans}</Nav>
+					<Nav to={`${base}/roles`}>{t.nav.roles}</Nav>
+					<Nav to={`${base}/usage`}>{t.nav.usage}</Nav>
+					{can.administer && <Nav to={`${base}/log`}>{t.nav.log}</Nav>}
 				</>
 			)}
-			{can.seePeople && <Nav to={`${base}/staff`}>Staff</Nav>}
+			{can.seeChanges && <Nav to={`${base}/changes`}>{t.nav.changes}</Nav>}
+			{can.seePeople && <Nav to={`${base}/staff`}>{t.nav.staff}</Nav>}
 		</nav>
 	);
 }
@@ -180,7 +187,7 @@ function SignOut() {
 	return (
 		<form className="plain" method="post" action="/oidc/logout">
 			<Button type="submit" small>
-				Sign out
+				{t.nav.signOut}
 			</Button>
 		</form>
 	);
@@ -204,8 +211,8 @@ function read(): string {
 function Theme() {
 	const [v, setV] = useState(read);
 	return (
-		<select
-			aria-label="Colours"
+		<SelectField
+			label={t.nav.theme}
 			value={v}
 			onChange={(e) => {
 				setV(e.target.value);
@@ -217,9 +224,22 @@ function Theme() {
 				}
 			}}
 		>
-			<option value="">As the system</option>
-			<option value="light">Light</option>
-			<option value="dark">Dark</option>
-		</select>
+			<option value="">{t.nav.themeSystem}</option>
+			<option value="light">{t.nav.themeLight}</option>
+			<option value="dark">{t.nav.themeDark}</option>
+		</SelectField>
+	);
+}
+
+function LanguageSwitch() {
+	const v = useLanguage();
+	return (
+		<SelectField label={v === 'en' ? t.nav.language : `${t.nav.language} (Language)`} value={v} onChange={(e) => chooseLanguage(e.target.value as Language)}>
+			{languages.map((l) => (
+				<option key={l.value} value={l.value} lang={l.value}>
+					{l.label}
+				</option>
+			))}
+		</SelectField>
 	);
 }

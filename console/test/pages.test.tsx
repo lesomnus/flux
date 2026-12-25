@@ -43,22 +43,22 @@ describe('what is shown to whom', () => {
 		open(`/boards/${blog}/room?name=post-1`, 'moderator');
 		await screen.findByRole('button', { name: 'Close…' });
 		expect(screen.queryByRole('button', { name: 'Delete…' })).toBeNull();
-		expect(screen.queryByText('A rule of its own')).toBeNull();
+		expect(screen.queryByText('Who may write and react in this room')).toBeNull();
 	});
 });
 
 describe('boards', () => {
 	it('makes one and shows how to embed it', async () => {
 		const { f, user } = open('/boards/new');
-		await user.click(await screen.findByRole('button', { name: 'Make the board' }));
+		await user.click(await screen.findByRole('button', { name: 'Create the board' }));
 		expect(screen.getByLabelText('Alias').getAttribute('aria-invalid')).toBe('true');
 		expect(f.did).toEqual([]);
 
 		await user.type(screen.getByLabelText('Alias'), 'lounge');
 		await user.click(screen.getByLabelText('Chat'));
-		expect((screen.getByLabelText('Typing') as HTMLInputElement).checked).toBe(true);
+		expect((screen.getByLabelText('Show who is typing') as HTMLInputElement).checked).toBe(true);
 		await user.type(screen.getByLabelText('Age'), '30');
-		await user.click(screen.getByRole('button', { name: 'Make the board' }));
+		await user.click(screen.getByRole('button', { name: 'Create the board' }));
 
 		await screen.findByRole('heading', { name: /lounge/ });
 		expect(f.did[0]).toMatchObject(['add', { alias: 'lounge', preset: 2, retention: { maxAgeSeconds: 2_592_000 }, features: { typing: true, presence: true } }]);
@@ -70,7 +70,7 @@ describe('boards', () => {
 	it('shows what the server refused, by its code', async () => {
 		const { user } = open('/boards/new');
 		await user.type(await screen.findByLabelText('Alias'), 'blog');
-		await user.click(screen.getByRole('button', { name: 'Make the board' }));
+		await user.click(screen.getByRole('button', { name: 'Create the board' }));
 		const alert = await screen.findByRole('alert');
 		expect(alert.textContent).toContain('that alias is taken');
 		expect(alert.textContent).toContain('already_exists');
@@ -87,7 +87,7 @@ describe('boards', () => {
 		await user.click(screen.getByLabelText('Public reading'));
 		await user.click(screen.getByRole('button', { name: 'Save' }));
 		await screen.findByText('Somebody else changed this');
-		expect(screen.getByRole('button', { name: 'Read again' })).toBeTruthy();
+		expect(screen.getByRole('button', { name: 'Load again' })).toBeTruthy();
 	});
 	it('is deleted only by its name', async () => {
 		const { f, user } = open(`/boards/${blog}/settings`);
@@ -117,7 +117,7 @@ describe('keys', () => {
 		await user.click(await screen.findByRole('button', { name: 'New key' }));
 		await user.type(dialog().getByLabelText('Public key'), '-----BEGIN PRIVATE KEY-----');
 		await user.click(dialog().getByRole('button', { name: 'Add the key' }));
-		expect(await dialog().findByText(/That is the private half/)).toBeTruthy();
+		expect(await dialog().findByText(/That is the private key/)).toBeTruthy();
 		expect(f.did).toEqual([]);
 	});
 });
@@ -127,9 +127,9 @@ describe('rooms', () => {
 		const { f, user } = open(`/boards/${blog}/rooms`);
 		await user.click(await screen.findByRole('link', { name: 'post-1' }));
 		await user.click(await screen.findByRole('button', { name: 'Make it an announcement room' }));
-		await screen.findByRole('button', { name: 'Back to what the board says' });
+		await screen.findByRole('button', { name: 'Follow the board again' });
 		expect(f.asked).toContain(`PATCH /boards/${blog}/rooms/post-1 {"write":"writers","react":"anyone"}`);
-		expect(screen.getByText('writers only')).toBeTruthy();
+		expect(screen.getAllByText('Writers only').length).toBeTruthy();
 	});
 	it('are found by a name with a slash in it', async () => {
 		open(`/boards/${blog}/room?name=news%2F2027`);
@@ -139,7 +139,7 @@ describe('rooms', () => {
 		const { f, user } = open(`/boards/${blog}/rooms`);
 		await user.click(await screen.findByRole('button', { name: 'Set up a room' }));
 		await user.type(dialog().getByLabelText('Name'), 'notice');
-		await user.click(dialog().getByRole('button', { name: 'Set it up' }));
+		await user.click(dialog().getByRole('button', { name: 'Set up the room' }));
 		await screen.findByRole('heading', { name: /notice/ });
 		expect(f.rooms.at(-1)).toMatchObject({ room: 'notice', write: 'writers' });
 	});
@@ -182,7 +182,7 @@ describe('moderation', () => {
 		await user.click(dialog().getByRole('button', { name: 'Ban' }));
 		await user.click(await screen.findByRole('button', { name: 'Lift' }));
 		expect(f.asked).toContain(`POST /tenants/${acme}/bans {"user":"u-42","kind":"ban"}`);
-		expect(screen.getByText('Alice')).toBeTruthy();
+		await screen.findByText('Alice');
 		await user.click(dialog().getByRole('button', { name: 'Lift the ban' }));
 		await screen.findByText('Nobody is banned or muted');
 	});
@@ -207,7 +207,7 @@ describe('usage', () => {
 	it('is charted, and is there as a table', async () => {
 		const { user } = open('/usage?days=7');
 		await screen.findByRole('img', { name: /Events a day: 7 days, the highest 4/ });
-		await user.click(screen.getAllByRole('button', { name: 'Table' })[0] as HTMLElement);
+		await user.click(screen.getAllByRole('button', { name: 'Show table' })[0] as HTMLElement);
 		expect(within(screen.getByRole('region', { name: 'Events a day, as a table' })).getAllByRole('row')).toHaveLength(8);
 	});
 });
