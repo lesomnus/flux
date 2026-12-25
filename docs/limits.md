@@ -208,7 +208,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | emoji | 200 for a board, 200 for the tenant; 256 KiB, 1024 pixels a side | on `PUT` | two at once may pass the 200 by one. The image is not made smaller |
 | an emoji or its removal, in the check of reactions | known within 30 s, at once on the server that took it | each server | a reaction with one that was just removed may still be taken |
 | a new `content` setting | | from the next send | what is there stays: reactions that are no longer allowed, previews, polls. Images through flux stop when `preview_images` is not `proxy` any more, and the links in old previews with them |
-| update of the database to 0012 | | at the start of the first new server | takes a moment for each index over `events`, some seconds for each 10 million, while which nothing is written |
+| update of the database to 0012 | | at the start of the first new server | reads `events` once to make an index, while which nothing is written: 1.3 to 1.6 s for 5 million (1.4 GB, in the memory of a development machine). It grows with the table, and with a table that has to come from the disk |
 | the text of a notification | 200 characters | when it is made | made of the message as it is then. Its reader of the markup is another one than that of pages, held to 1500 texts in common |
 | `@lesomnus/flux-content` | 64 Ki characters, quotes and lists 4 deep | in `parse` | what is past the length is left out, what is deeper is text |
 | a call of an import | 1000 lines, 4 MiB | each call, exact | written in one transaction, or not at all. Sends to the room wait for it, some 0.2 s for a full one. Calls are not limited in number |
