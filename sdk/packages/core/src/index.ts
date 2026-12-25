@@ -2,6 +2,14 @@ export type { MentionPage, PageQuery, RoomPage, RoomsQuery } from './board.ts';
 export { createFlux, type Flux, type FluxOptions } from './client.ts';
 export type { CountList, CountListSnapshot } from './counts.ts';
 export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason } from './errors.ts';
+export {
+	checkFile,
+	type Upload,
+	type UploadList,
+	type UploadListSnapshot,
+	type UploadOptions,
+	type UploadSnapshot,
+} from './files.ts';
 export type { ListOptions, ListSnapshot, MessageList } from './list.ts';
 export type { MentionList, MentionListOptions, MentionListSnapshot } from './mention-list.ts';
 export type { PagedOptions, PagedSnapshot } from './paged.ts';
@@ -17,6 +25,8 @@ export {
 	allows,
 	type Board,
 	type EventDraft,
+	type FileInfo,
+	type FileLimits,
 	type FluxEvent,
 	type Json,
 	type Mention,

@@ -31,6 +31,8 @@ export interface FakeBoard {
 		/** How often one participant may send the same text. */
 		repeat?: number;
 	};
+	/** What messages may carry; nothing without it. */
+	files?: { maxBytes?: number; maxCount?: number; types?: string[]; upload?: Policy };
 	/** The blocklist: parts of words, without `*`. */
 	filters?: { pattern: string; action: 'reject' | 'hold' | 'mask' }[];
 }
@@ -75,9 +77,35 @@ interface Event {
 	edited_seq: number | null;
 	redacted: boolean;
 	held?: true;
+	files?: Stored[];
 	reactions: Record<string, number>;
 	reply_count: number;
 	score: number;
+}
+
+/** One file. How it is told has a link that is good now. */
+class Stored {
+	readonly id = randomUUID();
+	bytes: Buffer | null = null;
+	event: string | null = null;
+	gone = false;
+	readonly server: FakeServer;
+	readonly board: FakeBoard;
+	readonly room: string;
+	readonly sender: string;
+	readonly info: { name: string; size: number; type: string; width?: number; height?: number };
+	constructor(server: FakeServer, board: FakeBoard, room: string, sender: string, info: Stored['info']) {
+		this.server = server;
+		this.board = board;
+		this.room = room;
+		this.sender = sender;
+		this.info = info;
+	}
+	toJSON(): object {
+		const at = `${this.server.url}/v1/boards/${this.board.id}/files/${this.id}/${encodeURIComponent(this.info.name)}`;
+		const open = this.board.publicRead && !this.server.hides(this);
+		return { id: this.id, ...this.info, url: open ? at : `${at}?for=get&sig=${this.server.links}` };
+	}
 }
 
 interface Overrides {
@@ -176,6 +204,11 @@ export class FakeServer {
 	readonly #held = new Map<string, Held[]>();
 	readonly #repeats = new Map<string, number>();
 
+	readonly #files = new Map<string, Stored>();
+	/** Links with another number have expired. */
+	links = 1;
+	#failUploads = { left: 0, status: 503 };
+
 	#lives = 0;
 	#clock = 0;
 	#losePeople = 0;
@@ -262,6 +295,38 @@ export class FakeServer {
 		this.#lose = n;
 	}
 
+	/** Answers the next `n` uploads of bytes with an error; the status 0 cuts the connection. */
+	failUploads(n: number, status = 503): void {
+		this.#failUploads = { left: n, status };
+	}
+
+	/** Has every link to a file expire that was given out, but those of boards with public reads. */
+	expireLinks(): void {
+		this.links++;
+	}
+
+	/** Forgets the bytes of all files. */
+	loseFiles(): void {
+		for (const f of this.#files.values()) f.bytes = null;
+	}
+
+	/** The files that are there. */
+	get files(): { id: string; name: string; bytes: Buffer | null; event: string | null }[] {
+		return [...this.#files.values()]
+			.filter((f) => !f.gone)
+			.map((f) => ({ id: f.id, name: f.info.name, bytes: f.bytes, event: f.event }));
+	}
+
+	/** @internal */
+	hides(f: Stored): boolean {
+		const e = f.event === null ? undefined : this.#rooms.get(keyOf(f.board.id, f.room))?.byId.get(f.event);
+		return !e || e.held === true;
+	}
+
+	#removeFiles(which: (f: Stored) => boolean): void {
+		for (const f of this.#files.values()) if (which(f)) f.gone = true;
+	}
+
 	/** Refuses the next `n` HTTP requests; `retryAfter` is in seconds. */
 	failRequests(n: number, status = 503, code = 'unavailable', retryAfter = 0): void {
 		this.#fail = { left: n, status, code, retryAfter };
@@ -301,6 +366,7 @@ export class FakeServer {
 		if (!r) return;
 		r.floor = Math.max(r.floor, r.head - keep + 1);
 		const gone = new Set(r.log.filter((e) => e.seq < r.floor).map((e) => e.id));
+		this.#removeFiles((f) => f.event !== null && gone.has(f.event));
 		r.log = r.log.filter(
 			(e) =>
 				!gone.has(e.id) &&
@@ -320,6 +386,7 @@ export class FakeServer {
 	deleteRoom(board: string, room: string, tell = true): void {
 		this.#rooms.delete(keyOf(board, room));
 		this.#held.delete(keyOf(board, room));
+		this.#removeFiles((f) => f.board.id === board && f.room === room);
 		this.#overrides.delete(keyOf(board, room));
 		if (tell) this.tellRoom(board, room, true);
 	}
@@ -369,7 +436,8 @@ export class FakeServer {
 	/** Erases something that waits; its sender sees that it was. */
 	reject(board: string, room: string, id: string): void {
 		const h = this.#takeHeld(board, room, id);
-		Object.assign(h.event, { redacted: true, body: null, content: null, held: undefined });
+		Object.assign(h.event, { redacted: true, body: null, content: null, held: undefined, files: undefined });
+		this.#removeFiles((f) => f.event === id);
 		this.#held.get(keyOf(board, room))!.push(h);
 	}
 
@@ -431,7 +499,10 @@ export class FakeServer {
 					retry_after: this.#fail.retryAfter || undefined,
 				});
 			}
-			const text = await readBody(req);
+			const bytes = await readBody(req);
+			const file = /^\/v1\/boards\/([^/]+)\/files\/([^/]+)(\/[^/]+)?$/.exec(url.pathname);
+			if (file) return this.#serveFile(req, res, this.#files.get(file[2]!), url.searchParams, bytes);
+			const text = bytes.toString();
 			let body: Record<string, unknown> = {};
 			if (text) {
 				try {
@@ -460,7 +531,7 @@ export class FakeServer {
 
 		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions)$/.exec(url.pathname);
 		const report = /^(.+\/events)\/([^/]+)\/report$/.exec(url.pathname);
-		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/read|\/held)?$/.exec(report?.[1] ?? url.pathname);
+		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/read|\/held|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? url.pathname);
 		if (!m && !b) throw new Refusal(404, 'not_found', 'no such path');
 		const board = this.#boards.get(decodeURIComponent((m ?? b)![1]!));
 		if (!board) throw new Refusal(404, 'not_found', 'no such board');
@@ -482,7 +553,17 @@ export class FakeServer {
 		}
 		const name = decodeURIComponent(m[2]!);
 		if (report) return this.#report(session!, name, decodeURIComponent(report[2]!));
+		const file = /^\/files\/(.+)$/.exec(m[3] ?? '')?.[1];
+		if (file && req.method === 'GET') {
+			const f = this.#files.get(file);
+			if (!f || f.gone || f.event === null || f.room !== name || (this.hides(f) && f.sender !== session?.participant?.id)) {
+				throw new Refusal(404, 'not_found', 'no such file');
+			}
+			return { file: f };
+		}
 		switch (`${req.method} ${m[3] ?? ''}`) {
+			case 'POST /files':
+				return this.#askFile(session!, name, body);
 			case 'GET ': {
 				const r = this.#rooms.get(keyOf(board.id, name));
 				const { write, react, closed, moderation } = this.#policy(board, name);
@@ -537,6 +618,60 @@ export class FakeServer {
 			}
 		}
 		throw new Refusal(404, 'not_found', 'no such path');
+	}
+
+	#mayAttach(board: FakeBoard, who: Participant | null): boolean {
+		return board.files !== undefined && allowed(board.files.upload ?? 'anyone', who);
+	}
+
+	#askFile(session: Session, name: string, d: Record<string, unknown>): unknown {
+		const { board, participant } = session;
+		if (!participant) throw forbidden('a reader cannot write');
+		this.#admit(participant, name, true);
+		if (!this.#may(board, name, participant).can_write) throw forbidden('the policy of the room does not allow it');
+		if (!this.#mayAttach(board, participant)) throw forbidden('the board takes no files from you');
+		const { name: called, size, type, width, height } = d as Stored['info'];
+		const { maxBytes, types } = limitsOf(board);
+		if (!called || Buffer.byteLength(called) > 255) throw invalid('name');
+		if (!types.some((t) => t === '*/*' || t === type || t === `${type.split('/')[0]}/*`)) {
+			throw new Refusal(400, 'invalid', 'the board takes no such files', { reason: 'file_type' });
+		}
+		if (!(size > 0)) throw invalid('size');
+		if (size > maxBytes) throw new Refusal(413, 'too_large', 'the file is over what the board takes');
+		const f = new Stored(this, board, name, participant.id, { name: called, size, type, ...(width && height ? { width, height } : {}) });
+		this.#files.set(f.id, f);
+		return {
+			file: { id: f.id, ...f.info },
+			upload: {
+				method: 'PUT',
+				url: `${this.url}/v1/boards/${board.id}/files/${f.id}?for=put&sig=${this.links}`,
+				headers: { 'Content-Type': type },
+				expires_at: new Date(Date.now() + this.clockAhead + 900_000).toISOString(),
+				expires_in: 900,
+			},
+		};
+	}
+
+	/** The bytes, in and out, for whoever has the link. */
+	#serveFile(req: IncomingMessage, res: ServerResponse, f: Stored | undefined, q: URLSearchParams, bytes: Buffer): void {
+		if (!f || f.gone) throw new Refusal(404, 'not_found', 'no such file');
+		const good = q.get('sig') === String(this.links);
+		if (req.method === 'PUT') {
+			if (this.#failUploads.left > 0) {
+				this.#failUploads.left--;
+				if (this.#failUploads.status === 0) return void req.socket.destroy();
+				throw new Refusal(this.#failUploads.status, 'unavailable', 'told to fail');
+			}
+			if (req.headers.authorization) throw invalid('the token is not for here');
+			if (!good || q.get('for') !== 'put') throw forbidden('the link is not for an upload, or has expired');
+			if (req.headers['content-type'] !== f.info.type) throw forbidden('not the headers that were given');
+			if (bytes.length !== f.info.size) throw invalid('not the size that was asked for');
+			f.bytes = bytes;
+			return void res.writeHead(204).end();
+		}
+		if (!(good && q.get('for') === 'get') && !(f.board.publicRead && !this.hides(f))) throw forbidden('the link has expired');
+		if (f.event === null || !f.bytes) throw new Refusal(404, 'not_found', 'no such file');
+		res.writeHead(200, { 'Content-Type': f.info.type, 'X-Content-Type-Options': 'nosniff' }).end(f.bytes);
 	}
 
 	#may(board: FakeBoard, name: string, who: Participant | null): { can_write: boolean; can_react: boolean } {
@@ -683,7 +818,10 @@ export class FakeServer {
 				preset: board.preset ?? 'comments',
 				write: board.write ?? 'anyone',
 				react: board.react ?? 'anyone',
-				features: { typing: board.typing ?? true, presence: board.presence ?? true, room_list: board.roomList ?? false },
+				features: { typing: board.typing ?? true, presence: board.presence ?? true, room_list: board.roomList ?? false, files: board.files !== undefined },
+				files: this.#mayAttach(board, participant)
+					? { max_bytes: limitsOf(board).maxBytes, max_count: limitsOf(board).maxCount, types: limitsOf(board).types }
+					: null,
 			},
 		};
 	}
@@ -807,6 +945,18 @@ export class FakeServer {
 		if (named.length > 20) throw new Refusal(413, 'too_large', 'a message mentions 20 at most');
 		const mentions = type === 'm.message' ? [...new Set(named)].filter((p) => p !== participant.id) : [];
 
+		const files = (type === 'm.message' && Array.isArray(d['files']) ? (d['files'] as { id: string }[]) : []).map((x) => {
+			const f = this.#files.get(x.id);
+			if (!f || f.gone || f.room !== name || f.board !== board || f.sender !== participant.id) {
+				throw new Refusal(404, 'not_found', 'no such file of yours');
+			}
+			if (f.event !== null && f.event !== id) throw new Refusal(409, 'already', 'another message has the file');
+			if (!f.bytes) throw new Refusal(400, 'invalid', 'the file was not uploaded', { reason: 'not_uploaded' });
+			return f;
+		});
+		if (files.length > 0 && !decided && !this.#mayAttach(board, participant)) throw forbidden('the board takes no files from you');
+		if (files.length > limitsOf(board).maxCount) throw new Refusal(413, 'too_large', 'the message has too many files');
+
 		let room = this.#rooms.get(key);
 		const target = str('target') ? room?.byId.get(str('target')!) : undefined;
 		const thread = str('thread') ? room?.byId.get(str('thread')!) : undefined;
@@ -824,6 +974,7 @@ export class FakeServer {
 			key: str('key'),
 			relates_to: null,
 			mentions,
+			...(files.length > 0 ? { files } : {}),
 			edited_seq: null,
 			redacted: false,
 			reactions: {},
@@ -867,6 +1018,7 @@ export class FakeServer {
 					const i = queue.findIndex((h) => h.event.id === e.target && h.event.sender.id === participant.id && !h.event.redacted);
 					if (i < 0) throw new Refusal(404, 'not_found', 'target');
 					queue.splice(i, 1);
+					this.#removeFiles((f) => f.event === e.target);
 					return { event: e, duplicate: false };
 				}
 				if (['m.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release'].includes(target.type)) throw invalid('target cannot be redacted');
@@ -875,6 +1027,7 @@ export class FakeServer {
 				break;
 		}
 
+		for (const f of files) f.event = id;
 		if (held) {
 			e.held = true;
 			const queue = this.#held.get(key) ?? [];
@@ -920,6 +1073,8 @@ export class FakeServer {
 			} else {
 				t.body = '';
 				t.mentions = [];
+				delete t.files;
+				this.#removeFiles((f) => f.event === t.id);
 				delete t.held;
 				room.reports.delete(t.id);
 				t.content = null;
@@ -1133,6 +1288,11 @@ function readLog(log: Event[], q: URLSearchParams, limit: number): { events: Eve
 	};
 }
 
+function limitsOf(b: FakeBoard): { maxBytes: number; maxCount: number; types: string[] } {
+	const { maxBytes = 10 << 20, maxCount = 10, types = ['image/*', 'audio/*', 'video/*', 'application/pdf', 'text/plain'] } = b.files ?? {};
+	return { maxBytes, maxCount, types };
+}
+
 function countOf(r: Room): number {
 	return r.log.filter((e) => e.type === 'm.message' && !e.redacted && !e.held).length;
 }
@@ -1152,7 +1312,7 @@ function conceal(events: Event[], log: Event[], viewer: string | undefined): unk
 	return events.map((e) => {
 		const held = e.held || (e.type === 'm.edit' && log.some((x) => x.id === e.target && x.held));
 		if (!held) return e;
-		return { ...e, held: true, ...(e.sender.id === viewer ? {} : { body: null, content: null }) };
+		return { ...e, held: true, ...(e.sender.id === viewer ? {} : { body: null, content: null, files: undefined }) };
 	});
 }
 
@@ -1185,8 +1345,8 @@ function readMessages(log: Event[], q: URLSearchParams, limit: number, me: strin
 	};
 }
 
-async function readBody(req: IncomingMessage): Promise<string> {
+async function readBody(req: IncomingMessage): Promise<Buffer> {
 	const parts: Buffer[] = [];
 	for await (const p of req) parts.push(p as Buffer);
-	return Buffer.concat(parts).toString();
+	return Buffer.concat(parts);
 }

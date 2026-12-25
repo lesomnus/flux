@@ -22,6 +22,37 @@ export interface Participant {
 	readonly roles?: readonly string[];
 }
 
+/** A file that a message carries. */
+export interface FileInfo {
+	readonly id: string;
+	readonly name: string;
+	/** In bytes. */
+	readonly size: number;
+	/** A media type, as its sender said. */
+	readonly type: string;
+	/** In pixels, to reserve the space of a picture; null when nobody knew. */
+	readonly width: number | null;
+	readonly height: number | null;
+	/**
+	 * For a `src` or an `href` as it is. On a board without public reads it expires
+	 * within the hour: ask `room.fileUrl(id)` for another when it does not load. Do not
+	 * keep it, nor compare two. Null when the server has it no more.
+	 */
+	readonly url: string | null;
+	/** On a message that this client is sending: how far the file is. */
+	readonly upload?: import('./files.ts').Upload;
+}
+
+/** What a visitor may attach to messages of a board. */
+export interface FileLimits {
+	/** Of one file. */
+	readonly maxBytes: number;
+	/** Of one message. */
+	readonly maxCount: number;
+	// Media types, or patterns like `image/*` and `*/*`. Joined with commas they are an `accept`.
+	readonly types: readonly string[];
+}
+
 /** What the server says about the board when a session opens. */
 export interface Board {
 	readonly id: string;
@@ -33,7 +64,11 @@ export interface Board {
 		readonly presence: boolean;
 		/** Whether whoever reads the board may list all of its rooms. */
 		readonly roomList: boolean;
+		/** Whether messages may carry files. */
+		readonly files: boolean;
 	};
+	/** What this visitor may attach; null when that is nothing. */
+	readonly files: FileLimits | null;
 }
 
 /** One entry of a room's log, as the protocol's section 4 describes it. */
@@ -62,6 +97,8 @@ export interface FluxEvent {
 	readonly held: boolean;
 	/** The participants that a message mentions, without its sender. */
 	readonly mentions: readonly string[];
+	/** What a message carries. */
+	readonly files: readonly FileInfo[];
 	/** The seq of the latest edit, or null. */
 	readonly editedSeq: number | null;
 	readonly redacted: boolean;
@@ -93,6 +130,8 @@ export interface Message {
 	readonly replyTo: string | null;
 	/** The participants it mentions, by id. While it is being sent, those given as `mentionUsers` are missing. */
 	readonly mentions: readonly string[];
+	/** What it carries, in the order to show. None once it is redacted, nor while others may not see it. */
+	readonly files: readonly FileInfo[];
 	readonly edited: boolean;
 	readonly redacted: boolean;
 	/** Reports had it hidden until staff look at it. */
@@ -187,7 +226,7 @@ export interface Restriction {
 	readonly until: string | null;
 }
 
-/** What a message carries. At least one of `body` and `content` should be there. */
+/** What a message carries. At least one of `body`, `content` and `files` should be there. */
 export interface MessageDraft {
 	/** Plain text, up to 16 KiB. */
 	body?: string;
@@ -201,6 +240,11 @@ export interface MessageDraft {
 	mentions?: readonly string[];
 	/** The same by the site's own ids of its users, the `sub` of their user tokens. */
 	mentionUsers?: readonly string[];
+	/**
+	 * Files to go with it: what `room.upload()` gave, or a `File` or `Blob` to upload
+	 * first. The message shows at once and goes out when all are there.
+	 */
+	files?: readonly (import('./files.ts').Upload | Blob | { readonly id: string })[];
 }
 
 /** What may be written with `room.sendEvent`. */
@@ -246,6 +290,7 @@ export interface WireEvent {
 	key?: string | null;
 	relates_to?: string | null;
 	held?: boolean;
+	files?: (Omit<FileInfo, 'width' | 'height' | 'url' | 'upload'> & { width?: number; height?: number; url?: string })[] | null;
 	mentions?: string[] | null;
 	edited_seq?: number | null;
 	redacted?: boolean;
@@ -268,6 +313,7 @@ export interface WireDraft {
 	key?: string;
 	mentions?: readonly string[];
 	mention_users?: readonly string[];
+	files?: { id: string }[];
 }
 
 /** @internal */
@@ -278,7 +324,10 @@ export interface WireSession {
 	expires_in: number;
 	participant: Participant | null;
 	can_write: boolean;
-	board: Omit<Board, 'features'> & { features?: { typing?: boolean; presence?: boolean; room_list?: boolean } };
+	board: Omit<Board, 'features' | 'files'> & {
+		features?: { typing?: boolean; presence?: boolean; room_list?: boolean; files?: boolean };
+		files?: { max_bytes: number; max_count: number; types: string[] } | null;
+	};
 }
 
 /** @internal */
@@ -298,6 +347,12 @@ export function decodeEvent(w: WireEvent): FluxEvent {
 		relatesTo: w.relates_to ?? null,
 		held: w.held ?? false,
 		mentions: w.mentions ?? [],
+		files: (w.files ?? []).map((f) => ({
+			...f,
+			width: f.width || null,
+			height: f.height || null,
+			url: f.url ?? null,
+		})),
 		editedSeq: w.edited_seq ?? null,
 		redacted: w.redacted ?? false,
 		reactions: w.reactions ?? {},
@@ -319,7 +374,7 @@ export function messagesBy(e: FluxEvent): number {
 }
 
 /** @internal */
-export function encodeDraft(id: string, d: EventDraft): WireDraft {
+export function encodeDraft(id: string, d: Omit<EventDraft, 'files'> & { files?: readonly { id: string }[] }): WireDraft {
 	const w: WireDraft = { id, type: d.type };
 	if (d.body !== undefined) w.body = d.body;
 	if (d.content !== undefined) w.content = d.content;
@@ -329,6 +384,7 @@ export function encodeDraft(id: string, d: EventDraft): WireDraft {
 	if (d.key !== undefined) w.key = d.key;
 	if (d.mentions?.length) w.mentions = d.mentions;
 	if (d.mentionUsers?.length) w.mention_users = d.mentionUsers;
+	if (d.files?.length) w.files = d.files.map(({ id }) => ({ id }));
 	return w;
 }
 

@@ -181,6 +181,7 @@ export class TimelineState {
 			thread: e.thread,
 			replyTo: e.replyTo,
 			mentions: redacted ? [] : e.mentions,
+			files: blank ? [] : e.files,
 			edited: edit !== undefined || e.editedSeq !== null,
 			redacted,
 			hidden,
@@ -196,5 +197,5 @@ export class TimelineState {
 
 /** Whether an event was read while it was hidden, by somebody who does not get its text. */
 function lacksText(e: FluxEvent): boolean {
-	return e.held && e.body === '' && e.content === null;
+	return e.held && e.body === '' && e.content === null && e.files.length === 0;
 }

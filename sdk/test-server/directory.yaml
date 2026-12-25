@@ -75,3 +75,10 @@ boards:
     limits: { participant: "off", room: "off" }
     anonymity: tenant
     moderation: { mode: hold_links, hide_after: 2, max_links: 2, repeat: "2/h:2" }
+  - id: files
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    features: { typing: true, presence: true, files: true }
+    files: { max_bytes: 100000, max_count: 3, types: ["image/*", "text/plain"], upload: anyone }

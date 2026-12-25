@@ -288,7 +288,7 @@ export class MessageList implements Store<ListSnapshot> {
 			case 'm.hold':
 				if (!e.target) return;
 				change(e.target, (m) =>
-					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null }) },
+					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null, files: [] }) },
 				);
 				return;
 			case 'm.release':
@@ -311,6 +311,7 @@ export class MessageList implements Store<ListSnapshot> {
 						body: '',
 						content: null,
 						mentions: [],
+						files: [],
 						redacted: true,
 						hidden: false,
 						reactions: {},

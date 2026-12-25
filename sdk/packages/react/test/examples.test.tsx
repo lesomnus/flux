@@ -13,6 +13,9 @@ let target: TestTarget;
 const open: Flux[] = [];
 beforeAll(async () => {
 	target = await startTarget();
+	// Vitest's own cannot read what jsdom calls a Blob.
+	URL.createObjectURL = () => 'blob:preview';
+	URL.revokeObjectURL = () => {};
 	Element.prototype.scrollIntoView = () => {};
 });
 afterEach(() => {
@@ -103,4 +106,26 @@ it('chat: channels with badges, mentions and pins', async () => {
 	fireEvent.click(await screen.findByRole('button', { name: new RegExp(`mentioned you in # ${there}`) }));
 	await screen.findByText(/@Mo look/);
 	await waitFor(() => expect(screen.queryByText(/mentioned you/)).toBeNull());
+});
+
+it('chat: attaches what is picked, dropped and pasted', async () => {
+	const name = freshRoom();
+	const flux = client(target.files);
+	const { container } = render(
+		<FluxProvider flux={flux}>
+			<Chat room={name} />
+		</FluxProvider>,
+	);
+	const file = (n: string) => new File(['x'], n, { type: 'text/plain' });
+	fireEvent.change(await screen.findByLabelText('Attach'), { target: { files: [file('picked.txt')] } });
+	fireEvent.drop(container.querySelector('main')!, { dataTransfer: { files: [file('dropped.txt')] } });
+	fireEvent.paste(screen.getByLabelText('Message'), { clipboardData: { files: [file('pasted.txt')] } });
+	await waitFor(() => expect(within(screen.getByLabelText('Attachments')).getAllByRole('listitem')).toHaveLength(3));
+	fireEvent.click(screen.getByLabelText('Remove dropped.txt'));
+	fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+	const link = await screen.findByRole('link', { name: 'picked.txt' });
+	await waitFor(() => expect(screen.getByRole('link', { name: 'picked.txt' }).getAttribute('href')).toContain(target.url));
+	expect(link).toBeTruthy();
+	expect(screen.queryByText(/dropped/)).toBeNull();
+	expect(screen.queryByLabelText('Attachments')).toBeNull();
 });

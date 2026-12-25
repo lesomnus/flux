@@ -49,6 +49,13 @@ services:
       FLUX_LOG_LEVEL: ${FLUX_LOG_LEVEL:-info}
       # The suite's own receiver of webhooks listens on the host, without TLS.
       FLUX_WEBHOOKS_PRIVATE: "true"
+      # Each server has a directory of its own, so files are only good at the first.
+      FLUX_FILES: dir
+      FLUX_FILES_DIR: /files
+      FLUX_FILES_URL: http://127.0.0.1:${FLUX_SDK_TEST_PORT:-18471}
+    tmpfs:
+      # The image runs as this user.
+      - /files:uid=65532,gid=65532,mode=0700
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

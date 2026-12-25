@@ -1,10 +1,16 @@
 import type { FluxError } from './errors.ts';
-import type { EventDraft, FluxEvent, Message, Participant } from './types.ts';
+import { Upload } from './files.ts';
+import type { EventDraft, FileInfo, FluxEvent, Message, Participant } from './types.ts';
+
+/** @internal */
+export type Attached = Upload | { readonly id: string };
 
 /** @internal A message on its way out. */
 export interface Outgoing {
 	id: string;
-	draft: EventDraft;
+	draft: Omit<EventDraft, 'files'> & { files?: Attached[] };
+	/** Its files are not all there yet, so it did not go out. */
+	uploading?: boolean;
 	ts: string;
 	status: 'pending' | 'failed' | 'sent' | 'held' | 'rejected';
 	/** Since when it is held, by the clock here. */
@@ -30,6 +36,7 @@ export function outgoingView(o: Outgoing, me: Participant | null): Message {
 		thread: o.draft.thread ?? null,
 		replyTo: o.draft.replyTo ?? null,
 		mentions: o.event?.mentions ?? o.draft.mentions ?? [],
+		files: o.event ? o.event.files : (o.draft.files ?? []).map(fileOf),
 		edited: false,
 		redacted: o.status === 'rejected',
 		hidden: false,
@@ -42,9 +49,14 @@ export function outgoingView(o: Outgoing, me: Participant | null): Message {
 	});
 }
 
+function fileOf(f: Attached): FileInfo {
+	if (f instanceof Upload) return { ...f.getSnapshot().file, upload: f };
+	return { id: f.id, name: '', size: 0, type: '', width: null, height: null, url: null };
+}
+
 /** @internal A message that the server has and that waits for staff, or was rejected. */
 export function heldBack(e: FluxEvent, since: number): Outgoing {
-	const draft: EventDraft = { type: e.type, body: e.body, content: e.content };
+	const draft: Outgoing['draft'] = { type: e.type, body: e.body, content: e.content };
 	if (e.thread) draft.thread = e.thread;
 	if (e.replyTo) draft.replyTo = e.replyTo;
 	return { id: e.id, draft, ts: e.ts, status: e.redacted ? 'rejected' : 'held', since, event: e, error: null, view: null };

@@ -13,6 +13,7 @@ export {
 	type UseUnreadOptions,
 } from './board.ts';
 export { FluxProvider, type FluxProviderProps, useFlux } from './context.ts';
+export { type FileUrlState, type UploadState, useFileUrl, useUpload } from './files.ts';
 export { type MessagesState, useMessages, type UseMessagesOptions } from './messages.ts';
 export { type ReportState, useReport } from './report.ts';
 export { useRoom, type RoomState, type UseRoomOptions } from './room.ts';

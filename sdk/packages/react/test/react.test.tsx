@@ -3,6 +3,7 @@ import { createFlux, type Flux, type FluxOptions } from '@lesomnus/flux';
 import {
 	FluxProvider,
 	useCount,
+	useFileUrl,
 	useMentions,
 	useReport,
 	useRooms,
@@ -14,6 +15,7 @@ import {
 	useSession,
 	useTimeline,
 	useTyping,
+	useUpload,
 } from '@lesomnus/flux-react';
 import { FaultyNet, freshRoom, startTarget, type TestTarget } from '@lesomnus/flux-testing';
 import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
@@ -26,6 +28,9 @@ let target: TestTarget;
 const open: Flux[] = [];
 beforeAll(async () => {
 	target = await startTarget();
+	// Vitest's own cannot read what jsdom calls a Blob.
+	URL.createObjectURL = () => 'blob:preview';
+	URL.revokeObjectURL = () => {};
 });
 afterEach(() => {
 	cleanup();
@@ -249,4 +254,28 @@ it('useSend and useReport say what became of it', async () => {
 	expect(await act(() => result.current.report.report(m))).toBe(false);
 	expect(await act(() => result.current.report.report(crypto.randomUUID()))).toBeUndefined();
 	expect(result.current.report.error).toMatchObject({ code: 'not_found' });
+});
+
+it('useUpload uploads what is picked, and useFileUrl gets another url once', async () => {
+	const name = freshRoom();
+	const { flux, wrapper } = client({ board: target.files });
+	await flux.open();
+	const { result } = renderHook(() => useUpload(name), { wrapper });
+	expect(result.current.limits).toMatchObject({ maxCount: 3 });
+	act(() => result.current.add([new File(['x'], 'a.txt', { type: 'text/plain' }), new File(['x'], 'a.mp4', { type: 'video/mp4' })]));
+	await waitFor(() => expect(result.current.uploads.map((u) => u.status)).toEqual(['done', 'failed']));
+	expect(result.current.uploads[0]).toMatchObject({ progress: 1, file: { name: 'a.txt' } });
+	const e = await act(() => flux.room(name).send({ files: result.current.take() }));
+	expect(result.current.uploads).toHaveLength(1);
+	await act(async () => result.current.clear());
+	expect(result.current).toMatchObject({ uploads: [], failed: false });
+
+	const [file] = e.files;
+	const link = renderHook(() => useFileUrl(name, { ...file!, url: 'http://127.0.0.1:1/expired' }), { wrapper });
+	expect(link.result.current.url).toContain('expired');
+	act(() => link.result.current.onError());
+	await waitFor(() => expect(link.result.current.url).toContain(file!.id));
+	expect(link.result.current.failed).toBe(false);
+	act(() => link.result.current.onError());
+	expect(link.result.current.failed).toBe(true);
 });

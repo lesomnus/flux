@@ -19,6 +19,8 @@ export interface TestTarget {
 	 * twice, and 2 reports hide a message.
 	 */
 	strict: string;
+	/** Anybody attaches up to 3 files of 100,000 bytes, pictures and `text/plain`. Reads need a session. */
+	files: string;
 	/** Signs a user token the server accepts. */
 	userToken(sub: string, claims?: { name?: string; roles?: string[] }): string;
 	/** Credentials of the administration API; null for the fake, which has none. */
@@ -33,7 +35,7 @@ export interface TestTarget {
  * `comments` and `news`) and set up as {@link TestTarget} says, and an HS256 key
  * `FLUX_TEST_KEY_ID` (`test`) with the secret `FLUX_TEST_KEY_SECRET`, taken as
  * its UTF-8 bytes. Its anonymity must be `tenant` or `board`. For the tests of the
- * administration API, of moderation and of keys, it has the rest of
+ * administration API, of moderation, of files and of keys, it has the rest of
  * `test-server/directory.yaml`.
  */
 export async function startTarget(): Promise<TestTarget> {
@@ -46,6 +48,7 @@ export async function startTarget(): Promise<TestTarget> {
 		news: env['FLUX_TEST_BOARD_NEWS'] ?? 'news',
 		held: 'held',
 		strict: 'strict',
+		files: 'files',
 	};
 	const userToken: TestTarget['userToken'] = (sub, claims = {}) =>
 		signUserToken(kid, secret, { sub, exp: Math.floor(Date.now() / 1000) + 600, ...claims });
@@ -66,6 +69,11 @@ export async function startTarget(): Promise<TestTarget> {
 			{ id: names.news, preset: 'comments', write: 'writers' },
 			{ id: names.held, preset: 'comments', moderation: { mode: 'hold_all' } },
 			{ id: names.strict, preset: 'chat', moderation: { mode: 'hold_links', hideAfter: 2, maxLinks: 2, repeat: 2 } },
+			{
+				id: names.files,
+				preset: 'chat',
+				files: { maxBytes: 100_000, maxCount: 3, types: ['image/*', 'text/plain'], upload: 'anyone' },
+			},
 		],
 		keys: { [kid]: secret },
 	}).start();
