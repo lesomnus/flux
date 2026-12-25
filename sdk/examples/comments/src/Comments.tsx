@@ -8,7 +8,7 @@ export function Comments({ room }: { room: string }) {
 	const [order, setOrder] = useState<Order>('new');
 	// Reading needs no session here; opening one tells which comments are the visitor's.
 	useSession();
-	const { canWrite, canReact } = useRoom(room);
+	const { canWrite, canReact, closed, restriction } = useRoom(room);
 	const list = useMessages(room, { order, limit: 20 });
 	const writer = useSend(room);
 
@@ -24,6 +24,13 @@ export function Comments({ room }: { room: string }) {
 				</select>
 			</label>
 			{canWrite && <Form label="Comment" onSend={(body) => writer.send(body)} />}
+			{closed && <p>Comments are closed.</p>}
+			{restriction && (
+				<p>
+					You are {restriction.code}
+					{restriction.until && ` until ${new Date(restriction.until).toLocaleString()}`}.
+				</p>
+			)}
 			{writer.error && <p role="alert">{writer.error.message}</p>}
 			{list.error && (
 				<p role="alert">

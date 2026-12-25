@@ -5,6 +5,7 @@ import type { Outgoing } from './outbox.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
 import { type Store, Value } from './store.ts';
+import { type RoomSnapshot, RoomState } from './room-state.ts';
 import { type LogPage, Timeline, type TimelineOptions } from './timeline.ts';
 import {
 	decodeEvent,
@@ -16,8 +17,9 @@ import {
 	type MessageDraft,
 	type Order,
 	type Participant,
-	type RoomInfo,
 	type Policy,
+	type RoomChange,
+	type RoomInfo,
 	type Target,
 	type WireEvent,
 } from './types.ts';
@@ -39,6 +41,8 @@ export interface MessagesQuery {
 /** One page of messages. */
 export interface MessagePage {
 	readonly messages: readonly Message[];
+	/** The room's newest seq when the page was read: the messages sum up every event until then. */
+	readonly headSeq: number;
 	/** Pass it as `cursor` to read on; null on the last page. */
 	readonly next: string | null;
 }
@@ -82,6 +86,8 @@ const TYPING_STOP_MS = 5_000;
 const TYPING_EXPIRE_MS = 6_000;
 /** How far `unreact` looks for a reaction it does not know the id of. */
 const SCAN_PAGES = 10;
+/** Over how long those who are in a new room spread their asking about it, in ms. */
+const ASK_SPREAD_MS = 1_000;
 
 const none: readonly Participant[] = [];
 
@@ -98,7 +104,15 @@ export class Room {
 	/** About how many sockets are on the room; null when unknown. Filled while the room is subscribed. */
 	readonly presence: Store<number | null>;
 
+	/**
+	 * What this visitor may do in the room. Filled by {@link Room.info}, and kept
+	 * up to date from then on: when staff change a room that is subscribed, when a
+	 * write is refused, and when the visitor becomes somebody else.
+	 */
+	readonly state: Store<RoomSnapshot>;
+
 	readonly #host: RoomHost;
+	readonly #state: RoomState;
 	readonly #path: string;
 	readonly #outbox = new Map<string, Outgoing>();
 	readonly #reactions = new Map<string, { target: string; key: string; sender: string | undefined }>();
@@ -114,6 +128,14 @@ export class Room {
 	#typingSent = 0;
 	#typingStop: ReturnType<typeof setTimeout> | undefined;
 	#read = 0;
+	#wasDown = false;
+	/** Which life of the room is known: null before it exists, undefined when nobody said. */
+	#generation: string | null | undefined;
+	/** Counts the lives seen, so that a late answer about an earlier one is told apart. */
+	#lives = 0;
+	/** `#lives` when the subscription was asked for. */
+	#subLife = 0;
+	#asking: ReturnType<typeof setTimeout> | true | undefined;
 
 	/** @internal */
 	constructor(name: string, host: RoomHost) {
@@ -122,6 +144,8 @@ export class Room {
 		this.#path = `/v1/boards/${encodeURIComponent(host.board)}/rooms/${encodeURIComponent(name)}`;
 		this.typing = this.#typing;
 		this.presence = this.#presence;
+		this.#state = new RoomState(host.sessions.state, host.sessions.serverNow, () => this.info());
+		this.state = this.#state;
 		this.timeline = new Timeline(
 			{
 				read: async (q) => {
@@ -137,8 +161,10 @@ export class Room {
 					for (const fn of [...this.#listeners]) fn(e);
 				},
 				restarted: () => {
-					this.#read = 0;
-					this.#reactions.clear();
+					this.#generation = undefined;
+					this.#lives++;
+					this.#forget();
+					for (const list of this.#lists) list.restarted();
 				},
 			},
 			host.timeline,
@@ -147,22 +173,38 @@ export class Room {
 
 	// Reading.
 
-	/** Reads where the room's log is and who may write. */
+	/** Reads where the room's log is and what this visitor may do. `state` shows it from then on. */
 	async info(options: { signal?: AbortSignal } = {}): Promise<RoomInfo> {
-		const w = await this.#get<{
+		const done = this.#state.reading();
+		const life = this.#lives;
+		const { answer: w, shared } = await this.#get<{
 			head_seq: number;
 			floor_seq: number;
+			generation: string | null;
 			write: Policy;
 			react: Policy;
+			closed: boolean;
+			can_write: boolean;
+			can_react: boolean;
 			read_seq?: number | null;
-		}>('', {}, options.signal, { mine: true });
-		return {
+		}>('', {}, options.signal, { mine: true }).catch((e: unknown) => {
+			done(asFluxError(e));
+			throw e;
+		});
+		this.#heard(w.generation, w.head_seq, life, shared);
+		const info: RoomInfo = {
 			headSeq: w.head_seq,
 			floorSeq: w.floor_seq,
 			write: w.write,
 			react: w.react,
+			closed: w.closed,
+			canWrite: w.can_write,
+			canReact: w.can_react,
 			readSeq: w.read_seq ?? 0,
 		};
+		// There is no read position without a participant.
+		done(info, w.read_seq == null ? null : (this.#host.sessions.participant?.id ?? null));
+		return info;
 	}
 
 	/**
@@ -172,7 +214,7 @@ export class Room {
 	 */
 	async messages(query: MessagesQuery = {}): Promise<MessagePage> {
 		const { signal, ...q } = query;
-		const w = await this.#get<{ events: WireEvent[]; next?: string | null }>(
+		const { answer: w } = await this.#get<{ events: WireEvent[]; head_seq?: number; next?: string | null }>(
 			'/events',
 			{ view: 'messages', order: 'new', ...q },
 			signal,
@@ -181,7 +223,7 @@ export class Room {
 			for (const [key, id] of Object.entries(e.my_reactions ?? {})) this.#noteMine(id, e.id, key);
 			return this.#message(decodeEvent(e));
 		});
-		return { messages, next: w.next || null };
+		return { messages, headSeq: w.head_seq ?? 0, next: w.next || null };
 	}
 
 	/**
@@ -403,19 +445,42 @@ export class Room {
 	viewerChanged(): void {
 		this.timeline.viewerChanged();
 		for (const list of this.#lists) list.viewerChanged();
+		this.#state.viewerChanged();
+	}
+
+	/** @internal */
+	sessionChanged(): void {
+		this.#state.invalidate();
 	}
 
 	/** @internal */
 	dispose(): void {
 		clearTimeout(this.#typingStop);
 		this.#quiet();
+		this.#state.dispose();
+		if (this.#asking !== true) clearTimeout(this.#asking);
 	}
 
 	readonly #sink: RoomSink = {
-		onAsk: () => this.timeline.asking(),
-		onSub: (head, floor) => this.timeline.subscribed(head, floor),
-		onHead: (head, floor) => this.timeline.told(head, floor),
-		onEvent: (e) => this.timeline.receive(e),
+		onAsk: () => {
+			this.#subLife = this.#lives;
+			this.timeline.asking();
+		},
+		onSub: (head, floor, generation) => {
+			// What staff did while the socket was away was not told.
+			if (this.#wasDown) this.#state.reread();
+			this.#wasDown = false;
+			this.#heard(generation, head, this.#subLife);
+			this.timeline.subscribed(head, floor);
+		},
+		onHead: (head, floor, generation) => {
+			this.#heard(generation, head);
+			this.timeline.told(head, floor);
+		},
+		onEvent: (e) => {
+			this.#askLife();
+			this.timeline.receive(e);
+		},
 		onTyping: (p, on) => {
 			if (this.#host.sessions.isMe(p.id)) return;
 			clearTimeout(this.#typists.get(p.id));
@@ -433,16 +498,71 @@ export class Room {
 			}
 		},
 		onPresence: (n) => this.#presence.set(n),
+		onRoom: (change) => this.#staffChanged(change),
 		onDown: () => {
 			this.#quiet();
+			this.#wasDown = true;
 			this.timeline.down('reconnecting');
 		},
 		onError: (error) => {
 			this.#held = false;
 			this.#quiet();
+			this.#state.refused(error);
 			this.timeline.down('error', error);
 		},
 	};
+
+	#staffChanged(change: RoomChange): void {
+		if (change.deleted) {
+			this.#generation = null;
+			this.#lives++;
+			this.#forget();
+			for (const list of this.#lists) list.emptied();
+			this.timeline.deleted();
+		}
+		this.#state.changed(change);
+	}
+
+	/**
+	 * Somebody said which life the room is in. When it is another one than was
+	 * known, what is held of the room goes. An answer says in which life it was
+	 * asked for; one that a cache may have kept tells nothing.
+	 */
+	#heard(generation: string | null | undefined, head: number | undefined, asked = this.#lives, shared = false): void {
+		// What is missing says nothing, least of all that the room is gone.
+		if (generation === undefined || head === undefined || shared || asked !== this.#lives) return;
+		const known = this.#generation;
+		if (known === generation) return;
+		this.#generation = generation;
+		// Also when the room was only created: what was asked before may say null yet.
+		this.#lives++;
+		if (known == null) return;
+		this.#forget();
+		for (const list of this.#lists) list.restarted();
+		this.timeline.replaced(head);
+		this.#state.reread();
+	}
+
+	/** An event came of a room that did not exist when it was subscribed; events do not say which life they are of. */
+	#askLife(): void {
+		if (this.#generation !== null || this.#asking) return;
+		// Everybody who is there hears the first event at once.
+		this.#asking = setTimeout(() => {
+			this.#asking = true;
+			this.info()
+				.catch(() => {}) // the next event asks again
+				.finally(() => {
+					this.#asking = undefined;
+				});
+		}, Math.random() * ASK_SPREAD_MS);
+	}
+
+	/** The seqs and ids known are of a room that is gone. */
+	#forget(): void {
+		this.#read = 0;
+		this.#reactions.clear();
+		for (const [id, o] of this.#outbox) if (o.event) this.#outbox.delete(id);
+	}
 
 	#stopped(id: string): void {
 		clearTimeout(this.#typists.get(id));
@@ -497,7 +617,11 @@ export class Room {
 	 */
 	#write(draft: EventDraft, id = uuidv7(), stored?: (e: FluxEvent) => void): Promise<FluxEvent> {
 		const run = async () => {
-			const event = await this.#deliver(encodeDraft(id, draft));
+			const event = await this.#deliver(encodeDraft(id, draft)).catch((e: unknown) => {
+				this.#state.refused(asFluxError(e));
+				throw e;
+			});
+			this.#state.wrote();
 			stored?.(event);
 			this.#spread(event);
 			this.timeline.receive(event);
@@ -563,7 +687,7 @@ export class Room {
 		query: Request['query'],
 		signal: AbortSignal | undefined,
 		opts: { mine?: boolean; fresh?: boolean } = {},
-	): Promise<T> {
+	): Promise<{ answer: T; shared: boolean }> {
 		const { http } = this.#host;
 		return retrying(3, this.#host.retryDelay, signal, async () => {
 			const r: Request = {
@@ -576,24 +700,26 @@ export class Room {
 			// A read that must be fresh carries the token so a shared cache lets it by.
 			if (this.#host.bare() && !opts.fresh && !(opts.mine && this.#host.sessions.current)) {
 				try {
-					return await http.once<T>(r);
+					return { answer: await http.once<T>(r), shared: true };
 				} catch (e) {
 					if (!isFluxError(e, 'unauthenticated')) throw e;
 					this.#host.refuseBare();
 				}
 			}
-			return this.#authed((token) => http.once<T>({ ...r, token }));
+			return { answer: await this.#authed((token) => http.once<T>({ ...r, token })), shared: false };
 		});
 	}
 
 	async #log(query: LogQuery, fresh: boolean): Promise<LogPage> {
 		const { signal, ...q } = query;
-		const w = await this.#get<{ events: WireEvent[]; head_seq?: number }>(
+		const life = this.#lives;
+		const { answer: w, shared } = await this.#get<{ events: WireEvent[]; head_seq?: number; generation?: string | null }>(
 			'/events',
 			{ view: 'log', ...q },
 			signal,
 			{ fresh },
 		);
+		this.#heard(w.generation, w.head_seq, life, shared);
 		const events = w.events.map(decodeEvent);
 		for (const e of events) this.#note(e);
 		return { events, head: w.head_seq ?? null };

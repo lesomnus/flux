@@ -1,0 +1,14 @@
+{
+  "name": "@lesomnus/flux-server",
+  "version": "0.0.0",
+  "description": "What a site's backend needs to vouch for its users to flux",
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/server" },
+  "type": "module",
+  "sideEffects": false,
+  "engines": { "node": ">=22" },
+  "bin": { "flux-keygen": "./dist/cli.js" },
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "!dist/.tsbuildinfo"]
+}

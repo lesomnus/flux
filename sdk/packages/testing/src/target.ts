@@ -14,6 +14,8 @@ export interface TestTarget {
 	news: string;
 	/** Signs a user token the server accepts. */
 	userToken(sub: string, claims?: { name?: string; roles?: string[] }): string;
+	/** Credentials of the administration API; null for the fake, which has none. */
+	staff: { admin: string; moderator: string; operator: string; tenant: string } | null;
 	stop(): Promise<void>;
 }
 
@@ -23,7 +25,8 @@ export interface TestTarget {
  * `FLUX_TEST_BOARD_COMMENTS` and `FLUX_TEST_BOARD_NEWS` (by default `chat`,
  * `comments` and `news`) and set up as {@link TestTarget} says, and an HS256 key
  * `FLUX_TEST_KEY_ID` (`test`) with the secret `FLUX_TEST_KEY_SECRET`, taken as
- * its UTF-8 bytes. Its anonymity must be `tenant` or `board`.
+ * its UTF-8 bytes. Its anonymity must be `tenant` or `board`. For the tests of the
+ * administration API and of keys, it has the rest of `test-server/directory.yaml`.
  */
 export async function startTarget(): Promise<TestTarget> {
 	const env = process.env;
@@ -38,7 +41,13 @@ export async function startTarget(): Promise<TestTarget> {
 		signUserToken(kid, secret, { sub, exp: Math.floor(Date.now() / 1000) + 600, ...claims });
 
 	const url = env['FLUX_TEST_URL'];
-	if (url) return { url, fake: null, ...names, userToken, stop: async () => {} };
+	const staff = {
+		admin: 'only-for-tests-staff-admin-token',
+		moderator: 'only-for-tests-staff-moderator-token',
+		operator: 'only-for-tests-operator-token-0123',
+		tenant: 'sdk',
+	};
+	if (url) return { url, fake: null, ...names, userToken, staff, stop: async () => {} };
 
 	const fake = await new FakeServer({
 		boards: [
@@ -48,7 +57,7 @@ export async function startTarget(): Promise<TestTarget> {
 		],
 		keys: { [kid]: secret },
 	}).start();
-	return { url: fake.url, fake, ...names, userToken, stop: () => fake.stop() };
+	return { url: fake.url, fake, ...names, userToken, staff: null, stop: () => fake.stop() };
 }
 
 export function signUserToken(kid: string, secret: string, claims: object): string {
