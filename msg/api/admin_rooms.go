@@ -6,12 +6,19 @@ import (
 	"github.com/lesomnus/flux/msg/admin"
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/store"
+	"github.com/lesomnus/flux/msg/webhook"
 )
+
+type effective struct {
+	Write      directory.Access         `json:"write"`
+	React      directory.Access         `json:"react"`
+	Moderation directory.ModerationMode `json:"moderation"`
+}
 
 // roomView is a room with the policy that its overrides make of the board's.
 type roomView struct {
 	store.RoomInfo
-	Effective map[string]directory.Access `json:"effective"`
+	Effective effective `json:"effective"`
 }
 
 func viewRoom(b *directory.Board, r store.RoomInfo) roomView {
@@ -22,8 +29,11 @@ func viewRoom(b *directory.Board, r store.RoomInfo) roomView {
 	if r.React != nil {
 		room.React = *r.React
 	}
+	if r.Moderation != nil {
+		room.Moderation = *r.Moderation
+	}
 	write, react := policy(b, &room)
-	return roomView{r, map[string]directory.Access{"write": write, "react": react}}
+	return roomView{r, effective{write, react, moderationOf(b, &room)}}
 }
 
 func (s *Server) adminRooms(ctx context.Context, c *staffCall) (any, error) {
@@ -61,9 +71,10 @@ func (s *Server) adminSetRoom(ctx context.Context, c *staffCall) (any, error) {
 		return nil, err
 	}
 	var body struct {
-		Write  optional[directory.Access] `json:"write"`
-		React  optional[directory.Access] `json:"react"`
-		Closed *bool                      `json:"closed"`
+		Write      optional[directory.Access]         `json:"write"`
+		React      optional[directory.Access]         `json:"react"`
+		Closed     *bool                              `json:"closed"`
+		Moderation optional[directory.ModerationMode] `json:"moderation"`
 	}
 	if err := c.decode(&body); err != nil {
 		return nil, err
@@ -86,8 +97,19 @@ func (s *Server) adminSetRoom(ctx context.Context, c *staffCall) (any, error) {
 		}
 		*f.to = f.from.v
 	}
+	if f := body.Moderation; f.set {
+		if !c.caller.Has(admin.RoleAdmin) {
+			return nil, refuse("forbidden", "changing the moderation takes the role admin")
+		}
+		if f.v == nil {
+			f.v = new(directory.ModerationMode)
+		} else if !f.v.Valid() {
+			return nil, refuse("invalid", "moderation is none, hold_anonymous, hold_all, hold_links or null")
+		}
+		p.Moderation = f.v
+	}
 	if p == (store.RoomPatch{}) {
-		return nil, refuse("invalid", "nothing to change: give write, react or closed")
+		return nil, refuse("invalid", "nothing to change: give write, react, moderation or closed")
 	}
 	r, err := s.Store.SetRoom(ctx, k, p, c.caller.String())
 	if err != nil {
@@ -96,8 +118,11 @@ func (s *Server) adminSetRoom(ctx context.Context, c *staffCall) (any, error) {
 	view := viewRoom(c.board, r)
 	s.hub.tellRoom(ctx, k, roomFrame{
 		Op: "room", Board: k.Board, Room: k.Room,
-		Write: view.Effective["write"], React: view.Effective["react"], Closed: r.Closed,
+		Write: view.Effective.Write, React: view.Effective.React, Closed: r.Closed,
 	})
+	if p.Closed != nil && *p.Closed {
+		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.RoomClosed, map[string]any{"room": view})
+	}
 	return view, nil
 }
 
@@ -112,6 +137,7 @@ func (s *Server) adminDeleteRoom(ctx context.Context, c *staffCall) (any, error)
 	s.hub.tellRoom(ctx, k, roomFrame{
 		Op: "room", Board: k.Board, Room: k.Room, Write: c.board.Write, React: c.board.React, Deleted: true,
 	})
+	s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.RoomDeleted, map[string]any{})
 	return nil, nil
 }
 
@@ -120,35 +146,38 @@ func (s *Server) adminEvents(_ context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.list(c.Request, &request{board: c.board, key: k})
+	return s.list(c.Request, &request{board: c.board, key: k, staff: true})
 }
 
-func (s *Server) adminRedact(ctx context.Context, c *staffCall) (any, error) {
-	k, err := c.room()
-	if err != nil {
-		return nil, err
+// eventAndReason reads a call about one event.
+func (c *staffCall) eventAndReason() (k store.RoomKey, target, reason string, err error) {
+	if k, err = c.room(); err != nil {
+		return k, "", "", err
 	}
-	target := c.PathValue("event")
+	target = c.PathValue("event")
 	if !uuidPattern.MatchString(target) {
-		return nil, refuse("invalid", "not an event id")
+		return k, "", "", refuse("invalid", "not an event id")
 	}
 	var body struct {
 		Reason string `json:"reason"`
 	}
 	if c.ContentLength != 0 {
 		if err := c.decode(&body); err != nil {
-			return nil, err
+			return k, "", "", err
 		}
 	}
-	if err := checkReason(body.Reason); err != nil {
-		return nil, err
-	}
-	e, err := s.Store.RedactByStaff(ctx, k, target, body.Reason, c.caller.String())
+	return k, target, body.Reason, checkReason(body.Reason)
+}
+
+func (s *Server) adminRedact(ctx context.Context, c *staffCall) (any, error) {
+	k, target, reason, err := c.eventAndReason()
 	if err != nil {
 		return nil, err
 	}
-	if err := s.hub.publishEvent(ctx, k, e); err != nil {
-		s.Log.Warn("event not published", "error", err)
+	e, err := s.Store.RedactByStaff(ctx, k, target, reason, c.caller.String())
+	if err != nil {
+		return nil, err
 	}
+	s.publish(ctx, k, e)
 	return map[string]any{"event": e}, nil
 }

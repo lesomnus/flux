@@ -38,6 +38,8 @@ const (
 	FieldFeatures = "features"
 	// FieldLimits holds the string denoting the limits field in the database.
 	FieldLimits = "limits"
+	// FieldModeration holds the string denoting the moderation field in the database.
+	FieldModeration = "moderation"
 	// FieldDateUpdated holds the string denoting the date_updated field in the database.
 	FieldDateUpdated = "date_updated"
 	// FieldDateErased holds the string denoting the date_erased field in the database.
@@ -74,6 +76,7 @@ var Columns = []string{
 	FieldRetention,
 	FieldFeatures,
 	FieldLimits,
+	FieldModeration,
 	FieldDateUpdated,
 	FieldDateErased,
 	FieldDateCreated,
@@ -93,10 +96,11 @@ func ValidColumn(column string) bool {
 var (
 	// ValueScanner of all Board fields.
 	ValueScanner struct {
-		Origins   field.TypeValueScanner[*control.Origins]
-		Retention field.TypeValueScanner[*control.Retention]
-		Features  field.TypeValueScanner[*control.Features]
-		Limits    field.TypeValueScanner[*control.Limits]
+		Origins    field.TypeValueScanner[*control.Origins]
+		Retention  field.TypeValueScanner[*control.Retention]
+		Features   field.TypeValueScanner[*control.Features]
+		Limits     field.TypeValueScanner[*control.Limits]
+		Moderation field.TypeValueScanner[*control.Moderation]
 	}
 )
 

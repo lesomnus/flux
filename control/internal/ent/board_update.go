@@ -218,6 +218,18 @@ func (_u *BoardUpdate) ClearLimits() *BoardUpdate {
 	return _u
 }
 
+// SetModeration sets the "moderation" field.
+func (_u *BoardUpdate) SetModeration(v *control.Moderation) *BoardUpdate {
+	_u.mutation.SetModeration(v)
+	return _u
+}
+
+// ClearModeration clears the value of the "moderation" field.
+func (_u *BoardUpdate) ClearModeration() *BoardUpdate {
+	_u.mutation.ClearModeration()
+	return _u
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_u *BoardUpdate) SetDateUpdated(v time.Time) *BoardUpdate {
 	_u.mutation.SetDateUpdated(v)
@@ -433,6 +445,22 @@ func (_u *BoardUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.LimitsCleared() {
 		_spec.ClearField(entboard.FieldLimits, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Moderation(); ok {
+		vv, err := entboard.ValueScanner.Moderation.Value(value)
+		if err != nil {
+			return 0, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return 0, err
+		}
+		_spec.SetField(entboard.FieldModeration, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldModeration); ok {
+		_spec.SetField(entboard.FieldModeration, field.TypeJson, e)
+	}
+	if _u.mutation.ModerationCleared() {
+		_spec.ClearField(entboard.FieldModeration, field.TypeJson)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)
@@ -659,6 +687,18 @@ func (_u *BoardUpdateOne) SetLimits(v *control.Limits) *BoardUpdateOne {
 // ClearLimits clears the value of the "limits" field.
 func (_u *BoardUpdateOne) ClearLimits() *BoardUpdateOne {
 	_u.mutation.ClearLimits()
+	return _u
+}
+
+// SetModeration sets the "moderation" field.
+func (_u *BoardUpdateOne) SetModeration(v *control.Moderation) *BoardUpdateOne {
+	_u.mutation.SetModeration(v)
+	return _u
+}
+
+// ClearModeration clears the value of the "moderation" field.
+func (_u *BoardUpdateOne) ClearModeration() *BoardUpdateOne {
+	_u.mutation.ClearModeration()
 	return _u
 }
 
@@ -907,6 +947,22 @@ func (_u *BoardUpdateOne) sqlSave(ctx context.Context) (_node *Board, err error)
 	}
 	if _u.mutation.LimitsCleared() {
 		_spec.ClearField(entboard.FieldLimits, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Moderation(); ok {
+		vv, err := entboard.ValueScanner.Moderation.Value(value)
+		if err != nil {
+			return nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, err
+		}
+		_spec.SetField(entboard.FieldModeration, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldModeration); ok {
+		_spec.SetField(entboard.FieldModeration, field.TypeJson, e)
+	}
+	if _u.mutation.ModerationCleared() {
+		_spec.ClearField(entboard.FieldModeration, field.TypeJson)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

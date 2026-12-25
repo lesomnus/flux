@@ -17,6 +17,7 @@ import (
 	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
+	"github.com/lesomnus/flux/msg/webhook"
 )
 
 const (
@@ -41,6 +42,9 @@ type Config struct {
 	Limits           Limits
 	// Metrics is where the server counts. Nil counts nothing.
 	Metrics *metrics.Registry
+	// Webhooks is told what happens. Somebody has to run it for anything to be
+	// delivered.
+	Webhooks *webhook.Sender
 }
 
 // Server is the handler of the whole protocol. Close it with [Server.Shutdown].
@@ -61,6 +65,9 @@ func New(c Config) *Server {
 		c.PresenceInterval = 10 * time.Second
 	}
 	m := newServerMetrics(c.Metrics)
+	if c.Webhooks == nil {
+		c.Webhooks = webhook.New(webhook.Config{Store: c.Store, Log: c.Log})
+	}
 	s := &Server{
 		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(), metrics: m,
 		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval, m.hub),
@@ -80,6 +87,8 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("GET "+room+"/events", s.listEvents)
 	s.mux.HandleFunc("POST "+room+"/events", s.postEvent)
 	s.mux.HandleFunc("PUT "+room+"/read", s.putRead)
+	s.mux.HandleFunc("POST "+room+"/events/{event}/report", s.postReport)
+	s.mux.HandleFunc("GET "+room+"/held", s.listHeld)
 	s.mux.HandleFunc("GET /v1/ws", s.serveWS)
 	s.mux.HandleFunc("OPTIONS /v1/", preflight)
 	s.readRoutes()
@@ -147,6 +156,8 @@ type apiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	EventID string `json:"event_id,omitempty"`
+	// Reason is why the text of a message is refused, when Code is "invalid" for it.
+	Reason string `json:"reason,omitempty"`
 	// Until is when a ban or a mute ends, if it does.
 	Until *time.Time `json:"until,omitempty"`
 	// RetryAfter is in seconds, when Code is "rate_limited" or "unavailable".
@@ -182,7 +193,11 @@ func (s *Server) explain(err error) *apiError {
 	case errors.As(err, &known):
 		return known
 	case errors.As(err, &refusal):
-		return &apiError{Code: refusal.Code, Message: refusal.Message, EventID: refusal.EventID}
+		e := &apiError{Code: refusal.Code, Message: refusal.Message, EventID: refusal.EventID}
+		if e.Code == "rate_limited" { // it waits for staff
+			e.RetryAfter = 60
+		}
+		return e
 	case errors.As(err, &tooBig):
 		return &apiError{Code: "too_large", Message: "the request is too large"}
 	case errors.Is(err, session.ErrInvalid):

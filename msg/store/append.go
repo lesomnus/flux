@@ -21,7 +21,7 @@ type Draft struct {
 	ID      string
 	Type    string
 	Body    *string
-	Content json.RawMessage
+	Content json.RawMessage `json:",omitempty"`
 	Target  *string
 	Thread  *string
 	ReplyTo *string
@@ -29,7 +29,10 @@ type Draft struct {
 	// Mentions are participant ids, of a message only.
 	Mentions []string
 	// Staff is set on what staff do, and goes to the staff log with the event.
-	Staff *StaffAction
+	Staff *StaffAction `json:"-"`
+	// Held is the row of [Store.Hold] that the event comes from. It goes with the
+	// write, which fails when it is not there any more.
+	Held int64 `json:"-"`
 }
 
 // insertEvent takes the next seq of the room and writes the event there, in one
@@ -78,7 +81,7 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		return nil, false, err
 	}
 
-	if from.Kind != session.KindStaff {
+	if from.Kind != session.KindStaff && d.Held == 0 {
 		if err := s.ensureParticipant(ctx, k.Tenant, from); err != nil {
 			return nil, false, err
 		}
@@ -127,6 +130,11 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 			INSERT INTO read_markers (room_id, participant_id, seq)
 			SELECT id, $2, head_seq FROM rooms WHERE id = $1 ON CONFLICT DO NOTHING`, room.ID, from.ID)
 	}
+	if d.Held != 0 {
+		// Dividing by the rows deleted makes the whole batch fail when there is none.
+		batch.Queue(`WITH gone AS (DELETE FROM held WHERE id = $1 AND tenant = $2 AND rejected_at IS NULL RETURNING 1)
+			SELECT 1 / count(*) FROM gone`, d.Held, k.Tenant)
+	}
 	if d.Staff != nil {
 		batch.Queue(insertStaffLog, d.Staff.args(k.Tenant)...)
 	}
@@ -144,6 +152,8 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 	case errors.Is(err, pgx.ErrNoRows): // the room is gone
 		s.rooms.drop(k)
 		return nil, false, errAgain
+	case errors.As(err, &pg) && pg.Code == "22012": // division by zero, see above
+		return nil, false, errDecided
 	case errors.As(err, &pg) && pg.Code == "23505":
 		if e, dup, err := s.sent(ctx, k, from, d.ID); err != nil || dup {
 			return e, dup, err
@@ -164,6 +174,15 @@ type joinedKey struct {
 	participant string
 }
 
+// aboutAnother is of the types that only say something of another event.
+func aboutAnother(typ string) bool {
+	switch typ {
+	case TypeReaction, TypeEdit, TypeRedaction, TypePin, TypeUnpin, TypeHold, TypeRelease:
+		return true
+	}
+	return false
+}
+
 // effect queues what an event does to the summary of another. It runs after the
 // insert, under the lock of the room.
 type effect func(b *pgx.Batch, room int64)
@@ -177,7 +196,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 	switch d.Type {
 	case TypeMessage:
 		other = d.Thread
-	case TypeReaction, TypeEdit, TypeRedaction:
+	case TypeReaction, TypeEdit, TypeRedaction, TypeHold, TypeRelease:
 		other = d.Target
 	case TypePin, TypeUnpin:
 		do, err := s.preparePin(ctx, k, d)
@@ -191,17 +210,17 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 		o struct {
 			typ, sender         string
 			target, thread, key *string
-			redacted            bool
+			redacted, held      bool
 		}
 		keys   int
 		hasKey bool
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT type, sender_id, target::text, thread::text, key, redacted,
+		SELECT type, sender_id, target::text, thread::text, key, redacted, held,
 			(SELECT count(*) FROM jsonb_object_keys(reactions)), reactions ? coalesce($5, '')
 		FROM events WHERE room_id = `+roomID+` AND id = $4`,
 		k.Tenant, k.Board, k.Room, *other, d.Key,
-	).Scan(&o.typ, &o.sender, &o.target, &o.thread, &o.key, &o.redacted, &keys, &hasKey)
+	).Scan(&o.typ, &o.sender, &o.target, &o.thread, &o.key, &o.redacted, &o.held, &keys, &hasKey)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, nil, refuse("not_found", "no event %s in the room", *other)
 	}
@@ -220,7 +239,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 
 	case TypeReaction:
 		switch {
-		case o.typ == TypeReaction || o.typ == TypeEdit || o.typ == TypeRedaction || o.typ == TypePin || o.typ == TypeUnpin:
+		case aboutAnother(o.typ):
 			return nil, nil, nil, refuse("invalid", "%s cannot be reacted to", o.typ)
 		case o.redacted:
 			return nil, nil, nil, refuse("invalid", "the target is redacted")
@@ -242,6 +261,8 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 			return nil, nil, nil, refuse("forbidden", "the message is somebody else's")
 		case o.redacted:
 			return nil, nil, nil, refuse("invalid", "the target is redacted")
+		case o.held:
+			return nil, nil, nil, refuse("forbidden", "the target waits for staff")
 		}
 		return func(b *pgx.Batch, room int64) {
 			b.Queue(`
@@ -249,11 +270,35 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 					edited_seq = (SELECT head_seq FROM rooms WHERE id = $1)
 				WHERE room_id = $1 AND id = $2 AND NOT redacted`, room, *other, d.Body, []byte(d.Content))
 		}, nil, key, nil
+
+	case TypeHold, TypeRelease:
+		hold := d.Type == TypeHold
+		switch {
+		case aboutAnother(o.typ) || o.redacted:
+			return nil, nil, nil, refuse("invalid", "the target is redacted, or not a message")
+		case o.held == hold:
+			return nil, nil, nil, refuse("already", "nothing to change of the target")
+		}
+		return func(b *pgx.Batch, room int64) {
+			// The hidden are not counted among the messages of the room.
+			b.Queue(`
+				WITH changed AS (
+					UPDATE events SET held = $3 WHERE room_id = $1 AND id = $2 AND NOT redacted AND held <> $3
+					RETURNING type
+				)
+				UPDATE rooms r SET messages = greatest(r.messages + CASE WHEN $3 THEN -1 ELSE 1 END, 0)
+				FROM changed WHERE r.id = $1 AND changed.type = 'm.message'`, room, *other, hold)
+			b.Queue(`UPDATE events SET held = $3 WHERE room_id = $1 AND target = $2 AND type = 'm.edit'`,
+				room, *other, hold)
+			if !hold {
+				b.Queue(resolveReports, room, *other)
+			}
+		}, nil, key, nil
 	}
 
 	// A redaction.
 	switch {
-	case o.typ == TypeEdit || o.typ == TypeRedaction || o.typ == TypePin || o.typ == TypeUnpin:
+	case o.typ != TypeReaction && aboutAnother(o.typ):
 		return nil, nil, nil, refuse("invalid", "%s cannot be redacted", o.typ)
 	case o.sender != from.ID && !from.HasRole(session.RoleModerator):
 		return nil, nil, nil, refuse("forbidden", "the event is somebody else's")
@@ -281,17 +326,19 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 			WITH gone AS (
 				UPDATE events SET redacted = true, body = NULL, content = NULL, mentions = NULL,
 					edited_body = NULL, edited_content = NULL, reactions = '{}', score = 0
-				WHERE room_id = $1 AND id = $2 AND NOT redacted RETURNING seq, type
+				WHERE room_id = $1 AND id = $2 AND NOT redacted RETURNING seq, type, held
 			), unmentioned AS (
 				DELETE FROM mentions m USING gone WHERE m.room_id = $1 AND m.seq = gone.seq
 			)
-			UPDATE rooms r SET messages = greatest(r.messages - 1, 0), pins = array_remove(r.pins, $2::uuid)
+			UPDATE rooms r SET pins = array_remove(r.pins, $2::uuid),
+				messages = greatest(r.messages - CASE WHEN gone.held THEN 0 ELSE 1 END, 0)
 			FROM gone WHERE r.id = $1 AND gone.type = 'm.message'`, room, *other)
 		if o.typ == TypeMessage {
 			b.Queue(`
 				UPDATE events SET redacted = true, body = NULL, content = NULL
 				WHERE room_id = $1 AND target = $2 AND type = 'm.edit'`, room, *other)
 		}
+		b.Queue(resolveReports, room, *other)
 	}, nil, nil, nil
 }
 

@@ -153,5 +153,8 @@ func (s *Server) getMentions(r *http.Request, q *request) (any, error) {
 		return nil, refuse("forbidden", "the session has no participant")
 	}
 	found, next, err := s.Store.Mentions(r.Context(), q.key.Tenant, q.key.Board, p.ID, r.URL.Query().Get("cursor"), limit)
+	for _, m := range found {
+		m.Event.Conceal(p.ID)
+	}
 	return page("mentions", found, next, err)
 }

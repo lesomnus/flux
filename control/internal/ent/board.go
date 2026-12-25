@@ -44,6 +44,8 @@ type Board struct {
 	Features *control.Features `json:"features,omitempty"`
 	// Limits holds the value of the "limits" field.
 	Limits *control.Limits `json:"limits,omitempty"`
+	// Moderation holds the value of the "moderation" field.
+	Moderation *control.Moderation `json:"moderation,omitempty"`
 	// DateUpdated holds the value of the "date_updated" field.
 	DateUpdated time.Time `json:"date_updated,omitempty"`
 	// DateErased holds the value of the "date_erased" field.
@@ -101,6 +103,8 @@ func (*Board) scanValues(columns []string) ([]any, error) {
 			values[i] = entboard.ValueScanner.Features.ScanValue()
 		case entboard.FieldLimits:
 			values[i] = entboard.ValueScanner.Limits.ScanValue()
+		case entboard.FieldModeration:
+			values[i] = entboard.ValueScanner.Moderation.ScanValue()
 		default:
 			values[i] = new(sql.UnknownType)
 		}
@@ -193,6 +197,12 @@ func (_m *Board) assignValues(columns []string, values []any) error {
 				return err
 			} else {
 				_m.Limits = value
+			}
+		case entboard.FieldModeration:
+			if value, err := entboard.ValueScanner.Moderation.FromValue(values[i]); err != nil {
+				return err
+			} else {
+				_m.Moderation = value
 			}
 		case entboard.FieldDateUpdated:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -295,6 +305,9 @@ func (_m *Board) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("limits=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Limits))
+	builder.WriteString(", ")
+	builder.WriteString("moderation=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Moderation))
 	builder.WriteString(", ")
 	builder.WriteString("date_updated=")
 	builder.WriteString(_m.DateUpdated.Format(time.ANSIC))

@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app/board.proto.
  */
 export const file_app_board: GenFile = /*@__PURE__*/
-  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgi/QUKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSOQoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA4oBABI4CgtkYXRlX2VyYXNlZBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCB+qCFgOSAQASOwoMZGF0ZV9jcmVhdGVkGA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIJ6oIWBUABggEAOsgByvwVhgESDIIBAIoBAJIBAJoBABozEgt0ZW5hbnRfcGFnZRoKCgZ0ZW5hbnQQAhoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABGiASBHBhZ2UaEAoMZGF0ZV9jcmVhdGVkEA8aBgoCaWQQARofEgRzbHVnGgkKBWFsaWFzEAQaCgoGdGVuYW50EAIwAYq7FjkIBzIzChIKEAoMZGF0ZV9jcmVhdGVkEA8KCAoGCgJpZBABGgUKA3JlZhoICgZ0ZW5hbnQgFChkOgAiGAoHT3JpZ2lucxINCgVpdGVtcxgBIAMoCSJLCglSZXRlbnRpb24SFwoPbWF4X2FnZV9zZWNvbmRzGAEgASgNEhIKCm1heF9ldmVudHMYAiABKA0SEQoJbWF4X2J5dGVzGAMgASgDIk0KCEZlYXR1cmVzEhUKBnR5cGluZxgBIAEoCEIFqgECCAESFwoIcHJlc2VuY2UYAiABKAhCBaoBAggBEhEKCXJvb21fbGlzdBgDIAEoCCIrCgZMaW1pdHMSEwoLcGFydGljaXBhbnQYASABKAkSDAoEcm9vbRgCIAEoCSpGCgZQcmVzZXQSFgoSUFJFU0VUX1VOU1BFQ0lGSUVEEAASEwoPUFJFU0VUX0NPTU1FTlRTEAESDwoLUFJFU0VUX0NIQVQQAip7CglBbm9ueW1pdHkSGQoVQU5PTllNSVRZX1VOU1BFQ0lGSUVEEAASFAoQQU5PTllNSVRZX1RFTkFOVBABEhMKD0FOT05ZTUlUWV9CT0FSRBACEhUKEUFOT05ZTUlUWV9TRVNTSU9OEAMSEQoNQU5PTllNSVRZX09GRhAEKkoKA1dobxITCg9XSE9fVU5TUEVDSUZJRUQQABIOCgpXSE9fQU5ZT05FEAESDQoJV0hPX1VTRVJTEAISDwoLV0hPX1dSSVRFUlMQA0InWiBnaXRodWIuY29tL2xlc29tbnVzL2ZsdXgvY29udHJvbJIDAggCYghlZGl0aW9uc3DoBw", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
+  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgiowYKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSJAoKbW9kZXJhdGlvbhgUIAEoCzIQLmZsdXguTW9kZXJhdGlvbhI5CgxkYXRlX3VwZGF0ZWQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgfqghYDigEAEjgKC2RhdGVfZXJhc2VkGA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA5IBABI7CgxkYXRlX2NyZWF0ZWQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgnqghYFQAGCAQA6yAHK/BWGARIMggEAigEAkgEAmgEAGjMSC3RlbmFudF9wYWdlGgoKBnRlbmFudBACGhAKDGRhdGVfY3JlYXRlZBAPGgYKAmlkEAEaIBIEcGFnZRoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABGh8SBHNsdWcaCQoFYWxpYXMQBBoKCgZ0ZW5hbnQQAjABirsWOQgHMjMKEgoQCgxkYXRlX2NyZWF0ZWQQDwoICgYKAmlkEAEaBQoDcmVmGggKBnRlbmFudCAUKGQ6ACIYCgdPcmlnaW5zEg0KBWl0ZW1zGAEgAygJIksKCVJldGVudGlvbhIXCg9tYXhfYWdlX3NlY29uZHMYASABKA0SEgoKbWF4X2V2ZW50cxgCIAEoDRIRCgltYXhfYnl0ZXMYAyABKAMiTQoIRmVhdHVyZXMSFQoGdHlwaW5nGAEgASgIQgWqAQIIARIXCghwcmVzZW5jZRgCIAEoCEIFqgECCAESEQoJcm9vbV9saXN0GAMgASgIIisKBkxpbWl0cxITCgtwYXJ0aWNpcGFudBgBIAEoCRIMCgRyb29tGAIgASgJIokBCgpNb2RlcmF0aW9uEiIKBG1vZGUYASABKA4yFC5mbHV4Lk1vZGVyYXRpb25Nb2RlEiAKB3JlcG9ydHMYAiABKA4yDy5mbHV4LlJlcG9ydGVycxISCgpoaWRlX2FmdGVyGAMgASgNEhEKCW1heF9saW5rcxgEIAEoDRIOCgZyZXBlYXQYBSABKAkqRgoGUHJlc2V0EhYKElBSRVNFVF9VTlNQRUNJRklFRBAAEhMKD1BSRVNFVF9DT01NRU5UUxABEg8KC1BSRVNFVF9DSEFUEAIqewoJQW5vbnltaXR5EhkKFUFOT05ZTUlUWV9VTlNQRUNJRklFRBAAEhQKEEFOT05ZTUlUWV9URU5BTlQQARITCg9BTk9OWU1JVFlfQk9BUkQQAhIVChFBTk9OWU1JVFlfU0VTU0lPThADEhEKDUFOT05ZTUlUWV9PRkYQBCpKCgNXaG8SEwoPV0hPX1VOU1BFQ0lGSUVEEAASDgoKV0hPX0FOWU9ORRABEg0KCVdIT19VU0VSUxACEg8KC1dIT19XUklURVJTEAMqrQEKDk1vZGVyYXRpb25Nb2RlEh8KG01PREVSQVRJT05fTU9ERV9VTlNQRUNJRklFRBAAEhgKFE1PREVSQVRJT05fTU9ERV9OT05FEAESIgoeTU9ERVJBVElPTl9NT0RFX0hPTERfQU5PTllNT1VTEAISHAoYTU9ERVJBVElPTl9NT0RFX0hPTERfQUxMEAMSHgoaTU9ERVJBVElPTl9NT0RFX0hPTERfTElOS1MQBCpkCglSZXBvcnRlcnMSGQoVUkVQT1JURVJTX1VOU1BFQ0lGSUVEEAASFAoQUkVQT1JURVJTX0FOWU9ORRABEhMKD1JFUE9SVEVSU19VU0VSUxACEhEKDVJFUE9SVEVSU19PRkYQA0InWiBnaXRodWIuY29tL2xlc29tbnVzL2ZsdXgvY29udHJvbJIDAggCYghlZGl0aW9uc3DoBw", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
 
 /**
  * Board is one place a customer embeds: a comment section, a chat. Its `id`,
@@ -122,6 +122,14 @@ export type Board = Message<"flux.Board"> & {
    * @generated from field: flux.Limits limits = 19;
    */
   limits?: Limits | undefined;
+
+  /**
+   * What is done about messages that staff might not want. Replaced whole by an
+   * Update that names it.
+   *
+   * @generated from field: flux.Moderation moderation = 20;
+   */
+  moderation?: Moderation | undefined;
 
   /**
    * @generated from field: google.protobuf.Timestamp date_updated = 13;
@@ -257,6 +265,53 @@ export const LimitsSchema: GenMessage<Limits> = /*@__PURE__*/
   messageDesc(file_app_board, 4);
 
 /**
+ * Moderation is what docs/moderation.md says of a board. What is left out of it is
+ * filled in: nothing waits, and everybody may report.
+ *
+ * @generated from message flux.Moderation
+ */
+export type Moderation = Message<"flux.Moderation"> & {
+  /**
+   * @generated from field: flux.ModerationMode mode = 1;
+   */
+  mode: ModerationMode;
+
+  /**
+   * @generated from field: flux.Reporters reports = 2;
+   */
+  reports: Reporters;
+
+  /**
+   * How many reports hide a message until staff look at it; 0 is never.
+   *
+   * @generated from field: uint32 hide_after = 3;
+   */
+  hideAfter: number;
+
+  /**
+   * How many links a message may have; 0 is any number.
+   *
+   * @generated from field: uint32 max_links = 4;
+   */
+  maxLinks: number;
+
+  /**
+   * How often one participant may send the same text: a rate as in `Limits`.
+   * Empty is stored as `off`.
+   *
+   * @generated from field: string repeat = 5;
+   */
+  repeat: string;
+};
+
+/**
+ * Describes the message flux.Moderation.
+ * Use `create(ModerationSchema)` to create a new message.
+ */
+export const ModerationSchema: GenMessage<Moderation> = /*@__PURE__*/
+  messageDesc(file_app_board, 5);
+
+/**
  * @generated from enum flux.Preset
  */
 export enum Preset {
@@ -358,4 +413,77 @@ export enum Who {
  */
 export const WhoSchema: GenEnum<Who> = /*@__PURE__*/
   enumDesc(file_app_board, 2);
+
+/**
+ * Whose messages wait for staff. Those of a writer or a moderator never do.
+ *
+ * @generated from enum flux.ModerationMode
+ */
+export enum ModerationMode {
+  /**
+   * @generated from enum value: MODERATION_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: MODERATION_MODE_NONE = 1;
+   */
+  NONE = 1,
+
+  /**
+   * @generated from enum value: MODERATION_MODE_HOLD_ANONYMOUS = 2;
+   */
+  HOLD_ANONYMOUS = 2,
+
+  /**
+   * @generated from enum value: MODERATION_MODE_HOLD_ALL = 3;
+   */
+  HOLD_ALL = 3,
+
+  /**
+   * Those with a link in them.
+   *
+   * @generated from enum value: MODERATION_MODE_HOLD_LINKS = 4;
+   */
+  HOLD_LINKS = 4,
+}
+
+/**
+ * Describes the enum flux.ModerationMode.
+ */
+export const ModerationModeSchema: GenEnum<ModerationMode> = /*@__PURE__*/
+  enumDesc(file_app_board, 3);
+
+/**
+ * Who may report a message to staff.
+ *
+ * @generated from enum flux.Reporters
+ */
+export enum Reporters {
+  /**
+   * @generated from enum value: REPORTERS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: REPORTERS_ANYONE = 1;
+   */
+  ANYONE = 1,
+
+  /**
+   * @generated from enum value: REPORTERS_USERS = 2;
+   */
+  USERS = 2,
+
+  /**
+   * @generated from enum value: REPORTERS_OFF = 3;
+   */
+  OFF = 3,
+}
+
+/**
+ * Describes the enum flux.Reporters.
+ */
+export const ReportersSchema: GenEnum<Reporters> = /*@__PURE__*/
+  enumDesc(file_app_board, 4);
 

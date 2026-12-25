@@ -15,15 +15,15 @@ const MaxPins = 10
 // room, which the send has locked by the time the effect runs.
 func (s *Store) preparePin(ctx context.Context, k RoomKey, d Draft) (effect, error) {
 	var (
-		typ              string
-		redacted, pinned bool
-		pins             int
+		typ                    string
+		redacted, held, pinned bool
+		pins                   int
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT e.type, e.redacted, e.id = ANY(r.pins), cardinality(r.pins)
+		SELECT e.type, e.redacted, e.held, e.id = ANY(r.pins), cardinality(r.pins)
 		FROM rooms r JOIN events e ON e.room_id = r.id
 		WHERE r.tenant = $1 AND r.board = $2 AND r.key = $3 AND e.id = $4`,
-		k.Tenant, k.Board, k.Room, *d.Target).Scan(&typ, &redacted, &pinned, &pins)
+		k.Tenant, k.Board, k.Room, *d.Target).Scan(&typ, &redacted, &held, &pinned, &pins)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, refuse("not_found", "no event %s in the room", *d.Target)
 	}
@@ -43,6 +43,8 @@ func (s *Store) preparePin(ctx context.Context, k RoomKey, d Draft) (effect, err
 		return nil, refuse("invalid", "only a message can be pinned")
 	case redacted:
 		return nil, refuse("invalid", "the target is redacted")
+	case held:
+		return nil, refuse("invalid", "the target waits for staff")
 	case pinned:
 		return nil, refuse("already", "the target is pinned")
 	case pins >= MaxPins:
@@ -58,13 +60,13 @@ func (s *Store) preparePin(ctx context.Context, k RoomKey, d Draft) (effect, err
 }
 
 // Pinned reads the pinned messages of a room as [Store.Room] found it, the last
-// pinned first.
+// pinned first. Those that were hidden since are left out until they are back.
 func (s *Store) Pinned(ctx context.Context, r *Room) ([]*Event, error) {
 	if len(r.Pins) == 0 {
 		return []*Event{}, nil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+eventColumns+` FROM events
-		WHERE room_id = $1 AND id = ANY($2::uuid[]) AND NOT redacted`, r.ID, r.Pins)
+		WHERE room_id = $1 AND id = ANY($2::uuid[]) AND NOT redacted AND NOT held`, r.ID, r.Pins)
 	if err != nil {
 		return nil, err
 	}

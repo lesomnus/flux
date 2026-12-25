@@ -226,6 +226,14 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Participant string `json:"participant"`
 			Room        string `json:"room"`
 		} `json:"limits"`
+		// What is absent is the default. An empty `repeat` is not one.
+		Moderation struct {
+			Mode      ModerationMode `json:"mode"`
+			Reports   Access         `json:"reports"`
+			HideAfter int            `json:"hideAfter"`
+			MaxLinks  int            `json:"maxLinks"`
+			Repeat    ratelimit.Rate `json:"repeat"`
+		} `json:"moderation"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
 	}
 	if err := r.call(ctx, "GetBoard", map[string]string{"id": id}, &a); err != nil {
@@ -238,7 +246,8 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			MaxAge:    time.Duration(a.Retention.MaxAgeSeconds) * time.Second,
 			MaxEvents: a.Retention.MaxEvents, MaxBytes: a.Retention.MaxBytes,
 		},
-		Features: Features(a.Features),
+		Features:   Features(a.Features),
+		Moderation: Moderation(a.Moderation),
 	}
 	err := errors.Join(readRate(&b.Limits.Participant, a.Limits.Participant), readRate(&b.Limits.Room, a.Limits.Room))
 	if err := errors.Join(err, sameID(id, a.ID), b.Normalize()); err != nil {

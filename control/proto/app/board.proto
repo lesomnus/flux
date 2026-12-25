@@ -60,6 +60,10 @@ message Board {
   // How fast it takes events. Replaced whole by an Update that names it.
   Limits limits = 19;
 
+  // What is done about messages that staff might not want. Replaced whole by an
+  // Update that names it.
+  Moderation moderation = 20;
+
   google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
   google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
   google.protobuf.Timestamp date_created = 15 [(orm.field) = {
@@ -175,4 +179,36 @@ message Limits {
   string participant = 1;
   // What everybody together may send to one room.
   string room = 2;
+}
+
+// Whose messages wait for staff. Those of a writer or a moderator never do.
+enum ModerationMode {
+  MODERATION_MODE_UNSPECIFIED = 0;
+  MODERATION_MODE_NONE = 1;
+  MODERATION_MODE_HOLD_ANONYMOUS = 2;
+  MODERATION_MODE_HOLD_ALL = 3;
+  // Those with a link in them.
+  MODERATION_MODE_HOLD_LINKS = 4;
+}
+
+// Who may report a message to staff.
+enum Reporters {
+  REPORTERS_UNSPECIFIED = 0;
+  REPORTERS_ANYONE = 1;
+  REPORTERS_USERS = 2;
+  REPORTERS_OFF = 3;
+}
+
+// Moderation is what docs/moderation.md says of a board. What is left out of it is
+// filled in: nothing waits, and everybody may report.
+message Moderation {
+  ModerationMode mode = 1;
+  Reporters reports = 2;
+  // How many reports hide a message until staff look at it; 0 is never.
+  uint32 hide_after = 3;
+  // How many links a message may have; 0 is any number.
+  uint32 max_links = 4;
+  // How often one participant may send the same text: a rate as in `Limits`.
+  // Empty is stored as `off`.
+  string repeat = 5;
 }

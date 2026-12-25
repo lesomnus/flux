@@ -65,6 +65,7 @@ message BoardAddRequest {
   Retention retention = 17;
   Features features = 18;
   Limits limits = 19;
+  Moderation moderation = 20;
   google.protobuf.Timestamp date_created = 15;
 }
 
@@ -100,6 +101,7 @@ message BoardSelect {
   bool retention = 17;
   bool features = 18;
   bool limits = 19;
+  bool moderation = 20;
   bool date_updated = 13;
   bool date_erased = 14;
   bool date_created = 15;
@@ -139,6 +141,12 @@ message BoardPatchRequest {
   // "leave it alone", so no value could have meant NULL. It wins
   // outright: setting both this and limits clears.
   bool limits_null = 39;
+  Moderation moderation = 40;
+  // Clear moderation instead of writing it.
+  // It takes a field of its own because an unset value already means
+  // "leave it alone", so no value could have meant NULL. It wins
+  // outright: setting both this and moderation clears.
+  bool moderation_null = 41;
   // The version this update requires the stored date_updated to be.
   // It is a precondition, not a write: the update applies only if the row
   // still holds this value, and the server stamps the new version itself.
@@ -289,4 +297,5 @@ message BoardUpdateRequest {
   Retention retention = 17;
   Features features = 18;
   Limits limits = 19;
+  Moderation moderation = 20;
 }

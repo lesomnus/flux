@@ -135,6 +135,30 @@ it('useRoom knows what the policy allows', async () => {
 	await waitFor(() => expect(b.result.current.canWrite).toBe(true));
 });
 
+it('useRoom follows what staff do to the room and to the visitor', async ({ skip }) => {
+	const { fake } = target;
+	if (!fake) return skip(); // packages/admin/test/real.test.ts has it with the real one
+	const name = freshRoom();
+	const { flux, wrapper } = client();
+	const { result } = renderHook(() => ({ ...useRoom(name, { live: true }), out: useSend(name) }), { wrapper });
+	await waitFor(() => expect(result.current).toMatchObject({ canWrite: true, canReact: true, closed: false }));
+	await waitFor(() => expect(result.current.room.timeline.getSnapshot().status).toBe('live'));
+
+	act(() => fake.setRoom(target.chat, name, { closed: true }));
+	await waitFor(() => expect(result.current).toMatchObject({ canWrite: false, canReact: false, closed: true }));
+	act(() => fake.setRoom(target.chat, name, { closed: false, write: 'writers' }));
+	await waitFor(() => expect(result.current).toMatchObject({ canWrite: false, canReact: true, closed: false }));
+	act(() => fake.setRoom(target.chat, name, { write: null }));
+	await waitFor(() => expect(result.current.canWrite).toBe(true));
+
+	const until = new Date(Date.now() + 1_500).toISOString();
+	fake.restrict(flux.session.getSnapshot().participant!.id, { code: 'muted', until });
+	await act(() => result.current.out.send('x'));
+	expect(result.current.out.error).toMatchObject({ code: 'muted', until });
+	expect(result.current).toMatchObject({ canWrite: false, restriction: { code: 'muted', until } });
+	await waitFor(() => expect(result.current).toMatchObject({ canWrite: true, restriction: null }), { timeout: 4_000 });
+});
+
 it('useTyping and usePresence tell of the others', async () => {
 	const name = freshRoom();
 	const a = client();

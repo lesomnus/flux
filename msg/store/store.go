@@ -15,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lesomnus/flux/msg/moderation"
 )
 
 const (
@@ -23,7 +25,10 @@ const (
 	RoomCacheTTL = 10 * time.Second
 
 	participantCacheTTL = time.Hour
-	cacheSize           = 100_000
+	// settingsCacheTTL is of blocklists and webhooks. A change is told to other
+	// processes, so this is how late one is that did not hear.
+	settingsCacheTTL = 30 * time.Second
+	cacheSize        = 100_000
 )
 
 type Store struct {
@@ -32,8 +37,10 @@ type Store struct {
 	participants *cache[participantKey, string] // to the name last written
 	standings    *cache[participantKey, *Standing]
 	// joined is who has a marker in the room by now.
-	joined *cache[joinedKey, struct{}]
-	usage  *usageCounter
+	joined     *cache[joinedKey, struct{}]
+	usage      *usageCounter
+	blocklists *cache[boardKey, *moderation.Blocklist]
+	webhooks   *cache[string, []Webhook] // by tenant
 }
 
 // Open connects to the database and brings its schema up to date.
@@ -53,8 +60,11 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		standings:    newCache[participantKey, *Standing](cacheSize, StandingCacheTTL),
 		joined:       newCache[joinedKey, struct{}](cacheSize, participantCacheTTL),
 		usage:        newUsageCounter(),
+		blocklists:   newCache[boardKey, *moderation.Blocklist](cacheSize, settingsCacheTTL),
+		webhooks:     newCache[string, []Webhook](cacheSize, settingsCacheTTL),
 	}
 	go s.countUsage()
+	go s.keepTidy()
 	return s, nil
 }
 

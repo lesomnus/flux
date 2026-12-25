@@ -97,6 +97,12 @@ func (_c *BoardCreate) SetLimits(v *control.Limits) *BoardCreate {
 	return _c
 }
 
+// SetModeration sets the "moderation" field.
+func (_c *BoardCreate) SetModeration(v *control.Moderation) *BoardCreate {
+	_c.mutation.SetModeration(v)
+	return _c
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_c *BoardCreate) SetDateUpdated(v time.Time) *BoardCreate {
 	_c.mutation.SetDateUpdated(v)
@@ -347,6 +353,17 @@ func (_c *BoardCreate) createSpec() (*Board, *sqlgraph.CreateSpec, error) {
 		}
 		_spec.SetField(entboard.FieldLimits, field.TypeJson, vv)
 		_node.Limits = value
+	}
+	if value, ok := _c.mutation.Moderation(); ok {
+		vv, err := entboard.ValueScanner.Moderation.Value(value)
+		if err != nil {
+			return nil, nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, nil, err
+		}
+		_spec.SetField(entboard.FieldModeration, field.TypeJson, vv)
+		_node.Moderation = value
 	}
 	if value, ok := _c.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

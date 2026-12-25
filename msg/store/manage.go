@@ -27,10 +27,12 @@ type RoomInfo struct {
 	Messages int64 `json:"messages"`
 	Bytes    int64 `json:"bytes"`
 	// Write and React are the overrides, null when the room follows its board.
-	Write     *directory.Access `json:"write"`
-	React     *directory.Access `json:"react"`
-	Closed    bool              `json:"closed"`
-	CreatedAt time.Time         `json:"created_at"`
+	Write *directory.Access `json:"write"`
+	React *directory.Access `json:"react"`
+	// Moderation is an override as well.
+	Moderation *directory.ModerationMode `json:"moderation"`
+	Closed     bool                      `json:"closed"`
+	CreatedAt  time.Time                 `json:"created_at"`
 	// LastActivity is null when nothing was ever written.
 	LastActivity *time.Time `json:"last_activity"`
 
@@ -39,12 +41,12 @@ type RoomInfo struct {
 }
 
 const roomInfoColumns = `id, board, key, head_seq, floor_seq, greatest(head_seq - floor_seq + 1, 0), messages, bytes,
-	write_policy, react_policy, closed, created_at, updated_at`
+	write_policy, react_policy, moderation, closed, created_at, updated_at`
 
 func scanRoomInfo(row pgx.CollectableRow) (RoomInfo, error) {
 	var r RoomInfo
 	err := row.Scan(&r.id, &r.Board, &r.Room, &r.HeadSeq, &r.FloorSeq, &r.Events, &r.Messages, &r.Bytes,
-		&r.Write, &r.React, &r.Closed, &r.CreatedAt, &r.updated)
+		&r.Write, &r.React, &r.Moderation, &r.Closed, &r.CreatedAt, &r.updated)
 	r.CreatedAt, r.updated = r.CreatedAt.UTC(), r.updated.UTC()
 	if r.HeadSeq > 0 {
 		r.LastActivity = &r.updated
@@ -135,9 +137,10 @@ func (s *Store) Rooms(ctx context.Context, tenant, board string, rq RoomsQuery) 
 // RoomPatch is what to change of a room. Nil leaves it, and an empty policy goes
 // back to the board's.
 type RoomPatch struct {
-	Write  *directory.Access
-	React  *directory.Access
-	Closed *bool
+	Write      *directory.Access
+	React      *directory.Access
+	Closed     *bool
+	Moderation *directory.ModerationMode
 }
 
 // SetRoom changes a room, and creates it when nobody wrote to it yet, so that it
@@ -146,14 +149,15 @@ func (s *Store) SetRoom(ctx context.Context, k RoomKey, p RoomPatch, actor strin
 	var out RoomInfo
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			INSERT INTO rooms AS r (tenant, board, key, write_policy, react_policy, closed)
-			VALUES ($1, $2, $3, nullif($4::text, ''), nullif($5::text, ''), coalesce($6::boolean, false))
+			INSERT INTO rooms AS r (tenant, board, key, write_policy, react_policy, closed, moderation)
+			VALUES ($1, $2, $3, nullif($4::text, ''), nullif($5::text, ''), coalesce($6::boolean, false), nullif($7::text, ''))
 			ON CONFLICT (tenant, board, key) DO UPDATE SET
 				write_policy = CASE WHEN $4::text IS NULL THEN r.write_policy ELSE excluded.write_policy END,
 				react_policy = CASE WHEN $5::text IS NULL THEN r.react_policy ELSE excluded.react_policy END,
-				closed = coalesce($6::boolean, r.closed)
+				closed = coalesce($6::boolean, r.closed),
+				moderation = CASE WHEN $7::text IS NULL THEN r.moderation ELSE excluded.moderation END
 			RETURNING `+roomInfoColumns,
-			k.Tenant, k.Board, k.Room, (*string)(p.Write), (*string)(p.React), p.Closed)
+			k.Tenant, k.Board, k.Room, (*string)(p.Write), (*string)(p.React), p.Closed, (*string)(p.Moderation))
 		if err != nil {
 			return err
 		}
@@ -166,6 +170,9 @@ func (s *Store) SetRoom(ctx context.Context, k RoomKey, p RoomPatch, actor strin
 		}
 		if p.React != nil {
 			detail["react"] = out.React
+		}
+		if p.Moderation != nil {
+			detail["moderation"] = out.Moderation
 		}
 		if p.Closed != nil {
 			detail["closed"] = out.Closed

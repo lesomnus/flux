@@ -75,6 +75,10 @@ func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
 		"a zero rate":  {Alias: "a", Limits: app.Limits_builder{Room: "0/m"}.Build()},
 		"a zero burst": {Alias: "a", Limits: app.Limits_builder{Room: "1/m:0"}.Build()},
 		"a huge rate":  {Alias: "a", Limits: app.Limits_builder{Room: "1000001/s"}.Build()},
+		"no such mode": {Alias: "a", Moderation: app.Moderation_builder{Mode: 99}.Build()},
+		"no reporters": {Alias: "a", Moderation: app.Moderation_builder{Reports: 99}.Build()},
+		"a repeat":     {Alias: "a", Moderation: app.Moderation_builder{Repeat: "twice"}.Build()},
+		"many links":   {Alias: "a", Moderation: app.Moderation_builder{MaxLinks: 1 << 31}.Build()},
 		"negative max": {Alias: "a", Retention: app.Retention_builder{MaxBytes: -1}.Build()},
 	} {
 		t.Run(name, func(t *testing.T) {

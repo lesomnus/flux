@@ -39,6 +39,8 @@ func (Board) Fields() []ent.Field {
 			Optional(),
 		field.Json("limits", &control.Limits{}).ValueScanner(entpb.ValueScanner[*control.Limits]{}).
 			Optional(),
+		field.Json("moderation", &control.Moderation{}).ValueScanner(entpb.ValueScanner[*control.Moderation]{}).
+			Optional(),
 		field.Time("date_updated"),
 		field.Time("date_erased").
 			Nillable().

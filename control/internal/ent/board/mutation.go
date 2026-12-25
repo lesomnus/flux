@@ -34,6 +34,7 @@ type Mutation struct {
 	retention     **control.Retention
 	features      **control.Features
 	limits        **control.Limits
+	moderation    **control.Moderation
 	date_updated  *time.Time
 	date_erased   *time.Time
 	date_created  *time.Time
@@ -450,6 +451,42 @@ func (m *Mutation) ResetLimits() {
 	delete(m.exprs, FieldLimits)
 }
 
+// SetModeration sets the "moderation" field.
+func (m *Mutation) SetModeration(c *control.Moderation) {
+	m.moderation = &c
+	delete(m.clearedFields, FieldModeration)
+	delete(m.exprs, FieldModeration)
+}
+
+// Moderation returns the value of the "moderation" field in the mutation.
+func (m *Mutation) Moderation() (r *control.Moderation, exists bool) {
+	v := m.moderation
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearModeration clears the value of the "moderation" field.
+func (m *Mutation) ClearModeration() {
+	m.moderation = nil
+	delete(m.exprs, FieldModeration)
+	m.clearedFields[FieldModeration] = struct{}{}
+}
+
+// ModerationCleared returns if the "moderation" field was cleared in this mutation.
+func (m *Mutation) ModerationCleared() bool {
+	_, ok := m.clearedFields[FieldModeration]
+	return ok
+}
+
+// ResetModeration resets all changes to the "moderation" field.
+func (m *Mutation) ResetModeration() {
+	m.moderation = nil
+	delete(m.clearedFields, FieldModeration)
+	delete(m.exprs, FieldModeration)
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (m *Mutation) SetDateUpdated(t time.Time) {
 	m.date_updated = &t
@@ -620,7 +657,7 @@ func (m *Mutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *Mutation) Fields() []string {
-	fields := make([]string, 0, 16)
+	fields := make([]string, 0, 17)
 	if m.alias != nil || m.exprs[FieldAlias] != nil {
 		fields = append(fields, FieldAlias)
 	}
@@ -656,6 +693,9 @@ func (m *Mutation) Fields() []string {
 	}
 	if m.limits != nil || m.exprs[FieldLimits] != nil {
 		fields = append(fields, FieldLimits)
+	}
+	if m.moderation != nil || m.exprs[FieldModeration] != nil {
+		fields = append(fields, FieldModeration)
 	}
 	if m.date_updated != nil || m.exprs[FieldDateUpdated] != nil {
 		fields = append(fields, FieldDateUpdated)
@@ -707,6 +747,8 @@ func (m *Mutation) Field(name string) (ent.Value, bool) {
 		return m.Features()
 	case FieldLimits:
 		return m.Limits()
+	case FieldModeration:
+		return m.Moderation()
 	case FieldDateUpdated:
 		return m.DateUpdated()
 	case FieldDateErased:
@@ -854,6 +896,16 @@ func (m *Mutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetLimits(v)
 		return nil
+	case FieldModeration:
+		v, ok := value.(*control.Moderation)
+		if !ok {
+			if e, ok := value.(sql.Querier); ok {
+				return m.SetFieldExpr(name, e)
+			}
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetModeration(v)
+		return nil
 	case FieldDateUpdated:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -940,6 +992,8 @@ func (m *Mutation) SetFieldExpr(name string, expr sql.Querier) error {
 		m.ResetFeatures()
 	case FieldLimits:
 		m.ResetLimits()
+	case FieldModeration:
+		m.ResetModeration()
 	case FieldDateUpdated:
 		m.ResetDateUpdated()
 	case FieldDateErased:
@@ -1004,6 +1058,9 @@ func (m *Mutation) ExprFields() []string {
 	}
 	if _, ok := m.exprs[FieldLimits]; ok {
 		fields = append(fields, FieldLimits)
+	}
+	if _, ok := m.exprs[FieldModeration]; ok {
+		fields = append(fields, FieldModeration)
 	}
 	if _, ok := m.exprs[FieldDateUpdated]; ok {
 		fields = append(fields, FieldDateUpdated)
@@ -1103,6 +1160,9 @@ func (m *Mutation) ClearedFields() []string {
 	if m.FieldCleared(FieldLimits) {
 		fields = append(fields, FieldLimits)
 	}
+	if m.FieldCleared(FieldModeration) {
+		fields = append(fields, FieldModeration)
+	}
 	if m.FieldCleared(FieldDateErased) {
 		fields = append(fields, FieldDateErased)
 	}
@@ -1134,6 +1194,9 @@ func (m *Mutation) ClearField(name string) error {
 		return nil
 	case FieldLimits:
 		m.ClearLimits()
+		return nil
+	case FieldModeration:
+		m.ClearModeration()
 		return nil
 	case FieldDateErased:
 		m.ClearDateErased()
@@ -1184,6 +1247,9 @@ func (m *Mutation) ResetField(name string) error {
 		return nil
 	case FieldLimits:
 		m.ResetLimits()
+		return nil
+	case FieldModeration:
+		m.ResetModeration()
 		return nil
 	case FieldDateUpdated:
 		m.ResetDateUpdated()

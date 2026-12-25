@@ -68,6 +68,10 @@ func (s *Server) adminRoutes() {
 	ofBoard("DELETE "+room, admin.RoleAdmin, s.adminDeleteRoom)
 	ofBoard("GET "+room+"/events", admin.RoleModerator, s.adminEvents)
 	ofBoard("POST "+room+"/events/{event}/redact", admin.RoleModerator, s.adminRedact)
+	ofBoard("POST "+room+"/events/{event}/dismiss", admin.RoleModerator, s.adminDismiss)
+	ofBoard("GET "+board+"/filters", admin.RoleModerator, s.adminFilters)
+	ofBoard("POST "+board+"/filters", admin.RoleModerator, s.adminAddFilters)
+	ofBoard("DELETE "+board+"/filters/{id}", admin.RoleModerator, s.adminDeleteFilter)
 	ofBoard("GET "+board+"/usage", admin.RoleModerator, s.adminUsage)
 
 	ofTenant("GET "+tenant+"/grants", admin.RoleModerator, s.adminGrants)
@@ -81,6 +85,17 @@ func (s *Server) adminRoutes() {
 	ofTenant("GET "+person+"/events", admin.RoleModerator, s.adminParticipantEvents)
 	ofTenant("GET "+tenant+"/usage", admin.RoleModerator, s.adminUsage)
 	ofTenant("GET "+tenant+"/log", admin.RoleAdmin, s.adminLog)
+
+	ofTenant("GET "+tenant+"/reports", admin.RoleModerator, s.adminReports)
+	ofTenant("GET "+tenant+"/held", admin.RoleModerator, s.adminHeld)
+	ofTenant("POST "+tenant+"/held/approve", admin.RoleModerator, s.adminApprove)
+	ofTenant("POST "+tenant+"/held/reject", admin.RoleModerator, s.adminReject)
+	ofTenant("GET "+tenant+"/webhooks", admin.RoleAdmin, s.adminWebhooks)
+	ofTenant("POST "+tenant+"/webhooks", admin.RoleAdmin, s.adminAddWebhook)
+	ofTenant("PATCH "+tenant+"/webhooks/{id}", admin.RoleAdmin, s.adminSetWebhook)
+	ofTenant("DELETE "+tenant+"/webhooks/{id}", admin.RoleAdmin, s.adminDeleteWebhook)
+	ofTenant("POST "+tenant+"/webhooks/{id}/test", admin.RoleAdmin, s.adminTestWebhook)
+	ofTenant("GET "+tenant+"/webhooks/{id}/deliveries", admin.RoleAdmin, s.adminDeliveries)
 
 	operator("GET /v1/admin/tenants", s.adminTenants)
 	operator("GET /v1/admin/usage", s.adminDeploymentUsage)

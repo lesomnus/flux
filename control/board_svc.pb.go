@@ -38,6 +38,7 @@ type BoardAddRequest struct {
 	xxx_hidden_Retention   *Retention             `protobuf:"bytes,17,opt,name=retention"`
 	xxx_hidden_Features    *Features              `protobuf:"bytes,18,opt,name=features"`
 	xxx_hidden_Limits      *Limits                `protobuf:"bytes,19,opt,name=limits"`
+	xxx_hidden_Moderation  *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
 	xxx_hidden_DateCreated *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
@@ -168,6 +169,13 @@ func (x *BoardAddRequest) GetLimits() *Limits {
 	return nil
 }
 
+func (x *BoardAddRequest) GetModeration() *Moderation {
+	if x != nil {
+		return x.xxx_hidden_Moderation
+	}
+	return nil
+}
+
 func (x *BoardAddRequest) GetDateCreated() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_DateCreated
@@ -180,7 +188,7 @@ func (x *BoardAddRequest) SetId(v []byte) {
 		v = []byte{}
 	}
 	x.xxx_hidden_Id = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 15)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 16)
 }
 
 func (x *BoardAddRequest) SetTenant(v *TenantRef) {
@@ -235,6 +243,10 @@ func (x *BoardAddRequest) SetLimits(v *Limits) {
 	x.xxx_hidden_Limits = v
 }
 
+func (x *BoardAddRequest) SetModeration(v *Moderation) {
+	x.xxx_hidden_Moderation = v
+}
+
 func (x *BoardAddRequest) SetDateCreated(v *timestamppb.Timestamp) {
 	x.xxx_hidden_DateCreated = v
 }
@@ -281,6 +293,13 @@ func (x *BoardAddRequest) HasLimits() bool {
 	return x.xxx_hidden_Limits != nil
 }
 
+func (x *BoardAddRequest) HasModeration() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Moderation != nil
+}
+
 func (x *BoardAddRequest) HasDateCreated() bool {
 	if x == nil {
 		return false
@@ -313,6 +332,10 @@ func (x *BoardAddRequest) ClearLimits() {
 	x.xxx_hidden_Limits = nil
 }
 
+func (x *BoardAddRequest) ClearModeration() {
+	x.xxx_hidden_Moderation = nil
+}
+
 func (x *BoardAddRequest) ClearDateCreated() {
 	x.xxx_hidden_DateCreated = nil
 }
@@ -334,6 +357,7 @@ type BoardAddRequest_builder struct {
 	Retention   *Retention
 	Features    *Features
 	Limits      *Limits
+	Moderation  *Moderation
 	DateCreated *timestamppb.Timestamp
 }
 
@@ -342,7 +366,7 @@ func (b0 BoardAddRequest_builder) Build() *BoardAddRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 15)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 16)
 		x.xxx_hidden_Id = b.Id
 	}
 	x.xxx_hidden_Tenant = b.Tenant
@@ -358,6 +382,7 @@ func (b0 BoardAddRequest_builder) Build() *BoardAddRequest {
 	x.xxx_hidden_Retention = b.Retention
 	x.xxx_hidden_Features = b.Features
 	x.xxx_hidden_Limits = b.Limits
+	x.xxx_hidden_Moderation = b.Moderation
 	x.xxx_hidden_DateCreated = b.DateCreated
 	return m0
 }
@@ -744,6 +769,7 @@ type BoardSelect struct {
 	xxx_hidden_Retention   bool                   `protobuf:"varint,17,opt,name=retention"`
 	xxx_hidden_Features    bool                   `protobuf:"varint,18,opt,name=features"`
 	xxx_hidden_Limits      bool                   `protobuf:"varint,19,opt,name=limits"`
+	xxx_hidden_Moderation  bool                   `protobuf:"varint,20,opt,name=moderation"`
 	xxx_hidden_DateUpdated bool                   `protobuf:"varint,13,opt,name=date_updated,json=dateUpdated"`
 	xxx_hidden_DateErased  bool                   `protobuf:"varint,14,opt,name=date_erased,json=dateErased"`
 	xxx_hidden_DateCreated bool                   `protobuf:"varint,15,opt,name=date_created,json=dateCreated"`
@@ -876,6 +902,13 @@ func (x *BoardSelect) GetLimits() bool {
 	return false
 }
 
+func (x *BoardSelect) GetModeration() bool {
+	if x != nil {
+		return x.xxx_hidden_Moderation
+	}
+	return false
+}
+
 func (x *BoardSelect) GetDateUpdated() bool {
 	if x != nil {
 		return x.xxx_hidden_DateUpdated
@@ -899,7 +932,7 @@ func (x *BoardSelect) GetDateCreated() bool {
 
 func (x *BoardSelect) SetAll(v bool) {
 	x.xxx_hidden_All = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 18)
 }
 
 func (x *BoardSelect) SetTenant(v *TenantSelect) {
@@ -908,77 +941,82 @@ func (x *BoardSelect) SetTenant(v *TenantSelect) {
 
 func (x *BoardSelect) SetAlias(v bool) {
 	x.xxx_hidden_Alias = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 18)
 }
 
 func (x *BoardSelect) SetName(v bool) {
 	x.xxx_hidden_Name = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 18)
 }
 
 func (x *BoardSelect) SetDesc(v bool) {
 	x.xxx_hidden_Desc = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 18)
 }
 
 func (x *BoardSelect) SetPreset(v bool) {
 	x.xxx_hidden_Preset = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 18)
 }
 
 func (x *BoardSelect) SetAnonymity(v bool) {
 	x.xxx_hidden_Anonymity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 18)
 }
 
 func (x *BoardSelect) SetPublicRead(v bool) {
 	x.xxx_hidden_PublicRead = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 18)
 }
 
 func (x *BoardSelect) SetWrite(v bool) {
 	x.xxx_hidden_Write = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 18)
 }
 
 func (x *BoardSelect) SetReact(v bool) {
 	x.xxx_hidden_React = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 18)
 }
 
 func (x *BoardSelect) SetOrigins(v bool) {
 	x.xxx_hidden_Origins = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 18)
 }
 
 func (x *BoardSelect) SetRetention(v bool) {
 	x.xxx_hidden_Retention = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 18)
 }
 
 func (x *BoardSelect) SetFeatures(v bool) {
 	x.xxx_hidden_Features = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 18)
 }
 
 func (x *BoardSelect) SetLimits(v bool) {
 	x.xxx_hidden_Limits = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 18)
+}
+
+func (x *BoardSelect) SetModeration(v bool) {
+	x.xxx_hidden_Moderation = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 14, 18)
 }
 
 func (x *BoardSelect) SetDateUpdated(v bool) {
 	x.xxx_hidden_DateUpdated = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 14, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 15, 18)
 }
 
 func (x *BoardSelect) SetDateErased(v bool) {
 	x.xxx_hidden_DateErased = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 15, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 16, 18)
 }
 
 func (x *BoardSelect) SetDateCreated(v bool) {
 	x.xxx_hidden_DateCreated = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 16, 17)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 17, 18)
 }
 
 func (x *BoardSelect) HasAll() bool {
@@ -1079,25 +1117,32 @@ func (x *BoardSelect) HasLimits() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 13)
 }
 
-func (x *BoardSelect) HasDateUpdated() bool {
+func (x *BoardSelect) HasModeration() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 14)
 }
 
-func (x *BoardSelect) HasDateErased() bool {
+func (x *BoardSelect) HasDateUpdated() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 15)
 }
 
-func (x *BoardSelect) HasDateCreated() bool {
+func (x *BoardSelect) HasDateErased() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 16)
+}
+
+func (x *BoardSelect) HasDateCreated() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 17)
 }
 
 func (x *BoardSelect) ClearAll() {
@@ -1169,18 +1214,23 @@ func (x *BoardSelect) ClearLimits() {
 	x.xxx_hidden_Limits = false
 }
 
-func (x *BoardSelect) ClearDateUpdated() {
+func (x *BoardSelect) ClearModeration() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 14)
+	x.xxx_hidden_Moderation = false
+}
+
+func (x *BoardSelect) ClearDateUpdated() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 15)
 	x.xxx_hidden_DateUpdated = false
 }
 
 func (x *BoardSelect) ClearDateErased() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 15)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 16)
 	x.xxx_hidden_DateErased = false
 }
 
 func (x *BoardSelect) ClearDateCreated() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 16)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 17)
 	x.xxx_hidden_DateCreated = false
 }
 
@@ -1201,6 +1251,7 @@ type BoardSelect_builder struct {
 	Retention   *bool
 	Features    *bool
 	Limits      *bool
+	Moderation  *bool
 	DateUpdated *bool
 	DateErased  *bool
 	DateCreated *bool
@@ -1211,68 +1262,72 @@ func (b0 BoardSelect_builder) Build() *BoardSelect {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.All != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 18)
 		x.xxx_hidden_All = *b.All
 	}
 	x.xxx_hidden_Tenant = b.Tenant
 	if b.Alias != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 18)
 		x.xxx_hidden_Alias = *b.Alias
 	}
 	if b.Name != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 18)
 		x.xxx_hidden_Name = *b.Name
 	}
 	if b.Desc != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 18)
 		x.xxx_hidden_Desc = *b.Desc
 	}
 	if b.Preset != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 18)
 		x.xxx_hidden_Preset = *b.Preset
 	}
 	if b.Anonymity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 18)
 		x.xxx_hidden_Anonymity = *b.Anonymity
 	}
 	if b.PublicRead != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 18)
 		x.xxx_hidden_PublicRead = *b.PublicRead
 	}
 	if b.Write != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 18)
 		x.xxx_hidden_Write = *b.Write
 	}
 	if b.React != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 18)
 		x.xxx_hidden_React = *b.React
 	}
 	if b.Origins != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 18)
 		x.xxx_hidden_Origins = *b.Origins
 	}
 	if b.Retention != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 18)
 		x.xxx_hidden_Retention = *b.Retention
 	}
 	if b.Features != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 18)
 		x.xxx_hidden_Features = *b.Features
 	}
 	if b.Limits != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 18)
 		x.xxx_hidden_Limits = *b.Limits
 	}
+	if b.Moderation != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 14, 18)
+		x.xxx_hidden_Moderation = *b.Moderation
+	}
 	if b.DateUpdated != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 14, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 15, 18)
 		x.xxx_hidden_DateUpdated = *b.DateUpdated
 	}
 	if b.DateErased != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 15, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 16, 18)
 		x.xxx_hidden_DateErased = *b.DateErased
 	}
 	if b.DateCreated != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 16, 17)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 17, 18)
 		x.xxx_hidden_DateCreated = *b.DateCreated
 	}
 	return m0
@@ -1297,6 +1352,8 @@ type BoardPatchRequest struct {
 	xxx_hidden_FeaturesNull     bool                   `protobuf:"varint,37,opt,name=features_null,json=featuresNull"`
 	xxx_hidden_Limits           *Limits                `protobuf:"bytes,38,opt,name=limits"`
 	xxx_hidden_LimitsNull       bool                   `protobuf:"varint,39,opt,name=limits_null,json=limitsNull"`
+	xxx_hidden_Moderation       *Moderation            `protobuf:"bytes,40,opt,name=moderation"`
+	xxx_hidden_ModerationNull   bool                   `protobuf:"varint,41,opt,name=moderation_null,json=moderationNull"`
 	xxx_hidden_DateUpdated      *timestamppb.Timestamp `protobuf:"bytes,26,opt,name=date_updated,json=dateUpdated"`
 	xxx_hidden_DateUpdatedForce bool                   `protobuf:"varint,27,opt,name=date_updated_force,json=dateUpdatedForce"`
 	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
@@ -1466,6 +1523,20 @@ func (x *BoardPatchRequest) GetLimitsNull() bool {
 	return false
 }
 
+func (x *BoardPatchRequest) GetModeration() *Moderation {
+	if x != nil {
+		return x.xxx_hidden_Moderation
+	}
+	return nil
+}
+
+func (x *BoardPatchRequest) GetModerationNull() bool {
+	if x != nil {
+		return x.xxx_hidden_ModerationNull
+	}
+	return false
+}
+
 func (x *BoardPatchRequest) GetDateUpdated() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_DateUpdated
@@ -1486,42 +1557,42 @@ func (x *BoardPatchRequest) SetRef(v *BoardRef) {
 
 func (x *BoardPatchRequest) SetAlias(v string) {
 	x.xxx_hidden_Alias = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 21)
 }
 
 func (x *BoardPatchRequest) SetName(v string) {
 	x.xxx_hidden_Name = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 21)
 }
 
 func (x *BoardPatchRequest) SetDesc(v string) {
 	x.xxx_hidden_Desc = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 21)
 }
 
 func (x *BoardPatchRequest) SetPreset(v Preset) {
 	x.xxx_hidden_Preset = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 21)
 }
 
 func (x *BoardPatchRequest) SetAnonymity(v Anonymity) {
 	x.xxx_hidden_Anonymity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 21)
 }
 
 func (x *BoardPatchRequest) SetPublicRead(v bool) {
 	x.xxx_hidden_PublicRead = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 21)
 }
 
 func (x *BoardPatchRequest) SetWrite(v Who) {
 	x.xxx_hidden_Write = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 21)
 }
 
 func (x *BoardPatchRequest) SetReact(v Who) {
 	x.xxx_hidden_React = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 21)
 }
 
 func (x *BoardPatchRequest) SetOrigins(v *Origins) {
@@ -1530,7 +1601,7 @@ func (x *BoardPatchRequest) SetOrigins(v *Origins) {
 
 func (x *BoardPatchRequest) SetOriginsNull(v bool) {
 	x.xxx_hidden_OriginsNull = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 21)
 }
 
 func (x *BoardPatchRequest) SetRetention(v *Retention) {
@@ -1539,7 +1610,7 @@ func (x *BoardPatchRequest) SetRetention(v *Retention) {
 
 func (x *BoardPatchRequest) SetRetentionNull(v bool) {
 	x.xxx_hidden_RetentionNull = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 21)
 }
 
 func (x *BoardPatchRequest) SetFeatures(v *Features) {
@@ -1548,7 +1619,7 @@ func (x *BoardPatchRequest) SetFeatures(v *Features) {
 
 func (x *BoardPatchRequest) SetFeaturesNull(v bool) {
 	x.xxx_hidden_FeaturesNull = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 14, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 14, 21)
 }
 
 func (x *BoardPatchRequest) SetLimits(v *Limits) {
@@ -1557,7 +1628,16 @@ func (x *BoardPatchRequest) SetLimits(v *Limits) {
 
 func (x *BoardPatchRequest) SetLimitsNull(v bool) {
 	x.xxx_hidden_LimitsNull = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 16, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 16, 21)
+}
+
+func (x *BoardPatchRequest) SetModeration(v *Moderation) {
+	x.xxx_hidden_Moderation = v
+}
+
+func (x *BoardPatchRequest) SetModerationNull(v bool) {
+	x.xxx_hidden_ModerationNull = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 18, 21)
 }
 
 func (x *BoardPatchRequest) SetDateUpdated(v *timestamppb.Timestamp) {
@@ -1566,7 +1646,7 @@ func (x *BoardPatchRequest) SetDateUpdated(v *timestamppb.Timestamp) {
 
 func (x *BoardPatchRequest) SetDateUpdatedForce(v bool) {
 	x.xxx_hidden_DateUpdatedForce = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 18, 19)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 20, 21)
 }
 
 func (x *BoardPatchRequest) HasRef() bool {
@@ -1688,6 +1768,20 @@ func (x *BoardPatchRequest) HasLimitsNull() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 16)
 }
 
+func (x *BoardPatchRequest) HasModeration() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Moderation != nil
+}
+
+func (x *BoardPatchRequest) HasModerationNull() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 18)
+}
+
 func (x *BoardPatchRequest) HasDateUpdated() bool {
 	if x == nil {
 		return false
@@ -1699,7 +1793,7 @@ func (x *BoardPatchRequest) HasDateUpdatedForce() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 18)
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 20)
 }
 
 func (x *BoardPatchRequest) ClearRef() {
@@ -1782,12 +1876,21 @@ func (x *BoardPatchRequest) ClearLimitsNull() {
 	x.xxx_hidden_LimitsNull = false
 }
 
+func (x *BoardPatchRequest) ClearModeration() {
+	x.xxx_hidden_Moderation = nil
+}
+
+func (x *BoardPatchRequest) ClearModerationNull() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 18)
+	x.xxx_hidden_ModerationNull = false
+}
+
 func (x *BoardPatchRequest) ClearDateUpdated() {
 	x.xxx_hidden_DateUpdated = nil
 }
 
 func (x *BoardPatchRequest) ClearDateUpdatedForce() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 18)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 20)
 	x.xxx_hidden_DateUpdatedForce = false
 }
 
@@ -1827,6 +1930,12 @@ type BoardPatchRequest_builder struct {
 	// "leave it alone", so no value could have meant NULL. It wins
 	// outright: setting both this and limits clears.
 	LimitsNull *bool
+	Moderation *Moderation
+	// Clear moderation instead of writing it.
+	// It takes a field of its own because an unset value already means
+	// "leave it alone", so no value could have meant NULL. It wins
+	// outright: setting both this and moderation clears.
+	ModerationNull *bool
 	// The version this update requires the stored date_updated to be.
 	// It is a precondition, not a write: the update applies only if the row
 	// still holds this value, and the server stamps the new version itself.
@@ -1849,60 +1958,65 @@ func (b0 BoardPatchRequest_builder) Build() *BoardPatchRequest {
 	_, _ = b, x
 	x.xxx_hidden_Ref = b.Ref
 	if b.Alias != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 21)
 		x.xxx_hidden_Alias = b.Alias
 	}
 	if b.Name != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 21)
 		x.xxx_hidden_Name = b.Name
 	}
 	if b.Desc != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 21)
 		x.xxx_hidden_Desc = b.Desc
 	}
 	if b.Preset != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 21)
 		x.xxx_hidden_Preset = *b.Preset
 	}
 	if b.Anonymity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 21)
 		x.xxx_hidden_Anonymity = *b.Anonymity
 	}
 	if b.PublicRead != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 21)
 		x.xxx_hidden_PublicRead = *b.PublicRead
 	}
 	if b.Write != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 21)
 		x.xxx_hidden_Write = *b.Write
 	}
 	if b.React != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 21)
 		x.xxx_hidden_React = *b.React
 	}
 	x.xxx_hidden_Origins = b.Origins
 	if b.OriginsNull != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 21)
 		x.xxx_hidden_OriginsNull = *b.OriginsNull
 	}
 	x.xxx_hidden_Retention = b.Retention
 	if b.RetentionNull != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 21)
 		x.xxx_hidden_RetentionNull = *b.RetentionNull
 	}
 	x.xxx_hidden_Features = b.Features
 	if b.FeaturesNull != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 14, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 14, 21)
 		x.xxx_hidden_FeaturesNull = *b.FeaturesNull
 	}
 	x.xxx_hidden_Limits = b.Limits
 	if b.LimitsNull != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 16, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 16, 21)
 		x.xxx_hidden_LimitsNull = *b.LimitsNull
+	}
+	x.xxx_hidden_Moderation = b.Moderation
+	if b.ModerationNull != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 18, 21)
+		x.xxx_hidden_ModerationNull = *b.ModerationNull
 	}
 	x.xxx_hidden_DateUpdated = b.DateUpdated
 	if b.DateUpdatedForce != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 18, 19)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 20, 21)
 		x.xxx_hidden_DateUpdatedForce = *b.DateUpdatedForce
 	}
 	return m0
@@ -2611,6 +2725,7 @@ type BoardUpdateRequest struct {
 	xxx_hidden_Retention   *Retention             `protobuf:"bytes,17,opt,name=retention"`
 	xxx_hidden_Features    *Features              `protobuf:"bytes,18,opt,name=features"`
 	xxx_hidden_Limits      *Limits                `protobuf:"bytes,19,opt,name=limits"`
+	xxx_hidden_Moderation  *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -2757,6 +2872,13 @@ func (x *BoardUpdateRequest) GetLimits() *Limits {
 	return nil
 }
 
+func (x *BoardUpdateRequest) GetModeration() *Moderation {
+	if x != nil {
+		return x.xxx_hidden_Moderation
+	}
+	return nil
+}
+
 func (x *BoardUpdateRequest) SetRef(v *BoardRef) {
 	x.xxx_hidden_Ref = v
 }
@@ -2767,42 +2889,42 @@ func (x *BoardUpdateRequest) SetDateUpdated(v *timestamppb.Timestamp) {
 
 func (x *BoardUpdateRequest) SetAlias(v string) {
 	x.xxx_hidden_Alias = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 15)
 }
 
 func (x *BoardUpdateRequest) SetName(v string) {
 	x.xxx_hidden_Name = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 15)
 }
 
 func (x *BoardUpdateRequest) SetDesc(v string) {
 	x.xxx_hidden_Desc = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 15)
 }
 
 func (x *BoardUpdateRequest) SetPreset(v Preset) {
 	x.xxx_hidden_Preset = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 15)
 }
 
 func (x *BoardUpdateRequest) SetAnonymity(v Anonymity) {
 	x.xxx_hidden_Anonymity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 15)
 }
 
 func (x *BoardUpdateRequest) SetPublicRead(v bool) {
 	x.xxx_hidden_PublicRead = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 15)
 }
 
 func (x *BoardUpdateRequest) SetWrite(v Who) {
 	x.xxx_hidden_Write = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 15)
 }
 
 func (x *BoardUpdateRequest) SetReact(v Who) {
 	x.xxx_hidden_React = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 15)
 }
 
 func (x *BoardUpdateRequest) SetOrigins(v *Origins) {
@@ -2819,6 +2941,10 @@ func (x *BoardUpdateRequest) SetFeatures(v *Features) {
 
 func (x *BoardUpdateRequest) SetLimits(v *Limits) {
 	x.xxx_hidden_Limits = v
+}
+
+func (x *BoardUpdateRequest) SetModeration(v *Moderation) {
+	x.xxx_hidden_Moderation = v
 }
 
 func (x *BoardUpdateRequest) HasRef() bool {
@@ -2919,6 +3045,13 @@ func (x *BoardUpdateRequest) HasLimits() bool {
 	return x.xxx_hidden_Limits != nil
 }
 
+func (x *BoardUpdateRequest) HasModeration() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Moderation != nil
+}
+
 func (x *BoardUpdateRequest) ClearRef() {
 	x.xxx_hidden_Ref = nil
 }
@@ -2983,6 +3116,10 @@ func (x *BoardUpdateRequest) ClearLimits() {
 	x.xxx_hidden_Limits = nil
 }
 
+func (x *BoardUpdateRequest) ClearModeration() {
+	x.xxx_hidden_Moderation = nil
+}
+
 type BoardUpdateRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -3001,6 +3138,7 @@ type BoardUpdateRequest_builder struct {
 	Retention   *Retention
 	Features    *Features
 	Limits      *Limits
+	Moderation  *Moderation
 }
 
 func (b0 BoardUpdateRequest_builder) Build() *BoardUpdateRequest {
@@ -3010,41 +3148,42 @@ func (b0 BoardUpdateRequest_builder) Build() *BoardUpdateRequest {
 	x.xxx_hidden_Ref = b.Ref
 	x.xxx_hidden_DateUpdated = b.DateUpdated
 	if b.Alias != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 15)
 		x.xxx_hidden_Alias = b.Alias
 	}
 	if b.Name != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 15)
 		x.xxx_hidden_Name = b.Name
 	}
 	if b.Desc != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 15)
 		x.xxx_hidden_Desc = b.Desc
 	}
 	if b.Preset != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 15)
 		x.xxx_hidden_Preset = *b.Preset
 	}
 	if b.Anonymity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 15)
 		x.xxx_hidden_Anonymity = *b.Anonymity
 	}
 	if b.PublicRead != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 15)
 		x.xxx_hidden_PublicRead = *b.PublicRead
 	}
 	if b.Write != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 15)
 		x.xxx_hidden_Write = *b.Write
 	}
 	if b.React != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 15)
 		x.xxx_hidden_React = *b.React
 	}
 	x.xxx_hidden_Origins = b.Origins
 	x.xxx_hidden_Retention = b.Retention
 	x.xxx_hidden_Features = b.Features
 	x.xxx_hidden_Limits = b.Limits
+	x.xxx_hidden_Moderation = b.Moderation
 	return m0
 }
 
@@ -3052,7 +3191,7 @@ var File_app_board_svc_g_proto protoreflect.FileDescriptor
 
 const file_app_board_svc_g_proto_rawDesc = "" +
 	"\n" +
-	"\x15app/board_svc.g.proto\x12\x04flux\x1a\x0fapp/board.proto\x1a\x1eflux/payday/tenant_svc.g.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\"\xe9\x04\n" +
+	"\x15app/board_svc.g.proto\x12\x04flux\x1a\x0fapp/board.proto\x1a\x1eflux/payday/tenant_svc.g.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\"\x9b\x05\n" +
 	"\x0fBoardAddRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\fB\x06\xea\x82\x16\x02\x10@R\x02id\x12'\n" +
 	"\x06tenant\x18\x02 \x01(\v2\x0f.flux.TenantRefR\x06tenant\x12\x1b\n" +
@@ -3069,7 +3208,10 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"\aorigins\x18\x10 \x01(\v2\r.flux.OriginsR\aorigins\x12-\n" +
 	"\tretention\x18\x11 \x01(\v2\x0f.flux.RetentionR\tretention\x12*\n" +
 	"\bfeatures\x18\x12 \x01(\v2\x0e.flux.FeaturesR\bfeatures\x12$\n" +
-	"\x06limits\x18\x13 \x01(\v2\f.flux.LimitsR\x06limits\x12=\n" +
+	"\x06limits\x18\x13 \x01(\v2\f.flux.LimitsR\x06limits\x120\n" +
+	"\n" +
+	"moderation\x18\x14 \x01(\v2\x10.flux.ModerationR\n" +
+	"moderation\x12=\n" +
 	"\fdate_created\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\vdateCreated\"^\n" +
 	"\x0fBoardGetRequest\x12 \n" +
 	"\x03ref\x18\x01 \x01(\v2\x0e.flux.BoardRefR\x03ref\x12)\n" +
@@ -3080,7 +3222,7 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"\x03key\"O\n" +
 	"\x0eBoardRefBySlug\x12\x14\n" +
 	"\x05alias\x18\x04 \x01(\tR\x05alias\x12'\n" +
-	"\x06tenant\x18\x02 \x01(\v2\x0f.flux.TenantRefR\x06tenant\"\xdf\x03\n" +
+	"\x06tenant\x18\x02 \x01(\v2\x0f.flux.TenantRefR\x06tenant\"\xff\x03\n" +
 	"\vBoardSelect\x12\x10\n" +
 	"\x03all\x18\x01 \x01(\bR\x03all\x12*\n" +
 	"\x06tenant\x18\x02 \x01(\v2\x12.flux.TenantSelectR\x06tenant\x12\x14\n" +
@@ -3097,11 +3239,14 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"\aorigins\x18\x10 \x01(\bR\aorigins\x12\x1c\n" +
 	"\tretention\x18\x11 \x01(\bR\tretention\x12\x1a\n" +
 	"\bfeatures\x18\x12 \x01(\bR\bfeatures\x12\x16\n" +
-	"\x06limits\x18\x13 \x01(\bR\x06limits\x12!\n" +
+	"\x06limits\x18\x13 \x01(\bR\x06limits\x12\x1e\n" +
+	"\n" +
+	"moderation\x18\x14 \x01(\bR\n" +
+	"moderation\x12!\n" +
 	"\fdate_updated\x18\r \x01(\bR\vdateUpdated\x12\x1f\n" +
 	"\vdate_erased\x18\x0e \x01(\bR\n" +
 	"dateErased\x12!\n" +
-	"\fdate_created\x18\x0f \x01(\bR\vdateCreated\"\xd2\x05\n" +
+	"\fdate_created\x18\x0f \x01(\bR\vdateCreated\"\xad\x06\n" +
 	"\x11BoardPatchRequest\x12 \n" +
 	"\x03ref\x18\x01 \x01(\v2\x0e.flux.BoardRefR\x03ref\x12\x14\n" +
 	"\x05alias\x18\b \x01(\tR\x05alias\x12\x12\n" +
@@ -3122,7 +3267,11 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"\rfeatures_null\x18% \x01(\bR\ffeaturesNull\x12$\n" +
 	"\x06limits\x18& \x01(\v2\f.flux.LimitsR\x06limits\x12\x1f\n" +
 	"\vlimits_null\x18' \x01(\bR\n" +
-	"limitsNull\x12=\n" +
+	"limitsNull\x120\n" +
+	"\n" +
+	"moderation\x18( \x01(\v2\x10.flux.ModerationR\n" +
+	"moderation\x12'\n" +
+	"\x0fmoderation_null\x18) \x01(\bR\x0emoderationNull\x12=\n" +
 	"\fdate_updated\x18\x1a \x01(\v2\x1a.google.protobuf.TimestampR\vdateUpdated\x12,\n" +
 	"\x12date_updated_force\x18\x1b \x01(\bR\x10dateUpdatedForce\",\n" +
 	"\x12BoardEraseResponse\x12\x16\n" +
@@ -3147,7 +3296,7 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"\x0eBoardWatchItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12!\n" +
 	"\x05value\x18\x02 \x01(\v2\v.flux.BoardR\x05value\x12\x1d\n" +
-	"\x06action\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x06action\"\x95\x04\n" +
+	"\x06action\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x06action\"\xc7\x04\n" +
 	"\x12BoardUpdateRequest\x12 \n" +
 	"\x03ref\x18\x01 \x01(\v2\x0e.flux.BoardRefR\x03ref\x12=\n" +
 	"\fdate_updated\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\vdateUpdated\x12\x14\n" +
@@ -3164,7 +3313,10 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"\aorigins\x18\x10 \x01(\v2\r.flux.OriginsR\aorigins\x12-\n" +
 	"\tretention\x18\x11 \x01(\v2\x0f.flux.RetentionR\tretention\x12*\n" +
 	"\bfeatures\x18\x12 \x01(\v2\x0e.flux.FeaturesR\bfeatures\x12$\n" +
-	"\x06limits\x18\x13 \x01(\v2\f.flux.LimitsR\x06limits2\xee\x02\n" +
+	"\x06limits\x18\x13 \x01(\v2\f.flux.LimitsR\x06limits\x120\n" +
+	"\n" +
+	"moderation\x18\x14 \x01(\v2\x10.flux.ModerationR\n" +
+	"moderation2\xee\x02\n" +
 	"\fBoardService\x12)\n" +
 	"\x03Add\x12\x15.flux.BoardAddRequest\x1a\v.flux.Board\x12)\n" +
 	"\x03Get\x12\x15.flux.BoardGetRequest\x1a\v.flux.Board\x12-\n" +
@@ -3198,9 +3350,10 @@ var file_app_board_svc_g_proto_goTypes = []any{
 	(*Retention)(nil),             // 19: flux.Retention
 	(*Features)(nil),              // 20: flux.Features
 	(*Limits)(nil),                // 21: flux.Limits
-	(*timestamppb.Timestamp)(nil), // 22: google.protobuf.Timestamp
-	(*TenantSelect)(nil),          // 23: flux.TenantSelect
-	(*Board)(nil),                 // 24: flux.Board
+	(*Moderation)(nil),            // 22: flux.Moderation
+	(*timestamppb.Timestamp)(nil), // 23: google.protobuf.Timestamp
+	(*TenantSelect)(nil),          // 24: flux.TenantSelect
+	(*Board)(nil),                 // 25: flux.Board
 }
 var file_app_board_svc_g_proto_depIdxs = []int32{
 	14, // 0: flux.BoardAddRequest.tenant:type_name -> flux.TenantRef
@@ -3212,59 +3365,62 @@ var file_app_board_svc_g_proto_depIdxs = []int32{
 	19, // 6: flux.BoardAddRequest.retention:type_name -> flux.Retention
 	20, // 7: flux.BoardAddRequest.features:type_name -> flux.Features
 	21, // 8: flux.BoardAddRequest.limits:type_name -> flux.Limits
-	22, // 9: flux.BoardAddRequest.date_created:type_name -> google.protobuf.Timestamp
-	2,  // 10: flux.BoardGetRequest.ref:type_name -> flux.BoardRef
-	4,  // 11: flux.BoardGetRequest.select:type_name -> flux.BoardSelect
-	3,  // 12: flux.BoardRef.slug:type_name -> flux.BoardRefBySlug
-	14, // 13: flux.BoardRefBySlug.tenant:type_name -> flux.TenantRef
-	23, // 14: flux.BoardSelect.tenant:type_name -> flux.TenantSelect
-	2,  // 15: flux.BoardPatchRequest.ref:type_name -> flux.BoardRef
-	15, // 16: flux.BoardPatchRequest.preset:type_name -> flux.Preset
-	16, // 17: flux.BoardPatchRequest.anonymity:type_name -> flux.Anonymity
-	17, // 18: flux.BoardPatchRequest.write:type_name -> flux.Who
-	17, // 19: flux.BoardPatchRequest.react:type_name -> flux.Who
-	18, // 20: flux.BoardPatchRequest.origins:type_name -> flux.Origins
-	19, // 21: flux.BoardPatchRequest.retention:type_name -> flux.Retention
-	20, // 22: flux.BoardPatchRequest.features:type_name -> flux.Features
-	21, // 23: flux.BoardPatchRequest.limits:type_name -> flux.Limits
-	22, // 24: flux.BoardPatchRequest.date_updated:type_name -> google.protobuf.Timestamp
-	9,  // 25: flux.BoardListRequest.filters:type_name -> flux.BoardFilter
-	4,  // 26: flux.BoardListRequest.select:type_name -> flux.BoardSelect
-	24, // 27: flux.BoardListResponse.items:type_name -> flux.Board
-	2,  // 28: flux.BoardFilter.ref:type_name -> flux.BoardRef
-	14, // 29: flux.BoardFilter.tenant:type_name -> flux.TenantRef
-	9,  // 30: flux.BoardWatchRequest.filters:type_name -> flux.BoardFilter
-	12, // 31: flux.BoardWatchResponse.items:type_name -> flux.BoardWatchItem
-	24, // 32: flux.BoardWatchItem.value:type_name -> flux.Board
-	2,  // 33: flux.BoardUpdateRequest.ref:type_name -> flux.BoardRef
-	22, // 34: flux.BoardUpdateRequest.date_updated:type_name -> google.protobuf.Timestamp
-	15, // 35: flux.BoardUpdateRequest.preset:type_name -> flux.Preset
-	16, // 36: flux.BoardUpdateRequest.anonymity:type_name -> flux.Anonymity
-	17, // 37: flux.BoardUpdateRequest.write:type_name -> flux.Who
-	17, // 38: flux.BoardUpdateRequest.react:type_name -> flux.Who
-	18, // 39: flux.BoardUpdateRequest.origins:type_name -> flux.Origins
-	19, // 40: flux.BoardUpdateRequest.retention:type_name -> flux.Retention
-	20, // 41: flux.BoardUpdateRequest.features:type_name -> flux.Features
-	21, // 42: flux.BoardUpdateRequest.limits:type_name -> flux.Limits
-	0,  // 43: flux.BoardService.Add:input_type -> flux.BoardAddRequest
-	1,  // 44: flux.BoardService.Get:input_type -> flux.BoardGetRequest
-	5,  // 45: flux.BoardService.Patch:input_type -> flux.BoardPatchRequest
-	2,  // 46: flux.BoardService.Erase:input_type -> flux.BoardRef
-	7,  // 47: flux.BoardService.List:input_type -> flux.BoardListRequest
-	10, // 48: flux.BoardService.Watch:input_type -> flux.BoardWatchRequest
-	13, // 49: flux.BoardService.Update:input_type -> flux.BoardUpdateRequest
-	24, // 50: flux.BoardService.Add:output_type -> flux.Board
-	24, // 51: flux.BoardService.Get:output_type -> flux.Board
-	24, // 52: flux.BoardService.Patch:output_type -> flux.Board
-	6,  // 53: flux.BoardService.Erase:output_type -> flux.BoardEraseResponse
-	8,  // 54: flux.BoardService.List:output_type -> flux.BoardListResponse
-	11, // 55: flux.BoardService.Watch:output_type -> flux.BoardWatchResponse
-	24, // 56: flux.BoardService.Update:output_type -> flux.Board
-	50, // [50:57] is the sub-list for method output_type
-	43, // [43:50] is the sub-list for method input_type
-	43, // [43:43] is the sub-list for extension type_name
-	43, // [43:43] is the sub-list for extension extendee
-	0,  // [0:43] is the sub-list for field type_name
+	22, // 9: flux.BoardAddRequest.moderation:type_name -> flux.Moderation
+	23, // 10: flux.BoardAddRequest.date_created:type_name -> google.protobuf.Timestamp
+	2,  // 11: flux.BoardGetRequest.ref:type_name -> flux.BoardRef
+	4,  // 12: flux.BoardGetRequest.select:type_name -> flux.BoardSelect
+	3,  // 13: flux.BoardRef.slug:type_name -> flux.BoardRefBySlug
+	14, // 14: flux.BoardRefBySlug.tenant:type_name -> flux.TenantRef
+	24, // 15: flux.BoardSelect.tenant:type_name -> flux.TenantSelect
+	2,  // 16: flux.BoardPatchRequest.ref:type_name -> flux.BoardRef
+	15, // 17: flux.BoardPatchRequest.preset:type_name -> flux.Preset
+	16, // 18: flux.BoardPatchRequest.anonymity:type_name -> flux.Anonymity
+	17, // 19: flux.BoardPatchRequest.write:type_name -> flux.Who
+	17, // 20: flux.BoardPatchRequest.react:type_name -> flux.Who
+	18, // 21: flux.BoardPatchRequest.origins:type_name -> flux.Origins
+	19, // 22: flux.BoardPatchRequest.retention:type_name -> flux.Retention
+	20, // 23: flux.BoardPatchRequest.features:type_name -> flux.Features
+	21, // 24: flux.BoardPatchRequest.limits:type_name -> flux.Limits
+	22, // 25: flux.BoardPatchRequest.moderation:type_name -> flux.Moderation
+	23, // 26: flux.BoardPatchRequest.date_updated:type_name -> google.protobuf.Timestamp
+	9,  // 27: flux.BoardListRequest.filters:type_name -> flux.BoardFilter
+	4,  // 28: flux.BoardListRequest.select:type_name -> flux.BoardSelect
+	25, // 29: flux.BoardListResponse.items:type_name -> flux.Board
+	2,  // 30: flux.BoardFilter.ref:type_name -> flux.BoardRef
+	14, // 31: flux.BoardFilter.tenant:type_name -> flux.TenantRef
+	9,  // 32: flux.BoardWatchRequest.filters:type_name -> flux.BoardFilter
+	12, // 33: flux.BoardWatchResponse.items:type_name -> flux.BoardWatchItem
+	25, // 34: flux.BoardWatchItem.value:type_name -> flux.Board
+	2,  // 35: flux.BoardUpdateRequest.ref:type_name -> flux.BoardRef
+	23, // 36: flux.BoardUpdateRequest.date_updated:type_name -> google.protobuf.Timestamp
+	15, // 37: flux.BoardUpdateRequest.preset:type_name -> flux.Preset
+	16, // 38: flux.BoardUpdateRequest.anonymity:type_name -> flux.Anonymity
+	17, // 39: flux.BoardUpdateRequest.write:type_name -> flux.Who
+	17, // 40: flux.BoardUpdateRequest.react:type_name -> flux.Who
+	18, // 41: flux.BoardUpdateRequest.origins:type_name -> flux.Origins
+	19, // 42: flux.BoardUpdateRequest.retention:type_name -> flux.Retention
+	20, // 43: flux.BoardUpdateRequest.features:type_name -> flux.Features
+	21, // 44: flux.BoardUpdateRequest.limits:type_name -> flux.Limits
+	22, // 45: flux.BoardUpdateRequest.moderation:type_name -> flux.Moderation
+	0,  // 46: flux.BoardService.Add:input_type -> flux.BoardAddRequest
+	1,  // 47: flux.BoardService.Get:input_type -> flux.BoardGetRequest
+	5,  // 48: flux.BoardService.Patch:input_type -> flux.BoardPatchRequest
+	2,  // 49: flux.BoardService.Erase:input_type -> flux.BoardRef
+	7,  // 50: flux.BoardService.List:input_type -> flux.BoardListRequest
+	10, // 51: flux.BoardService.Watch:input_type -> flux.BoardWatchRequest
+	13, // 52: flux.BoardService.Update:input_type -> flux.BoardUpdateRequest
+	25, // 53: flux.BoardService.Add:output_type -> flux.Board
+	25, // 54: flux.BoardService.Get:output_type -> flux.Board
+	25, // 55: flux.BoardService.Patch:output_type -> flux.Board
+	6,  // 56: flux.BoardService.Erase:output_type -> flux.BoardEraseResponse
+	8,  // 57: flux.BoardService.List:output_type -> flux.BoardListResponse
+	11, // 58: flux.BoardService.Watch:output_type -> flux.BoardWatchResponse
+	25, // 59: flux.BoardService.Update:output_type -> flux.Board
+	53, // [53:60] is the sub-list for method output_type
+	46, // [46:53] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_app_board_svc_g_proto_init() }

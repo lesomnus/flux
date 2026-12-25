@@ -189,6 +189,9 @@ func (st BoardServiceServer) create(ctx context.Context, req *control.BoardAddRe
 	if req.HasLimits() {
 		q.SetLimits(req.GetLimits())
 	}
+	if req.HasModeration() {
+		q.SetModeration(req.GetModeration())
+	}
 	q.SetDateUpdated(st.now())
 	if req.HasDateCreated() {
 		q.SetDateCreated(written(req.GetDateCreated().AsTime()))
@@ -360,6 +363,9 @@ func BoardSelectedFields(m *control.BoardSelect) []string {
 	if m.GetLimits() {
 		vs = append(vs, entBoard.FieldLimits)
 	}
+	if m.GetModeration() {
+		vs = append(vs, entBoard.FieldModeration)
+	}
 	if m.GetDateUpdated() {
 		vs = append(vs, entBoard.FieldDateUpdated)
 	}
@@ -459,7 +465,7 @@ func BoardGetKey(ctx context.Context, db *ent.Client, ref *control.BoardRef) (uu
 var boardOrmEntity = ormpatch.MustEntityOf(control.File_app_board_proto, "Board")
 
 var boardPatchColumns = entpatch.Columns{
-	1: entBoard.FieldId, 2: entBoard.TenantColumn, 4: entBoard.FieldAlias, 5: entBoard.FieldName, 6: entBoard.FieldDesc, 8: entBoard.FieldPreset, 9: entBoard.FieldAnonymity, 10: entBoard.FieldPublicRead, 11: entBoard.FieldWrite, 12: entBoard.FieldReact, 16: entBoard.FieldOrigins, 17: entBoard.FieldRetention, 18: entBoard.FieldFeatures, 19: entBoard.FieldLimits, 13: entBoard.FieldDateUpdated, 14: entBoard.FieldDateErased, 15: entBoard.FieldDateCreated}
+	1: entBoard.FieldId, 2: entBoard.TenantColumn, 4: entBoard.FieldAlias, 5: entBoard.FieldName, 6: entBoard.FieldDesc, 8: entBoard.FieldPreset, 9: entBoard.FieldAnonymity, 10: entBoard.FieldPublicRead, 11: entBoard.FieldWrite, 12: entBoard.FieldReact, 16: entBoard.FieldOrigins, 17: entBoard.FieldRetention, 18: entBoard.FieldFeatures, 19: entBoard.FieldLimits, 20: entBoard.FieldModeration, 13: entBoard.FieldDateUpdated, 14: entBoard.FieldDateErased, 15: entBoard.FieldDateCreated}
 
 func (s BoardServiceServer) key(ctx context.Context, db *ent.Client, ref *control.BoardRef) (uuid.UUID, error) {
 	if ref.HasId() {

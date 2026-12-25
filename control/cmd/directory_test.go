@@ -96,6 +96,28 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.NoError(err)
 	u.Len(secret, 32)
 
+	u.Equal(map[string]any{"mode": "none", "reports": "anyone", "hideAfter": 0.0, "maxLinks": 0.0, "repeat": "off"}, v["moderation"])
+
+	by := app.BoardRef_builder{Id: b.GetId()}.Build()
+	b, err = u.app.Board().Update(as(t, "@acme/admin"), app.BoardUpdateRequest_builder{Ref: by, Moderation: app.Moderation_builder{
+		Mode: app.ModerationMode_MODERATION_MODE_HOLD_ANONYMOUS, Reports: app.Reporters_REPORTERS_OFF, HideAfter: 3, MaxLinks: 2, Repeat: "3/m:3",
+	}.Build()}.Build())
+	u.NoError(err)
+	_, v2 := d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
+	u.Equal(map[string]any{"mode": "hold_anonymous", "reports": "off", "hideAfter": 3.0, "maxLinks": 2.0, "repeat": "3/m:3"}, v2["moderation"])
+	// Emptied is the defaults again, and a rate that is not said is off.
+	_, err = u.app.Board().Update(as(t, "@acme/admin"), app.BoardUpdateRequest_builder{Ref: by, Moderation: &app.Moderation{}}.Build())
+	u.NoError(err)
+	_, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
+	u.Equal(v["moderation"], v2["moderation"])
+	// And so is a board of before there was moderation, whose column is null.
+	_, err = u.s.Db.Exec("UPDATE board SET moderation = NULL, limits = NULL")
+	u.NoError(err)
+	code, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
+	u.Equal(200, code)
+	u.Equal(v["moderation"], v2["moderation"])
+	u.Equal(map[string]any{"participant": "", "room": ""}, v2["limits"])
+
 	_, tenant := d.get("GetTenant", `{"id":"`+u.acme.String()+`"}`)
 	u.Equal(v["anonymousSecret"], tenant["anonymousSecret"])
 	_, other := d.get("GetTenant", `{"id":"`+u.beta.String()+`"}`)

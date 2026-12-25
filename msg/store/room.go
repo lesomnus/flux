@@ -26,6 +26,8 @@ type Room struct {
 	// Write and React override the board's policy when they are not empty.
 	Write directory.Access
 	React directory.Access
+	// Moderation overrides the board's when it is not empty.
+	Moderation directory.ModerationMode
 	// Closed rooms take nothing but redactions.
 	Closed  bool
 	Created time.Time
@@ -54,7 +56,7 @@ var noRoom = Room{FloorSeq: 1}
 func (r *Room) Exists() bool { return r.ID != 0 }
 
 const (
-	roomColumns = `id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), closed, created_at,
+	roomColumns = `id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), coalesce(moderation, ''), closed, created_at,
 		messages, pins::text[], updated_at`
 	selectRoom = `SELECT ` + roomColumns + ` FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`
 	// roomID resolves the room of a query whose first three arguments are its key.
@@ -63,7 +65,7 @@ const (
 
 // fields are where the roomColumns go.
 func (r *Room) fields() []any {
-	return []any{&r.ID, &r.HeadSeq, &r.FloorSeq, &r.Write, &r.React, &r.Closed, &r.Created,
+	return []any{&r.ID, &r.HeadSeq, &r.FloorSeq, &r.Write, &r.React, &r.Moderation, &r.Closed, &r.Created,
 		&r.Messages, &r.Pins, &r.Updated}
 }
 

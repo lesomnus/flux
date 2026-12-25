@@ -58,6 +58,7 @@ variable, since flags show in the process list.
 | `FLUX_BUS` | `-bus` | `local` | `nats` when there is more than one server, below |
 | `FLUX_NATS_URL` | `-nats-url` | with `nats` | `nats://user:password@host:4222` or `tls://...`; several with commas between |
 | `FLUX_NATS_CREDS` | `-nats-creds` | none | path of a NATS credentials file |
+| `FLUX_WEBHOOKS_PRIVATE` | `-webhooks-private` | `false` | let webhooks go to `http` and to private addresses. For development only |
 | `FLUX_LOG_LEVEL` | `-log-level` | `info` | `debug` logs every request |
 | `FLUX_LOG_FORMAT` | `-log-format` | `text` | or `json` |
 
@@ -136,6 +137,12 @@ boards:
     origins: []              # https://example.com, exactly; empty is any
     retention: { max_age: 720h, max_events: 100000, max_bytes: 0 } # 0 is no bound
     limits: { participant: "120/m:20", room: "6000/m:1000" } # events sent
+    moderation:              # moderation.md says what comes of these
+      mode: none             # hold_anonymous, hold_all or hold_links; rooms may differ
+      reports: anyone        # users, or off
+      hide_after: 0          # reports that hide a message until staff look; 0 is never
+      max_links: 0           # links in a message; 0 is any number
+      repeat: off            # "3/m:3": the same text 3 times a minute from one participant
     features:
       typing: true           # typing and presence follow the preset when left out
       presence: true
@@ -167,8 +174,8 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
   without the control plane, give a `FLUX_DIRECTORY_FILE` as well: of that only
   `operators` and `staff` count, and its boards and keys do not exist. An operator there
   sees every tenant.
-- A board for which the control plane has no rates has the defaults, and `room_list` is
-  off with a control plane that does not know it.
+- What a control plane does not know of a board, one of an earlier version, is the default:
+  the rates above, no `room_list`, and no `moderation`.
 
 ### The whole product
 
@@ -231,12 +238,19 @@ loopback. In a container, `127.0.0.1` is the container's own.
 | --- | --- |
 | `flux_http_requests_total{route,code}` | the route is the pattern, `GET /v1/boards/{board}/counts`, or `none` |
 | `flux_send_seconds` | histogram: from a checked session to the event stored and published, HTTP and sockets alike |
-| `flux_sends_total{result}` | `stored`, `duplicate`, or the code of the refusal |
-| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing` |
+| `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
+| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report` |
 | `flux_sockets`, `flux_subscriptions`, `flux_subscribed_rooms` | now |
 | `flux_socket_byes_total{code}` | sockets that flux closed; `slow` are the clients that did not keep up |
 | `flux_bus_publishes_total{kind}`, `flux_bus_publish_failures_total` | what this server told the others |
 | `flux_bus_gaps_total` | how often this server may have missed something: a lost connection, or a room that dropped payloads. Not how many |
+| `flux_held_total{cause}` | messages kept back: `policy`, `links`, `filter`; or hidden: `reports` |
+| `flux_held_decided_total{result}` | `approved`, `rejected`, `withdrawn` by the sender, and `restored` after being hidden |
+| `flux_filter_hits_total{action}` | sends that a blocklist had a say in: `reject`, `hold`, `mask`; one for each send, the strongest |
+| `flux_reports_total` | reports made |
+| `flux_webhook_deliveries_total{outcome}` | attempts: `delivered`, `retry`, `failed` for good |
+| `flux_webhook_backlog` | deliveries that wait in the whole deployment. Every server says the same, so do not add them up |
+| `flux_webhooks_disabled_total` | webhooks turned off since they kept failing |
 | `flux_sweeps_total{result}`, `flux_sweep_{rooms,events,bytes,failed_rooms}_total` | retention, of the turns this server took |
 | `flux_directory_lookups_total{kind,result}` | with a control plane: `hit`, `stale`, `miss` |
 | `flux_directory_calls_total{method,result}` | calls to it |
@@ -244,6 +258,21 @@ loopback. In a container, `127.0.0.1` is the container's own.
 | `go_goroutines`, `flux_go_*`, `process_start_time_seconds`, `flux_build_info` | the process |
 
 No tenant, board or room is in a label: usage is in the [administration API](protocol.md#usage).
+
+## Moderation and webhooks
+
+[moderation.md](moderation.md) is for who runs a site. What matters to who runs flux:
+
+- Blocklists and webhooks are in the database and managed over `/v1/admin`. Every server
+  remembers them for 30 s, and forgets them at once when it hears over the bus of a change.
+- Every server delivers webhooks. They take turns by row locks, and nothing needs to be
+  set up. One that dies leaves what it was sending to the others, a minute later.
+- Endpoints are chosen by customers, so flux connects only to addresses of the internet:
+  it looks at the address after resolving the name, right before connecting, uses no
+  proxy and follows no redirect. **An address of yours that is public but not meant for
+  them is not protected by this**; let the firewall see to that.
+- `FLUX_WEBHOOKS_PRIVATE=true` takes all of that away, and lets customers reach whatever
+  flux can.
 
 ## Rates
 
@@ -296,9 +325,11 @@ the servers it can be run by cron instead. It brings the schema up to date like
 | `msg/store` | rooms and logs. A send is one statement that moves the room's head and inserts under the row's lock; what it does to a target's summary goes in the same pipelined batch, which is one transaction |
 | `msg/retention` | goes around the rooms; what a sweep removes is decided in `Store.SweepRoom`, under the room's lock |
 | `msg/ratelimit` | token buckets in memory |
+| `msg/moderation` | finds words and links in a text, and knows of nothing else |
+| `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go |
 | `msg/metrics` | counters and histograms, and the text that Prometheus reads |
 | `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
-| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, and `people.go` the sockets of a participant and mentions |
+| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, `people.go` the sockets of a participant and mentions, and `moderation.go` what is looked at before a send is stored |
 
 What staff change is remembered by the servers that send for a participant or to a room.
 Every server listens to one more subject of the bus, `flux.control`, on which the one
@@ -308,6 +339,12 @@ The number of messages of a room and its pins are in the row of the room, which 
 send locks anyway. So counting 100 rooms reads 100 rows, and no send writes a row more.
 Whoever writes a message in a room for the first time gets a row in `read_markers`, which
 is what makes it one of their rooms.
+
+A message that waits for staff is a row of `held`, not of `events`: it needs no seq there, so
+the log stays gapless and no read has to know of it. Approval deletes the row and appends
+the event in one transaction. A message hidden by reports has its seq already, and is
+marked in its row (`events.held`); the text is taken out when it is read
+(`Event.Conceal`), so whatever reads events for a participant has to go through that.
 
 Usage per day is counted in memory and added to `usage_days` every 10 s, so a send
 writes no counter that others wait for. `usage_active` has who was counted today, and

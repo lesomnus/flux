@@ -169,6 +169,106 @@ func (x Who) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
+// Whose messages wait for staff. Those of a writer or a moderator never do.
+type ModerationMode int32
+
+const (
+	ModerationMode_MODERATION_MODE_UNSPECIFIED    ModerationMode = 0
+	ModerationMode_MODERATION_MODE_NONE           ModerationMode = 1
+	ModerationMode_MODERATION_MODE_HOLD_ANONYMOUS ModerationMode = 2
+	ModerationMode_MODERATION_MODE_HOLD_ALL       ModerationMode = 3
+	// Those with a link in them.
+	ModerationMode_MODERATION_MODE_HOLD_LINKS ModerationMode = 4
+)
+
+// Enum value maps for ModerationMode.
+var (
+	ModerationMode_name = map[int32]string{
+		0: "MODERATION_MODE_UNSPECIFIED",
+		1: "MODERATION_MODE_NONE",
+		2: "MODERATION_MODE_HOLD_ANONYMOUS",
+		3: "MODERATION_MODE_HOLD_ALL",
+		4: "MODERATION_MODE_HOLD_LINKS",
+	}
+	ModerationMode_value = map[string]int32{
+		"MODERATION_MODE_UNSPECIFIED":    0,
+		"MODERATION_MODE_NONE":           1,
+		"MODERATION_MODE_HOLD_ANONYMOUS": 2,
+		"MODERATION_MODE_HOLD_ALL":       3,
+		"MODERATION_MODE_HOLD_LINKS":     4,
+	}
+)
+
+func (x ModerationMode) Enum() *ModerationMode {
+	p := new(ModerationMode)
+	*p = x
+	return p
+}
+
+func (x ModerationMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ModerationMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[3].Descriptor()
+}
+
+func (ModerationMode) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[3]
+}
+
+func (x ModerationMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Who may report a message to staff.
+type Reporters int32
+
+const (
+	Reporters_REPORTERS_UNSPECIFIED Reporters = 0
+	Reporters_REPORTERS_ANYONE      Reporters = 1
+	Reporters_REPORTERS_USERS       Reporters = 2
+	Reporters_REPORTERS_OFF         Reporters = 3
+)
+
+// Enum value maps for Reporters.
+var (
+	Reporters_name = map[int32]string{
+		0: "REPORTERS_UNSPECIFIED",
+		1: "REPORTERS_ANYONE",
+		2: "REPORTERS_USERS",
+		3: "REPORTERS_OFF",
+	}
+	Reporters_value = map[string]int32{
+		"REPORTERS_UNSPECIFIED": 0,
+		"REPORTERS_ANYONE":      1,
+		"REPORTERS_USERS":       2,
+		"REPORTERS_OFF":         3,
+	}
+)
+
+func (x Reporters) Enum() *Reporters {
+	p := new(Reporters)
+	*p = x
+	return p
+}
+
+func (x Reporters) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Reporters) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[4].Descriptor()
+}
+
+func (Reporters) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[4]
+}
+
+func (x Reporters) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 // Board is one place a customer embeds: a comment section, a chat. Its `id`,
 // written as a UUID string, is the board id the SDK is handed.
 //
@@ -190,6 +290,7 @@ type Board struct {
 	xxx_hidden_Retention   *Retention             `protobuf:"bytes,17,opt,name=retention"`
 	xxx_hidden_Features    *Features              `protobuf:"bytes,18,opt,name=features"`
 	xxx_hidden_Limits      *Limits                `protobuf:"bytes,19,opt,name=limits"`
+	xxx_hidden_Moderation  *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
 	xxx_hidden_DateUpdated *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=date_updated,json=dateUpdated"`
 	xxx_hidden_DateErased  *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=date_erased,json=dateErased"`
 	xxx_hidden_DateCreated *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
@@ -320,6 +421,13 @@ func (x *Board) GetLimits() *Limits {
 	return nil
 }
 
+func (x *Board) GetModeration() *Moderation {
+	if x != nil {
+		return x.xxx_hidden_Moderation
+	}
+	return nil
+}
+
 func (x *Board) GetDateUpdated() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_DateUpdated
@@ -400,6 +508,10 @@ func (x *Board) SetLimits(v *Limits) {
 	x.xxx_hidden_Limits = v
 }
 
+func (x *Board) SetModeration(v *Moderation) {
+	x.xxx_hidden_Moderation = v
+}
+
 func (x *Board) SetDateUpdated(v *timestamppb.Timestamp) {
 	x.xxx_hidden_DateUpdated = v
 }
@@ -447,6 +559,13 @@ func (x *Board) HasLimits() bool {
 	return x.xxx_hidden_Limits != nil
 }
 
+func (x *Board) HasModeration() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Moderation != nil
+}
+
 func (x *Board) HasDateUpdated() bool {
 	if x == nil {
 		return false
@@ -486,6 +605,10 @@ func (x *Board) ClearFeatures() {
 
 func (x *Board) ClearLimits() {
 	x.xxx_hidden_Limits = nil
+}
+
+func (x *Board) ClearModeration() {
+	x.xxx_hidden_Moderation = nil
 }
 
 func (x *Board) ClearDateUpdated() {
@@ -532,7 +655,10 @@ type Board_builder struct {
 	// Replaced whole by an Update that names it.
 	Features *Features
 	// How fast it takes events. Replaced whole by an Update that names it.
-	Limits      *Limits
+	Limits *Limits
+	// What is done about messages that staff might not want. Replaced whole by an
+	// Update that names it.
+	Moderation  *Moderation
 	DateUpdated *timestamppb.Timestamp
 	DateErased  *timestamppb.Timestamp
 	DateCreated *timestamppb.Timestamp
@@ -556,6 +682,7 @@ func (b0 Board_builder) Build() *Board {
 	x.xxx_hidden_Retention = b.Retention
 	x.xxx_hidden_Features = b.Features
 	x.xxx_hidden_Limits = b.Limits
+	x.xxx_hidden_Moderation = b.Moderation
 	x.xxx_hidden_DateUpdated = b.DateUpdated
 	x.xxx_hidden_DateErased = b.DateErased
 	x.xxx_hidden_DateCreated = b.DateCreated
@@ -906,11 +1033,130 @@ func (b0 Limits_builder) Build() *Limits {
 	return m0
 }
 
+// Moderation is what docs/moderation.md says of a board. What is left out of it is
+// filled in: nothing waits, and everybody may report.
+type Moderation struct {
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Mode      ModerationMode         `protobuf:"varint,1,opt,name=mode,enum=flux.ModerationMode"`
+	xxx_hidden_Reports   Reporters              `protobuf:"varint,2,opt,name=reports,enum=flux.Reporters"`
+	xxx_hidden_HideAfter uint32                 `protobuf:"varint,3,opt,name=hide_after,json=hideAfter"`
+	xxx_hidden_MaxLinks  uint32                 `protobuf:"varint,4,opt,name=max_links,json=maxLinks"`
+	xxx_hidden_Repeat    string                 `protobuf:"bytes,5,opt,name=repeat"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *Moderation) Reset() {
+	*x = Moderation{}
+	mi := &file_app_board_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Moderation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Moderation) ProtoMessage() {}
+
+func (x *Moderation) ProtoReflect() protoreflect.Message {
+	mi := &file_app_board_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Moderation) GetMode() ModerationMode {
+	if x != nil {
+		return x.xxx_hidden_Mode
+	}
+	return ModerationMode_MODERATION_MODE_UNSPECIFIED
+}
+
+func (x *Moderation) GetReports() Reporters {
+	if x != nil {
+		return x.xxx_hidden_Reports
+	}
+	return Reporters_REPORTERS_UNSPECIFIED
+}
+
+func (x *Moderation) GetHideAfter() uint32 {
+	if x != nil {
+		return x.xxx_hidden_HideAfter
+	}
+	return 0
+}
+
+func (x *Moderation) GetMaxLinks() uint32 {
+	if x != nil {
+		return x.xxx_hidden_MaxLinks
+	}
+	return 0
+}
+
+func (x *Moderation) GetRepeat() string {
+	if x != nil {
+		return x.xxx_hidden_Repeat
+	}
+	return ""
+}
+
+func (x *Moderation) SetMode(v ModerationMode) {
+	x.xxx_hidden_Mode = v
+}
+
+func (x *Moderation) SetReports(v Reporters) {
+	x.xxx_hidden_Reports = v
+}
+
+func (x *Moderation) SetHideAfter(v uint32) {
+	x.xxx_hidden_HideAfter = v
+}
+
+func (x *Moderation) SetMaxLinks(v uint32) {
+	x.xxx_hidden_MaxLinks = v
+}
+
+func (x *Moderation) SetRepeat(v string) {
+	x.xxx_hidden_Repeat = v
+}
+
+type Moderation_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Mode    ModerationMode
+	Reports Reporters
+	// How many reports hide a message until staff look at it; 0 is never.
+	HideAfter uint32
+	// How many links a message may have; 0 is any number.
+	MaxLinks uint32
+	// How often one participant may send the same text: a rate as in `Limits`.
+	// Empty is stored as `off`.
+	Repeat string
+}
+
+func (b0 Moderation_builder) Build() *Moderation {
+	m0 := &Moderation{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Mode = b.Mode
+	x.xxx_hidden_Reports = b.Reports
+	x.xxx_hidden_HideAfter = b.HideAfter
+	x.xxx_hidden_MaxLinks = b.MaxLinks
+	x.xxx_hidden_Repeat = b.Repeat
+	return m0
+}
+
 var File_app_board_proto protoreflect.FileDescriptor
 
 const file_app_board_proto_rawDesc = "" +
 	"\n" +
-	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\x95\a\n" +
+	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xc7\a\n" +
 	"\x05Board\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\fB\v\xea\x82\x16\a\x10@(\x01\x82\x01\x00R\x02id\x12,\n" +
 	"\x06tenant\x18\x02 \x01(\v2\f.flux.TenantB\x06\xf2\x82\x16\x02@\x01R\x06tenant\x12\x14\n" +
@@ -927,7 +1173,10 @@ const file_app_board_proto_rawDesc = "" +
 	"\aorigins\x18\x10 \x01(\v2\r.flux.OriginsR\aorigins\x12-\n" +
 	"\tretention\x18\x11 \x01(\v2\x0f.flux.RetentionR\tretention\x12*\n" +
 	"\bfeatures\x18\x12 \x01(\v2\x0e.flux.FeaturesR\bfeatures\x12$\n" +
-	"\x06limits\x18\x13 \x01(\v2\f.flux.LimitsR\x06limits\x12F\n" +
+	"\x06limits\x18\x13 \x01(\v2\f.flux.LimitsR\x06limits\x120\n" +
+	"\n" +
+	"moderation\x18\x14 \x01(\v2\x10.flux.ModerationR\n" +
+	"moderation\x12F\n" +
 	"\fdate_updated\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x8a\x01\x00R\vdateUpdated\x12D\n" +
 	"\vdate_erased\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x92\x01\x00R\n" +
 	"dateErased\x12H\n" +
@@ -962,7 +1211,15 @@ const file_app_board_proto_rawDesc = "" +
 	"\troom_list\x18\x03 \x01(\bR\broomList\">\n" +
 	"\x06Limits\x12 \n" +
 	"\vparticipant\x18\x01 \x01(\tR\vparticipant\x12\x12\n" +
-	"\x04room\x18\x02 \x01(\tR\x04room*F\n" +
+	"\x04room\x18\x02 \x01(\tR\x04room\"\xb5\x01\n" +
+	"\n" +
+	"Moderation\x12(\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\x14.flux.ModerationModeR\x04mode\x12)\n" +
+	"\areports\x18\x02 \x01(\x0e2\x0f.flux.ReportersR\areports\x12\x1d\n" +
+	"\n" +
+	"hide_after\x18\x03 \x01(\rR\thideAfter\x12\x1b\n" +
+	"\tmax_links\x18\x04 \x01(\rR\bmaxLinks\x12\x16\n" +
+	"\x06repeat\x18\x05 \x01(\tR\x06repeat*F\n" +
 	"\x06Preset\x12\x16\n" +
 	"\x12PRESET_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fPRESET_COMMENTS\x10\x01\x12\x0f\n" +
@@ -978,40 +1235,57 @@ const file_app_board_proto_rawDesc = "" +
 	"\n" +
 	"WHO_ANYONE\x10\x01\x12\r\n" +
 	"\tWHO_USERS\x10\x02\x12\x0f\n" +
-	"\vWHO_WRITERS\x10\x03B'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
+	"\vWHO_WRITERS\x10\x03*\xad\x01\n" +
+	"\x0eModerationMode\x12\x1f\n" +
+	"\x1bMODERATION_MODE_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14MODERATION_MODE_NONE\x10\x01\x12\"\n" +
+	"\x1eMODERATION_MODE_HOLD_ANONYMOUS\x10\x02\x12\x1c\n" +
+	"\x18MODERATION_MODE_HOLD_ALL\x10\x03\x12\x1e\n" +
+	"\x1aMODERATION_MODE_HOLD_LINKS\x10\x04*d\n" +
+	"\tReporters\x12\x19\n" +
+	"\x15REPORTERS_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10REPORTERS_ANYONE\x10\x01\x12\x13\n" +
+	"\x0fREPORTERS_USERS\x10\x02\x12\x11\n" +
+	"\rREPORTERS_OFF\x10\x03B'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
-var file_app_board_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_app_board_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_app_board_proto_goTypes = []any{
 	(Preset)(0),                   // 0: flux.Preset
 	(Anonymity)(0),                // 1: flux.Anonymity
 	(Who)(0),                      // 2: flux.Who
-	(*Board)(nil),                 // 3: flux.Board
-	(*Origins)(nil),               // 4: flux.Origins
-	(*Retention)(nil),             // 5: flux.Retention
-	(*Features)(nil),              // 6: flux.Features
-	(*Limits)(nil),                // 7: flux.Limits
-	(*Tenant)(nil),                // 8: flux.Tenant
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(ModerationMode)(0),           // 3: flux.ModerationMode
+	(Reporters)(0),                // 4: flux.Reporters
+	(*Board)(nil),                 // 5: flux.Board
+	(*Origins)(nil),               // 6: flux.Origins
+	(*Retention)(nil),             // 7: flux.Retention
+	(*Features)(nil),              // 8: flux.Features
+	(*Limits)(nil),                // 9: flux.Limits
+	(*Moderation)(nil),            // 10: flux.Moderation
+	(*Tenant)(nil),                // 11: flux.Tenant
+	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
 }
 var file_app_board_proto_depIdxs = []int32{
-	8,  // 0: flux.Board.tenant:type_name -> flux.Tenant
+	11, // 0: flux.Board.tenant:type_name -> flux.Tenant
 	0,  // 1: flux.Board.preset:type_name -> flux.Preset
 	1,  // 2: flux.Board.anonymity:type_name -> flux.Anonymity
 	2,  // 3: flux.Board.write:type_name -> flux.Who
 	2,  // 4: flux.Board.react:type_name -> flux.Who
-	4,  // 5: flux.Board.origins:type_name -> flux.Origins
-	5,  // 6: flux.Board.retention:type_name -> flux.Retention
-	6,  // 7: flux.Board.features:type_name -> flux.Features
-	7,  // 8: flux.Board.limits:type_name -> flux.Limits
-	9,  // 9: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
-	9,  // 10: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
-	9,  // 11: flux.Board.date_created:type_name -> google.protobuf.Timestamp
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	6,  // 5: flux.Board.origins:type_name -> flux.Origins
+	7,  // 6: flux.Board.retention:type_name -> flux.Retention
+	8,  // 7: flux.Board.features:type_name -> flux.Features
+	9,  // 8: flux.Board.limits:type_name -> flux.Limits
+	10, // 9: flux.Board.moderation:type_name -> flux.Moderation
+	12, // 10: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
+	12, // 11: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
+	12, // 12: flux.Board.date_created:type_name -> google.protobuf.Timestamp
+	3,  // 13: flux.Moderation.mode:type_name -> flux.ModerationMode
+	4,  // 14: flux.Moderation.reports:type_name -> flux.Reporters
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_app_board_proto_init() }
@@ -1025,8 +1299,8 @@ func file_app_board_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_app_board_proto_rawDesc), len(file_app_board_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   5,
+			NumEnums:      5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

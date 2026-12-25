@@ -123,6 +123,7 @@ that the participant may write in the room.
 | `m.edit` | `target` (the sender's own message), `body`, `content` | replaces what the target shows; the target's `edited_seq` is this event's seq |
 | `m.redaction` | `target` | the target shows nothing and is `redacted`; redacting a reaction takes it back |
 | `m.pin`, `m.unpin` | `target` (a message) | the target is among the room's `pins` (section 5), or is not any more |
+| `m.hold`, `m.release` | none: only the server writes them | the target is hidden until staff look at it, or shown again; "Held messages" in section 5 |
 | anything else, with a dot in it | `body`, `content`, `target` | stored and delivered as it is; flux reads no meaning into it |
 
 The log is append-only: an edit, a reaction and a redaction are events of their
@@ -158,6 +159,8 @@ message are the server's summary of those events, current as of the read.
   has 10 pins at most, and one more is `too_large`. A redacted message is pinned no
   longer, nor is one that retention removed, without an `m.unpin` of its own. Pins and
   unpins can be neither redacted nor reacted to.
+- `held` is `true` on an event that waits for staff, and absent on all others. Section 5,
+  "Held messages", says who sees what of it.
 - An event of a type nobody defined here is stored with whatever `target` it has. A
   type is at most 64 bytes.
 
@@ -167,10 +170,12 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "closed", "can_write", "can_react", "can_pin", "read_seq" }`. The last four are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
+| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "can_write", "can_react", "can_pin", "read_seq" }`. The last four are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
+| `GET R/held` | `{ "events" }`: what the caller sent to the room and is not in its log, the latest 50 first; below |
+| `POST R/events/{event}/report` | `{ "reason" }`, optional, 1000 bytes at most: asks staff to look at the event; below. Answers `{ "reported": true }` |
 | `PUT R/read` | `{ "seq" }`; a participant's read-through position, which only moves forward and never past the head. Answers `{ "read_seq" }` |
 | `GET /v1/boards/{board}/counts?room=&room=` | how much is in each of the rooms named, below |
 | `GET /v1/boards/{board}/rooms?mine=1&order=recent\|name&cursor=&limit=` | rooms, below |
@@ -220,6 +225,64 @@ what everybody sends to a room, the sessions and the sockets opened from an addr
 and the typing signals of a socket. A refused send stored nothing, and is sent again
 with the same `id`. A redaction does not count against its room, so that a flooded
 one can be cleaned.
+
+When a message is refused for what it says, the code is `invalid` and the error has a
+`reason` to tell the writer: `blocked_word`, `too_many_links` or `repeated`. Sending the
+same again is refused again.
+
+### Held messages
+
+A board may have messages wait for staff: all, those of anonymous participants, those
+with links, or those with certain words. `moderation` in `GET R` is what is in effect in
+the room: `none`, `hold_anonymous`, `hold_all` or `hold_links`; words are held whatever it
+says, and it does not tell of them. Participants with the role `writer` or `moderator`
+never wait.
+
+**A message that waits is not in the log.** It has no seq, so nothing else on this page
+changes for it: no list, count, mention or socket knows of it. It gets its seq when staff
+approve it, and is an ordinary new event of that moment, `ts` included.
+
+- `POST R/events` and `ack` answer the event with `"held": true` and `"seq": 0`, which is
+  no seq. It is accepted: a client shows it to its writer as waiting, and does not send it
+  again. The same `id` again answers it with `duplicate: true`.
+- `GET R/held` lists what the caller has waiting there. Once approved a message leaves
+  that list and arrives as an `event` with the `id` it was sent with, by which the client
+  replaces its own copy. One that staff rejected stays in the list for up to 30 days, with
+  `redacted: true` and without its text. Nothing is pushed for a rejection.
+- An edit and an event of a custom type wait like a message. What an edit is about shows
+  its old text meanwhile. Reactions, redactions and pins never wait, but a reaction with a
+  blocked word as its key is refused.
+- An `m.redaction` by the sender whose `target` waits takes it back. The answer has
+  `seq: 0` as nothing is written.
+- 20 of one participant wait in a room at most, and 10,000 on a board; more is
+  `rate_limited`.
+- Words may be masked instead: the text comes back with `*` for each character, and the
+  answer has what was stored. So a client shows the event it was answered, not what it sent.
+
+**A message that was reported often may be hidden** until staff look, if the board says
+so. It is in the log already, so the log says what happens to it:
+
+- `m.hold` with the message as its `target` hides it. From then on every read gives the
+  message, and its edits, with `held: true` and with `body` and `content` null. Only its
+  sender and staff get the text. A client blanks what it shows of the target.
+- `m.release` shows it again. The event does not have the text: read the message anew,
+  `view=log&after=<its seq - 1>&limit=1`. If it is redacted instead, that is an
+  `m.redaction` as always.
+- Both have the sender `{ "id": "staff", "kind": "staff", "name": "staff" }`. Clients can
+  not send them (`invalid`).
+- A hidden message cannot be edited (`forbidden`) or pinned (`invalid`), is not in `pins`
+  or `messages` for as long, and can be reacted to and replied to.
+
+### Reports
+
+`POST R/events/{event}/report` takes a session with a participant. A participant reports
+an event once; a second time is `already`. A reaction, an edit, a redaction, a pin, one's
+own message and one that is redacted are `invalid`. The board says who may report, and
+the rest are `forbidden`. A report counts as something sent, and there may be 20 an hour
+of one participant on a board, 10 at once.
+
+Nobody but staff hears of a report. What they do about it is a redaction, an `m.release`,
+or nothing that anybody sees.
 
 ### Counts
 
@@ -450,6 +513,10 @@ grants and log entries are integers.
 | `DELETE B/rooms/{room}` | admin | 204 |
 | `GET B/rooms/{room}/events` | moderator | as `GET R/events` in section 5, without `my_reactions` |
 | `POST B/rooms/{room}/events/{event}/redact` | moderator | `{ "event" }` |
+| `POST B/rooms/{room}/events/{event}/dismiss` | moderator | `{ "event" }`, the `m.release` or null |
+| `GET B/filters` | moderator | `filters`, all of them |
+| `POST B/filters` | moderator | `filters`, those added |
+| `DELETE B/filters/{id}` | moderator | 204 |
 | `GET B/usage` | moderator | usage |
 | `GET T/usage` | moderator | usage |
 | `GET T/grants` | moderator | `grants` |
@@ -461,6 +528,16 @@ grants and log entries are integers.
 | `GET T/participants` | moderator | `participants` |
 | `GET T/participants/{participant}` | moderator | one, with what is known of it |
 | `GET T/participants/{participant}/events` | moderator | `events` |
+| `GET T/reports` | moderator | `reports` |
+| `GET T/held` | moderator | `held` |
+| `POST T/held/approve` | moderator | `results` |
+| `POST T/held/reject` | moderator | `results` |
+| `GET T/webhooks` | admin | `webhooks`, all of them |
+| `POST T/webhooks` | admin | the webhook, with its `secret` this once |
+| `PATCH T/webhooks/{id}` | admin | the webhook |
+| `DELETE T/webhooks/{id}` | admin | 204 |
+| `POST T/webhooks/{id}/test` | admin | the delivery |
+| `GET T/webhooks/{id}/deliveries` | admin | `deliveries` |
 | `GET T/log` | admin | `log` |
 | `GET /v1/admin/tenants` | *operator* | `tenants` |
 | `GET /v1/admin/usage` | *operator* | usage of the deployment |
@@ -483,12 +560,12 @@ get another when a call answers `unauthenticated`. `id` is their holder id then.
 ```json
 { "board": "acme-blog", "room": "post-1",
   "head_seq": 42, "floor_seq": 1, "events": 42, "messages": 12, "bytes": 5120,
-  "write": "writers", "react": null, "closed": false,
-  "effective": { "write": "writers", "react": "anyone" },
+  "write": "writers", "react": null, "moderation": null, "closed": false,
+  "effective": { "write": "writers", "react": "anyone", "moderation": "none" },
   "created_at": "...", "last_activity": "..." }
 ```
 
-`write` and `react` are the room's overrides of its board's policy, null when it
+`write`, `react` and `moderation` are the room's overrides of its board's policy, null when it
 follows the board; `effective` is what comes of both. `events` counts everything in
 the log, reactions and redactions included; it is taken from the seqs, so where
 retention removed reactions and edits with their messages it is somewhat too high. `messages` is as in `counts` of section 5. `last_activity` is null when nothing was
@@ -496,13 +573,141 @@ written.
 
 - `GET B/rooms?order=name|recent&prefix=&limit=&cursor=`. `order=name` is the
   default; `recent` has the last active first. `prefix` is of the name, in its case.
-- `PATCH` takes any of `{ "write": "anyone"|"users"|"writers"|null, "react": ..., "closed": true|false }`.
+- `PATCH` takes any of `{ "write": "anyone"|"users"|"writers"|null, "react": ..., "moderation": "none"|"hold_anonymous"|"hold_all"|"hold_links"|null, "closed": true|false }`.
   A field that is absent stays as it is, and null goes back to the board's. A room
   that does not exist is created, so that it can be set up before anybody writes.
   An announcement room is `{ "write": "writers" }`.
 - A closed room can be read, and takes nothing but redactions.
 - `DELETE` removes the room with its events, its overrides and its read positions.
   Bans and grants that name it stay. Whoever writes to it again starts it over.
+
+### Messages that wait
+
+`GET T/held?board=&room=&participant=|user=` lists what waits, the oldest first:
+
+```json
+{ "id": 12, "board": "acme-blog", "room": "post-1", "cause": "policy" | "links" | "filter",
+  "event": { "id": "0199c3f4-...", "seq": 0, "held": true, "ts": "<when it was sent>", ... } }
+```
+
+`POST T/held/approve` and `POST T/held/reject` take `{ "ids": [12, 13], "reason": "..." }`,
+100 at most, and answer
+`{ "results": [ { "id": 12, "event": { ... } }, { "id": 13, "error": { "code", "message" } } ] }`
+in the order of the ids. `event` is what was written, on approval only. Each is decided
+on its own: `not_found` for one that does not wait any more, `already` when a colleague
+was faster by a moment, `forbidden` in a closed room, and what a send may be answered when
+the message is about something that is gone meanwhile, such as the root of its thread.
+
+- Approval writes the message with the name its sender had, now, and does not look at
+  policies, bans or filters again.
+- Rejection erases the text. The reason is only in the log, 1000 bytes at most.
+- What waits for 30 days is dropped. Deleting its room drops it, too.
+- A message hidden by reports is not in this list, but in the next.
+
+### Reports
+
+`GET T/reports?board=&room=` lists the events with open reports, the last to be reported
+for the first time first:
+
+```json
+{ "board": "acme-blog", "room": "post-1", "count": 3, "first_at": "...", "last_at": "...",
+  "reports": [ { "participant": "p_...", "name": "...", "reason": "...", "at": "..." } ],
+  "event": { ... } }
+```
+
+`reports` has the latest 20. `event` is as it is now, with its text, and `held: true` when
+the reports hid it. Two calls resolve all of its reports:
+
+- `.../dismiss` with an optional `{ "reason" }`: nothing is wrong with it. A hidden one is
+  shown again, and the reports so far do not count towards hiding it once more. `already`
+  when there is nothing to dismiss.
+- `.../redact`, as below. A redaction by its sender resolves them as well.
+
+### Blocklists
+
+```
+POST B/filters
+{ "patterns": ["바보", "free*money"], "action": "reject" | "hold" | "mask" }
+
+{ "filters": [ { "id": 5, "pattern": "바보", "action": "mask", "created_by": "staff/moe", "created_at": "..." }, ... ] }
+```
+
+A pattern is found anywhere in a text, inside other words as well. `*` stands for any
+characters of one line, or none. Upper and lower case, full and half width, and how a
+syllable of Hangul was typed make no difference. The same pattern again gets the new
+action. A board has 500 patterns at most (`too_large`), of 100 characters and 4 `*` each.
+What each action does, and where it looks, is in [moderation.md](moderation.md).
+
+### Webhooks
+
+```
+POST T/webhooks
+{ "url": "https://example.com/flux", "board": "acme-blog", "secret": "16 to 200 bytes",
+  "kinds": ["message.created", "report.opened"] }
+
+{ "id": 4, "url": "...", "board": "acme-blog", "kinds": [...], "created_by": "staff/ann", "created_at": "...",
+  "failing_since": null, "disabled": false, "disabled_by": null, "dropped": 0, "secret": "..." }
+```
+
+Without `board` it hears of all boards of the tenant. Without `secret` one is made. The
+URL is `https`. `PATCH` takes any of `url`, `secret`, `kinds` and `disabled`. A tenant has
+20 at most.
+
+| kind | when | `data` |
+| --- | --- | --- |
+| `message.created` | an `m.message` is in the log; for one that waited, when it is approved | `event` |
+| `message.held` | a message waits, or was hidden | `event`, `cause`: as above, or `reports` |
+| `report.opened` | the first report of an event since staff last looked | `event`, `participant`, `reason` |
+| `mention.created` | a message that mentions somebody is in the log; one for the message | `event` |
+| `ban.created` | staff banned or muted somebody. One for the whole tenant is only told to webhooks without a board | `ban` |
+| `room.closed` | staff closed a room | `room` |
+| `room.deleted` | staff deleted a room | |
+| `webhook.test` | staff asked for it; not for `kinds` | |
+
+flux sends a `POST` with this JSON, where `board` and `room` may be null:
+
+```json
+{ "id": "7b0c...", "kind": "message.created", "at": "...", "tenant": "acme",
+  "board": "acme-blog", "room": "post-1", "data": { "event": { ... } } }
+```
+
+| header | |
+| --- | --- |
+| `Flux-Delivery` | the `id`, the same when it is tried again. Remember those of the last hours to take each once |
+| `Flux-Kind` | the `kind` |
+| `Flux-Timestamp` | seconds since 1970, when this attempt was made |
+| `Flux-Signature` | `v1=` and the hex of HMAC-SHA256, keyed with the secret, over the timestamp, a `.`, and the body as it came |
+
+```js
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+function verify(secret, headers, rawBody) { // the bytes, before any JSON.parse
+  const at = headers["flux-timestamp"];
+  if (Math.abs(Date.now() / 1000 - at) > 300) return false; // an old one, replayed
+  const want = Buffer.from("v1=" + createHmac("sha256", secret).update(at + ".").update(rawBody).digest("hex"));
+  const got = Buffer.from(headers["flux-signature"] ?? "");
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+```
+
+- Any 2xx within 5 seconds is a success. Anything else, a redirect included, is a failure,
+  and is tried again after 10 s, 1 min, 10 min and 1 h. Then it is given up.
+- **At least once, in no order.** The same delivery may come twice, and a later event before
+  an earlier one: go by `seq`.
+- When 2000 wait for a webhook, further ones are dropped and counted in `dropped`.
+- A webhook that did nothing but fail for 6 hours is turned off: `disabled` with
+  `disabled_by: "failing"`. `{ "disabled": false }` turns it on again. What waits for one
+  that is off is dropped.
+- `POST .../test` sends a `webhook.test` at once, also to one that is off, and answers how
+  it went. `GET .../deliveries` lists those of the last day, the latest first:
+
+```json
+{ "id": "7b0c...", "kind": "message.created", "board": "acme-blog", "room": "post-1", "created_at": "...",
+  "state": "pending" | "delivered" | "failed" | "dropped", "attempts": 2,
+  "next_at": "...", "finished_at": null, "status": 500, "error": "answered 500" }
+```
+
+`status` and `error` are of the last attempt; `status` is null when there was no answer.
 
 ### Redaction by staff
 
@@ -611,8 +816,9 @@ without rooms is not in it, whatever the directory knows: the control plane's
 ```
 
 `by` is `staff/<id>` or `operator/<id>` of the credential. `action` and `detail` are
-`set_room` (what was set of `write`, `react`, `closed`), `delete_room` (`head_seq`),
-`redact` (`reason`), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,
+`set_room` (what was set of `write`, `react`, `moderation`, `closed`), `delete_room` (`head_seq`),
+`redact`, `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `add_filter` (`patterns`, `action`),
+`delete_filter` (`pattern`), `add_webhook`, `set_webhook` and `delete_webhook` (`id` and what was set, never the secret), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,
 `expires_at`), `unban` and `unmute` (null).
 
 ### The process
