@@ -1,0 +1,332 @@
+== pass 1 of 3
+session                8522 ops/s, p50 3.3 p90 6.3 p99 10.6 max 29 ms, cpu server 2.4 pg 2.0 bench 1.4 other 1.8
+  ! the machine had 0.4 of 8 cores idle: the load generator (1.4) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.8 cores meanwhile
+send-http-hot          950 ops/s, p50 27.1 p90 59.0 p99 111.7 max 308 ms, cpu server 0.6 pg 1.6 bench 0.3 other 2.1
+  ! other processes used 2.1 cores meanwhile
+send-http-100          4044 ops/s, p50 7.4 p90 11.3 p99 18.7 max 45 ms, cpu server 1.7 pg 2.7 bench 0.8 other 2.2
+  ! the machine had 0.5 of 8 cores idle: the load generator (0.8) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.2 cores meanwhile
+send-ws-hot            973 ops/s, p50 26.9 p90 57.1 p99 102.2 max 215 ms, cpu server 0.5 pg 1.7 bench 0.1 other 1.8
+  ! other processes used 1.8 cores meanwhile
+send-ws-100            4982 ops/s, p50 6.1 p90 8.7 p99 12.7 max 47 ms, cpu server 1.5 pg 3.2 bench 0.5 other 1.9
+  ! the machine had 0.7 of 8 cores idle: the load generator (0.5) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.9 cores meanwhile
+send-ws-100-c128       3962 ops/s, p50 30.0 p90 39.6 p99 75.5 max 112 ms, cpu server 1.3 pg 2.8 bench 0.4 other 3.0
+  ! the machine had 0.5 of 8 cores idle: the load generator (0.4) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 3.0 cores meanwhile
+send-ws-single         825 ops/s, p50 1.1 p90 1.5 p99 2.3 max 31 ms, cpu server 0.3 pg 0.4 bench 0.1 other 2.1
+  ! other processes used 2.1 cores meanwhile
+send-ws-rate200        200 ops/s, p50 2.7 p90 3.7 p99 6.3 max 10 ms, cpu server 0.1 pg 0.2 bench 0.1 other 2.8
+  ! other processes used 2.8 cores meanwhile
+fanout-100x50          50 sends/s, 5000 deliveries/s, delivery p50 4.6 p90 6.5 p99 14.2 max 28 ms, undelivered 0/60000, gaps 0, fills 0, slow 0, cpu server 0.2 pg 0.1 bench 0.2 other 1.7
+  ! other processes used 1.7 cores meanwhile
+fanout-1000x20         20 sends/s, 20000 deliveries/s, delivery p50 10.4 p90 14.4 p99 24.0 max 38 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.6 pg 0.0 bench 0.5 other 2.1
+  ! other processes used 2.1 cores meanwhile
+fanout-1000x100        100 sends/s, 100241 deliveries/s, delivery p50 19.1 p90 53.0 p99 143.7 max 373 ms, undelivered 0/1200000, gaps 73575, fills 1, slow 0, cpu server 2.5 pg 0.1 bench 1.9 other 2.9
+  ! the machine had 0.6 of 8 cores idle: the load generator (1.9) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.9 cores meanwhile
+many-rooms             200 sends/s, 600 deliveries/s, delivery p50 3.5 p90 5.6 p99 10.9 max 21 ms, undelivered 0/7200, gaps 0, fills 0, slow 0, cpu server 0.2 pg 0.3 bench 0.1 other 2.8
+  ! other processes used 2.8 cores meanwhile
+read-messages          3498 ops/s, p50 8.1 p90 15.9 p99 26.6 max 67 ms, cpu server 2.4 pg 2.2 bench 0.9 other 2.0
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.9) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.0 cores meanwhile
+read-messages-auth     2627 ops/s, p50 11.0 p90 19.4 p99 34.3 max 117 ms, cpu server 2.5 pg 2.3 bench 0.7 other 2.2
+  ! the machine had 0.3 of 8 cores idle: the load generator (0.7) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.2 cores meanwhile
+read-top               3559 ops/s, p50 8.2 p90 15.2 p99 23.2 max 43 ms, cpu server 2.5 pg 2.2 bench 0.9 other 1.9
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.9) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.9 cores meanwhile
+read-log               3225 ops/s, p50 8.7 p90 17.6 p99 28.2 max 51 ms, cpu server 2.2 pg 1.9 bench 0.8 other 2.6
+  ! the machine had 0.3 of 8 cores idle: the load generator (0.8) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.6 cores meanwhile
+read-log-auth          3258 ops/s, p50 8.6 p90 17.3 p99 29.9 max 70 ms, cpu server 2.5 pg 1.9 bench 0.8 other 2.2
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.8) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.2 cores meanwhile
+read-rate200           200 ops/s, p50 2.7 p90 3.9 p99 7.8 max 13 ms, cpu server 0.2 pg 0.2 bench 0.1 other 4.2
+  ! other processes used 4.2 cores meanwhile
+read-rate200-beside-hot 199 ops/s, p50 54.0 p90 68.2 p99 83.9 max 103 ms, cpu server 0.6 pg 1.6 bench 0.2 other 3.0
+  ! other processes used 3.0 cores meanwhile
+mixed-rate500          500 ops/s, p50 2.5 p90 3.5 p99 4.8 max 23 ms, cpu server 0.6 pg 0.5 bench 0.2 other 1.7
+  ! other processes used 1.7 cores meanwhile
+mixed-max              2521 ops/s, p50 10.9 p90 22.2 p99 39.1 max 80 ms, cpu server 1.9 pg 2.1 bench 0.6 other 3.1
+  ! the machine had 0.2 of 8 cores idle: the load generator (0.6) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 3.1 cores meanwhile
+connect-10000          2549 ops/s, p50 23.2 p90 37.0 p99 61.3 max 84 ms, held 10000, 52.2 KiB each, cpu server 2.4 pg 1.5 bench 1.6 other 1.9
+  ! the machine had 0.6 of 8 cores idle: the load generator (1.6) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.9 cores meanwhile
+nats-1-server-fanout-1000x20 20 sends/s, 20000 deliveries/s, delivery p50 10.4 p90 13.8 p99 21.9 max 31 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.6 pg 0.0 bench 0.5 other 1.8
+  ! other processes used 1.8 cores meanwhile
+nats-across-fanout-100x50 50 sends/s, 5000 deliveries/s, delivery p50 4.9 p90 9.8 p99 17.8 max 34 ms, undelivered 0/60000, gaps 0, fills 0, slow 0, cpu server 0.2 pg 0.1 bench 0.2 other 4.0
+  ! other processes used 4.0 cores meanwhile
+nats-across-fanout-1000x20 20 sends/s, 20000 deliveries/s, delivery p50 11.1 p90 14.2 p99 22.9 max 32 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.6 pg 0.0 bench 0.5 other 1.9
+  ! other processes used 1.9 cores meanwhile
+nats-2-servers-fanout-1000x100 100 sends/s, 99769 deliveries/s, delivery p50 16.4 p90 39.6 p99 72.4 max 166 ms, undelivered 0/1200000, gaps 129065, fills 0, slow 0, cpu server 2.5 pg 0.1 bench 1.9 other 2.7
+  ! the machine had 0.7 of 8 cores idle: the load generator (1.9) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.7 cores meanwhile
+nats-2-servers-send-ws-100 3850 ops/s, p50 7.7 p90 12.5 p99 20.3 max 50 ms, cpu server 1.5 pg 2.9 bench 0.4 other 2.8
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.4) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.8 cores meanwhile
+index-events_sender-there 3570 ops/s, p50 30.7 p90 56.1 p99 83.4 max 115 ms, cpu server 1.1 pg 2.5 bench 0.4 other 3.5
+  ! the machine had 0.5 of 8 cores idle: the load generator (0.4) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 3.5 cores meanwhile
+index-events_sender-dropped 3869 ops/s, p50 31.3 p90 43.8 p99 66.6 max 111 ms, cpu server 1.2 pg 2.6 bench 0.4 other 3.4
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.4) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 3.4 cores meanwhile
+== pass 2 of 3
+session                7467 ops/s, p50 3.6 p90 7.6 p99 14.9 max 47 ms, cpu server 2.1 pg 1.9 bench 1.2 other 2.4
+  ! the machine had 0.4 of 8 cores idle: the load generator (1.2) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.4 cores meanwhile
+send-http-hot          770 ops/s, p50 32.5 p90 75.0 p99 146.8 max 309 ms, cpu server 0.6 pg 1.5 bench 0.3 other 3.0
+  ! other processes used 3.0 cores meanwhile
+send-http-100          3437 ops/s, p50 8.3 p90 14.5 p99 27.3 max 63 ms, cpu server 1.6 pg 2.5 bench 0.6 other 2.9
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.6) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.9 cores meanwhile
+send-ws-hot            861 ops/s, p50 29.4 p90 66.6 p99 130.0 max 321 ms, cpu server 0.5 pg 1.6 bench 0.1 other 2.4
+  ! other processes used 2.4 cores meanwhile
+send-ws-100            4710 ops/s, p50 6.2 p90 9.6 p99 17.0 max 57 ms, cpu server 1.5 pg 3.2 bench 0.5 other 1.8
+  ! other processes used 1.8 cores meanwhile
+send-ws-100-c128       2878 ops/s, p50 41.4 p90 61.3 p99 91.8 max 129 ms, cpu server 0.9 pg 2.1 bench 0.3 other 4.4
+  ! the machine had 0.2 of 8 cores idle: the load generator (0.3) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 4.4 cores meanwhile
+send-ws-single         830 ops/s, p50 1.2 p90 1.4 p99 1.8 max 10 ms, cpu server 0.3 pg 0.5 bench 0.1 other 1.4
+  ! other processes used 1.4 cores meanwhile
+send-ws-rate200        200 ops/s, p50 2.4 p90 2.9 p99 3.7 max 26 ms, cpu server 0.1 pg 0.2 bench 0.1 other 0.6
+fanout-100x50          50 sends/s, 5000 deliveries/s, delivery p50 4.1 p90 4.9 p99 7.8 max 27 ms, undelivered 0/60000, gaps 0, fills 0, slow 0, cpu server 0.2 pg 0.1 bench 0.2 other 0.2
+fanout-1000x20         20 sends/s, 20000 deliveries/s, delivery p50 10.5 p90 14.3 p99 19.4 max 36 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.7 pg 0.0 bench 0.6 other 0.8
+fanout-1000x100        100 sends/s, 99992 deliveries/s, delivery p50 8.5 p90 15.3 p99 31.7 max 61 ms, undelivered 0/1200000, gaps 5501, fills 0, slow 0, cpu server 2.5 pg 0.1 bench 2.1 other 1.6
+  ! other processes used 1.6 cores meanwhile
+many-rooms             200 sends/s, 600 deliveries/s, delivery p50 3.4 p90 5.8 p99 14.1 max 45 ms, undelivered 0/7200, gaps 0, fills 0, slow 0, cpu server 0.2 pg 0.2 bench 0.1 other 4.0
+  ! other processes used 4.0 cores meanwhile
+read-messages          2963 ops/s, p50 9.1 p90 19.7 p99 36.7 max 88 ms, cpu server 2.2 pg 1.9 bench 0.8 other 2.8
+  ! the machine had 0.3 of 8 cores idle: the load generator (0.8) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.8 cores meanwhile
+read-messages-auth     2931 ops/s, p50 10.0 p90 17.6 p99 27.3 max 51 ms, cpu server 2.8 pg 2.6 bench 0.8 other 1.4
+  ! the machine had 0.3 of 8 cores idle: the load generator (0.8) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.4 cores meanwhile
+read-top               4215 ops/s, p50 6.8 p90 12.8 p99 21.1 max 37 ms, cpu server 3.1 pg 2.5 bench 1.0 other 0.7
+  ! the machine had 0.6 of 8 cores idle: the load generator (1.0) and the server compete for it, so this is a floor of what the server can do
+read-log               4410 ops/s, p50 6.4 p90 12.4 p99 20.6 max 42 ms, cpu server 3.1 pg 2.5 bench 1.1 other 0.7
+  ! the machine had 0.6 of 8 cores idle: the load generator (1.1) and the server compete for it, so this is a floor of what the server can do
+read-log-auth          4083 ops/s, p50 7.0 p90 13.4 p99 22.2 max 36 ms, cpu server 3.2 pg 2.3 bench 1.0 other 0.9
+  ! the machine had 0.6 of 8 cores idle: the load generator (1.0) and the server compete for it, so this is a floor of what the server can do
+read-rate200           200 ops/s, p50 2.8 p90 3.3 p99 4.5 max 12 ms, cpu server 0.3 pg 0.2 bench 0.1 other 0.4
+read-rate200-beside-hot 199 ops/s, p50 51.1 p90 56.4 p99 64.5 max 77 ms, cpu server 0.8 pg 1.9 bench 0.2 other 0.8
+mixed-rate500          500 ops/s, p50 2.9 p90 3.9 p99 6.8 max 15 ms, cpu server 0.7 pg 0.5 bench 0.3 other 0.7
+mixed-max              3918 ops/s, p50 7.3 p90 13.6 p99 22.8 max 42 ms, cpu server 2.9 pg 2.9 bench 0.8 other 1.0, errors map[already:2]
+  ! the machine had 0.3 of 8 cores idle: the load generator (0.8) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.0 cores meanwhile
+connect-10000          2943 ops/s, p50 20.1 p90 31.2 p99 56.1 max 76 ms, held 10000, 52.0 KiB each, cpu server 2.7 pg 1.6 bench 1.8 other 1.2
+  ! the machine had 0.6 of 8 cores idle: the load generator (1.8) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.2 cores meanwhile
+nats-1-server-fanout-1000x20 20 sends/s, 20000 deliveries/s, delivery p50 10.5 p90 14.3 p99 21.8 max 28 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.7 pg 0.0 bench 0.6 other 0.8
+nats-across-fanout-100x50 50 sends/s, 5000 deliveries/s, delivery p50 4.6 p90 5.4 p99 7.0 max 17 ms, undelivered 0/60000, gaps 0, fills 0, slow 0, cpu server 0.3 pg 0.1 bench 0.2 other 0.8
+nats-across-fanout-1000x20 20 sends/s, 20000 deliveries/s, delivery p50 11.3 p90 14.9 p99 20.3 max 26 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.7 pg 0.0 bench 0.6 other 0.7
+nats-2-servers-fanout-1000x100 100 sends/s, 99977 deliveries/s, delivery p50 8.4 p90 13.7 p99 29.0 max 67 ms, undelivered 0/1200000, gaps 10550, fills 0, slow 0, cpu server 2.5 pg 0.1 bench 2.2 other 1.6
+  ! other processes used 1.6 cores meanwhile
+nats-2-servers-send-ws-100 5227 ops/s, p50 5.8 p90 8.7 p99 13.2 max 38 ms, cpu server 1.9 pg 3.8 bench 0.6 other 1.1
+  ! the machine had 0.6 of 8 cores idle: the load generator (0.6) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.1 cores meanwhile
+index-events_sender-there 5795 ops/s, p50 21.4 p90 25.4 p99 39.6 max 55 ms, cpu server 1.8 pg 3.5 bench 0.6 other 1.0
+NOTICE:  index "events_sender" does not exist, skipping
+index-events_sender-dropped 5565 ops/s, p50 21.8 p90 28.4 p99 41.7 max 62 ms, cpu server 1.7 pg 3.3 bench 0.6 other 1.3
+  ! other processes used 1.3 cores meanwhile
+== pass 3 of 3
+session                8616 ops/s, p50 3.3 p90 6.2 p99 10.4 max 25 ms, cpu server 2.4 pg 2.1 bench 1.4 other 1.7
+  ! the machine had 0.4 of 8 cores idle: the load generator (1.4) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.7 cores meanwhile
+send-http-hot          968 ops/s, p50 27.1 p90 57.1 p99 105.4 max 179 ms, cpu server 0.6 pg 1.6 bench 0.3 other 1.7
+  ! other processes used 1.7 cores meanwhile
+send-http-100          4142 ops/s, p50 7.3 p90 10.6 p99 17.0 max 42 ms, cpu server 1.8 pg 2.8 bench 0.8 other 1.7
+  ! other processes used 1.7 cores meanwhile
+send-ws-hot            963 ops/s, p50 26.7 p90 58.5 p99 108.5 max 209 ms, cpu server 0.5 pg 1.6 bench 0.1 other 1.9
+  ! other processes used 1.9 cores meanwhile
+send-ws-100            4641 ops/s, p50 6.4 p90 9.5 p99 17.2 max 55 ms, cpu server 1.5 pg 3.0 bench 0.5 other 1.9
+  ! other processes used 1.9 cores meanwhile
+send-ws-100-c128       3336 ops/s, p50 34.1 p90 60.3 p99 91.2 max 136 ms, cpu server 1.1 pg 2.3 bench 0.4 other 3.3
+  ! the machine had 0.7 of 8 cores idle: the load generator (0.4) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 3.3 cores meanwhile
+send-ws-single         684 ops/s, p50 1.3 p90 1.8 p99 5.2 max 33 ms, cpu server 0.3 pg 0.4 bench 0.1 other 3.7
+  ! other processes used 3.7 cores meanwhile
+send-ws-rate200        200 ops/s, p50 2.4 p90 3.2 p99 9.1 max 17 ms, cpu server 0.1 pg 0.2 bench 0.1 other 1.6
+  ! other processes used 1.6 cores meanwhile
+fanout-100x50          50 sends/s, 5000 deliveries/s, delivery p50 4.1 p90 6.6 p99 14.1 max 23 ms, undelivered 0/60000, gaps 0, fills 0, slow 0, cpu server 0.2 pg 0.1 bench 0.2 other 2.7
+  ! other processes used 2.7 cores meanwhile
+fanout-1000x20         20 sends/s, 20000 deliveries/s, delivery p50 10.5 p90 13.8 p99 20.8 max 32 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.6 pg 0.0 bench 0.5 other 1.7
+  ! other processes used 1.7 cores meanwhile
+fanout-1000x100        100 sends/s, 99859 deliveries/s, delivery p50 13.7 p90 28.7 p99 55.8 max 136 ms, undelivered 0/1200000, gaps 30028, fills 0, slow 0, cpu server 2.5 pg 0.1 bench 2.1 other 2.3
+  ! other processes used 2.3 cores meanwhile
+many-rooms             200 sends/s, 600 deliveries/s, delivery p50 2.8 p90 4.1 p99 7.3 max 23 ms, undelivered 0/7200, gaps 0, fills 0, slow 0, cpu server 0.2 pg 0.2 bench 0.1 other 1.6
+  ! other processes used 1.6 cores meanwhile
+read-messages          3607 ops/s, p50 8.0 p90 15.0 p99 24.1 max 48 ms, cpu server 2.5 pg 2.2 bench 0.9 other 1.9
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.9) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.9 cores meanwhile
+read-messages-auth     2275 ops/s, p50 13.4 p90 20.3 p99 28.6 max 44 ms, cpu server 2.2 pg 3.1 bench 0.7 other 1.8
+  ! the machine had 0.1 of 8 cores idle: the load generator (0.7) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.8 cores meanwhile
+read-top               3717 ops/s, p50 8.0 p90 14.2 p99 21.2 max 34 ms, cpu server 2.6 pg 2.3 bench 0.9 other 1.7
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.9) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.7 cores meanwhile
+read-log               3886 ops/s, p50 7.6 p90 13.6 p99 20.8 max 40 ms, cpu server 2.6 pg 2.3 bench 1.0 other 1.7
+  ! the machine had 0.4 of 8 cores idle: the load generator (1.0) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.7 cores meanwhile
+read-log-auth          3519 ops/s, p50 8.1 p90 15.6 p99 26.6 max 65 ms, cpu server 2.6 pg 2.0 bench 0.9 other 1.9
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.9) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.9 cores meanwhile
+read-rate200           200 ops/s, p50 2.7 p90 3.2 p99 4.0 max 8 ms, cpu server 0.3 pg 0.2 bench 0.1 other 1.5
+  ! other processes used 1.5 cores meanwhile
+read-rate200-beside-hot 199 ops/s, p50 46.9 p90 57.7 p99 73.4 max 77 ms, cpu server 0.7 pg 1.7 bench 0.2 other 1.9
+  ! other processes used 1.9 cores meanwhile
+mixed-rate500          500 ops/s, p50 2.6 p90 5.1 p99 14.5 max 44 ms, cpu server 0.5 pg 0.5 bench 0.2 other 2.6
+  ! other processes used 2.6 cores meanwhile
+mixed-max              2743 ops/s, p50 10.2 p90 19.9 p99 34.3 max 80 ms, cpu server 2.1 pg 2.3 bench 0.6 other 2.8, errors map[already:1]
+  ! the machine had 0.2 of 8 cores idle: the load generator (0.6) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.8 cores meanwhile
+connect-10000          2555 ops/s, p50 23.2 p90 36.2 p99 57.7 max 80 ms, held 10000, 53.0 KiB each, cpu server 2.4 pg 1.5 bench 1.7 other 1.9
+  ! the machine had 0.5 of 8 cores idle: the load generator (1.7) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.9 cores meanwhile
+nats-1-server-fanout-1000x20 20 sends/s, 20000 deliveries/s, delivery p50 10.4 p90 15.6 p99 28.7 max 49 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.6 pg 0.0 bench 0.5 other 2.2
+  ! other processes used 2.2 cores meanwhile
+nats-across-fanout-100x50 50 sends/s, 5000 deliveries/s, delivery p50 4.4 p90 5.3 p99 7.5 max 19 ms, undelivered 0/60000, gaps 0, fills 0, slow 0, cpu server 0.2 pg 0.1 bench 0.2 other 1.2
+  ! other processes used 1.2 cores meanwhile
+nats-across-fanout-1000x20 20 sends/s, 20000 deliveries/s, delivery p50 10.9 p90 14.9 p99 21.6 max 31 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.6 pg 0.1 bench 0.5 other 2.5
+  ! other processes used 2.5 cores meanwhile
+nats-2-servers-fanout-1000x100 100 sends/s, 100171 deliveries/s, delivery p50 25.7 p90 59.0 p99 99.1 max 239 ms, undelivered 0/1200000, gaps 215854, fills 0, slow 0, cpu server 2.5 pg 0.1 bench 1.7 other 3.1
+  ! the machine had 0.5 of 8 cores idle: the load generator (1.7) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 3.1 cores meanwhile
+nats-2-servers-send-ws-100 3132 ops/s, p50 9.1 p90 16.4 p99 28.0 max 49 ms, cpu server 1.2 pg 2.4 bench 0.3 other 3.6
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.3) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 3.6 cores meanwhile
+index-events_sender-there 4594 ops/s, p50 26.5 p90 34.1 p99 49.5 max 69 ms, cpu server 1.5 pg 3.1 bench 0.5 other 2.0
+  ! other processes used 2.0 cores meanwhile
+NOTICE:  index "events_sender" does not exist, skipping
+index-events_sender-dropped 4615 ops/s, p50 26.0 p90 35.1 p99 51.4 max 65 ms, cpu server 1.5 pg 2.9 bench 0.5 other 2.2
+  ! other processes used 2.2 cores meanwhile
+== profile
+session                4489 ops/s, p50 6.0 p90 12.8 p99 24.0 max 77 ms, cpu server 1.4 pg 1.5 bench 0.8 other 4.2
+  ! the machine had 0.2 of 8 cores idle: the load generator (0.8) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 4.2 cores meanwhile
+send-http-hot          516 ops/s, p50 47.7 p90 119.0 p99 230.7 max 399 ms, cpu server 0.5 pg 1.2 bench 0.2 other 5.0
+  ! other processes used 5.0 cores meanwhile
+send-http-100          2550 ops/s, p50 10.5 p90 21.6 p99 41.4 max 87 ms, cpu server 1.2 pg 2.0 bench 0.5 other 3.8
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.5) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 3.8 cores meanwhile
+send-ws-hot            703 ops/s, p50 35.4 p90 84.4 p99 167.8 max 391 ms, cpu server 0.4 pg 1.5 bench 0.1 other 3.7
+  ! other processes used 3.7 cores meanwhile
+send-ws-100            2331 ops/s, p50 12.1 p90 22.4 p99 38.5 max 88 ms, cpu server 0.8 pg 1.8 bench 0.3 other 4.7
+  ! the machine had 0.3 of 8 cores idle: the load generator (0.3) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 4.7 cores meanwhile
+send-ws-100-c128       2149 ops/s, p50 55.0 p90 85.5 p99 123.2 max 162 ms, cpu server 0.8 pg 1.7 bench 0.2 other 5.0
+  ! the machine had 0.2 of 8 cores idle: the load generator (0.2) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 5.0 cores meanwhile
+send-ws-single         755 ops/s, p50 1.2 p90 1.7 p99 2.9 max 8 ms, cpu server 0.3 pg 0.5 bench 0.1 other 3.3
+  ! other processes used 3.3 cores meanwhile
+send-ws-rate200        200 ops/s, p50 3.3 p90 6.4 p99 13.2 max 23 ms, cpu server 0.2 pg 0.3 bench 0.1 other 4.8
+  ! other processes used 4.8 cores meanwhile
+fanout-100x50          50 sends/s, 5000 deliveries/s, delivery p50 5.4 p90 9.8 p99 20.8 max 40 ms, undelivered 0/60000, gaps 77, fills 0, slow 0, cpu server 0.2 pg 0.1 bench 0.2 other 4.6
+  ! other processes used 4.6 cores meanwhile
+fanout-1000x20         20 sends/s, 20051 deliveries/s, delivery p50 19.5 p90 35.1 p99 69.7 max 88 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.6 pg 0.1 bench 0.5 other 6.0
+  ! other processes used 6.0 cores meanwhile
+  ! the load generator sent late (p99 16 ms)
+fanout-1000x100        100 sends/s, 70814 deliveries/s, delivery p50 1644.2 p90 5268.0 p99 6744.4 max 7761 ms, undelivered 0/1200000, gaps 104737, fills 6443, slow 0, cpu server 1.9 pg 0.4 bench 1.1 other 4.5
+  ! the machine had 0.1 of 8 cores idle: the load generator (1.1) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 4.5 cores meanwhile
+many-rooms             200 sends/s, 600 deliveries/s, delivery p50 4.6 p90 11.1 p99 24.0 max 51 ms, undelivered 0/7200, gaps 0, fills 0, slow 0, cpu server 0.2 pg 0.3 bench 0.1 other 5.6
+  ! other processes used 5.6 cores meanwhile
+read-messages          1787 ops/s, p50 14.8 p90 33.8 p99 66.6 max 123 ms, cpu server 1.4 pg 1.2 bench 0.5 other 4.8
+  ! the machine had 0.1 of 8 cores idle: the load generator (0.5) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 4.8 cores meanwhile
+read-messages-auth     1950 ops/s, p50 15.1 p90 26.0 p99 39.3 max 68 ms, cpu server 2.0 pg 2.0 bench 0.6 other 3.2
+  ! the machine had 0.2 of 8 cores idle: the load generator (0.6) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 3.2 cores meanwhile
+read-top               3492 ops/s, p50 8.3 p90 15.5 p99 25.0 max 44 ms, cpu server 2.6 pg 2.3 bench 0.9 other 1.7
+  ! the machine had 0.4 of 8 cores idle: the load generator (0.9) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.7 cores meanwhile
+read-log               3855 ops/s, p50 7.5 p90 14.2 p99 22.7 max 38 ms, cpu server 2.8 pg 2.3 bench 1.0 other 1.5
+  ! the machine had 0.5 of 8 cores idle: the load generator (1.0) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.5 cores meanwhile
+read-log-auth          3683 ops/s, p50 7.8 p90 14.7 p99 23.6 max 45 ms, cpu server 2.9 pg 2.2 bench 1.0 other 1.4
+  ! the machine had 0.5 of 8 cores idle: the load generator (1.0) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.4 cores meanwhile
+read-rate200           200 ops/s, p50 2.6 p90 3.5 p99 9.4 max 16 ms, cpu server 0.3 pg 0.2 bench 0.1 other 2.5
+  ! other processes used 2.5 cores meanwhile
+read-rate200-beside-hot 199 ops/s, p50 55.3 p90 69.7 p99 99.6 max 112 ms, cpu server 0.7 pg 1.7 bench 0.2 other 2.6
+  ! other processes used 2.6 cores meanwhile
+mixed-rate500          500 ops/s, p50 2.4 p90 3.6 p99 7.9 max 26 ms, cpu server 0.6 pg 0.5 bench 0.2 other 2.4
+  ! other processes used 2.4 cores meanwhile
+mixed-max              3082 ops/s, p50 9.2 p90 17.8 p99 28.6 max 51 ms, cpu server 2.4 pg 2.5 bench 0.7 other 2.2, errors map[already:2]
+  ! the machine had 0.2 of 8 cores idle: the load generator (0.7) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 2.2 cores meanwhile
+connect-10000          2597 ops/s, p50 23.1 p90 35.9 p99 51.9 max 92 ms, held 10000, 52.5 KiB each, cpu server 2.6 pg 1.6 bench 1.7 other 1.6
+  ! the machine had 0.5 of 8 cores idle: the load generator (1.7) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.6 cores meanwhile
+nats-1-server-fanout-1000x20 20 sends/s, 19998 deliveries/s, delivery p50 11.7 p90 22.3 p99 40.1 max 67 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.6 pg 0.1 bench 0.5 other 3.9
+  ! other processes used 3.9 cores meanwhile
+nats-across-fanout-100x50 50 sends/s, 5000 deliveries/s, delivery p50 4.8 p90 9.6 p99 17.8 max 32 ms, undelivered 0/60000, gaps 0, fills 0, slow 0, cpu server 0.2 pg 0.1 bench 0.2 other 3.2
+  ! other processes used 3.2 cores meanwhile
+nats-across-fanout-1000x20 20 sends/s, 20000 deliveries/s, delivery p50 10.7 p90 14.7 p99 22.4 max 28 ms, undelivered 0/240000, gaps 0, fills 0, slow 0, cpu server 0.6 pg 0.1 bench 0.5 other 1.6
+  ! other processes used 1.6 cores meanwhile
+nats-2-servers-fanout-1000x100 100 sends/s, 99983 deliveries/s, delivery p50 9.4 p90 22.4 p99 63.2 max 197 ms, undelivered 0/1200000, gaps 40242, fills 0, slow 0, cpu server 2.6 pg 0.2 bench 2.1 other 1.8
+  ! other processes used 1.8 cores meanwhile
+nats-2-servers-send-ws-100 5084 ops/s, p50 5.9 p90 9.0 p99 13.6 max 37 ms, cpu server 1.9 pg 3.7 bench 0.6 other 1.1
+  ! the machine had 0.6 of 8 cores idle: the load generator (0.6) and the server compete for it, so this is a floor of what the server can do
+  ! other processes used 1.1 cores meanwhile
+index-events_sender-there 5536 ops/s, p50 22.3 p90 26.7 p99 37.7 max 56 ms, cpu server 1.8 pg 3.7 bench 0.6 other 0.9
+NOTICE:  index "events_sender" does not exist, skipping
+index-events_sender-dropped 5763 ops/s, p50 21.5 p90 25.6 p99 41.2 max 48 ms, cpu server 1.8 pg 3.5 bench 0.7 other 0.9
+lines of the server log that are not INFO: 12
+| run | n | ops/s (min..max) | p50 ms | p90 | p99 | max | CPU server / PG / bench / other | errors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| session | 3 | 8522 (7467..8616) | 3.3 | 6.3 | 10.6 | 29 | 2.4 / 2.0 / 1.4 / 1.8 |  |
+| send-http-hot | 3 | 950 (770..968) | 27.1 | 59.0 | 111.7 | 308 | 0.6 / 1.6 / 0.3 / 2.1 |  |
+| send-http-100 | 3 | 4044 (3437..4142) | 7.4 | 11.3 | 18.7 | 45 | 1.7 / 2.7 / 0.8 / 2.2 |  |
+| send-ws-hot | 3 | 963 (861..973) | 26.9 | 58.5 | 108.5 | 215 | 0.5 / 1.6 / 0.1 / 1.9 |  |
+| send-ws-100 | 3 | 4710 (4641..4982) | 6.2 | 9.5 | 17.0 | 55 | 1.5 / 3.2 / 0.5 / 1.9 |  |
+| send-ws-100-c128 | 3 | 3336 (2878..3962) | 34.1 | 60.3 | 91.2 | 129 | 1.1 / 2.3 / 0.4 / 3.3 |  |
+| send-ws-single | 3 | 825 (684..830) | 1.2 | 1.5 | 2.3 | 31 | 0.3 / 0.4 / 0.1 / 2.1 |  |
+| send-ws-rate200 | 3 | 200 (200..200) | 2.4 | 3.2 | 6.3 | 17 | 0.1 / 0.2 / 0.1 / 1.6 |  |
+| fanout-100x50 | 3 | 50 (50..50) | 3.9 | 6.0 | 13.6 | 26 | 0.2 / 0.1 / 0.2 / 1.7 |  |
+| fanout-100x50: deliveries | 3 | 5000 (5000..5000) | 4.1 | 6.5 | 14.1 | 27 | 0.2 / 0.1 / 0.2 / 1.7 |  |
+| fanout-1000x20 | 3 | 20 (20..20) | 8.9 | 12.8 | 22.0 | 23 | 0.6 / 0.0 / 0.5 / 1.7 |  |
+| fanout-1000x20: deliveries | 3 | 20000 (20000..20000) | 10.5 | 14.3 | 20.8 | 36 | 0.6 / 0.0 / 0.5 / 1.7 |  |
+| fanout-1000x100 | 3 | 100 (100..100) | 11.7 | 27.9 | 56.4 | 126 | 2.5 / 0.1 / 2.1 / 2.3 |  |
+| fanout-1000x100: deliveries | 3 | 99992 (99859..100241) | 13.7 | 28.7 | 55.8 | 136 | 2.5 / 0.1 / 2.1 / 2.3 |  |
+| many-rooms | 3 | 200 (200..200) | 3.4 | 5.6 | 10.7 | 23 | 0.2 / 0.2 / 0.1 / 2.8 |  |
+| many-rooms: deliveries | 3 | 600 (600..600) | 3.4 | 5.6 | 10.9 | 23 | 0.2 / 0.2 / 0.1 / 2.8 |  |
+| read-messages | 3 | 3498 (2963..3607) | 8.1 | 15.9 | 26.6 | 67 | 2.4 / 2.2 / 0.9 / 2.0 |  |
+| read-messages-auth | 3 | 2627 (2275..2931) | 11.0 | 19.4 | 28.6 | 51 | 2.5 / 2.6 / 0.7 / 1.8 |  |
+| read-top | 3 | 3717 (3559..4215) | 8.0 | 14.2 | 21.2 | 37 | 2.6 / 2.3 / 0.9 / 1.7 |  |
+| read-log | 3 | 3886 (3225..4410) | 7.6 | 13.6 | 20.8 | 42 | 2.6 / 2.3 / 1.0 / 1.7 |  |
+| read-log-auth | 3 | 3519 (3258..4083) | 8.1 | 15.6 | 26.6 | 65 | 2.6 / 2.0 / 0.9 / 1.9 |  |
+| read-rate200 | 3 | 200 (200..200) | 2.7 | 3.3 | 4.5 | 12 | 0.3 / 0.2 / 0.1 / 1.5 |  |
+| read-rate200-beside-hot | 3 | 199 (199..199) | 51.1 | 57.7 | 73.4 | 77 | 0.7 / 1.7 / 0.2 / 1.9 |  |
+| mixed-rate500 | 3 | 500 (500..500) | 2.6 | 3.9 | 6.8 | 23 | 0.6 / 0.5 / 0.2 / 1.7 |  |
+| mixed-max | 3 | 2743 (2521..3918) | 10.2 | 19.9 | 34.3 | 80 | 2.1 / 2.3 / 0.6 / 2.8 | already 3 |
+| connect-10000 | 3 | 2555 (2549..2943) | 23.2 | 36.2 | 57.7 | 80 | 2.4 / 1.5 / 1.7 / 1.9 |  |
+| nats-1-server-fanout-1000x20 | 3 | 20 (20..20) | 8.8 | 12.4 | 18.4 | 23 | 0.6 / 0.0 / 0.5 / 1.8 |  |
+| nats-1-server-fanout-1000x20: deliveries | 3 | 20000 (20000..20000) | 10.4 | 14.3 | 21.9 | 31 | 0.6 / 0.0 / 0.5 / 1.8 |  |
+| nats-across-fanout-100x50 | 3 | 50 (50..50) | 3.2 | 3.7 | 4.4 | 15 | 0.2 / 0.1 / 0.2 / 1.2 |  |
+| nats-across-fanout-100x50: deliveries | 3 | 5000 (5000..5000) | 4.6 | 5.4 | 7.5 | 19 | 0.2 / 0.1 / 0.2 / 1.2 |  |
+| nats-across-fanout-1000x20 | 3 | 20 (20..20) | 3.3 | 4.0 | 5.1 | 12 | 0.6 / 0.0 / 0.5 / 1.9 |  |
+| nats-across-fanout-1000x20: deliveries | 3 | 20000 (20000..20000) | 11.1 | 14.9 | 21.6 | 31 | 0.6 / 0.0 / 0.5 / 1.9 |  |
+| nats-2-servers-fanout-1000x100 | 3 | 100 (100..100) | 10.4 | 27.5 | 57.9 | 76 | 2.5 / 0.1 / 1.9 / 2.7 |  |
+| nats-2-servers-fanout-1000x100: deliveries | 3 | 99977 (99769..100171) | 16.4 | 39.6 | 72.4 | 166 | 2.5 / 0.1 / 1.9 / 2.7 |  |
+| nats-2-servers-send-ws-100 | 3 | 3850 (3132..5227) | 7.7 | 12.5 | 20.3 | 49 | 1.5 / 2.9 / 0.4 / 2.8 |  |
+| index-events_sender-there | 3 | 4594 (3570..5795) | 26.5 | 34.1 | 49.5 | 69 | 1.5 / 3.1 / 0.5 / 2.0 |  |
+| index-events_sender-dropped | 3 | 4615 (3869..5565) | 26.0 | 35.1 | 51.4 | 65 | 1.5 / 2.9 / 0.5 / 2.2 |  |
+
+| run | expected | undelivered | out of order | gaps seen | fills | filled | bye: slow | dropped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fanout-100x50 | 60000 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| fanout-1000x20 | 240000 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| fanout-1000x100 | 1200000 | 0 | 31547 | 30028 | 0 | 0 | 0 | 0 |
+| many-rooms | 7200 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| nats-1-server-fanout-1000x20 | 240000 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| nats-across-fanout-100x50 | 60000 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| nats-across-fanout-1000x20 | 240000 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| nats-2-servers-fanout-1000x100 | 1200000 | 0 | 144155 | 129065 | 0 | 0 | 0 | 0 |
+
+| run | opened | held | server RSS after | per socket | server CPU while held |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| connect-10000 | 10000 | 10000 | 539 MiB | 52.2 KiB | 0.00 |
+in /home/holiday/flux-wt/bench/bench/results/2026-12-25-5894acf

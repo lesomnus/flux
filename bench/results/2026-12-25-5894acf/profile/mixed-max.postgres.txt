@@ -1,0 +1,47 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |       wal_bytes        | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+------------------------+-----+--------------------------------------------------------------------------------------------
+ 24296 |    17325 |   0.713 |   13.9 | 51.0 |  59 | 0.66249588409614751399 |   0 | SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3), id::tex
+  3588 |     4420 |   1.232 |   33.2 |  1.0 |  25 |   961.5055741360089186 |  25 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, updated_at =
+ 25793 |     3182 |   0.123 |    8.9 |  1.0 |   4 | 0.36141588803163649052 |   0 | SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3
+  1497 |     1307 |   0.873 |   14.4 | 51.0 |  61 |    28.4943219772879092 |   0 | SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3), id::tex
+  3942 |      767 |   0.195 |    6.9 |  0.0 |   7 | 0.24048706240487062405 |   0 | SELECT target::text, key, id::text FROM events WHERE room_id = (SELECT id FROM rooms WHERE
+  1194 |      544 |   0.456 |   10.8 |  1.0 |  24 |   593.1030150753768844 |   0 | UPDATE events SET score = score + 1, reactions = reactions || jsonb_build_object($3::text,
+  1196 |      325 |   0.272 |    7.8 |  1.0 |   8 |     1.6822742474916388 |   0 | SELECT type, sender_id, target::text, thread::text, key, redacted, (SELECT count(*) FROM j
+   940 |      128 |   0.137 |    4.0 |  0.0 |   6 | 0.29361702127659574468 |   0 | SELECT seq FROM read_markers WHERE room_id = (SELECT id FROM rooms WHERE tenant = $1 AND b
+   940 |      128 |   0.136 |    5.4 |  1.0 |   4 | 0.00000000000000000000 |   0 | SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), cl
+(9 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 36214
+wal_fpi          | 28
+wal_bytes        | 4088361
+wal_buffers_full | 0
+wal_write        | 2234
+wal_sync         | 2234
+wal_write_time   | 210.511
+wal_sync_time    | 5185.235
+stats_reset      | 2026-12-25 03:40:49.294696+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+    463 ||SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+    112 LWLock|WALWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     96 ||SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 
+     82 || WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     64 Client|ClientRead|SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+     62 LWLock|WALWrite| UPDATE events SET score = score + 1, reactions = reactions 
+     61 IO|WalSync| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     35 IO|WalSync| UPDATE events SET score = score + 1, reactions = reactions 
+     31 || SELECT target::text, key, id::text FROM events WHERE room_i
+     25 Lock|transactionid| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     22 || UPDATE events SET score = score + 1, reactions = reactions 
+     14 Client|ClientRead| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     10 || SELECT type, sender_id, target::text, thread::text, key, re
+      8 Client|ClientRead| SELECT target::text, key, id::text FROM events WHERE room_i
+      6 Client|ClientRead|SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 
+      5 Lock|tuple| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      4 Client|ClientRead| UPDATE events SET score = score + 1, reactions = reactions 
+      3 ||SELECT seq FROM read_markers WHERE room_id = (SELECT id FROM
+      3 ||SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), 
+      3 LWLock|WALInsert| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by

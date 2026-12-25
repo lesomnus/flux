@@ -1,0 +1,68 @@
+time=2026-12-25T02:52:49.437Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:00:31.706Z level=INFO msg="shutting down"
+time=2026-12-25T03:00:31.785Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:01:47.864Z level=INFO msg="shutting down"
+time=2026-12-25T03:01:49.128Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:02:05.049Z level=INFO msg="shutting down"
+time=2026-12-25T03:02:05.049Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:02:05.089Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:02:05.212Z level=INFO msg=serving address=127.0.0.1:18492
+time=2026-12-25T03:03:49.028Z level=INFO msg="shutting down"
+time=2026-12-25T03:03:49.029Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:03:49.044Z level=INFO msg="shutting down"
+time=2026-12-25T03:03:49.045Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:03:49.181Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:05:02.145Z level=INFO msg="shutting down"
+time=2026-12-25T03:05:02.335Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:05:22.975Z level=INFO msg="shutting down"
+time=2026-12-25T03:05:23.044Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:12:05.508Z level=INFO msg="shutting down"
+time=2026-12-25T03:12:05.567Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:12:22.537Z level=INFO msg="shutting down"
+time=2026-12-25T03:12:22.584Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:12:38.499Z level=INFO msg="shutting down"
+time=2026-12-25T03:12:38.500Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:12:38.541Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:12:38.665Z level=INFO msg=serving address=127.0.0.1:18492
+time=2026-12-25T03:13:39.885Z level=INFO msg="shutting down"
+time=2026-12-25T03:13:39.886Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:13:39.899Z level=INFO msg="shutting down"
+time=2026-12-25T03:13:39.901Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:13:39.955Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:13:54.265Z level=INFO msg="shutting down"
+time=2026-12-25T03:13:54.311Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:14:08.714Z level=INFO msg="shutting down"
+time=2026-12-25T03:14:08.764Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:20:35.556Z level=INFO msg="shutting down"
+time=2026-12-25T03:20:35.656Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:20:55.102Z level=INFO msg="shutting down"
+time=2026-12-25T03:20:55.144Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:21:11.060Z level=INFO msg="shutting down"
+time=2026-12-25T03:21:11.060Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:21:11.101Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:21:11.227Z level=INFO msg=serving address=127.0.0.1:18492
+time=2026-12-25T03:22:36.712Z level=INFO msg="shutting down"
+time=2026-12-25T03:22:36.713Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:22:36.746Z level=INFO msg="shutting down"
+time=2026-12-25T03:22:36.747Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:22:36.849Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:23:05.297Z level=INFO msg="shutting down"
+time=2026-12-25T03:23:05.348Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:23:19.798Z level=INFO msg="shutting down"
+time=2026-12-25T03:23:19.864Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:41:00.685Z level=INFO msg="shutting down"
+time=2026-12-25T03:41:00.750Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:41:18.979Z level=INFO msg="shutting down"
+time=2026-12-25T03:41:19.022Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:41:35.694Z level=INFO msg="shutting down"
+time=2026-12-25T03:41:35.695Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:41:35.730Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:41:35.856Z level=INFO msg=serving address=127.0.0.1:18492
+time=2026-12-25T03:42:52.818Z level=INFO msg="shutting down"
+time=2026-12-25T03:42:52.819Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:42:52.837Z level=INFO msg="shutting down"
+time=2026-12-25T03:42:52.840Z level=WARN msg="NATS connection lost" error=<nil>
+time=2026-12-25T03:42:52.893Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:43:08.376Z level=INFO msg="shutting down"
+time=2026-12-25T03:43:08.438Z level=INFO msg=serving address=127.0.0.1:18491
+time=2026-12-25T03:43:24.111Z level=INFO msg="shutting down"
