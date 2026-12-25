@@ -7,3 +7,4 @@ boards:
     tenant: bench
     preset: comments
     public_read: true
+    limits: { participant: "off", room: "off" }

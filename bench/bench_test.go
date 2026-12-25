@@ -46,7 +46,7 @@ func TestHistBuckets(t *testing.T) {
 // A server that stops for a while must show in the latency of what was due then,
 // not only in that of the one call that was under way.
 func TestDriveCountsFromWhenItWasDue(t *testing.T) {
-	m, _ := newMachine(0, "")
+	m, _ := newMachine("", "")
 	l := load{workers: 1, rate: 200, duration: 500 * time.Millisecond}
 	sum, _, _ := l.drive(context.Background(), m, func(_ context.Context, _ int, i int64) (string, error) {
 		if i == 0 {

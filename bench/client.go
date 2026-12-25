@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -21,14 +22,19 @@ import (
 
 // Client speaks docs/protocol.md. It shares no code with the server on purpose.
 type Client struct {
-	base  string
+	bases []string // servers of one deployment, taken in turns
+	turn  atomic.Uint32
 	board string
 	http  *http.Client
 }
 
-func NewClient(base, board string) *Client {
+func NewClient(urls, board string) *Client {
+	var bases []string
+	for u := range strings.SplitSeq(urls, ",") {
+		bases = append(bases, strings.TrimRight(u, "/"))
+	}
 	return &Client{
-		base: strings.TrimRight(base, "/"), board: board,
+		bases: bases, board: board,
 		http: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
@@ -40,6 +46,13 @@ func NewClient(base, board string) *Client {
 			},
 		},
 	}
+}
+
+func (c *Client) base() string {
+	if len(c.bases) == 1 {
+		return c.bases[0]
+	}
+	return c.bases[int(c.turn.Add(1))%len(c.bases)]
 }
 
 // codeError is an answer of the server that is not a success, by the code of the
@@ -68,7 +81,7 @@ func (c *Client) call(ctx context.Context, method, path, token string, in any) (
 		}
 		body = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, c.base()+path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +184,7 @@ type Socket struct {
 }
 
 func (c *Client) Dial(ctx context.Context, token string) (*Socket, error) {
-	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(c.base, "http")+"/v1/ws",
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(c.base(), "http")+"/v1/ws",
 		&websocket.DialOptions{HTTPClient: c.http})
 	if err != nil {
 		return nil, err

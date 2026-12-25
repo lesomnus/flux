@@ -15,22 +15,29 @@
 #   OUT=            another directory for the results
 #   PG_ARGS=        more settings of PostgreSQL, e.g. "-c synchronous_commit=off"
 #   POOL=20         pool_max_conns of the server
-#   PG_PORT, PORT   55491 and 18491
+#   PG_PORT, PORT, NATS_PORT   55491, 18491 (and the one after it), 42491
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 src=$(cd "${SERVER_SRC:-$here/..}" && pwd)
 
 repeat=${REPEAT:-3} duration=${DURATION:-10s} pool=${POOL:-20}
-port=${PORT:-18491} pg_port=${PG_PORT:-55491} pg_name=flux-bench-pg-${PG_PORT:-55491}
-commit=$(git -C "$src" rev-parse --short HEAD)
+port=${PORT:-18491} pg_port=${PG_PORT:-55491} pg_name=flux-bench-pg-${PG_PORT:-55491} nats_port=${NATS_PORT:-42491}
+# The last commit that changed the server, not the bench.
+commit=$(git -C "$src" log -1 --format=%h -- msg cmd go.mod go.sum)
 out=${OUT:-$here/results/$(date -u +%Y-%m-%d)-$commit}
 words=("$@")
 
 tmp=$(mktemp -d)
-server_pid='' sampler='' created=''
+server_pids=() sampler='' created='' nats='' 
+stop_servers() {
+	local p
+	for p in "${server_pids[@]}"; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done
+	server_pids=()
+}
 cleanup() {
 	[ -z "$sampler" ] || kill "$sampler" 2>/dev/null || true
-	[ -z "$server_pid" ] || { kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; }
+	stop_servers
+	[ -z "$nats" ] || docker rm -fv "$nats" >/dev/null 2>&1 || true
 	[ -z "$created" ] || docker rm -fv "$created" >/dev/null 2>&1 || true
 	rm -rf "$tmp"
 }
@@ -64,28 +71,39 @@ for i in $(seq 120); do
 done
 sql -c 'CREATE EXTENSION pg_stat_statements'
 
-start_server() {
-	if [ -n "$server_pid" ]; then
-		kill "$server_pid"
-		wait "$server_pid" 2>/dev/null || true
+# servers COUNT BUS [DATABASE] replaces the servers that run. Rate limits are off, as
+# all of the load comes from one address.
+servers() {
+	local count=$1 bus=$2 database=${3:-flux} i n
+	stop_servers
+	urls=()
+	if [ "$bus" = nats ] && [ -z "$nats" ]; then
+		nats=$(docker run -d --network host nats:2-alpine -a 127.0.0.1 -p "$nats_port")
+		sleep 1
 	fi
-	FLUX_DATABASE_URL="postgres://flux:flux@127.0.0.1:$pg_port/flux?sslmode=disable&pool_max_conns=$pool" \
-		FLUX_DIRECTORY_FILE="$here/directory.yaml" \
-		FLUX_SESSION_SECRETS=bench:only-for-the-bench-0123456789abcdef \
-		FLUX_LISTEN="127.0.0.1:$port" \
-		"$tmp/flux" serve 2>>"$out/server.log" &
-	server_pid=$!
-	for i in $(seq 100); do
-		curl -fs "http://127.0.0.1:$port/healthz" >/dev/null && return
-		sleep 0.1
+	for ((n = 0; n < count; n++)); do
+		FLUX_DATABASE_URL="postgres://flux:flux@127.0.0.1:$pg_port/$database?sslmode=disable&pool_max_conns=$pool" \
+			FLUX_DIRECTORY_FILE="$here/directory.yaml" \
+			FLUX_SESSION_SECRETS=bench:only-for-the-bench-0123456789abcdef \
+			FLUX_RATE_SESSIONS=off FLUX_RATE_SOCKETS=off FLUX_RATE_TYPING=off \
+			FLUX_BUS=$bus FLUX_NATS_URL="nats://127.0.0.1:$nats_port" \
+			FLUX_LISTEN="127.0.0.1:$((port + n))" \
+			"$tmp/flux" serve 2>>"$out/server.log" &
+		server_pids+=($!)
+		urls+=("http://127.0.0.1:$((port + n))")
+		for ((i = 0; ; i++)); do
+			curl -fs "${urls[n]}/healthz" >/dev/null && break
+			[ "$i" -lt 100 ] || { echo "the server did not start; see $out/server.log" >&2; exit 1; }
+			sleep 0.1
+		done
 	done
-	echo "the server did not start; see $out/server.log" >&2
-	exit 1
+	url=$(IFS=,; echo "${urls[*]}")
+	pids=$(IFS=,; echo "${server_pids[*]}")
 }
 
 {
 	echo "date: $(date -u +%FT%TZ)"
-	echo "server: $(git -C "$src" log -1 --format='%h %s') $(git -C "$src" diff --quiet HEAD -- msg cmd go.mod || echo '(with uncommitted changes)')"
+	echo "server: $(git -C "$src" log -1 --format='%h %s' -- msg cmd go.mod go.sum) $(git -C "$src" diff --quiet HEAD -- msg cmd go.mod || echo '(with uncommitted changes)')"
 	echo "machine: $(nproc) x $(lscpu | sed -n 's/^Model name: *//p' | head -1), $(uname -srm), $(free -g | awk '/^Mem/{print $2}') GiB"
 	echo "go: $(cd "$here" && go version)"
 	echo "load before: $(cut -d' ' -f1-3 /proc/loadavg)"
@@ -107,27 +125,29 @@ wait_quiet() {
 	done
 }
 
+wanted() {
+	[ ${#words[@]} -gt 0 ] || return 0
+	local w
+	for w in "${words[@]}"; do [[ $1 != *"$w"* ]] || return 0; done
+	return 1
+}
+
 # run LABEL SCENARIO FLAGS...
 run() {
 	local label=$1 scenario=$2
 	shift 2
-	if [ ${#words[@]} -gt 0 ]; then
-		local w hit=''
-		for w in "${words[@]}"; do [[ $label == *"$w"* ]] && hit=1; done
-		[ -n "$hit" ] || return 0
-	fi
-	if [ "$scenario" = connect ]; then start_server; fi # its memory is what is measured
+	seq_no=$((seq_no + 1))
+	wanted "$label" || return 0
 	local dir=$out
 	if [ "$pass" = profile ]; then
 		dir=$out/profile
 		mkdir -p "$dir"
 	fi
 	local order
-	seq_no=$((seq_no + 1))
 	order=$(printf '%02d' "$seq_no")
 	wait_quiet
-	local cmd=("$tmp/fluxbench" "$scenario" -url "http://127.0.0.1:$port" -label "$label" -duration "$duration"
-		-server-pid "$server_pid" -pg-container "$created" -out "$dir/$order-$label-$pass.json" "$@")
+	local cmd=("$tmp/fluxbench" "$scenario" -url "$url" -label "$label" -duration "$duration"
+		-server-pid "$pids" -pg-container "$created" -out "$dir/$order-$label-$pass.json" "$@")
 	if [ "$pass" = profile ]; then
 		rm -f "$tmp/mark"
 		"${cmd[@]}" -mark "$tmp/mark" 2>"$tmp/line" &
@@ -139,7 +159,7 @@ run() {
 			docker exec -i -e PGAPPNAME=sampler "$created" psql -h 127.0.0.1 -p "$pg_port" -U flux -d flux -qAt >"$tmp/waits" 2>/dev/null &
 		sampler=$!
 		if [ -n "${PERF:-}" ]; then
-			"$PERF" record -q -g -F 499 -e cpu-clock:u -p "$server_pid" -o "$tmp/perf.data" -- sleep 600 2>/dev/null &
+			"$PERF" record -q -g -F 499 -e cpu-clock:u -p "$pids" -o "$tmp/perf.data" -- sleep 600 2>/dev/null &
 			perf=$!
 		fi
 		wait "$bench" || echo "$label failed" >&2
@@ -176,6 +196,7 @@ run() {
 
 suite() {
 	seq_no=0
+	servers 1 local
 	run session session -concurrency 32
 	run send-http-hot send-http -rooms 1 -concurrency 32
 	run send-http-100 send-http -rooms 100 -concurrency 32
@@ -197,10 +218,31 @@ suite() {
 	run read-rate200-beside-hot read -view messages -concurrency 64 -rate 200 -hot-senders 64
 	run mixed-rate500 mixed -concurrency 64 -rate 500
 	run mixed-max mixed -concurrency 32
+	servers 1 local # its memory is what is measured
 	run connect-10000 connect -connections 10000 -subs 3 -rooms 1000
+
+	# What the bus costs, and two servers instead of one.
+	if wanted nats; then
+		servers 1 nats
+		run nats-1-server-fanout-1000x20 fanout -subscribers 1000 -senders 5 -rate 20
+		servers 2 nats
+		run nats-across-fanout-100x50 fanout -subscribers 100 -senders 5 -rate 50 -url "${urls[1]}" -send-url "${urls[0]}"
+		run nats-across-fanout-1000x20 fanout -subscribers 1000 -senders 5 -rate 20 -url "${urls[1]}" -send-url "${urls[0]}"
+		run nats-2-servers-fanout-1000x100 fanout -subscribers 1000 -senders 20 -rate 100
+		run nats-2-servers-send-ws-100 send-ws -rooms 100 -concurrency 32
+	fi
+
+	# What the index events_sender costs a send. Each in a database of its own.
+	if wanted index; then
+		servers 1 local flux_with
+		run index-events_sender-there send-ws -rooms 100 -concurrency 128
+		servers 1 local flux_without
+		sql -d flux_without -c 'DROP INDEX IF EXISTS events_sender'
+		run index-events_sender-dropped send-ws -rooms 100 -concurrency 128
+	fi
 }
 
-start_server
+sql -c 'CREATE DATABASE flux_with' -c 'CREATE DATABASE flux_without'
 for pass in $(seq "$repeat"); do
 	echo "== pass $pass of $repeat"
 	suite

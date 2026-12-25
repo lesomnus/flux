@@ -12,9 +12,9 @@ import (
 // machine reads what the processes of the bench used. Every reading is optional: a
 // remote server leaves the fields out.
 type machine struct {
-	serverPID int
-	pgCgroup  string
-	mark      string // a file to make at the first reading, when measuring starts
+	servers  []string // process ids
+	pgCgroup string
+	mark     string // a file to make at the first reading, when measuring starts
 }
 
 type usage struct {
@@ -26,8 +26,11 @@ type usage struct {
 
 const ticks = 100 // USER_HZ, the same on every Linux that Go runs on
 
-func newMachine(pid int, pgContainer string) (*machine, error) {
-	m := &machine{serverPID: pid}
+func newMachine(pids, pgContainer string) (*machine, error) {
+	m := &machine{}
+	if pids != "" {
+		m.servers = strings.Split(pids, ",")
+	}
 	if pgContainer != "" {
 		found, _ := filepath.Glob("/sys/fs/cgroup/system.slice/docker-" + pgContainer + "*.scope/cpu.stat")
 		if len(found) != 1 {
@@ -57,8 +60,9 @@ func (m *machine) read() usage {
 	}
 	u := usage{at: time.Now()}
 	u.client, _, u.hasSelf = procCPU("self")
-	if m.serverPID > 0 {
-		u.server, u.serverSys, u.hasServer = procCPU(strconv.Itoa(m.serverPID))
+	for _, pid := range m.servers {
+		all, sys, ok := procCPU(pid)
+		u.server, u.serverSys, u.hasServer = u.server+all, u.serverSys+sys, ok
 	}
 	if raw, err := os.ReadFile(m.pgCgroup); m.pgCgroup != "" && err == nil {
 		var usec float64
@@ -114,16 +118,17 @@ func between(a, b usage) *CPU {
 
 func round(v float64) float64 { return float64(int64(v*100+.5)) / 100 }
 
-func (m *machine) serverRSS() int64 {
-	if m.serverPID == 0 {
-		return 0
+// serverRSS is the resident memory of the servers, 0 when it is not known.
+func (m *machine) serverRSS() (sum int64) {
+	for _, pid := range m.servers {
+		raw, err := os.ReadFile("/proc/" + pid + "/status")
+		if err != nil {
+			return 0
+		}
+		_, rest, _ := strings.Cut(string(raw), "VmRSS:")
+		var kb int64
+		fmt.Sscanf(rest, "%d", &kb)
+		sum += kb << 10
 	}
-	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", m.serverPID))
-	if err != nil {
-		return 0
-	}
-	_, rest, _ := strings.Cut(string(raw), "VmRSS:")
-	var kb int64
-	fmt.Sscanf(rest, "%d", &kb)
-	return kb << 10
+	return sum
 }

@@ -33,12 +33,13 @@ type options struct {
 	limit, prefill                 int
 	auth                           bool
 	connections                    int
-	serverPID                      int
+	serverPID, sendURL             string
 	pg, mark                       string
 	hotSenders                     int
 
-	client  *Client
-	machine *machine
+	client       *Client
+	senderClient *Client // of fanout and many-rooms
+	machine      *machine
 }
 
 func (o *options) load() load {
@@ -118,7 +119,8 @@ func runScenario(ctx context.Context, name string, s scenario, args []string) er
 		s.defaults(o)
 	}
 	fs := flag.NewFlagSet("fluxbench "+name, flag.ExitOnError)
-	fs.StringVar(&o.url, "url", "http://127.0.0.1:8080", "the server")
+	fs.StringVar(&o.url, "url", "http://127.0.0.1:8080", "the server; several of one deployment, with commas between, are used in turns")
+	fs.StringVar(&o.sendURL, "send-url", "", "fanout, many-rooms: the server of the senders, when it is not that of the subscribers")
 	fs.StringVar(&o.board, "board", "demo", "a board that anyone may write to; public reads need its public_read")
 	fs.StringVar(&o.prefix, "prefix", "bench-"+uuid7(), "names the rooms; a new one each run when left out")
 	fs.StringVar(&o.out, "out", "", "file for the JSON result; standard output when empty")
@@ -139,7 +141,7 @@ func runScenario(ctx context.Context, name string, s scenario, args []string) er
 	fs.IntVar(&o.prefill, "prefill", o.prefill, "read, mixed: messages in each room beforehand")
 	fs.BoolVar(&o.auth, "auth", false, "read: with a session")
 	fs.IntVar(&o.connections, "connections", o.connections, "connect: how many")
-	fs.IntVar(&o.serverPID, "server-pid", 0, "the server's process on this machine, to read its CPU and memory")
+	fs.StringVar(&o.serverPID, "server-pid", "", "the processes of the servers on this machine, with commas between, to read their CPU and memory")
 	fs.StringVar(&o.pg, "pg-container", "", "id of PostgreSQL's container on this machine, to read its CPU")
 	fs.StringVar(&o.mark, "mark", "", "a file to make when the warm-up is over, for a profiler to start at")
 	fs.IntVar(&o.hotSenders, "hot-senders", 0, "read: sockets that meanwhile send to one other room as fast as they can")
@@ -152,6 +154,10 @@ func runScenario(ctx context.Context, name string, s scenario, args []string) er
 	}
 
 	o.client = NewClient(o.url, o.board)
+	o.senderClient = o.client
+	if o.sendURL != "" {
+		o.senderClient = NewClient(o.sendURL, o.board)
+	}
 	if name == "connect" {
 		o.client.spread()
 	}
@@ -255,7 +261,7 @@ func line(r *Result) string {
 // spread uses several source addresses towards a loopback server, since one has
 // only some 28,000 ports.
 func (c *Client) spread() {
-	u, err := url.Parse(c.base)
+	u, err := url.Parse(c.bases[0])
 	if err != nil || !net.ParseIP(u.Hostname()).IsLoopback() || net.ParseIP(u.Hostname()).To4() == nil {
 		return
 	}

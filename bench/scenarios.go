@@ -142,7 +142,7 @@ func runDelivery(ctx context.Context, o *options, r *Result) error {
 	}
 	o.subs = min(o.subs, o.rooms)
 	d := &delivery{
-		c: o.client, rooms: roomNames(o), subs: o.subscribers, per: o.subs, sender: o.senders,
+		c: o.client, send: o.senderClient, rooms: roomNames(o), subs: o.subscribers, per: o.subs, sender: o.senders,
 		load: o.load(), body: body(o.payload), gapWait: o.gapWait,
 	}
 	return d.run(ctx, o.machine, r)

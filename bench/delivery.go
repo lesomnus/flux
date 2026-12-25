@@ -15,7 +15,8 @@ import (
 // receiver can tell how long it took. Both ends are in this process and share its
 // clock.
 type delivery struct {
-	c      *Client
+	c      *Client // of the subscribers
+	send   *Client
 	rooms  []string
 	subs   int // subscribing sockets
 	per    int // rooms of each
@@ -143,10 +144,15 @@ func (s *subscriber) read() {
 				head, _ := scanInt(raw, `"head_seq":`)
 				s.mu.Lock()
 				f := s.rooms[room]
-				f.base, f.next = head, head+1
+				first := f.base < 0 // a later one says that something may have been missed
+				if first {
+					f.base, f.next = head, head+1
+				}
 				s.mu.Unlock()
-				if left--; left == 0 {
-					close(s.ready)
+				if first {
+					if left--; left == 0 {
+						close(s.ready)
+					}
 				}
 			case "bye":
 				if code, _ := scanString(raw, `"code":"`); code == "slow" {
@@ -308,7 +314,7 @@ func (d *delivery) run(ctx context.Context, m *machine, r *Result) error {
 		socks   = make([]*Socket, d.sender)
 	)
 	for i := range socks {
-		if socks[i], err = d.c.Dial(ctx, tokens[i]); err != nil {
+		if socks[i], err = d.send.Dial(ctx, tokens[i]); err != nil {
 			return err
 		}
 		defer socks[i].Close()
