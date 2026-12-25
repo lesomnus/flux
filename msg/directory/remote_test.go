@@ -663,3 +663,35 @@ func TestMadeUpPassesDoNotHoldUpBoards(t *testing.T) {
 	close(c.hang)
 	wg.Wait()
 }
+
+// A control plane that does not know of it yet says nothing, which is plain text.
+func TestRemoteContent(t *testing.T) {
+	c := serveControl(t)
+	b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (Content{Format: FormatPlain, PreviewImages: ImagesLinked, Polls: PollsOff, Vote: AccessUsers}); !reflect.DeepEqual(b.Content, want) {
+		t.Errorf("%+v", b.Content)
+	}
+	c = serveControl(t)
+	c.board["content"] = obj{"format": "markdown", "images": true, "previews": 2, "previewImages": "proxy", "polls": "users", "vote": "anyone", "reactions": []string{":*:"}}
+	if b, err = c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil {
+		t.Fatal(err)
+	}
+	want := Content{Format: FormatMarkdown, Images: true, Previews: 2, PreviewImages: ImagesProxied, Polls: AccessUsers, Vote: AccessAnyone, Reactions: []string{":*:"}}
+	if !reflect.DeepEqual(b.Content, want) {
+		t.Errorf("%+v", b.Content)
+	}
+}
+
+func TestContentSettings(t *testing.T) {
+	for _, c := range []Content{
+		{Format: "html"}, {Previews: 6}, {Previews: -1}, {PreviewImages: "x"}, {Polls: "x"}, {Vote: "off"},
+		{Reactions: []string{""}}, {Reactions: []string{strings.Repeat("x", 65)}}, {Reactions: make([]string, 101)},
+	} {
+		if err := c.normalize(); err == nil {
+			t.Errorf("%+v", c)
+		}
+	}
+}

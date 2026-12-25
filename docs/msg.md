@@ -67,6 +67,8 @@ variable, since flags show in the process list.
 | `FLUX_PUSH_HOSTS` | `-push-hosts` | those of Chrome, Edge, Firefox and Safari | `push.example.com,*.example.net`: the push services that browsers may register, in place of the usual. `*` is any |
 | `FLUX_PUSH_PRIVATE` | `-push-private` | `false` | let push messages go to `http` and to private addresses. For development only |
 | `FLUX_FILES`, `FLUX_FILES_...` | `-files` | none | where files of messages are kept, see [files.md](files.md) |
+| `FLUX_PREVIEWS` | `-previews` | `true` | look at the pages that messages link to, for boards that want it, see [content.md](content.md#previews) |
+| `FLUX_PREVIEWS_URL` | `-previews-url` | that of files | where browsers reach flux for the images of previews, for boards that have them come through flux. Without either there are none |
 | `FLUX_LOG_LEVEL` | `-log-level` | `info` | `debug` logs every request |
 | `FLUX_LOG_FORMAT` | `-log-format` | `text` | or `json` |
 
@@ -171,6 +173,14 @@ boards:
       max_count: 10          # in one message
       types: ["image/*", "audio/*", "video/*", "application/pdf", "text/plain"]
       upload: users          # writers, or anyone: who, of those who may write
+    content:                 # content.md says what comes of these
+      format: plain          # or markdown: what clients take bodies for
+      images: false          # markdown shows images by their URL
+      previews: 0            # links of a message that are looked at, 5 at most
+      preview_images: link   # proxy, or none
+      polls: "off"           # anyone, users or writers: who may make one, of those who may write
+      vote: users            # writers, or anyone: who, of those who may react
+      reactions: []          # ["👍", ":*:"]: nothing else; empty is any
     notifications:           # notifications.md says what comes of these
       level: all             # off, mentions or all: for who did not choose
       auto_follow: false     # whoever writes in a room follows it
@@ -297,6 +307,12 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_held_decided_total{result}` | `approved`, `rejected`, `withdrawn` by the sender, and `restored` after being hidden |
 | `flux_filter_hits_total{action}` | sends that a blocklist had a say in: `reject`, `hold`, `mask`; one for each send, the strongest |
 | `flux_reports_total` | reports made |
+| `flux_polls_total{what}` | `created`, `voted`, `closed` by somebody |
+| `flux_system_messages_total` | messages that backends of sites posted |
+| `flux_preview_pages_total{result}` | links looked at: `found`, `nothing`, `failed`, `remembered`, `blocked` by the words of the board, `delayed` for the sake of the host |
+| `flux_preview_backlog`, `flux_preview_dropped_total` | messages whose links wait, in the whole deployment; and those that found no room there |
+| `flux_preview_images_total{result}` | images through flux: `shown`, `failed`, `busy`, `refused` for a bad signature |
+| `flux_sweep_expired_total` | messages redacted since their own time was over |
 | `flux_files_removed_total{result}` | files removed from their store: `removed`, or `failed`, to be tried again |
 | `flux_files_backlog` | files whose bytes are due to be removed, in the whole deployment. Every server says the same |
 | `flux_search_backlog_boards` | boards whose search index is not filled in or erased yet, in the whole deployment |
@@ -437,6 +453,7 @@ or to erase, and one of them does it.
 | `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go |
 | `msg/push` | tells participants of what they miss: `push.go` from a stored event to a push message or a webhook, `webpush.go` the encryption and the signature. What is due, and for whom, is `msg/store/notify.go`; `pushtest` is a push service for tests, which reads what it gets |
 | `msg/files` | the bytes of files: `s3.go` signs URLs for a bucket, `dir.go` is a directory, `clean.go` removes what is over. What is known of a file is in `msg/store/files.go` |
+| `msg/preview` | looks at the pages that messages link to: `fetch.go` is what it may ask, `page.go` what it reads there and `image.go` the images that go through flux. What waits is in the table `preview_jobs` |
 | `msg/metrics` | counters and histograms, and the text that Prometheus reads |
 | `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
 | `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, `people.go` the sockets of a participant and mentions, `admin_data.go` exports, erasures and purges, and `moderation.go` what is looked at before a send is stored |

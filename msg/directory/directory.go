@@ -104,6 +104,7 @@ type Board struct {
 	Moderation    Moderation
 	Files         Files
 	Notifications Notifications
+	Content       Content
 	// Restricted is why nothing may be written for now, or empty. Reading, taking
 	// back and all that staff do go on.
 	Restricted string
@@ -253,6 +254,9 @@ func (b *Board) Normalize() error {
 		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
 	if err := b.Files.normalize(); err != nil {
+		return fmt.Errorf("board %q: %w", b.ID, err)
+	}
+	if err := b.Content.normalize(); err != nil {
 		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
 	if err := b.Notifications.normalize(); err != nil {

@@ -22,6 +22,8 @@ type serverMetrics struct {
 	decided  *metrics.Counter
 	reports  *metrics.Counter
 	filtered *metrics.Counter
+	posted   *metrics.Counter
+	polls    *metrics.Counter
 	hub      hubMetrics
 
 	searches   *metrics.Counter
@@ -48,6 +50,8 @@ func newServerMetrics(r *metrics.Registry) *serverMetrics {
 		filtered:   r.Counter("flux_filter_hits_total", "Sends that the blocklist of a board changed the fate of, by action.", "action"),
 		searches:   r.Counter("flux_searches_total", "Searches made: found, nothing, left when the client did not wait, or the code of the refusal.", "result"),
 		searchTime: r.Histogram("flux_search_seconds", "Time to search, of those that were not refused outright.", metrics.Latencies),
+		posted:     r.Counter("flux_system_messages_total", "Messages that backends of sites posted over the administration API."),
+		polls:      r.Counter("flux_polls_total", "What was sent about polls: created, voted or closed.", "what"),
 		hub: hubMetrics{
 			published: r.Counter("flux_bus_publishes_total", "Payloads handed to the bus, by kind.", "kind"),
 			failed:    r.Counter("flux_bus_publish_failures_total", "Payloads that other servers may not have heard."),

@@ -21,6 +21,9 @@ const (
 	// KindStaff is the sender of what staff do over the administration API. It is
 	// not a participant.
 	KindStaff Kind = "staff"
+	// KindSystem is the sender of what the site's backend says over the administration
+	// API, under a name of its own choosing. It is not a participant either.
+	KindSystem Kind = "system"
 )
 
 const (
@@ -89,9 +92,8 @@ func visible(r rune) bool {
 	return unicode.IsGraphic(r) && !unicode.IsSpace(r) && !unicode.Is(unicode.Mn, r)
 }
 
-// displayName cleans a name up, or makes one from the participant's id. The made
-// one has no words in it, so it reads the same in every language.
-func displayName(name string, kind Kind, id string) string {
+// CleanName is a name as others may see it, empty when there is nothing to see in it.
+func CleanName(name string) string {
 	name = strings.Map(func(r rune) rune {
 		// Those that turn the direction would do so to what a page has after the name.
 		if unicode.IsControl(r) || r == unicode.ReplacementChar || unicode.Is(unicode.Bidi_Control, r) ||
@@ -107,7 +109,13 @@ func displayName(name string, kind Kind, id string) string {
 	if rs := []rune(name); len(rs) > maxName {
 		name = strings.TrimSpace(string(rs[:maxName]))
 	}
-	if name != "" {
+	return name
+}
+
+// displayName cleans a name up, or makes one from the participant's id. The made
+// one has no words in it, so it reads the same in every language.
+func displayName(name string, kind Kind, id string) string {
+	if name = CleanName(name); name != "" {
 		return name
 	}
 	sum := sha256.Sum256([]byte(id))
