@@ -67,6 +67,8 @@ and reopen rooms.
 ![Waiting messages](console/held.png)
 ![Reports](console/reports.png)
 ![Analytics](console/analytics.png)
+![Import](console/import.png)
+![A poll, and a message of the site](console/poll.png)
 ![Usage](console/usage.png)
 ![Plan and usage](console/billing.png)
 
