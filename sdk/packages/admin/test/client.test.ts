@@ -40,7 +40,7 @@ async function all<T>(lines: AsyncIterable<T>): Promise<T[]> {
 
 describe('calls', () => {
 	it('go where the protocol says', async () => {
-		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [] }]);
+		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [], emoji: [] }]);
 		const t = admin.tenant('acme');
 		const b = admin.board('blog');
 		const r = b.room('한글/방 ?');
@@ -81,6 +81,16 @@ describe('calls', () => {
 			[() => r.dismiss('e1'), `POST ${at}/events/e1/dismiss`, {}],
 			[() => r.pin('e1'), `POST ${at}/events/e1/pin`],
 			[() => r.unpin({ id: 'e1' }), `POST ${at}/events/e1/unpin`],
+			[() => r.closePoll('e1'), `POST ${at}/events/e1/close_poll`],
+			[() => r.removePreviews({ id: 'e1' }), `POST ${at}/events/e1/remove_previews`],
+			[
+				() => r.post({ id: 'i', body: 'b', replyTo: 'e1', expiresIn: 60, poll: { options: ['a', 'b'], closesIn: 9 }, as: { id: 'bot' } }),
+				`POST ${at}/messages`,
+				{ id: 'i', body: 'b', reply_to: 'e1', expires_in: 60, poll: { options: ['a', 'b'], closes_in: 9 }, as: { id: 'bot' } },
+			],
+			[() => t.emoji(), `GET ${T}/emoji`],
+			[() => b.emoji(), 'GET /boards/blog/emoji'],
+			[() => b.deleteEmoji('party'), 'DELETE /boards/blog/emoji/party'],
 			[() => t.participantEvents({ user: 'a/b' }).page(), `GET ${T}/participants/user%3Aa%2Fb/events`],
 			[() => t.search({ q: 'a b', board: 'b', user: '4' }).page(), `GET ${T}/search?q=a+b&board=b&user=4`],
 			[() => b.filters(), 'GET /boards/blog/filters'],
@@ -114,7 +124,7 @@ describe('calls', () => {
 		const event = { id: 'e', edited_seq: 3, body: null, content: { my_key: 1 }, reactions: { a_b: 1 } };
 		const { admin } = client([{ events: [{ board: 'b', room: 'r', event }] }]);
 		const [placed] = await admin.tenant('t').participantEvents('p_a').take(1);
-		expect(placed!.event).toEqual({ id: 'e', editedSeq: 3, held: false, files: [], body: null, content: { my_key: 1 }, reactions: { a_b: 1 } });
+		expect(placed!.event).toEqual({ id: 'e', editedSeq: 3, held: false, files: [], poll: null, previews: [], silent: false, expiresAt: null, body: null, content: { my_key: 1 }, reactions: { a_b: 1 } });
 	});
 
 	it('ask for the credential each time', async () => {

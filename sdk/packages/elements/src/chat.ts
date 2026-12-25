@@ -92,7 +92,7 @@ export class FluxChat extends RoomElement {
 			this.#line = 0;
 			this.bell.wrote();
 		} else if (event.body) {
-			this.arrived(`${this.nameOf(event.sender)}: ${event.body}`, 'arrived');
+			this.arrived(`${this.called(event.sender)}: ${this.plain(event.body)}`, 'arrived');
 		}
 	}
 
@@ -105,13 +105,14 @@ export class FluxChat extends RoomElement {
 			compact: true,
 			enter: true,
 			people: () => this.people(),
+			polls: true,
 			typing: (on) => this.inRoom?.setTyping(on),
 			above: () =>
 				this.#replyTo &&
 				h(
 					'div',
 					{ class: 'answer' },
-					h('span', { class: 'quote', dir: 'auto' }, `${this.t('replyingTo', { name: this.nameOf(this.#replyTo.sender) })}: ${this.#replyTo.body}`),
+					h('span', { class: 'quote', dir: 'auto' }, `${this.t('replyingTo', { name: this.called(this.#replyTo.sender) })}: ${this.#gist(this.#replyTo)}`),
 					h('button', { type: 'button', 'aria-label': this.t('cancel'), onclick: () => this.#answer(null) }, '✕'),
 				),
 			submit: (draft) => {
@@ -336,7 +337,7 @@ export class FluxChat extends RoomElement {
 						h(
 							'li',
 							{ key: m.id },
-							h('button', { type: 'button', class: 'quote', dir: 'auto', onclick: () => void this.#jump(m.id) }, `${this.nameOf(m.sender)}: ${this.#gist(m)}`),
+							h('button', { type: 'button', class: 'quote', dir: 'auto', onclick: () => void this.#jump(m.id) }, `${this.called(m.sender)}: ${this.#gist(m)}`),
 							this.state.canPin && this.button('unpin', () => this.act(this.inRoom?.unpin(m))),
 						),
 					),
@@ -346,7 +347,7 @@ export class FluxChat extends RoomElement {
 	}
 
 	#gist(m: { body: string | null; files: Message['files'] }): string {
-		return m.body || m.files.map((f) => f.name).join(', ');
+		return (m.body && this.plain(m.body)) || m.files.map((f) => f.name).join(', ');
 	}
 
 	#stage(): VNode {
@@ -371,7 +372,7 @@ export class FluxChat extends RoomElement {
 			const isNew = m === fresh;
 			if (isNew) rows.push(h('li', { key: 'new', class: 'rule new', part: 'divider' }, this.t('newMessages')));
 			const block =
-				!newDay && !isNew && last!.sender?.id === m.sender?.id && !m.replyTo && Date.parse(m.ts) - Date.parse(last!.ts) < BLOCK_MS;
+				!newDay && !isNew && last!.sender?.id === m.sender?.id && last!.sender?.name === m.sender?.name && !m.replyTo && Date.parse(m.ts) - Date.parse(last!.ts) < BLOCK_MS;
 			rows.push(this.#row(m, block, m.replyTo ? find(m.replyTo) : undefined));
 			last = m;
 		}
@@ -422,7 +423,7 @@ export class FluxChat extends RoomElement {
 		const me = this.session.participant;
 		const special = this.opened === m.id || this.editing?.id === m.id;
 		const deps = [
-			m, block, answers, canWrite, canReact, canPin, pins, me, this.version, this.#flash === m.id, this.language,
+			m, block, answers, canWrite, canReact, canPin, pins, me, this.version, this.state.content, this.state.canVote, this.#flash === m.id, this.language,
 			this.strings, this.getAttribute('reactions'),
 		];
 		const kept = this.#rows.get(m.id);
@@ -454,9 +455,9 @@ export class FluxChat extends RoomElement {
 			h(
 				'div',
 				{ class: 'text' },
-				block ? h('span', { class: 'sr' }, `${this.nameOf(m.sender)}:`) : this.head(m, this.when(m.ts, { timeStyle: 'short' })),
+				block ? h('span', { class: 'sr' }, `${this.called(m.sender)}:`) : this.head(m, this.when(m.ts, { timeStyle: 'short' })),
 				named && h('span', { key: 'named', class: 'sr' }, this.t('mentionsYou')),
-				answers !== undefined && h('p', { key: 'answers', class: 'quote', dir: 'auto' }, answers ? `${this.nameOf(answers.sender)}: ${this.#gist(answers)}` : '…'),
+				answers !== undefined && h('p', { key: 'answers', class: 'quote', dir: 'auto' }, answers ? `${this.called(answers.sender)}: ${this.#gist(answers)}` : '…'),
 				this.body(m),
 				block && m.edited && !m.redacted && h('span', { key: 'edited', class: 'muted small' }, `(${this.t('edited')})`),
 				(chips.length > 0 || open) && h('div', { key: 'acts', id: `acts-${m.id}`, class: 'acts' }, chips, open && this.actions(m, () => this.#answer(m))),
@@ -547,7 +548,7 @@ export class FluxChat extends RoomElement {
 			h(
 				'button',
 				{ type: 'button', onclick: () => void this.#jump(e.id) },
-				h('span', { class: 'who' }, this.nameOf(e.sender)),
+				h('span', { class: 'who' }, this.called(e.sender)),
 				' ',
 				h('time', { datetime: e.ts }, this.when(e.ts, { dateStyle: 'medium', timeStyle: 'short' })),
 				h(

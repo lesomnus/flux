@@ -354,7 +354,7 @@ export abstract class FluxElement extends Base {
 	}
 
 	/** @internal */
-	many(one: 'commentsOne' | 'repliesOne' | 'newCommentsOne' | 'newRepliesOne', other: 'comments' | 'replies' | 'newComments' | 'newReplies', n: number): string {
+	many(one: 'commentsOne' | 'repliesOne' | 'newCommentsOne' | 'newRepliesOne' | 'votersOne', other: 'comments' | 'replies' | 'newComments' | 'newReplies' | 'voters', n: number): string {
 		return n === 1 ? this.t(one) : this.t(other, { n: this.number(n) });
 	}
 

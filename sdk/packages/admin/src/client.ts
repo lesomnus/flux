@@ -2,6 +2,7 @@ import { FluxAdminError } from './errors.ts';
 import { Http, type Query, segment } from './http.ts';
 import { type Page, Pages, type SearchPage } from './pages.ts';
 import type {
+	AdminEmoji,
 	AdminEvent,
 	AdminParticipant,
 	AdminRoom,
@@ -33,6 +34,7 @@ import type {
 	PlacedEvent,
 	ProgressOptions,
 	Purged,
+	PostInput,
 	ReportedEvent,
 	ReportsQuery,
 	RoomPatch,
@@ -91,6 +93,10 @@ const eventOf = (e: AdminEvent): AdminEvent => ({
 	content: e.content ?? null,
 	held: e.held ?? false,
 	files: e.files ?? [],
+	poll: e.poll ?? null,
+	previews: e.previews ?? [],
+	silent: e.silent ?? false,
+	expiresAt: e.expiresAt ?? null,
 	reactions: e.reactions ?? {},
 });
 const placed = <T extends PlacedEvent>(p: T): T => ({ ...p, event: eventOf(p.event) });
@@ -355,6 +361,23 @@ export class TenantAdmin {
 		return list(this.#http, 'reports', `${this.#path}/reports`, query, placed);
 	}
 
+	/** The emoji of all boards of the tenant, by name. */
+	async emoji({ signal }: CallOptions = {}): Promise<AdminEmoji[]> {
+		return (await this.#http.call<{ emoji: AdminEmoji[] }>({ path: `${this.#path}/emoji`, signal })).emoji;
+	}
+
+	/**
+	 * Adds an emoji, or gives the one of the name another image: a PNG, JPEG, GIF or WebP of
+	 * 256 KiB and 1024 pixels a side at most. `name` is 2 to 32 of `a-z`, `0-9` and `_`.
+	 */
+	setEmoji(name: string, image: Blob | Uint8Array<ArrayBuffer>, { signal }: CallOptions = {}): Promise<AdminEmoji> {
+		return this.#http.call({ method: 'PUT', path: `${this.#path}/emoji/${segment(name)}`, file: image, signal });
+	}
+
+	async deleteEmoji(name: string, { signal }: CallOptions = {}): Promise<void> {
+		await this.#http.call({ method: 'DELETE', path: `${this.#path}/emoji/${segment(name)}`, signal });
+	}
+
 	/** Role `admin`. All of the tenant's webhooks. */
 	async webhooks({ signal }: CallOptions = {}): Promise<Webhook[]> {
 		return (await this.#http.call<{ webhooks: Webhook[] }>({ path: `${this.#path}/webhooks`, signal })).webhooks;
@@ -438,6 +461,23 @@ export class BoardAdmin {
 	async deleteFilter(filter: number | Filter, { signal }: CallOptions = {}): Promise<void> {
 		const id = typeof filter === 'number' ? filter : filter.id;
 		await this.#http.call({ method: 'DELETE', path: `${this.#path}/filters/${segment(id)}`, signal });
+	}
+
+	/** The emoji of the board, with those of its tenant, by name. */
+	async emoji({ signal }: CallOptions = {}): Promise<AdminEmoji[]> {
+		return (await this.#http.call<{ emoji: AdminEmoji[] }>({ path: `${this.#path}/emoji`, signal })).emoji;
+	}
+
+	/**
+	 * Adds an emoji, or gives the one of the name another image: a PNG, JPEG, GIF or WebP of
+	 * 256 KiB and 1024 pixels a side at most. `name` is 2 to 32 of `a-z`, `0-9` and `_`.
+	 */
+	setEmoji(name: string, image: Blob | Uint8Array<ArrayBuffer>, { signal }: CallOptions = {}): Promise<AdminEmoji> {
+		return this.#http.call({ method: 'PUT', path: `${this.#path}/emoji/${segment(name)}`, file: image, signal });
+	}
+
+	async deleteEmoji(name: string, { signal }: CallOptions = {}): Promise<void> {
+		await this.#http.call({ method: 'DELETE', path: `${this.#path}/emoji/${segment(name)}`, signal });
 	}
 
 	/** One room, by its name. Calls nobody by itself, and the room need not exist. */
@@ -548,17 +588,57 @@ export class RoomAdmin {
 		return eventOf(redaction);
 	}
 
+	/**
+	 * Role `admin`. Writes a message as the site itself, for notices and bots: no policy, rate
+	 * or moderation is in the way. `duplicate` when the `id` was there already.
+	 */
+	async post(
+		{ replyTo, mentionUsers, expiresIn, poll, ...input }: PostInput,
+		{ signal }: CallOptions = {},
+	): Promise<{ readonly event: AdminEvent; readonly duplicate: boolean }> {
+		const { closesIn, ...asked } = poll ?? {};
+		const body = {
+			...input,
+			id: input.id ?? crypto.randomUUID(),
+			reply_to: replyTo,
+			mention_users: mentionUsers,
+			expires_in: expiresIn,
+			poll: poll && { ...asked, closes_in: closesIn },
+		};
+		const { event, duplicate } = await this.#http.call<{ event: AdminEvent; duplicate: boolean }>({
+			method: 'POST',
+			path: `${this.#path}/messages`,
+			body,
+			signal,
+		});
+		return { event: eventOf(event), duplicate };
+	}
+
+	/** Takes the previews of its links off a message, for good. */
+	removePreviews(message: string | { readonly id: string }, options: CallOptions = {}): Promise<AdminEvent> {
+		return this.#about('remove_previews', message, options);
+	}
+
+	/** Closes anybody's poll. */
+	closePoll(message: string | { readonly id: string }, options: CallOptions = {}): Promise<AdminEvent> {
+		return this.#about('close_poll', message, options);
+	}
+
 	/** Pins a message; the last pinned is the first. `already` when it is, and `too_large` when the room has 10. */
 	pin(message: string | { readonly id: string }, options: CallOptions = {}): Promise<AdminEvent> {
-		return this.#pin('pin', message, options);
+		return this.#about('pin', message, options);
 	}
 
 	/** Takes a pin away; `already` when there is none. */
 	unpin(message: string | { readonly id: string }, options: CallOptions = {}): Promise<AdminEvent> {
-		return this.#pin('unpin', message, options);
+		return this.#about('unpin', message, options);
 	}
 
-	async #pin(what: 'pin' | 'unpin', message: string | { readonly id: string }, { signal }: CallOptions): Promise<AdminEvent> {
+	async #about(
+		what: 'pin' | 'unpin' | 'remove_previews' | 'close_poll',
+		message: string | { readonly id: string },
+		{ signal }: CallOptions,
+	): Promise<AdminEvent> {
 		const id = typeof message === 'string' ? message : message.id;
 		const path = `${this.#path}/events/${segment(id)}/${what}`;
 		return eventOf((await this.#http.call<{ event: AdminEvent }>({ method: 'POST', path, signal })).event);

@@ -110,6 +110,77 @@ for (const [lang, t] of Object.entries(texts)) {
 }
 
 step('elements shown');
+
+// Markup, a preview, polls, emoji and who is no person; made and pressed by a visitor.
+fake.addEmoji('talk', 'party', png, 'image/png');
+fake.addEmoji('rich', 'party', png, 'image/png');
+const said = {
+	en: {
+		bot: ['Release bot', 'Version **2.4** is out. ||It has polls.||'],
+		text: 'What is new, _in short_:\n\n- **polls**, also with `results: closed`\n- ~~plain~~ formatted text :party:\n\n> It took a while.\n\n```sh\nnpm run build\n```\nhttps://example.com/notes',
+		card: ['Release notes', 'Everything that changed since the last version, and how to move to it.'],
+		question: 'When shall we **meet**?',
+		options: ['Monday', 'Tuesday', 'Another week, when everybody is back from their holidays'],
+		write: ['Write a comment', 'Add a poll', 'Option'],
+	},
+	ko: {
+		bot: ['릴리스 봇', '**2.4** 버전이 나왔어요. ||투표가 생겼어요.||'],
+		text: '_짧게_ 정리하면:\n\n- **투표**, `results: closed` 도 돼요\n- ~~그냥~~ 꾸민 글 :party:\n\n> 오래 걸렸네요.\n\n```sh\nnpm run build\n```\nhttps://example.com/notes',
+		card: ['릴리스 노트', '지난 버전 이후로 바뀐 모든 것과 옮겨 가는 방법.'],
+		question: '언제 **만날까요**?',
+		options: ['월요일', '화요일', '모두 휴가에서 돌아온 다음 주에'],
+		write: ['댓글을 입력하세요', '투표 추가', '항목'],
+	},
+};
+for (const [lang, t] of Object.entries(said)) {
+	for (const board of ['talk', 'rich']) {
+		const names = texts[lang as 'en'].names;
+		const [a, g, l] = names.map((name, i) => who(board, `rich-${lang}${i}`, name)) as ReturnType<typeof who>[];
+		const room = `rich-${lang}`;
+		const by = (w: ReturnType<typeof who> | undefined) => w!.flux.room(room);
+		fake.sayAs(board, room, { id: 'bot', name: t.bot[0]! }, t.bot[1]!);
+		const m = await by(g).send(t.text);
+		fake.preview(board, room, m.id, [{ url: 'https://example.com/notes', title: t.card[0]!, description: t.card[1]!, site_name: 'Example' }]);
+		await by(g).react(m, ':party:');
+		const asked = await by(l).send({ body: t.question, poll: { options: t.options, multiple: board === 'talk', named: true } });
+		await by(g).vote(asked, 1);
+		await by(l).vote(asked, board === 'talk' ? [0, 1] : 0);
+		for (const colorScheme of ['light', 'dark']) {
+			const tag = board === 'talk' ? 'flux-chat' : 'flux-comments';
+			const page = await open(`<${tag} board="${board}" room="${room}" sort="old" user-token="${a!.userToken}"></${tag}>`, { colorScheme, viewport: { width: 640, height: 1400 } }, lang);
+			const el = page.locator(tag);
+			await page.evaluate((tag: string) => document.querySelector(tag)!.style.setProperty('--flux-height', '900px'), tag);
+			await el.locator('.option').nth(2).waitFor();
+			await page.waitForFunction((tag: string) => (document.querySelector(tag)!.shadowRoot!.querySelector('.body .flux-emoji') as HTMLImageElement)?.naturalWidth > 0, tag);
+			await el.locator('.option').nth(1).click();
+			if (board === 'talk') await el.locator('.poll .primary').click();
+			await el.locator('.option[aria-pressed=true] .n').getByText(board === 'talk' ? '3 ·' : '2 ·').waitFor();
+			await page.waitForTimeout(300);
+			const hidden = () => el.locator('.flux-spoiler > span').evaluate((e: Element) => getComputedStyle(e).opacity);
+			assert.equal(await hidden(), '0');
+			await el.locator('.flux-spoiler').focus();
+			assert.equal(await hidden(), '1', 'a spoiler shows to the keyboard');
+			await page.evaluate((tag: string) => (document.querySelector(tag)!.shadowRoot!.activeElement as HTMLElement).blur(), tag);
+			await accessible(page, `${tag} with markup ${lang} ${colorScheme}`);
+			await el.screenshot({ path: `${shots}/content-${board === 'talk' ? 'chat' : 'comments'}-${lang}-${colorScheme}.png` });
+			if (board === 'rich') {
+				await el.getByRole('button', { name: t.write[1]!, exact: true }).first().click();
+				await el.getByLabel(`${t.write[2]} 1`).fill(t.options[0]!);
+				await page.keyboard.press('Enter');
+				await page.keyboard.type(t.options[1]!);
+				await el.getByLabel(t.write[0]!, { exact: true }).fill(t.question);
+				await el.locator('#write-emoji').click();
+				await el.locator('#write-pick .flux-emoji').waitFor();
+				await accessible(page, `a new poll ${lang} ${colorScheme}`);
+				await el.screenshot({ path: `${more}/new-poll-${lang}-${colorScheme}.png` });
+				await el.locator('#write-pick button').first().click();
+			}
+			await page.context().close();
+			await by(a).unvote(asked);
+		}
+	}
+}
+step('markup, polls and emoji');
 // Anonymous, by keyboard: write, react, reply, edit, delete.
 {
 	const page = await open('<flux-comments board="blog" room="keys"></flux-comments><flux-count board="blog" room="keys" plain></flux-count>');

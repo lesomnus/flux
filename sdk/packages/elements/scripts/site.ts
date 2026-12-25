@@ -19,6 +19,8 @@ export const fake = await new FakeServer({
 	boards: [
 		{ id: 'blog', preset: 'comments', publicRead: true, notifications: true },
 		{ id: 'chat', preset: 'chat', files, search: true, notifications: true },
+		{ id: 'rich', preset: 'comments', publicRead: true, content: { format: 'markdown', previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
+		{ id: 'talk', preset: 'chat', files, content: { format: 'markdown', previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
 		{ id: 'members', preset: 'comments', publicRead: true, write: 'users' },
 	],
 	keys: { test: secret },

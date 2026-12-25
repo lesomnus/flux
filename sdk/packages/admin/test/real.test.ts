@@ -389,6 +389,41 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		expect(await moe.board(target.chat).usage()).toMatchObject({ board: target.chat, tenant: 'sdk' });
 	});
 
+	it('posts as the site, closes polls and has emoji', async () => {
+		const board = ann.board('rich');
+		const name = freshRoom();
+		const room = board.room(name);
+		const id = crypto.randomUUID();
+		const notice = { id, body: 'Lunch?', silent: true, as: { id: 'greeter', name: 'Greeter', avatar: 'https://example.com/a.png' }, poll: { options: ['yes', 'no'] } };
+		await expect(moe.board('rich').room(name).post(notice)).rejects.toMatchObject({ code: 'forbidden' });
+		const { event, duplicate } = await room.post(notice);
+		expect(duplicate).toBe(false);
+		expect(event).toMatchObject({ silent: true, sender: { id: 'system:greeter', kind: 'system', name: 'Greeter' }, poll: { options: ['yes', 'no'], closed: false } });
+		expect((await room.post(notice)).duplicate).toBe(true);
+		expect((await room.post({ body: 'gone soon', expiresIn: 600 })).event.expiresAt).toBeTruthy();
+
+		const reader = visitor({ board: 'rich' }).room(name);
+		await reader.vote(id, 0);
+		expect(await moe.board('rich').room(name).closePoll(id)).toMatchObject({ type: 'm.poll_close', target: id });
+		const seen = (await reader.messages()).messages.find((m) => m.id === id)!;
+		expect(seen).toMatchObject({ silent: true, sender: { kind: 'system', avatar: 'https://example.com/a.png' }, poll: { closed: true, votes: [1, 0] } });
+		expect(await moe.board('rich').room(name).removePreviews(id)).toMatchObject({ type: 'm.preview' });
+
+		const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+		await expect(board.setEmoji('admin_party', new TextEncoder().encode('no image'))).rejects.toMatchObject({ code: 'invalid' });
+		expect(await board.setEmoji('admin_party', png)).toMatchObject({ name: 'admin_party', type: 'image/png', width: 1 });
+		await people.setEmoji('admin_all', new Blob([png]));
+		expect((await board.emoji()).map((e) => e.name)).toEqual(expect.arrayContaining(['admin_all', 'admin_party']));
+		const { emoji } = visitor({ board: 'rich' });
+		await emoji.load();
+		expect((await fetch(emoji.url('admin_party')!)).headers.get('content-type')).toBe('image/png');
+		await board.deleteEmoji('admin_party');
+		await people.deleteEmoji('admin_all');
+		expect((await board.emoji()).filter((e) => e.name.startsWith('admin_'))).toEqual([]);
+		const log = (await people.log().take(12)).map((l) => l.action);
+		expect(log).toEqual(expect.arrayContaining(['post', 'close_poll', 'remove_previews', 'set_emoji', 'delete_emoji']));
+	});
+
 	it('tells of a mute, a role and a ban from a room, without a write', async () => {
 		const [name, other] = [freshRoom(), freshRoom()];
 		const flux = visitor();

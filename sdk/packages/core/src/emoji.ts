@@ -49,8 +49,9 @@ export class EmojiList implements Store<EmojiSnapshot> {
 
 	/** Reads them again. Never rejects. */
 	refresh(): Promise<void> {
+		if (this.#reading) return this.#reading;
 		this.#state.set({ ...this.getSnapshot(), status: 'loading' });
-		return (this.#reading ??= this.#api
+		return (this.#reading = this.#api
 			.get<{ emoji: Emoji[] | null }>(this.#path, {}, undefined)
 			.then(
 				({ answer }) => {

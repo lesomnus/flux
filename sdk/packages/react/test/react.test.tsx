@@ -3,6 +3,7 @@ import { createFlux, type Flux, type FluxOptions } from '@lesomnus/flux';
 import {
 	FluxProvider,
 	useCount,
+	useEmoji,
 	useFollow,
 	useNotificationPrefs,
 	useFileUrl,
@@ -12,6 +13,7 @@ import {
 	useSearch,
 	useUnread,
 	useMessages,
+	usePoll,
 	usePresence,
 	useRoom,
 	useSend,
@@ -371,4 +373,34 @@ it('useNotificationPrefs is read again for somebody else', async () => {
 	user = `u-${crypto.randomUUID()}`;
 	await act(async () => void (await flux.renew()));
 	await waitFor(() => expect(result.current.prefs?.level).toBe('all'));
+});
+
+it('usePoll votes and closes, and useEmoji reads the emoji of the board', async () => {
+	const name = freshRoom();
+	const other = client({ board: 'rich' }).flux.room(name);
+	const { wrapper } = client({ board: 'rich' });
+	const hooks = () => {
+		const list = useTimeline(name);
+		const out = useSend(name);
+		const [message] = list.messages;
+		return { message, out, room: useRoom(name), emoji: useEmoji() };
+	};
+	const { result } = renderHook(hooks, { wrapper });
+	await act(() => result.current.out.send({ body: 'Lunch?', poll: { options: ['yes', 'no'] } }));
+	await waitFor(() => expect(result.current.message?.status).toBe('sent'));
+	await waitFor(() => expect(result.current.room.canVote).toBe(true));
+	const poll = renderHook(({ m }) => usePoll(name, m), { wrapper, initialProps: { m: result.current.message! } });
+	expect(poll.result.current).toMatchObject({ canVote: true, myVote: null, voting: false, poll: { options: ['yes', 'no'] } });
+	await act(() => poll.result.current.vote(1));
+	await waitFor(() => expect(result.current.message).toMatchObject({ myVote: { options: [1] }, poll: { votes: [0, 1] } }));
+	await other.vote(result.current.message!.id, 0);
+	await waitFor(() => expect(result.current.message!.poll!.votes).toEqual([1, 1]), { timeout: 8_000 });
+	await act(() => poll.result.current.close());
+	await waitFor(() => expect(result.current.message!.poll!.closed).toBe(true));
+	poll.rerender({ m: result.current.message! });
+	expect(poll.result.current.canVote).toBe(false);
+	await act(() => poll.result.current.vote(0));
+	expect(poll.result.current.error).toMatchObject({ name: 'FluxError' });
+	await waitFor(() => expect(result.current.emoji.status).toBe('ready'));
+	expect(result.current.emoji.url('no_such')).toBeUndefined();
 });

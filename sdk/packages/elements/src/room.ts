@@ -13,16 +13,20 @@ import {
 	type RoomSnapshot,
 	type SessionSnapshot,
 } from '@lesomnus/flux';
+import { toText } from '@lesomnus/flux-content';
 import { FluxElement } from './base.ts';
 import { Bell } from './bell.ts';
 import { Composer, picture } from './composer.ts';
 import { type Child, h, type VNode } from './dom.ts';
+import { PollCards } from './poll.ts';
+import { card, emoji, type Looks, pickable, picker, rich } from './rich.ts';
 import type { Strings } from './strings.ts';
 
 const REASONS: Record<string, keyof Strings> = {
 	blocked_word: 'errBlockedWord',
 	too_many_links: 'errTooManyLinks',
 	repeated: 'errRepeated',
+	reaction_not_allowed: 'errReaction',
 	file_type: 'errFileType',
 	file_size: 'errFileSize',
 	file_count: 'errFileCount',
@@ -34,7 +38,6 @@ const REASONS: Record<string, keyof Strings> = {
 	forbidden: 'errForbidden',
 	restricted: 'restricted',
 };
-const LINK = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}]/g;
 const PICTURE_PX = 300;
 /** A screen reader is told no more often what came in, and of so many at once each by itself. */
 const SPEAK_MS = 5_000;
@@ -43,7 +46,7 @@ const SPEAK = 3;
 /** A room on a page: what comments and chat have in common. */
 export abstract class RoomElement extends FluxElement {
 	/** @internal Not `room`: React sets what an element has a property for in place of the attribute. */
-	protected inRoom: Room | null = null;
+	inRoom: Room | null = null;
 	/** @internal */
 	protected state!: RoomSnapshot;
 	/** @internal */
@@ -58,6 +61,9 @@ export abstract class RoomElement extends FluxElement {
 	protected version = 0;
 	/** @internal */
 	protected readonly bell = new Bell(this);
+	readonly #polls = new PollCards(this);
+	/** The message for which any emoji is looked for. */
+	#picking: string | null = null;
 	/** The one that is asked about before it is deleted. */
 	#sure: string | null = null;
 	#problem: FluxError | null = null;
@@ -91,7 +97,8 @@ export abstract class RoomElement extends FluxElement {
 		if (this.#in !== place) this.main.text = '';
 		this.#in = place;
 		this.inRoom = room;
-		this.editing = this.opened = this.#sure = this.#problem = null;
+		this.editing = this.opened = this.#sure = this.#problem = this.#picking = null;
+		this.#polls.clear();
 		this.#reported.clear();
 		this.#links.clear();
 		this.main.uploads = room.uploadList();
@@ -106,6 +113,7 @@ export abstract class RoomElement extends FluxElement {
 		void this.push; // so that a browser that was turned on before stays so
 		this.watch(room.state);
 		this.watch(flux.session);
+		this.onStop(flux.emoji.subscribe(() => this.redraw()));
 		this.fresh = this.initial !== null && room.prime(this.initial);
 		if (!this.fresh) room.info().catch(() => {}); // the state has the error
 	}
@@ -216,6 +224,27 @@ export abstract class RoomElement extends FluxElement {
 		return h('p', { key: 'notice', class: 'notice', part: 'notice', role: 'status' }, why);
 	}
 
+	/** @internal Something that messages are drawn with is another. */
+	redraw(): void {
+		this.version++;
+		this.update();
+	}
+
+	/** @internal Whether the visitor may vote. */
+	get votes(): boolean {
+		return this.state.canVote;
+	}
+
+	/** @internal Whether the visitor may make a poll. */
+	get asks(): boolean {
+		return this.state.canPoll;
+	}
+
+	/** @internal */
+	get moderates(): boolean {
+		return this.session.participant?.roles?.includes('moderator') ?? false;
+	}
+
 	/** @internal What went wrong last, and what a screen reader is told. */
 	protected notes(): Child {
 		return [
@@ -228,11 +257,57 @@ export abstract class RoomElement extends FluxElement {
 	protected people(): Participant[] {
 		const me = this.session.participant?.id;
 		const found = new Map<string, Participant>();
-		for (const { sender } of this.shown()) if (sender?.name && sender.id !== me && !isErased(sender)) found.set(sender.id, sender);
+		for (const { sender } of this.shown()) if (sender?.name && sender.kind !== 'system' && sender.id !== me && !isErased(sender)) found.set(sender.id, sender);
 		return [...found.values()];
 	}
 
 	// Pieces of a message.
+
+	/** The image of an emoji. They are read when a message first has one. */
+	readonly #emoji = (name: string): string | undefined => {
+		this.#own();
+		return this.flux?.emoji.url(name);
+	};
+
+	get #looks(): Looks {
+		return {
+			content: this.state.content,
+			emoji: this.#emoji,
+			name: (id) => {
+				for (const { sender } of this.shown()) if (sender?.id === id) return this.nameOf(sender);
+				return this.t('someone');
+			},
+		};
+	}
+
+	/** @internal A text in one line, without its marks. */
+	plain(body: string): string {
+		const { name, content } = this.#looks;
+		return toText(body, { format: content?.format ?? 'plain', name, urls: false });
+	}
+
+	/** @internal A reaction, or what is picked: its image where it has one. */
+	key(key: string): Child {
+		const name = /^:(\w+):$/.exec(key)?.[1];
+		return name ? emoji(name, this.#emoji(name)) : key;
+	}
+
+	/** @internal What can be put into a text. */
+	inserts(id: string, pick: (key: string) => void): VNode {
+		return picker(id, this.t('emoji'), pickable(this.#own(), null), (k) => this.key(k), (key) => this.t('insert', { key }), pick);
+	}
+
+	#own(): readonly { name: string }[] {
+		const emoji = this.flux?.emoji;
+		// Not while it is drawn, since it is drawn again for what comes of it.
+		if (emoji?.getSnapshot().status === 'idle') queueMicrotask(() => void emoji.load());
+		return emoji?.getSnapshot().emoji ?? [];
+	}
+
+	/** @internal Where nothing else marks it: whoever is a machine may have any name. */
+	called(p: Participant | null): string {
+		return p?.kind === 'system' ? `${this.nameOf(p)} (${this.t('system')})` : this.nameOf(p);
+	}
 
 	/** @internal */
 	protected nameOf(p: Participant | null): string {
@@ -242,6 +317,9 @@ export abstract class RoomElement extends FluxElement {
 	/** @internal */
 	protected avatar(m: Message): VNode {
 		const name = this.nameOf(m.sender);
+		if (m.sender?.avatar && /^https:/.test(m.sender.avatar)) {
+			return h('img', { class: 'avatar', part: 'avatar', src: m.sender.avatar, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+		}
 		let hue = 0;
 		for (const c of m.sender?.id ?? '') hue = (hue * 31 + c.charCodeAt(0)) % 360;
 		const letter = isErased(m.sender) ? '–' : ([...name][0] ?? '?').toUpperCase();
@@ -256,6 +334,7 @@ export abstract class RoomElement extends FluxElement {
 			h('span', { class: 'who', part: 'author', dir: 'auto' }, this.nameOf(m.sender)),
 			m.mine && h('span', { class: 'badge', part: 'badge' }, this.t('you')),
 			m.sender?.kind === 'staff' && h('span', { class: 'badge', part: 'badge' }, this.t('staff')),
+			m.sender?.kind === 'system' && h('span', { class: 'badge', part: 'badge' }, this.t('system')),
 			h('time', { datetime: m.ts, title: this.when(m.ts, { dateStyle: 'full', timeStyle: 'short' }) }, time),
 			m.edited && !m.redacted && h('span', { class: 'muted small' }, `(${this.t('edited')})`),
 		);
@@ -270,13 +349,15 @@ export abstract class RoomElement extends FluxElement {
 		if (m.redacted) return state(this.t('deleted'));
 		if (m.hidden && !m.mine) return state(this.t('hidden'));
 		return [
-			m.body && h('div', { key: 'body', class: 'body', part: 'body', dir: 'auto' }, linked(m.body)),
+			m.body && h('div', { key: 'body', class: 'body', part: 'body', dir: 'auto' }, rich(m.body, this.#looks)),
+			m.poll && this.#polls.view(m, m.poll),
 			m.files.length > 0 &&
 				h(
 					'div',
 					{ key: 'files', class: 'files', part: 'files' },
 					m.files.map((f) => this.#file(f)),
 				),
+			m.previews.length > 0 && h('div', { key: 'previews', class: 'previews', part: 'previews' }, m.previews.map(card)),
 			m.hidden && state(this.t('hiddenMine')),
 			m.status === 'held' && [state(this.t('held')), this.button('withdraw', () => this.act(this.inRoom?.redact(m)))],
 			m.status === 'pending' && [
@@ -344,17 +425,21 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal */
-	protected button(text: keyof Strings, onclick: () => void, more: Record<string, unknown> = {}): VNode {
+	button(text: keyof Strings, onclick: () => void, more: Record<string, unknown> = {}): VNode {
 		return h('button', { key: text, type: 'button', class: 'link', part: 'button', onclick, ...more }, this.t(text));
 	}
 
 	/** @internal The reactions that a message has, and with `all` those one can add. */
-	protected chips(m: Message, all: boolean): VNode[] {
+	protected chips(m: Message, all: boolean): Child[] {
 		if (m.redacted || m.status !== 'sent') return [];
-		const offered = (this.getAttribute('reactions') ?? '👍 ❤️ 😂 🎉').split(/\s+/).filter(Boolean);
+		const only = this.state.content?.reactions;
+		const taken = (key: string) => !only || only.includes(key) || (only.includes(':*:') && /^:\w+:$/.test(key));
+		const wanted = (this.getAttribute('reactions') ?? '👍 ❤️ 😂 🎉').split(/\s+/).filter((k) => k && taken(k));
+		// None of the usual ones: then the first that it takes.
+		const offered = wanted.length > 0 || !only ? wanted : only.filter((k) => k !== ':*:').slice(0, 4);
 		const has = Object.keys(m.reactions).filter((k) => m.reactions[k]! > 0);
 		const keys = all ? [...new Set([...offered, ...has])] : [...offered.filter((k) => has.includes(k)), ...has.filter((k) => !offered.includes(k))];
-		return keys.map((key) => {
+		const chips = keys.map((key) => {
 			const n = m.reactions[key] ?? 0;
 			return h(
 				'button',
@@ -365,19 +450,47 @@ export abstract class RoomElement extends FluxElement {
 					part: 'reaction',
 					'aria-pressed': String(m.myReactions.includes(key)),
 					'aria-label': n > 0 ? this.t('reacted', { key, n: this.number(n) }) : this.t('reactWith', { key }),
-					disabled: !this.state.canReact,
+					// One that the board does not take any more can still be taken back.
+					disabled: !this.state.canReact || !(taken(key) || m.myReactions.includes(key)),
 					onclick: () => this.act(this.inRoom?.toggleReaction(m, key)),
 				},
-				n > 0 ? `${key} ${this.number(n)}` : key,
+				this.key(key),
+				n > 0 && ` ${this.number(n)}`,
 			);
 		});
+		if (!all) return chips;
+		const any = pickable(this.#own(), only).filter((k) => !keys.includes(k));
+		if (any.length === 0) return chips;
+		const open = this.#picking === m.id;
+		const pick = (key: string) => {
+			this.#picking = null;
+			this.act(this.inRoom?.react(m, key));
+		};
+		const more = h(
+			'button',
+			{
+				key: 'any',
+				id: `any-${m.id}`,
+				type: 'button',
+				class: 'chip',
+				part: 'reaction',
+				'aria-label': this.t('moreReactions'),
+				'aria-expanded': String(open),
+				onclick: () => {
+					this.#picking = open ? null : m.id;
+					this.version++;
+					this.focusOn(open ? `any-${m.id}` : `pick-${m.id}`);
+				},
+			},
+			'+',
+		);
+		return [...chips, more, open && picker(`pick-${m.id}`, this.t('moreReactions'), any, (k) => this.key(k), (key) => this.t('reactWith', { key }), pick)];
 	}
 
 	/** @internal What can be done with a message that is there. */
 	protected actions(m: Message, reply?: () => void): Child[] {
 		if (m.redacted || m.status !== 'sent') return [];
 		const { canWrite, canPin, pins } = this.state;
-		const moderates = this.session.participant?.roles?.includes('moderator');
 		const pinned = pins.some((p) => p.id === m.id);
 		const erase = () => {
 			this.#sure = null;
@@ -397,8 +510,8 @@ export abstract class RoomElement extends FluxElement {
 		return [
 			reply && canWrite && this.button('reply', reply),
 			canPin && !m.hidden && this.button(pinned ? 'unpin' : 'pin', () => this.act(pinned ? this.inRoom?.unpin(m) : this.inRoom?.pin(m))),
-			m.mine && canWrite && this.button('edit', () => this.#edit(m)),
-			(m.mine || moderates) &&
+			m.mine && canWrite && !m.poll && this.button('edit', () => this.#edit(m)),
+			(m.mine || this.moderates) &&
 				this.button(
 					'delete',
 					() => {
@@ -450,16 +563,4 @@ export abstract class RoomElement extends FluxElement {
 		this.opened = null;
 		this.focusOn(form.options.id);
 	}
-}
-
-/** Links that are written out become links. */
-function linked(text: string): Child[] {
-	const out: Child[] = [];
-	let at = 0;
-	for (const m of text.matchAll(LINK)) {
-		out.push(text.slice(at, m.index), h('a', { href: m[0], target: '_blank', rel: 'noopener noreferrer nofollow ugc' }, m[0]));
-		at = m.index + m[0].length;
-	}
-	out.push(text.slice(at));
-	return out;
 }

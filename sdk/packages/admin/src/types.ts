@@ -129,7 +129,7 @@ export interface AdminEvent {
 	readonly type: string;
 	readonly ts: string;
 	/** `staff` is the sender of what staff redact. */
-	readonly sender: { readonly id: string; readonly kind: 'anon' | 'user' | 'staff'; readonly name: string };
+	readonly sender: { readonly id: string; readonly kind: 'anon' | 'user' | 'staff' | 'system'; readonly name: string; readonly avatar?: string };
 	/** Null when redacted. */
 	readonly body: string | null;
 	readonly content: Json;
@@ -144,11 +144,80 @@ export interface AdminEvent {
 	readonly files: readonly AdminFile[];
 	/** The participants that a message mentions. */
 	readonly mentions: readonly string[];
+	/** With its results, whoever may see them. */
+	readonly poll: AdminPoll | null;
+	/** What is behind the links of a message. */
+	readonly previews: readonly AdminPreview[];
+	/** Nobody was notified of it. */
+	readonly silent: boolean;
+	/** When it is redacted by itself. */
+	readonly expiresAt: string | null;
 	readonly editedSeq: number | null;
 	readonly redacted: boolean;
 	readonly reactions: Readonly<Record<string, number>>;
 	readonly replyCount: number;
 	readonly score: number;
+}
+
+/** The poll of a message. */
+export interface AdminPoll {
+	readonly options: readonly string[];
+	readonly multiple: boolean;
+	readonly named: boolean;
+	readonly results: 'always' | 'voted' | 'closed';
+	readonly closesAt: string | null;
+	readonly closed: boolean;
+	/** By option. */
+	readonly votes: readonly number[] | null;
+	readonly voters: number;
+}
+
+/** What is behind a link. All of it is text by strangers. */
+export interface AdminPreview {
+	readonly url: string;
+	readonly title: string;
+	readonly description?: string;
+	readonly siteName?: string;
+	readonly image?: { readonly url: string; readonly width?: number; readonly height?: number };
+}
+
+/** A message that the site itself writes. */
+export interface PostInput {
+	/** A UUID. With the same one a message is written once, however often it is posted. */
+	id?: string;
+	body?: string;
+	/** Any JSON, which flux does not look into. */
+	content?: Json;
+	thread?: string;
+	replyTo?: string;
+	/** Ids of participants. */
+	mentions?: readonly string[];
+	/** The same by the site's own ids of its users. */
+	mentionUsers?: readonly string[];
+	/** Notifies nobody. */
+	silent?: boolean;
+	/** Has it redacted after so many seconds. */
+	expiresIn?: number;
+	/** False keeps its links from being looked at. */
+	previews?: boolean;
+	poll?: { options: readonly string[]; multiple?: boolean; named?: boolean; results?: AdminPoll['results']; closesIn?: number };
+	/** Who it is from. `id` is 1 to 32 of `a-z`, `0-9`, `_` and `-`; `avatar` an https URL. */
+	as?: { id?: string; name?: string; avatar?: string };
+}
+
+/** An emoji of a board or of a tenant. */
+export interface AdminEmoji {
+	readonly name: string;
+	/** Not there for those of a tenant: each board has its own. */
+	readonly url?: string;
+	readonly type: string;
+	readonly size: number;
+	readonly width: number;
+	readonly height: number;
+	/** Whether all boards of the tenant have it. */
+	readonly shared: boolean;
+	readonly createdBy: string;
+	readonly createdAt: string;
 }
 
 /** An event and where it is. */
@@ -307,7 +376,8 @@ export type LogEntry =
 	| Logged<'import', { readonly events: number }>
 	| Logged<'delete_room', { readonly headSeq: number }>
 	| Logged<'redact' | 'reject' | 'dismiss', { readonly reason: string }>
-	| Logged<'pin' | 'unpin' | 'approve' | 'export' | 'erase', null>
+	| Logged<'pin' | 'unpin' | 'approve' | 'export' | 'erase' | 'remove_previews' | 'close_poll' | 'post', null>
+	| Logged<'set_emoji' | 'delete_emoji', { readonly name: string }>
 	| Logged<'add_filter', { readonly patterns: readonly string[]; readonly action: FilterAction }>
 	| Logged<'delete_filter', { readonly pattern: string }>
 	| Logged<'add_webhook', { readonly id: number; readonly url: string; readonly kinds: readonly WebhookKind[] }>
