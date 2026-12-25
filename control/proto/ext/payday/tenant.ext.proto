@@ -1,0 +1,15 @@
+edition = "2023";
+
+package payday;
+
+import "google/protobuf/timestamp.proto";
+
+// What flux adds to payday's Tenant, whose `id` is the roster tenant's.
+message Tenant {
+  // Set while the tenant is closed: its boards and keys are not there for the
+  // message server. The operator's to set, by Close and Reopen.
+  google.protobuf.Timestamp date_closed = 9 [
+    (orm.field) = {nullable: true},
+    (payday.field) = {personal: false}
+  ];
+}

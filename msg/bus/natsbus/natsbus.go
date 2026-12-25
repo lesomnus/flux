@@ -184,6 +184,9 @@ func (b *Bus) Flush(ctx context.Context) error {
 	return b.nc.FlushWithContext(ctx)
 }
 
+// Kind names the bus in the stats.
+func (b *Bus) Kind() string { return "nats" }
+
 func (b *Bus) OnGap(h func(subject string)) { b.gap.Store(&h) }
 
 // Close sends what is still in the buffer first.

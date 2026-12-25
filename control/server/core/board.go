@@ -1,0 +1,229 @@
+package core
+
+import (
+	"context"
+	"net/url"
+	"regexp"
+	"strings"
+
+	app "github.com/lesomnus/flux/control"
+)
+
+const (
+	maxOrigins = 100
+	maxName    = 200
+	maxDesc    = 2000
+)
+
+var aliasPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+type coreBoard struct {
+	Core
+	app.BoardServiceServer
+}
+
+func (s Core) Board() app.BoardServiceServer { return coreBoard{s, s.Next().Board()} }
+
+// Add fills what was left out, so that a row says what the board does and
+// nobody who reads one has to know the defaults.
+func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Board, error) {
+	if req.GetTenant() == nil {
+		ref, err := s.tenant(ctx, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.SetTenant(ref)
+	}
+	if req.GetPreset() == app.Preset_PRESET_UNSPECIFIED {
+		req.SetPreset(app.Preset_PRESET_COMMENTS)
+	}
+	if req.GetAnonymity() == app.Anonymity_ANONYMITY_UNSPECIFIED {
+		req.SetAnonymity(app.Anonymity_ANONYMITY_BOARD)
+	}
+	if req.GetWrite() == app.Who_WHO_UNSPECIFIED {
+		req.SetWrite(app.Who_WHO_ANYONE)
+	}
+	if req.GetReact() == app.Who_WHO_UNSPECIFIED {
+		req.SetReact(app.Who_WHO_ANYONE)
+	}
+	if req.GetRetention() == nil {
+		req.SetRetention(&app.Retention{})
+	}
+	req.SetFeatures(features(req.GetFeatures(), req.GetPreset()))
+	if req.GetOrigins() == nil {
+		req.SetOrigins(&app.Origins{})
+	}
+
+	if err := alias(req.GetAlias()); err != nil {
+		return nil, err
+	}
+	if err := s.settings(req.GetPreset(), req.GetAnonymity(), req.GetWrite(), req.GetReact(), req.GetRetention()); err != nil {
+		return nil, err
+	}
+	if err := labels(req.GetName(), req.GetDesc()); err != nil {
+		return nil, err
+	}
+	if err := origins(req.GetOrigins()); err != nil {
+		return nil, err
+	}
+
+	return s.BoardServiceServer.Add(ctx, req)
+}
+
+func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*app.Board, error) {
+	p := app.BoardPatchRequest_builder{Ref: req.GetRef()}.Build()
+	if v := req.GetDateUpdated(); v != nil {
+		p.SetDateUpdated(v)
+	} else {
+		p.SetDateUpdatedForce(true)
+	}
+
+	if req.HasAlias() {
+		if err := alias(req.GetAlias()); err != nil {
+			return nil, err
+		}
+		p.SetAlias(req.GetAlias())
+	}
+	if req.HasName() {
+		p.SetName(req.GetName())
+	}
+	if req.HasDesc() {
+		p.SetDesc(req.GetDesc())
+	}
+	if err := labels(req.GetName(), req.GetDesc()); err != nil {
+		return nil, err
+	}
+
+	// What is not named passes the check as its default.
+	preset, anonymity, write, react := app.Preset_PRESET_COMMENTS, app.Anonymity_ANONYMITY_BOARD, app.Who_WHO_ANYONE, app.Who_WHO_ANYONE
+	if req.HasPreset() {
+		preset = req.GetPreset()
+		p.SetPreset(preset)
+	}
+	if req.HasAnonymity() {
+		anonymity = req.GetAnonymity()
+		p.SetAnonymity(anonymity)
+	}
+	if req.HasWrite() {
+		write = req.GetWrite()
+		p.SetWrite(write)
+	}
+	if req.HasReact() {
+		react = req.GetReact()
+		p.SetReact(react)
+	}
+	if err := s.settings(preset, anonymity, write, react, req.GetRetention()); err != nil {
+		return nil, err
+	}
+	if req.HasPublicRead() {
+		p.SetPublicRead(req.GetPublicRead())
+	}
+	if v := req.GetRetention(); v != nil {
+		p.SetRetention(v)
+	}
+	if v := req.GetOrigins(); v != nil {
+		if err := origins(v); err != nil {
+			return nil, err
+		}
+		p.SetOrigins(v)
+	}
+	if v := req.GetFeatures(); v != nil {
+		if !v.HasTyping() || !v.HasPresence() {
+			// What is left out follows the board's preset, as in Add.
+			if !req.HasPreset() {
+				b, err := s.BoardServiceServer.Get(ctx, app.BoardGetRequest_builder{Ref: req.GetRef()}.Build())
+				if err != nil {
+					return nil, err
+				}
+				preset = b.GetPreset()
+			}
+			v = features(v, preset)
+		}
+		p.SetFeatures(v)
+	}
+
+	return s.BoardServiceServer.Patch(ctx, p)
+}
+
+func features(v *app.Features, preset app.Preset) *app.Features {
+	chat := preset == app.Preset_PRESET_CHAT
+	o := app.Features_builder{Typing: &chat, Presence: new(chat)}.Build()
+	if v.HasTyping() {
+		o.SetTyping(v.GetTyping())
+	}
+	if v.HasPresence() {
+		o.SetPresence(v.GetPresence())
+	}
+
+	return o
+}
+
+func (s coreBoard) settings(preset app.Preset, anonymity app.Anonymity, write, react app.Who, r *app.Retention) error {
+	if !named(app.Preset_name, int32(preset)) {
+		return invalid("preset: no such preset")
+	}
+	if !named(app.Anonymity_name, int32(anonymity)) {
+		return invalid("anonymity: no such scope")
+	}
+	if !named(app.Who_name, int32(write)) {
+		return invalid("write: nobody such")
+	}
+	if !named(app.Who_name, int32(react)) {
+		return invalid("react: nobody such")
+	}
+	if r.GetMaxBytes() < 0 {
+		return invalid("retention.max_bytes: negative")
+	}
+
+	return nil
+}
+
+// named reports an enum value that says something: not the zero one, and not a
+// number a later release may give a meaning.
+func named(names map[int32]string, v int32) bool {
+	_, ok := names[v]
+	return ok && v != 0
+}
+
+func alias(v string) error {
+	if !aliasPattern.MatchString(v) {
+		return invalid("alias: must match %s", aliasPattern)
+	}
+
+	return nil
+}
+
+func labels(name, desc string) error {
+	if len(name) > maxName {
+		return invalid("name: longer than %d bytes", maxName)
+	}
+	if len(desc) > maxDesc {
+		return invalid("desc: longer than %d bytes", maxDesc)
+	}
+
+	return nil
+}
+
+// origins checks the list and spells each as a browser does.
+func origins(v *app.Origins) error {
+	items := v.GetItems()
+	if len(items) > maxOrigins {
+		return invalid("origins: more than %d", maxOrigins)
+	}
+
+	vs := make([]string, len(items))
+	for i, o := range items {
+		o = strings.ToLower(o)
+		u, err := url.Parse(o)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || o != u.Scheme+"://"+u.Host {
+			return invalid("origins[%d]: not an origin: scheme://host[:port] with http or https, and nothing after", i)
+		}
+		if (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80") {
+			o = u.Scheme + "://" + strings.TrimSuffix(u.Host, ":"+u.Port())
+		}
+		vs[i] = o
+	}
+	v.SetItems(vs)
+
+	return nil
+}

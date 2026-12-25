@@ -1,0 +1,54 @@
+name: control
+
+on:
+  push:
+    paths: ["control/**", ".github/workflows/control.yml"]
+  pull_request:
+    paths: ["control/**", ".github/workflows/control.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: control-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: control
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U app" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: control/go.mod
+          cache-dependency-path: control/go.sum
+      # The roster this module is built against, as a program: its server does not
+      # link beside the payday this module is on.
+      - name: roster
+        working-directory: ${{ runner.temp }}
+        run: |
+          v=$(cd "$GITHUB_WORKSPACE/control" && go list -m -f '{{.Version}}' github.com/lesomnus/roster)
+          GOBIN="$RUNNER_TEMP/bin" go install "github.com/lesomnus/roster/cmd/roster@$v"
+      - run: go tool pd gen --check .
+      - run: go build ./...
+      - run: go vet ./...
+      # SQLite, as `go test` is without a database.
+      - run: go test ./...
+      - name: test on PostgreSQL, beside a roster
+        env:
+          PDTEST_POSTGRES: postgres://app:app@127.0.0.1:5432/app?sslmode=disable
+          FLUX_TEST_ROSTER: ${{ runner.temp }}/bin/roster
+        run: go test -race -count=1 ./...

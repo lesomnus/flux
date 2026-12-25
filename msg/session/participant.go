@@ -18,6 +18,9 @@ type Kind string
 const (
 	KindAnon Kind = "anon"
 	KindUser Kind = "user"
+	// KindStaff is the sender of what staff do over the administration API. It is
+	// not a participant.
+	KindStaff Kind = "staff"
 )
 
 const (
