@@ -54,6 +54,8 @@ export interface TimelineHost {
 }
 
 const FILL_PAGE = 200;
+/** A busy room renders once per frame, not once per event. */
+const FRAME_MS = 16;
 /** How often to ask again when the answer lacks events the socket spoke of. */
 const STALE_TRIES = 4;
 
@@ -87,7 +89,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 	constructor(host: TimelineHost, opts: TimelineOptions) {
 		this.#host = host;
 		this.#opts = { pageSize: 50, maxCatchUp: 2_000, maxEvents: 10_000, gapDelay: 100, ...opts };
-		this.#store = new Derived(() => this.#compute());
+		this.#store = new Derived(() => this.#compute(), FRAME_MS);
 		this.getSnapshot = this.#store.getSnapshot;
 		this.subscribe = this.#store.subscribe;
 	}

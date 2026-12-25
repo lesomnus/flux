@@ -34,12 +34,10 @@ export class Value<T> implements Store<T> {
 	}
 }
 
-const COALESCE_MS = 16;
-
 /**
- * @internal A store whose snapshot is computed when it is asked for. A burst of
- * changes tells the listeners at its start and then once per frame's worth of
- * time, so a busy room does not render once per event.
+ * @internal A store whose snapshot is computed when it is asked for. Changes made
+ * in one go tell the listeners once; with `interval`, a burst of them tells the
+ * listeners at its start and then no more often than that, in ms.
  */
 export class Derived<T> implements Store<T> {
 	#snapshot: T | undefined;
@@ -49,8 +47,11 @@ export class Derived<T> implements Store<T> {
 	readonly #compute: () => T;
 	readonly #listeners = new Set<() => void>();
 
-	constructor(compute: () => T) {
+	readonly #interval: number;
+
+	constructor(compute: () => T, interval = 0) {
 		this.#compute = compute;
+		this.#interval = interval;
 	}
 
 	readonly getSnapshot = (): T => {
@@ -72,8 +73,8 @@ export class Derived<T> implements Store<T> {
 		if (this.#scheduled || this.#listeners.size === 0) return;
 		this.#scheduled = true;
 		const since = Date.now() - this.#last;
-		if (since >= COALESCE_MS || since < 0) queueMicrotask(this.#notify);
-		else setTimeout(this.#notify, COALESCE_MS - since);
+		if (since >= this.#interval || since < 0) queueMicrotask(this.#notify);
+		else setTimeout(this.#notify, this.#interval - since);
 	}
 
 	readonly #notify = (): void => {

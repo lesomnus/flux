@@ -229,8 +229,8 @@ export class Room {
 	}
 
 	/**
-	 * Drops a failed message from the timeline. A message fails when no answer
-	 * came, so the server may have it after all; it shows again then.
+	 * Drops a failed message from the timeline. When it failed for want of an
+	 * answer the server may have it after all; it shows again then.
 	 */
 	discard(id: string): void {
 		if (this.#outbox.get(id)?.status !== 'failed') return;

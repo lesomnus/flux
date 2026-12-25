@@ -15,7 +15,7 @@
     "typecheck": "tsc -b packages/core packages/react && tsc -p tsconfig.check.json",
     "test": "vitest run",
     "fake": "node packages/testing/src/cli.ts",
-    "clean": "rm -rf packages/*/dist packages/*/*.tsbuildinfo examples/*/dist"
+    "clean": "rm -rf packages/*/dist examples/*/dist"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",
