@@ -18,7 +18,7 @@ import {
 import { freshRoom } from '@lesomnus/flux-testing';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { setup } from './harness.ts';
+import { pause, setup } from './harness.ts';
 
 const t = setup();
 const under = (flux: Flux) => ({
@@ -100,8 +100,12 @@ it('useCommentList reads pages without a socket, and again on a pull', async () 
 	await act(async () => result.current.listProps.onEndReached());
 	await waitFor(() => expect(result.current.listProps.data).toHaveLength(5));
 	await other.room(name).send('c6');
-	await act(async () => result.current.listProps.onRefresh());
-	await waitFor(() => expect(result.current.listProps.refreshing).toBe(false));
+	// The server keeps a public page for up to a second.
+	for (let i = 0; i < 20 && result.current.listProps.data[0]?.body !== 'c6'; i++) {
+		await act(async () => result.current.listProps.onRefresh());
+		await waitFor(() => expect(result.current.listProps.refreshing).toBe(false));
+		await pause(100);
+	}
 	expect(bodies(result.current.listProps.data)[0]).toBe('c6');
 	expect(flux.connection.getSnapshot().status).toBe('idle');
 });

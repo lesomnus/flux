@@ -9,7 +9,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "typecheck": "tsc -p . && tsc -p server",
-    "bundle": "expo export --platform android --platform ios --no-bytecode --output-dir dist"
+    "bundle": "expo export --platform android --platform ios --output-dir dist",
+    "bundle:js": "expo export --platform android --platform ios --no-bytecode --output-dir dist"
   },
   "dependencies": {
     "@lesomnus/flux": "file:../../packages/core",
