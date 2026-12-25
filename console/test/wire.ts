@@ -159,4 +159,4 @@ export interface Delivery {
 }
 
 /** The analytics of a day, as counted from what the tests need. */
-export const counts = (v: Record<string, number> = {}) => ({ messages: 0, anonymous_messages: 0, replies: 0, reactions: 0, files: 0, file_bytes: 0, users: 0, anonymous: 0, new_users: 0, new_anonymous: 0, held: 0, approved: 0, rejected: 0, reported: 0, dismissed: 0, removed: 0, withdrawn: 0, peak_sockets: 0, ...v });
+export const counts = (v: Record<string, number> = {}) => ({ messages: 0, anonymous_messages: 0, replies: 0, reactions: 0, polls: 0, votes: 0, files: 0, file_bytes: 0, users: 0, anonymous: 0, new_users: 0, new_anonymous: 0, held: 0, approved: 0, rejected: 0, reported: 0, dismissed: 0, removed: 0, withdrawn: 0, peak_sockets: 0, ...v });

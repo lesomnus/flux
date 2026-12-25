@@ -1370,7 +1370,7 @@ GET T/analytics?from=&to=
 { "tenant": "acme", "from": "2026-12-01", "to": "2026-12-30", "as_of": "2026-12-30T09:00:12Z",
   "days": [ { "day": "2026-12-25",
     "messages": 120, "anonymous_messages": 90, "replies": 40, "reactions": 55,
-    "files": 3, "file_bytes": 812000,
+    "polls": 2, "votes": 31, "files": 3, "file_bytes": 812000,
     "users": 12, "anonymous": 30, "new_users": 2, "new_anonymous": 25,
     "held": 9, "approved": 6, "rejected": 2, "reported": 4, "dismissed": 1,
     "removed": 5, "withdrawn": 3, "peak_sockets": 41 } ],
@@ -1379,13 +1379,14 @@ GET T/analytics?from=&to=
 
 - `as_of`: everything written before then is counted, or null when nothing was ever counted. A
   day on which nothing was counted is left out.
-- `messages` has the replies and those removed since. `users` and `anonymous` are how many
+- `messages` has the replies, the polls, those of the site and those removed since. `votes` are as cast: one
+  that is changed is two. `users` and `anonymous` are how many
   different people wrote a message, whom the site vouched for or not; the `new_` ones wrote
   for the first time ever on that day.
 - `held` are messages that began to wait for staff, `approved` and `rejected` what staff decided on that
   day, `reported` the reports made, `dismissed` the messages whose reports staff set aside.
   `removed` were redacted by somebody else than who wrote them, `withdrawn` by who did or at
-  their request.
+  their request; one that came to its `expires_at` is neither.
 - `peak_sockets` is the most sockets there were at the beginning of any minute.
 - `hours` has 7 days, Monday first, of 24 hours each, with the messages of the whole range.
 - `GET B/analytics` is the same of one board, with `board`. The people of a tenant are **not** the

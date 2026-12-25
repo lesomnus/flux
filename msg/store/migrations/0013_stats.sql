@@ -25,6 +25,9 @@ CREATE TABLE stats_days (
     anonymous_messages bigint NOT NULL DEFAULT 0,
     replies            bigint NOT NULL DEFAULT 0,
     reactions          bigint NOT NULL DEFAULT 0,
+    -- Polls are among the messages. A vote that is changed is two.
+    polls              bigint NOT NULL DEFAULT 0,
+    votes              bigint NOT NULL DEFAULT 0,
     files              bigint NOT NULL DEFAULT 0,
     file_bytes         bigint NOT NULL DEFAULT 0,
     -- Different people who wrote a message, and those of them who were never seen before.

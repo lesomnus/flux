@@ -141,10 +141,10 @@ type statsEvent struct {
 	room          int64
 	ts            time.Time
 	typ           string
-	reply         bool
+	reply, poll   bool
 	sender        string
 	kind          session.Kind
-	ofReaction    bool
+	quiet         bool    // a redaction that is none of a message, or since its time came
 	target        *string // who wrote what is redacted
 	files, bytes  int64
 }
@@ -167,17 +167,22 @@ func (t *statsTally) add(e *statsEvent) {
 			if e.kind == session.KindAnon {
 				d.AnonymousMessages++
 			}
-			// Nobody can tell apart those who were erased.
-			if e.kind != session.KindStaff && e.sender != erased {
+			if e.poll {
+				d.Polls++
+			}
+			// Nobody can tell apart those who were erased, and the site is nobody.
+			if (e.kind == session.KindUser || e.kind == session.KindAnon) && e.sender != erased {
 				w := at(t.writers, statsWriterKey{k, e.sender})
 				w.identified = e.kind == session.KindUser
 				w.messages++
 			}
 		case TypeReaction:
 			d.Reactions++
+		case TypeVote:
+			d.Votes++
 		case TypeRedaction:
 			switch {
-			case e.ofReaction:
+			case e.quiet:
 			case e.target == nil && e.kind == session.KindStaff, e.target != nil && *e.target != erased && *e.target != e.sender:
 				d.Removed++
 			default:
@@ -232,8 +237,10 @@ func (s *Store) CountStats(ctx context.Context, ranges []StatsRange) error {
 		}
 
 		rows, err = tx.Query(ctx, `
-			SELECT r.tenant, r.board, r.id, e.ts, e.type, e.thread IS NOT NULL, e.sender_id, e.sender_kind,
-				e.relates_to IS NOT NULL, t.sender_id, coalesce(f.count, 0), coalesce(f.bytes, 0)
+			SELECT r.tenant, r.board, r.id, e.ts, e.type, e.thread IS NOT NULL, coalesce(e.extra ? 'poll', false), e.sender_id, e.sender_kind,
+				e.relates_to IS NOT NULL OR coalesce(t.type = 'm.vote', false)
+					OR (e.type = 'm.redaction' AND e.sender_kind = 'staff' AND coalesce(e.content ->> 'reason' = 'expired', false)),
+				t.sender_id, coalesce(f.count, 0), coalesce(f.bytes, 0)
 			FROM unnest($1::bigint[], $2::bigint[], $3::bigint[]) AS w (room_id, after, upto)
 			JOIN rooms r ON r.id = w.room_id
 			JOIN events e ON e.room_id = w.room_id AND e.seq > w.after AND e.seq <= w.upto
@@ -241,7 +248,7 @@ func (s *Store) CountStats(ctx context.Context, ranges []StatsRange) error {
 			LEFT JOIN LATERAL (
 				SELECT count(*), sum((v ->> 'size')::bigint)::bigint AS bytes FROM json_array_elements(e.files) v
 			) f ON e.files IS NOT NULL
-			WHERE e.type IN ('m.message', 'm.reaction', 'm.redaction') AND e.ts >= now() - make_interval(days => $4)`,
+			WHERE e.type IN ('m.message', 'm.reaction', 'm.vote', 'm.redaction') AND e.ts >= now() - make_interval(days => $4)`,
 			ids, from, to, StatsKept)
 		if err != nil {
 			return err
@@ -251,7 +258,7 @@ func (s *Store) CountStats(ctx context.Context, ranges []StatsRange) error {
 		}
 		var e statsEvent
 		if _, err := pgx.ForEachRow(rows, []any{
-			&e.tenant, &e.board, &e.room, &e.ts, &e.typ, &e.reply, &e.sender, &e.kind, &e.ofReaction, &e.target, &e.files, &e.bytes,
+			&e.tenant, &e.board, &e.room, &e.ts, &e.typ, &e.reply, &e.poll, &e.sender, &e.kind, &e.quiet, &e.target, &e.files, &e.bytes,
 		}, func() error {
 			t.add(&e)
 			return nil
@@ -349,20 +356,21 @@ func (t *statsTally) write(ctx context.Context, tx pgx.Tx) error {
 	for _, k := range keys {
 		d, hours := t.days[k], at(t.hours, k)
 		batch.Queue(`
-			INSERT INTO stats_days AS d (tenant, board, day, messages, anonymous_messages, replies, reactions, files, file_bytes,
+			INSERT INTO stats_days AS d (tenant, board, day, messages, anonymous_messages, replies, reactions, polls, votes, files, file_bytes,
 				users, anonymous, new_users, new_anonymous, removed, withdrawn, hours)
-			VALUES ($1, $2, $3::text::date, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+			VALUES ($1, $2, $3::text::date, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 			ON CONFLICT (tenant, board, day) DO UPDATE SET
 				messages = d.messages + excluded.messages,
 				anonymous_messages = d.anonymous_messages + excluded.anonymous_messages,
 				replies = d.replies + excluded.replies, reactions = d.reactions + excluded.reactions,
+				polls = d.polls + excluded.polls, votes = d.votes + excluded.votes,
 				files = d.files + excluded.files, file_bytes = d.file_bytes + excluded.file_bytes,
 				users = d.users + excluded.users, anonymous = d.anonymous + excluded.anonymous,
 				new_users = d.new_users + excluded.new_users, new_anonymous = d.new_anonymous + excluded.new_anonymous,
 				removed = d.removed + excluded.removed, withdrawn = d.withdrawn + excluded.withdrawn,
 				hours = ARRAY(SELECT a + b FROM unnest(d.hours, excluded.hours) WITH ORDINALITY AS u (a, b, n) ORDER BY n),
 				updated_at = now(), trimmed = false`,
-			k.tenant, k.board, k.day, d.Messages, d.AnonymousMessages, d.Replies, d.Reactions, d.Files, d.FileBytes,
+			k.tenant, k.board, k.day, d.Messages, d.AnonymousMessages, d.Replies, d.Reactions, d.Polls, d.Votes, d.Files, d.FileBytes,
 			d.Users, d.Anonymous, d.NewUsers, d.NewAnonymous, d.Removed, d.Withdrawn, hours[:])
 	}
 	return tx.SendBatch(ctx, batch).Close()
@@ -520,6 +528,9 @@ type StatsCounts struct {
 	AnonymousMessages int64 `json:"anonymous_messages"`
 	Replies           int64 `json:"replies"`
 	Reactions         int64 `json:"reactions"`
+	// Polls are among the messages, and Votes among nothing else.
+	Polls             int64 `json:"polls"`
+	Votes             int64 `json:"votes"`
 	Files             int64 `json:"files"`
 	FileBytes         int64 `json:"file_bytes"`
 	// Users and Anonymous are how many wrote a message.
@@ -539,12 +550,12 @@ type StatsCounts struct {
 }
 
 const statsSums = `sum(messages)::bigint, sum(anonymous_messages)::bigint, sum(replies)::bigint, sum(reactions)::bigint,
-	sum(files)::bigint, sum(file_bytes)::bigint, sum(users)::bigint, sum(anonymous)::bigint, sum(new_users)::bigint,
+	sum(polls)::bigint, sum(votes)::bigint, sum(files)::bigint, sum(file_bytes)::bigint, sum(users)::bigint, sum(anonymous)::bigint, sum(new_users)::bigint,
 	sum(new_anonymous)::bigint, sum(held)::bigint, sum(approved)::bigint, sum(rejected)::bigint, sum(reported)::bigint,
 	sum(dismissed)::bigint, sum(removed)::bigint, sum(withdrawn)::bigint`
 
 func (c *StatsCounts) dest(first ...any) []any {
-	return append(first, &c.Messages, &c.AnonymousMessages, &c.Replies, &c.Reactions, &c.Files, &c.FileBytes, &c.Users,
+	return append(first, &c.Messages, &c.AnonymousMessages, &c.Replies, &c.Reactions, &c.Polls, &c.Votes, &c.Files, &c.FileBytes, &c.Users,
 		&c.Anonymous, &c.NewUsers, &c.NewAnonymous, &c.Held, &c.Approved, &c.Rejected, &c.Reported, &c.Dismissed,
 		&c.Removed, &c.Withdrawn, &c.PeakSockets)
 }

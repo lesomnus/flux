@@ -100,6 +100,8 @@ func (e *env) sum(board string) (c store.StatsCounts) {
 		c.AnonymousMessages += d.AnonymousMessages
 		c.Replies += d.Replies
 		c.Reactions += d.Reactions
+		c.Polls += d.Polls
+		c.Votes += d.Votes
 		c.Files += d.Files
 		c.FileBytes += d.FileBytes
 		c.Users += d.Users
@@ -116,6 +118,29 @@ func (e *env) sum(board string) (c store.StatsCounts) {
 		c.PeakSockets = max(c.PeakSockets, d.PeakSockets)
 	}
 	return c
+}
+
+// A vote is no message, and who takes one back or whose message ends removes nothing. The
+// site writes messages and is nobody.
+func TestCountsOfPolls(t *testing.T) {
+	e := start(t)
+	user, anon := e.who(session.KindUser, "42"), e.who(session.KindAnon, "a")
+	r, question := e.room("one", "r"), "Lunch?"
+	poll := e.add(r, user, store.Draft{Type: store.TypeMessage, Body: &question, Extra: &store.Extra{
+		Poll: &store.Rules{Options: []string{"noodles", "rice"}, Results: "always"}}})
+	vote := e.add(r, anon, store.Draft{Type: store.TypeVote, Target: &poll, Extra: &store.Extra{Vote: &store.Vote{Options: []int{0}}}})
+	e.add(r, anon, store.Draft{Type: store.TypeRedaction, Target: &vote})
+	e.add(r, anon, store.Draft{Type: store.TypeVote, Target: &poll, Extra: &store.Extra{Vote: &store.Vote{Options: []int{1}}}})
+	e.add(r, &session.Participant{ID: "system:bot", Kind: session.KindSystem, Name: "Bot"}, store.Draft{})
+	e.add(r, user, store.Draft{Type: store.TypeMessage, Body: &question, Extra: &store.Extra{ExpiresIn: 10}})
+	e.sql(`UPDATE events SET expires_at = now() - interval '1 minute' WHERE expires_at IS NOT NULL AND room_id = (SELECT id FROM rooms WHERE tenant = $1)`, e.tenant)
+	if _, err := e.st.Expire(t.Context(), 1000); err != nil {
+		t.Fatal(err)
+	}
+	e.all()
+	if got, want := e.sum(""), (store.StatsCounts{Messages: 3, Polls: 1, Votes: 2, Users: 1, NewUsers: 1}); got != want {
+		t.Errorf("\n%+v\n%+v", got, want)
+	}
 }
 
 func TestCounts(t *testing.T) {

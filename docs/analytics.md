@@ -36,6 +36,7 @@ is counted the same way from their tables.
 | number | |
 | --- | --- |
 | messages | sent, replies among them, those removed since as well. One that waited counts on the day it was approved |
+| polls, votes | polls are messages; a vote is not, and one that was changed counts twice |
 | replies, reactions | as sent. A reaction that was taken back still counts |
 | people | who wrote a message that day: users your site vouched for, and anonymous ones. A visitor who makes a new identity is somebody new, so on a board with an identity for each session it is about sessions |
 | new people | of those, who was never seen before |
