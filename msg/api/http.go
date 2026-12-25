@@ -19,11 +19,14 @@ const (
 	maxLimit     = 200
 )
 
-// request is what every call on a room starts from.
+// request is what every call on a room starts from. A call on a board has a key
+// without a room.
 type request struct {
 	board *directory.Board
 	sess  *session.Session // nil for a public read
 	key   store.RoomKey
+	// staff reads what is held, too.
+	staff bool
 }
 
 func (q *request) participant() *session.Participant {
@@ -36,15 +39,22 @@ func (q *request) participant() *session.Participant {
 // open resolves the board, the room and the session of a call. With read, a board
 // open to the public needs no session.
 func (s *Server) open(w http.ResponseWriter, r *http.Request, read bool) (*request, error) {
+	q, err := s.openBoard(w, r, read)
+	if err != nil {
+		return nil, err
+	}
+	q.key.Room = r.PathValue("room")
+	return q, checkRoom(q.key.Room)
+}
+
+// openBoard is [Server.open] for a call that is about no single room.
+func (s *Server) openBoard(w http.ResponseWriter, r *http.Request, read bool) (*request, error) {
 	b, err := s.board(r.Context(), r.PathValue("board"), r.Header.Get("Origin"))
 	allowOrigin(w, r, b)
 	if err != nil {
 		return nil, err
 	}
-	q := &request{board: b, key: store.RoomKey{Tenant: b.Tenant, Board: b.ID, Room: r.PathValue("room")}}
-	if err := checkRoom(q.key.Room); err != nil {
-		return nil, err
-	}
+	q := &request{board: b, key: store.RoomKey{Tenant: b.Tenant, Board: b.ID}}
 
 	w.Header().Add("Vary", "Authorization")
 	if token := bearer(r); token != "" {
@@ -117,7 +127,8 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 		"can_write":   sess.CanWrite,
 		"board": map[string]any{
 			"id": b.ID, "preset": b.Preset, "write": b.Write, "react": b.React,
-			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence},
+			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence, "room_list": b.Features.RoomList, "search": b.Features.Search, "files": s.takesFiles(b)},
+			"files":    s.filePolicy(b, sess.Allowed),
 		},
 	})
 }
@@ -150,11 +161,29 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	pins, err := s.Store.Pinned(r.Context(), &room)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.link(q.board, pins...)
+	mayPin, err := s.mayPin(r.Context(), q, mayWrite)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	refused, err := s.refusedIn(r.Context(), q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	canWrite, canReact := policy(q.board, &room)
 	reply(w, map[string]any{
 		"head_seq": room.HeadSeq, "floor_seq": room.FloorSeq, "generation": room.Generation(),
 		"write": canWrite, "react": canReact, "read_seq": read,
-		"closed": room.Closed, "can_write": mayWrite, "can_react": mayReact,
+		"closed": room.Closed, "can_write": mayWrite, "can_react": mayReact, "can_pin": mayPin,
+		"messages": room.Messages, "last_activity": room.LastActivity(), "pins": pins,
+		"moderation": moderationOf(q.board, &room), "refused": refused,
 	})
 }
 
@@ -214,6 +243,7 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		s.show(q, events)
 		return struct {
 			Events     []*store.Event `json:"events"`
 			HeadSeq    int64          `json:"head_seq"`
@@ -239,11 +269,13 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		s.show(q, page.Events)
 		return struct {
-			Events  []*store.Event `json:"events"`
-			HeadSeq int64          `json:"head_seq"`
-			Next    string         `json:"next,omitempty"`
-		}{orEmpty(page.Events), page.HeadSeq, page.Next}, nil
+			Events     []*store.Event `json:"events"`
+			HeadSeq    int64          `json:"head_seq"`
+			Generation *string        `json:"generation"`
+			Next       string         `json:"next,omitempty"`
+		}{orEmpty(page.Events), page.HeadSeq, page.Generation, page.Next}, nil
 	}
 	return nil, refuse("invalid", "view is log or messages")
 }
@@ -267,7 +299,7 @@ func (s *Server) postEvent(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	e, dup, err := s.send(r.Context(), q, &ev)
+	e, dup, err := s.timedSend(r.Context(), q, &ev)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -306,5 +338,9 @@ func (s *Server) markRead(ctx context.Context, q *request, seq int64) (int64, er
 	}
 	ctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
-	return s.Store.MarkRead(ctx, q.key, p.ID, seq)
+	at, moved, err := s.Store.MarkRead(ctx, q.key, p.ID, seq)
+	if err == nil && moved {
+		s.hub.tellPeople(ctx, q.key, []string{p.ID}, readFrame{Op: "read", Board: q.key.Board, Room: q.key.Room, ReadSeq: at})
+	}
+	return at, err
 }

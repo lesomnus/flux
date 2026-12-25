@@ -1,5 +1,5 @@
 import { asFluxError, type FluxError } from './errors.ts';
-import { type Outgoing, outgoingView } from './outbox.ts';
+import { type Outgoing, outgoingView, weave } from './outbox.ts';
 import { Derived, type Store } from './store.ts';
 import type { FluxEvent, Message, Order, Participant } from './types.ts';
 
@@ -26,8 +26,26 @@ export interface ListSnapshot {
 /** @internal */
 export interface Page {
 	messages: Message[];
+	/** The messages sum up every event until this seq, and none after it. */
+	headSeq: number;
 	next: string | null;
 }
+
+interface Reaction {
+	target: string;
+	key: string;
+	sender: string | undefined;
+}
+
+interface Heard {
+	event: FluxEvent;
+	message: () => Message;
+	/** On the redaction of a reaction: which one, when it is known. */
+	reaction: Reaction | undefined;
+}
+
+/** How much of what was heard is kept, for pages that are behind it. */
+const RECENT = 500;
 
 /** @internal What a list needs of its room. */
 export interface ListHost {
@@ -35,7 +53,9 @@ export interface ListHost {
 	me(): Participant | null;
 	isMe(id: string | undefined): boolean;
 	outbox: Map<string, Outgoing>;
-	reactionOf(id: string): { target: string; key: string; sender: string | undefined } | undefined;
+	reactionOf(id: string): Reaction | undefined;
+	/** A message is shown again, and its text has to be read. */
+	reveal(id: string, seq: number): void;
 	attach(list: MessageList): () => void;
 }
 
@@ -56,8 +76,13 @@ export class MessageList implements Store<ListSnapshot> {
 	#pages: Message[] = [];
 	/** Messages that arrived and whose place is on a page not read yet. */
 	#tail: Message[] = [];
-	/** Messages that arrived while the first page was being read. */
-	#during: Message[] = [];
+	/** The head when the first page was read, and when the last one was. */
+	#firstHead = 0;
+	#lastHead = 0;
+	/** By message: the seq until which it sums up the events about it. */
+	#asOf = new Map<string, number>();
+	/** What was heard lately. A page may have been read, or cached, before some of it. */
+	#recent: Heard[] = [];
 	#next: string | null = null;
 	#status: ListSnapshot['status'] = 'idle';
 	#error: FluxError | null = null;
@@ -105,20 +130,18 @@ export class MessageList implements Store<ListSnapshot> {
 	/** Reads the first page again and forgets the others. Never rejects. */
 	refresh(): Promise<void> {
 		const gen = ++this.#gen;
-		this.#during = [];
 		this.#status = 'loading';
 		this.#store.invalidate();
 		const p = this.#read(undefined)
 			.then(
 				(page) => {
 					if (gen !== this.#gen) return;
-					this.#pages = page.messages;
-					this.#tail = [];
-					this.#next = page.next;
+					this.#pages = this.#tail = [];
+					this.#asOf.clear();
+					this.#firstHead = page.headSeq;
 					this.#status = 'ready';
 					this.#error = null;
-					// The page may be older than what came while it was on its way.
-					for (const m of this.#during) if (!this.#find(m.id)) this.#place(m);
+					this.#take(page);
 				},
 				(e: unknown) => {
 					if (gen !== this.#gen) return;
@@ -144,12 +167,8 @@ export class MessageList implements Store<ListSnapshot> {
 			.then(
 				(page) => {
 					if (gen !== this.#gen) return;
-					const got = new Set(page.messages.map((m) => m.id));
-					const held = new Set(this.#pages.map((m) => m.id));
-					this.#tail = this.#tail.filter((m) => !got.has(m.id));
-					this.#pages = [...this.#pages, ...page.messages.filter((m) => !held.has(m.id))];
-					this.#next = page.next;
 					this.#error = null;
+					this.#take(page);
 				},
 				(e: unknown) => {
 					if (gen === this.#gen) this.#error = asFluxError(e);
@@ -168,6 +187,20 @@ export class MessageList implements Store<ListSnapshot> {
 		this.#store.invalidate();
 	}
 
+	/** @internal A message as it was read again. Its summary here may be newer. */
+	replace(now: Message): void {
+		this.#update(now.id, (m) =>
+			m.redacted
+				? m
+				: { ...now, reactions: m.reactions, myReactions: m.myReactions, replyCount: m.replyCount, score: m.score },
+		);
+	}
+
+	/** @internal */
+	find(id: string): Message | undefined {
+		return this.#find(id);
+	}
+
 	/** @internal The viewer is somebody else now. */
 	viewerChanged(): void {
 		const look = (m: Message): Message => {
@@ -179,6 +212,23 @@ export class MessageList implements Store<ListSnapshot> {
 		this.#store.invalidate();
 	}
 
+	/** @internal The room was deleted and is empty. */
+	emptied(): void {
+		if (this.#status === 'idle') return;
+		this.#forget();
+		if (this.#first) return void this.refresh();
+		this.#gen++;
+		this.#pages = this.#tail = [];
+		this.#next = null;
+		this.#store.invalidate();
+	}
+
+	/** @internal The room was deleted and has been written again. */
+	restarted(): void {
+		this.#forget();
+		if (this.#status !== 'idle') void this.refresh();
+	}
+
 	/** @internal The participant is known to have made this reaction. */
 	markMine(target: string, key: string): void {
 		this.#update(target, (m) =>
@@ -187,62 +237,108 @@ export class MessageList implements Store<ListSnapshot> {
 	}
 
 	/** @internal An event of the room, from anywhere, possibly more than once. */
-	receive(e: FluxEvent, message: () => Message): void {
-		if (this.#seen.has(e.id)) return;
-		this.#seen.add(e.id);
+	receive(event: FluxEvent, message: () => Message): void {
+		if (this.#seen.has(event.id)) return;
+		this.#seen.add(event.id);
+		// Asked for now, since the room forgets a reaction once it is taken back.
+		const reaction = event.type === 'm.redaction' && event.target ? this.#host.reactionOf(event.target) : undefined;
+		const heard: Heard = { event, message, reaction };
+		this.#recent.push(heard);
+		if (this.#recent.length > RECENT) this.#recent.shift();
+		this.#apply(heard);
+	}
+
+	/** Puts a page after what is held, and on it what was heard and it does not know. */
+	#take(page: Page): void {
+		const got = new Set(page.messages.map((m) => m.id));
+		const held = new Set(this.#pages.map((m) => m.id));
+		const fresh = page.messages.filter((m) => !held.has(m.id));
+		this.#tail = this.#tail.filter((m) => !got.has(m.id));
+		this.#pages = [...this.#pages, ...fresh];
+		this.#next = page.next;
+		this.#lastHead = page.headSeq;
+		const on = new Set(fresh.map((m) => m.id));
+		for (const id of on) this.#asOf.set(id, page.headSeq);
+		for (const h of [...this.#recent].sort((a, b) => a.event.seq - b.event.seq)) this.#apply(h, on);
+	}
+
+	/** Applies an event to the messages that do not count it yet; with `on`, to those alone. */
+	#apply({ event: e, message, reaction }: Heard, on?: Set<string>): void {
+		const change = (id: string, fn: (m: Message) => Message): void => {
+			if (on && !on.has(id)) return;
+			if (e.seq > (this.#asOf.get(id) ?? 0)) this.#update(id, fn);
+		};
 		switch (e.type) {
-			case 'm.message': {
-				if (e.thread) this.#update(e.thread, (m) => ({ ...m, replyCount: m.replyCount + 1 }));
-				if (e.thread !== this.#thread || this.#status === 'idle') return;
-				if (this.#find(e.id)) return;
-				const m = message();
-				if (this.#first) this.#during.push(m);
-				this.#place(m);
+			case 'm.message':
+				if (e.thread) change(e.thread, (m) => ({ ...m, replyCount: m.replyCount + 1 }));
+				if (e.thread !== this.#thread || this.#status === 'idle' || this.#find(e.id)) return;
+				if (!this.#place(message(), e.seq)) return;
+				this.#asOf.set(e.id, e.seq);
+				on?.add(e.id);
 				this.#store.invalidate();
 				return;
-			}
 			case 'm.reaction':
-				if (e.target && e.key !== null) this.#react(e.target, e.key, 1, e.sender?.id);
+				if (e.target && e.key !== null) change(e.target, this.#reacted(e.key, 1, e.sender?.id));
 				return;
 			case 'm.edit':
 				if (e.target) {
-					this.#update(e.target, (m) =>
-						m.redacted ? m : { ...m, body: e.body, content: e.content, edited: true },
-					);
+					change(e.target, (m) => (m.redacted ? m : { ...m, body: e.body, content: e.content, edited: true }));
 				}
 				return;
-			case 'm.redaction': {
+			case 'm.hold':
 				if (!e.target) return;
-				const r = this.#host.reactionOf(e.target);
-				if (r) this.#react(r.target, r.key, -1, r.sender);
+				change(e.target, (m) =>
+					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null }) },
+				);
+				return;
+			case 'm.release':
+				if (!e.target) return;
+				change(e.target, (m) => {
+					if (!m.hidden) return m;
+					if (m.mine) return { ...m, hidden: false };
+					if (m.seq !== null) this.#host.reveal(m.id, m.seq);
+					return m;
+				});
+				return;
+			case 'm.redaction':
+				if (!e.target) return;
+				if (reaction) change(reaction.target, this.#reacted(reaction.key, -1, reaction.sender));
 				// A reaction this page never saw: the server says what it was on.
-				else if (e.relatesTo && e.key !== null) this.#react(e.relatesTo, e.key, -1, undefined);
+				else if (e.relatesTo && e.key !== null) change(e.relatesTo, this.#reacted(e.key, -1, undefined));
 				else {
-					this.#update(e.target, (m) => ({
+					change(e.target, (m) => ({
 						...m,
 						body: '',
 						content: null,
+						mentions: [],
 						redacted: true,
+						hidden: false,
 						reactions: {},
 						myReactions: [],
 						score: 0,
 					}));
 				}
-			}
 		}
 	}
 
-	#place(m: Message): void {
-		if (this.#order === 'new') this.#pages = [m, ...this.#pages];
-		else if (this.#next === null) this.#pages = [...this.#pages, m];
-		// Its page was not read yet. The writer wants to see it anyway; somebody
-		// else's will come with its page.
-		else if (m.mine) this.#tail = [...this.#tail, m];
+	/** Puts a message where it belongs, unless that is on a page read already or not read yet. */
+	#place(m: Message, seq: number): boolean {
+		if (this.#order === 'new') {
+			if (seq <= this.#firstHead) return false;
+			this.#pages = [m, ...this.#pages];
+		} else if (this.#next === null) {
+			if (seq <= this.#lastHead) return false;
+			this.#pages = [...this.#pages, m];
+		} else if (m.mine) {
+			// The writer wants to see it anyway; somebody else's will come with its page.
+			this.#tail = [...this.#tail, m];
+		} else return false;
+		return true;
 	}
 
-	#react(target: string, key: string, by: 1 | -1, sender: string | undefined): void {
+	#reacted(key: string, by: 1 | -1, sender: string | undefined): (m: Message) => Message {
 		const mine = sender !== undefined && sender === this.#host.me()?.id;
-		this.#update(target, (m) => {
+		return (m) => {
 			if (m.redacted) return m;
 			const { [key]: was = 0, ...rest } = m.reactions;
 			const now = Math.max(0, was + by);
@@ -253,7 +349,15 @@ export class MessageList implements Store<ListSnapshot> {
 				score: Math.max(0, m.score + by),
 				myReactions: mine ? (by > 0 ? [...others, key] : others) : m.myReactions,
 			};
-		});
+		};
+	}
+
+	/** What was heard is of a room that is gone. */
+	#forget(): void {
+		this.#seen.clear();
+		this.#recent = [];
+		this.#asOf.clear();
+		this.#firstHead = this.#lastHead = 0;
 	}
 
 	#read(cursor: string | undefined): Promise<Page> {
@@ -283,14 +387,18 @@ export class MessageList implements Store<ListSnapshot> {
 	#compute(): ListSnapshot {
 		const me = this.#host.me();
 		const going: Message[] = [];
+		const rejected: Message[] = [];
 		for (const o of this.#host.outbox.values()) {
-			if ((o.draft.thread ?? null) === this.#thread && !this.#find(o.id)) going.push(outgoingView(o, me));
+			if ((o.draft.thread ?? null) !== this.#thread || this.#find(o.id)) continue;
+			(o.status === 'rejected' ? rejected : going).push(outgoingView(o, me));
 		}
+		const messages =
+			this.#order === 'new'
+				? [...going.reverse(), ...this.#pages]
+				: [...this.#pages, ...this.#tail, ...going, ...(this.#order === 'top' ? rejected : [])];
+		if (this.#order !== 'top') weave(messages, rejected, this.#order, this.#status !== 'ready' || this.#next !== null);
 		return {
-			messages:
-				this.#order === 'new'
-					? [...going.reverse(), ...this.#pages]
-					: [...this.#pages, ...this.#tail, ...going],
+			messages,
 			status: this.#status,
 			error: this.#error,
 			hasMore: this.#next !== null,

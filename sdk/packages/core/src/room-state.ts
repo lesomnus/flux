@@ -1,0 +1,241 @@
+import type { FluxError } from './errors.ts';
+import type { SessionSnapshot } from './session.ts';
+import { Derived, type Store } from './store.ts';
+import {
+	allows,
+	type FluxEvent,
+	type Message,
+	type Policy,
+	type Restriction,
+	type RoomChange,
+	type RoomInfo,
+} from './types.ts';
+
+/** What `room.state` holds. */
+export interface RoomSnapshot {
+	/** What `room.info()` read last; null until then. */
+	readonly info: RoomInfo | null;
+	/** Why the last read failed. `info` stays what it was. */
+	readonly error: FluxError | null;
+	/** Staff closed the room: it takes nothing but redactions. */
+	readonly closed: boolean;
+	/**
+	 * Whether to show a form. Until a session is open it is what an anonymous
+	 * visitor may do; the server has the last word.
+	 */
+	readonly canWrite: boolean;
+	readonly canReact: boolean;
+	readonly canPin: boolean;
+	/**
+	 * The pinned messages, the last pinned first; none until the room was read.
+	 * They follow pins, edits and redactions that this page hears of. Their
+	 * reactions are those there were when they were read.
+	 */
+	readonly pins: readonly Message[];
+	/**
+	 * That the visitor is muted or banned here, and until when. The server says so
+	 * only when it refuses something, so a mute shows with the first write after it.
+	 */
+	readonly restriction: Restriction | null;
+}
+
+/** Readers of a room that staff changed ask again within this time, in ms, not all at once. */
+const SPREAD_MS = 1_000;
+/** How many events are kept that an answer read before them may lack. */
+const HEARD = 200;
+const PINNING = new Set(['m.pin', 'm.unpin', 'm.edit', 'm.redaction', 'm.hold', 'm.release']);
+const MAX_TIMEOUT = 2 ** 31 - 1;
+const none: readonly Message[] = [];
+
+/** @internal */
+export class RoomState implements Store<RoomSnapshot> {
+	readonly #session: Store<SessionSnapshot>;
+	readonly #serverNow: () => number;
+	readonly #read: () => Promise<unknown>;
+	readonly #find: (id: string) => Message | undefined;
+	readonly #store = new Derived(() => this.#compute());
+
+	#info: RoomInfo | null = null;
+	/** Whose rights `#info` tells; null when nobody asked, or it is out of date. */
+	#as: string | null = null;
+	#error: FluxError | null = null;
+	#restriction: Restriction | null = null;
+	/** Events that may change the pins, with the message on a pin when it is known here. */
+	#heard: { event: FluxEvent; message: Message | undefined }[] = [];
+	/** The furthest read position told. */
+	#readSeq = 0;
+	#reads = 0;
+	#applied = 0;
+	#reread: ReturnType<typeof setTimeout> | undefined;
+	#end: ReturnType<typeof setTimeout> | undefined;
+	#disposed = false;
+
+	constructor(
+		session: Store<SessionSnapshot>,
+		serverNow: () => number,
+		read: () => Promise<unknown>,
+		find: (id: string) => Message | undefined,
+	) {
+		this.#session = session;
+		this.#serverNow = serverNow;
+		this.#read = read;
+		this.#find = find;
+	}
+
+	readonly getSnapshot = (): RoomSnapshot => this.#store.getSnapshot();
+	readonly subscribe = (listener: () => void): (() => void) => this.#store.subscribe(listener);
+
+	invalidate(): void {
+		this.#store.invalidate();
+	}
+
+	/** A read begins; what it returns takes the outcome. An answer to an earlier read than the last is ignored. */
+	reading(): (outcome: RoomInfo | FluxError, as?: string | null) => void {
+		const n = ++this.#reads;
+		return (outcome, as = null) => {
+			if (n < this.#applied) return;
+			if (outcome instanceof Error) {
+				if (outcome.code === 'aborted') return;
+				this.#error = outcome;
+			} else {
+				this.#info = { ...outcome, readSeq: Math.max(outcome.readSeq, as === null ? 0 : this.#readSeq) };
+				this.#as = as;
+				this.#error = null;
+				if (outcome.canWrite || outcome.canReact) this.#restrict(null);
+			}
+			this.#applied = n;
+			this.invalidate();
+		};
+	}
+
+	/** Reads again what was read before, if it was. */
+	reread(spread = SPREAD_MS): void {
+		if (!this.#info || this.#disposed) return;
+		clearTimeout(this.#reread);
+		this.#reread = setTimeout(() => void this.#read().catch(() => {}), Math.random() * spread);
+	}
+
+	changed({ deleted, ...policy }: RoomChange): void {
+		if (!this.#info) return;
+		if (deleted) this.forget();
+		const empty = { headSeq: 0, floorSeq: 1, readSeq: 0, messages: 0, pins: [] };
+		this.#info = { ...this.#info, ...policy, ...(deleted ? empty : {}) };
+		this.#as = null;
+		this.invalidate();
+		this.reread();
+	}
+
+	/** The room is in another life than what was heard. */
+	forget(): void {
+		this.#heard = [];
+		this.#readSeq = 0;
+	}
+
+	/** The read position moved, maybe in another tab, and maybe told late. */
+	readTo(seq: number): void {
+		if (seq <= this.#readSeq) return;
+		this.#readSeq = seq;
+		if (!this.#info || seq <= this.#info.readSeq) return;
+		this.#info = { ...this.#info, readSeq: seq };
+		this.invalidate();
+	}
+
+	/** An event of the room, possibly more than once. */
+	heard(event: FluxEvent): void {
+		if (!PINNING.has(event.type) || !event.target || this.#heard.some((h) => h.event.id === event.id)) return;
+		const message =
+			event.type === 'm.pin'
+				? (this.#find(event.target) ?? this.#info?.pins.find((p) => p.id === event.target))
+				: undefined;
+		this.#heard.push({ event, message });
+		if (this.#heard.length > HEARD) this.#heard.shift();
+		// Hidden messages are no pins for as long.
+		if ((event.type === 'm.pin' && !message) || event.type === 'm.release') this.reread();
+		this.invalidate();
+	}
+
+	#pins(info: RoomInfo): readonly Message[] {
+		let pins = info.pins;
+		const later = this.#heard.filter((h) => h.event.seq > info.headSeq);
+		for (const { event: e, message } of later.sort((a, b) => a.event.seq - b.event.seq)) {
+			if (e.type === 'm.edit') {
+				pins = pins.map((p) => (p.id === e.target ? { ...p, body: e.body, content: e.content, edited: true } : p));
+			} else if (e.type !== 'm.release') {
+				pins = pins.filter((p) => p.id !== e.target);
+				if (e.type === 'm.pin' && message && !message.redacted && !message.hidden) pins = [message, ...pins];
+			}
+		}
+		return pins;
+	}
+
+	/** The server refused something. */
+	refused(error: FluxError): void {
+		const { code } = error;
+		if (code === 'muted' || code === 'banned') this.#restrict({ code, until: error.until ?? null });
+		else if (code !== 'forbidden') return;
+		this.reread(0);
+	}
+
+	/** The server took something, which it does of nobody it restricts. */
+	wrote(): void {
+		if (!this.#restriction) return;
+		this.#restrict(null);
+		this.reread(0);
+	}
+
+	viewerChanged(): void {
+		this.#readSeq = 0;
+		this.#restrict(null);
+		this.reread(0);
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+		clearTimeout(this.#reread);
+		clearTimeout(this.#end);
+	}
+
+	#restrict(r: Restriction | null): void {
+		clearTimeout(this.#end);
+		if (r === this.#restriction) return;
+		this.#restriction = r;
+		if (r?.until && !this.#disposed) this.#waitFor(Date.parse(r.until));
+		this.invalidate();
+	}
+
+	#waitFor(end: number): void {
+		// A second more, since that is how well the server's clock is known.
+		const left = Math.max(0, end - this.#serverNow()) + 1_000;
+		this.#end = setTimeout(
+			() => {
+				if (left > MAX_TIMEOUT) return this.#waitFor(end);
+				this.#restrict(null);
+				this.reread(0);
+			},
+			Math.min(left, MAX_TIMEOUT),
+		);
+	}
+
+	#compute(): RoomSnapshot {
+		const info = this.#info;
+		const session = this.#session.getSnapshot();
+		const me = session.participant;
+		const restriction = this.#restriction ?? session.restriction;
+		const may = (policy: Policy | undefined, answer: boolean | undefined): boolean => {
+			if (!policy || restriction || info?.closed) return false;
+			if (!session.board) return policy === 'anyone'; // no session was opened yet
+			return me !== null && me.id === this.#as ? answer === true : allows(policy, me);
+		};
+		const canWrite = may(info?.write, info?.canWrite);
+		return {
+			info,
+			error: this.#error,
+			closed: info?.closed ?? false,
+			canWrite,
+			canReact: may(info?.react, info?.canReact),
+			canPin: canWrite && may('writers', info?.canPin),
+			pins: info ? this.#pins(info) : none,
+			restriction,
+		};
+	}
+}

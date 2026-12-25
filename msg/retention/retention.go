@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/store"
 )
 
@@ -24,6 +25,10 @@ const (
 	maxBatches = 100
 
 	batchTimeout = time.Minute
+
+	// DefaultGone is for how long a board has to be gone before what waits for its
+	// staff is dropped, so that a mistake in the directory can be taken back.
+	DefaultGone = time.Hour
 )
 
 type Config struct {
@@ -36,6 +41,10 @@ type Config struct {
 	Rooms int
 	// Batch is about how many events are removed in one transaction.
 	Batch int
+	// Gone is [DefaultGone] when it is 0.
+	Gone time.Duration
+	// Metrics is where what was removed is counted. Nil counts nothing.
+	Metrics *metrics.Registry
 }
 
 // Sweeper is not safe for concurrent use. Any number of them may work on one
@@ -43,6 +52,10 @@ type Config struct {
 type Sweeper struct {
 	Config
 	cursor int64 // the room that the last tick ended at
+	// gone is since when the directory has said at every look that there is no such board.
+	gone map[store.BoardKey]time.Time
+
+	ticks, rooms, events, bytes, failed *metrics.Counter
 }
 
 func New(c Config) *Sweeper {
@@ -58,7 +71,19 @@ func New(c Config) *Sweeper {
 	if c.Batch <= 0 {
 		c.Batch = DefaultBatch
 	}
-	return &Sweeper{Config: c}
+	if c.Gone <= 0 {
+		c.Gone = DefaultGone
+	}
+	m := c.Metrics
+	return &Sweeper{
+		Config: c,
+		gone:   map[store.BoardKey]time.Time{},
+		ticks:  m.Counter("flux_sweeps_total", "Turns of this server at sweeping: done, busy when another one was at it, or failed.", "result"),
+		rooms:  m.Counter("flux_sweep_rooms_total", "Rooms looked at."),
+		events: m.Counter("flux_sweep_events_total", "Events removed."),
+		bytes:  m.Counter("flux_sweep_bytes_total", "Bytes of body and content removed."),
+		failed: m.Counter("flux_sweep_failed_rooms_total", "Rooms that could not be swept."),
+	}
 }
 
 // Result is what a tick or a pass did.
@@ -89,9 +114,18 @@ func (s *Sweeper) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		result := "done"
 		if err != nil {
+			result = "failed"
 			s.Log.Error("sweep", "error", err)
+		} else if r.Busy {
+			result = "busy"
 		}
+		s.ticks.Inc(result)
+		s.rooms.Add(uint64(r.Rooms))
+		s.events.Add(uint64(r.Events))
+		s.bytes.Add(uint64(r.Bytes))
+		s.failed.Add(uint64(r.Failed))
 		if r.Events > 0 {
 			s.Log.Info("swept", "rooms", r.Swept, "events", r.Events, "bytes", r.Bytes, "took", time.Since(start))
 		}
@@ -110,7 +144,39 @@ func (s *Sweeper) Tick(ctx context.Context) (Result, error) {
 	}
 	defer unlock()
 	s.cursor, err = s.page(ctx, s.cursor, maxBatches, &r, nil)
-	return r, err
+	return r, errors.Join(err, s.dropHeld(ctx))
+}
+
+// dropHeld empties the review queues of boards that are gone. Only the directory's
+// own word counts, given at every look for a while: a directory that does not answer
+// starts the wait anew.
+func (s *Sweeper) dropHeld(ctx context.Context) error {
+	boards, err := s.Store.HeldBoards(ctx)
+	if err != nil {
+		return err
+	}
+	now, gone := time.Now(), map[store.BoardKey]time.Time{}
+	for _, k := range boards {
+		b, err := s.Directory.Board(ctx, k.Board)
+		if err == nil && b.Tenant == k.Tenant || err != nil && !errors.Is(err, directory.ErrNotFound) {
+			continue
+		}
+		since, ok := s.gone[k]
+		if !ok {
+			since = now
+		}
+		gone[k] = since
+		if now.Sub(since) < s.Gone {
+			continue
+		}
+		n, err := s.Store.DropHeld(ctx, k)
+		if err != nil {
+			return err
+		}
+		s.Log.Info("dropped what waited for staff on a board that is gone", "tenant", k.Tenant, "board", k.Board, "messages", n)
+	}
+	s.gone = gone
+	return nil
 }
 
 // All goes over every room once, waiting for its turn when another process sweeps,

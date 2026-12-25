@@ -7,6 +7,7 @@
 #
 # FLUX_SDK_TEST_PORT changes the port, and with it the name of the stack. The
 # second server takes the port after it, or FLUX_SDK_TEST_PORT_2.
+# FLUX_SDK_TEST_CONTEXT is another checkout to build the server from.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -22,3 +22,12 @@ export function backoff(attempt: number, min: number, max: number): number {
 	const full = Math.min(max, min * 2 ** Math.min(attempt, 20));
 	return full / 2 + (Math.random() * full) / 2;
 }
+
+/** @internal What is wrong with a room's name, if something is. */
+export function checkRoom(name: string): FluxError | null {
+	// The dots would name another path once in a URL.
+	if (name !== '' && name !== '.' && name !== '..' && !name.includes('\0') && new TextEncoder().encode(name).length <= 200) {
+		return null;
+	}
+	return new FluxError('invalid', `${JSON.stringify(name)} cannot be the name of a room`);
+}

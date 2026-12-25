@@ -15,6 +15,7 @@ import (
 
 	"github.com/lesomnus/flux/msg/api"
 	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/ratelimit"
 	"github.com/lesomnus/flux/msg/retention"
 	"github.com/lesomnus/flux/msg/store"
@@ -48,6 +49,7 @@ func (c *softConfig) flags(fs *flag.FlagSet, getenv func(string) string) error {
 	rate(&c.limits.Sessions, "rate-sessions", "FLUX_RATE_SESSIONS", "300/m:100", "sessions opened per client address")
 	rate(&c.limits.Sockets, "rate-sockets", "FLUX_RATE_SOCKETS", "300/m:100", "sockets opened per client address")
 	rate(&c.limits.Typing, "rate-typing", "FLUX_RATE_TYPING", "2/s:10", "typing signals per socket")
+	rate(&c.limits.Searches, "rate-searches", "FLUX_RATE_SEARCHES", "60/m:20", "searches per participant, or per client address without one")
 	fs.StringVar(&c.limits.ClientIPHeader, "client-ip-header", getenv("FLUX_CLIENT_IP_HEADER"),
 		"header in which the proxy in front tells the client's address ($FLUX_CLIENT_IP_HEADER)")
 
@@ -79,10 +81,10 @@ func (c *softConfig) check() error {
 	return nil
 }
 
-func (c *softConfig) sweeper(st *store.Store, dir directory.Directory, log *slog.Logger) *retention.Sweeper {
+func (c *softConfig) sweeper(st *store.Store, dir directory.Directory, log *slog.Logger, reg *metrics.Registry) *retention.Sweeper {
 	return retention.New(retention.Config{
 		Store: st, Directory: dir, Log: log,
-		Interval: c.sweepInterval, Rooms: c.sweepRooms, Batch: c.sweepBatch,
+		Interval: c.sweepInterval, Rooms: c.sweepRooms, Batch: c.sweepBatch, Metrics: reg,
 	})
 }
 
@@ -115,7 +117,7 @@ func sweep(ctx context.Context, args []string, getenv func(string) string, out i
 	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	dir, _, err := where.open(ctx, log)
+	dir, _, err := where.open(ctx, log, nil)
 	if err != nil {
 		return fmt.Errorf("directory: %w", err)
 	}
@@ -128,7 +130,7 @@ func sweep(ctx context.Context, args []string, getenv func(string) string, out i
 	type board struct{ tenant, id string }
 	type sum struct{ rooms, events, bytes int64 }
 	sums := map[board]*sum{}
-	r, err := c.sweeper(st, dir, log).All(ctx,
+	r, err := c.sweeper(st, dir, log, nil).All(ctx,
 		func(k store.RoomKey, got store.Swept) {
 			b := board{k.Tenant, k.Board}
 			if sums[b] == nil {

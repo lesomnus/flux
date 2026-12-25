@@ -31,6 +31,8 @@ export class TimelineState {
 	readonly #edits = new Map<string, FluxEvent>();
 	readonly #redacted = new Set<string>();
 	readonly #replies = new Map<string, number>();
+	/** target -> whether it was hidden or shown again last */
+	readonly #holds = new Map<string, { seq: number; hides: boolean }>();
 
 	idAt(seq: number): string | undefined {
 		return this.#idAt.get(seq);
@@ -74,6 +76,13 @@ export class TimelineState {
 						this.#touch(e.target);
 					}
 					break;
+				case 'm.hold':
+				case 'm.release':
+					if (e.target && e.seq > (this.#holds.get(e.target)?.seq ?? 0)) {
+						this.#holds.set(e.target, { seq: e.seq, hides: e.type === 'm.hold' });
+						this.#touch(e.target);
+					}
+					break;
 				case 'm.redaction':
 					if (e.target) this.#redact(e.target);
 					break;
@@ -86,6 +95,28 @@ export class TimelineState {
 			this.events = [...events, ...this.events];
 			this.#nodes = [...nodes, ...this.#nodes];
 		}
+	}
+
+	/** Messages that these events are or show again, and whose text is not here since they were read while hidden. */
+	blanks(events: readonly FluxEvent[]): FluxEvent[] {
+		const out = new Set<FluxEvent>();
+		for (const e of events) {
+			const id = e.type === 'm.release' ? e.target : e.type === 'm.message' ? e.id : null;
+			if (id === null || this.#redacted.has(id) || this.#holds.get(id)?.hides !== false) continue;
+			const node = this.#byId.get(id);
+			if (node && lacksText(node.event)) out.add(node.event);
+		}
+		return [...out];
+	}
+
+	/** Takes a message as it was read again. */
+	replace(e: FluxEvent): void {
+		const node = this.#byId.get(e.id);
+		if (!node) return;
+		const i = this.events.indexOf(node.event);
+		if (i >= 0) this.events[i] = e;
+		node.event = e;
+		node.view = null;
 	}
 
 	#redact(id: string): void {
@@ -114,6 +145,11 @@ export class TimelineState {
 		return this.#nodes.map((n) => (n.view ??= this.#view(n.event, me, isMe(n.event.sender?.id))));
 	}
 
+	message(id: string, me: Participant | null, isMe: (id: string | undefined) => boolean): Message | undefined {
+		const n = this.#byId.get(id);
+		return n && (n.view ??= this.#view(n.event, me, isMe(n.event.sender?.id)));
+	}
+
 	#view(e: FluxEvent, me: Participant | null, mine: boolean): Message {
 		const redacted = this.#redacted.has(e.id);
 		const reactions: Record<string, number> = {};
@@ -130,19 +166,24 @@ export class TimelineState {
 		// The server may have applied the edit to the target already, and may know
 		// of a later one than has arrived here.
 		let edit = this.#edits.get(e.id);
-		if (edit && edit.seq < (e.editedSeq ?? 0)) edit = undefined;
+		if (edit && edit.seq <= (e.editedSeq ?? 0)) edit = undefined;
+		const hold = this.#holds.get(e.id);
+		const hidden = !redacted && (hold ? hold.hides || lacksText(e) : e.held);
+		const blank = redacted || (hidden && !mine);
 		return {
 			id: e.id,
 			seq: e.seq,
 			ts: e.ts,
 			sender: e.sender,
 			mine: me !== null && mine,
-			body: redacted ? '' : (edit ?? e).body,
-			content: redacted ? null : (edit ?? e).content,
+			body: blank ? '' : (edit ?? e).body,
+			content: blank ? null : (edit ?? e).content,
 			thread: e.thread,
 			replyTo: e.replyTo,
+			mentions: redacted ? [] : e.mentions,
 			edited: edit !== undefined || e.editedSeq !== null,
 			redacted,
+			hidden,
 			reactions,
 			myReactions: keys,
 			replyCount: this.#replies.get(e.id) ?? 0,
@@ -151,4 +192,9 @@ export class TimelineState {
 			error: null,
 		};
 	}
+}
+
+/** Whether an event was read while it was hidden, by somebody who does not get its text. */
+function lacksText(e: FluxEvent): boolean {
+	return e.held && e.body === '' && e.content === null;
 }

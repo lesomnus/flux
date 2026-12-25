@@ -86,9 +86,15 @@ type (
 		Ref json.RawMessage `json:"ref,omitempty"`
 		*apiError
 	}
-	plainFrame struct {
+	byeFrame struct {
 		Op   string `json:"op"`
-		Code string `json:"code,omitempty"`
+		Code string `json:"code"`
+		*banScope
+	}
+	// banScope is of the ban that a socket is closed for.
+	banScope struct {
+		Room  *string    `json:"room"` // null is the whole board
+		Until *time.Time `json:"until"`
 	}
 )
 
@@ -104,9 +110,12 @@ type conn struct {
 	timer *time.Timer      // of the hello, then of the session
 	rooms map[string]*room // by subject; the reader's own
 	typed ratelimit.Bucket // the reader's own
+	// person is who the socket is filed under in the hub; the reader's own.
+	person participantKey
 
 	once    sync.Once
 	code    string // of the bye; empty closes without one
+	scope   *banScope
 	leaving chan struct{}
 }
 
@@ -236,7 +245,7 @@ func (c *conn) writeAll(ctx context.Context) {
 			}
 		}
 		if c.code != "" {
-			send(wctx, encode(plainFrame{Op: "bye", Code: c.code}))
+			send(wctx, encode(byeFrame{"bye", c.code, c.scope}))
 		}
 		c.ws.Close(websocket.StatusNormalClosure, c.code)
 		return
@@ -244,9 +253,17 @@ func (c *conn) writeAll(ctx context.Context) {
 }
 
 // bye makes the writer say goodbye and close. Only the first one counts.
-func (c *conn) bye(code string) {
+func (c *conn) bye(code string) { c.leave(code, nil) }
+
+// banned is a bye that says from where and for how long.
+func (c *conn) banned(room *string, until *time.Time) { c.leave("banned", &banScope{room, until}) }
+
+func (c *conn) leave(code string, scope *banScope) {
 	c.once.Do(func() {
-		c.code = code
+		c.code, c.scope = code, scope
+		if code != "" {
+			c.srv.metrics.hub.byes.Inc(code)
+		}
 		close(c.leaving)
 	})
 }
@@ -337,12 +354,13 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 	old := c.sess.Swap(s)
 	if err := c.srv.refuseBanned(ctx, s, ""); err != nil {
 		if e := (*apiError)(nil); errors.As(err, &e) {
-			c.bye("banned")
+			c.banned(nil, e.Until)
 			return nil
 		}
 		c.sess.Store(old)
 		return err
 	}
+	c.srv.hub.people.move(c, personOf(s))
 	c.timer.Reset(time.Until(s.ExpiresAt))
 	c.enqueue(encode(readyFrame{Op: "ready", Participant: s.Participant, ExpiresAt: s.ExpiresAt, ExpiresIn: secondsLeft(s.ExpiresAt)}))
 	return nil
@@ -378,7 +396,7 @@ func (c *conn) onRoom(ctx context.Context, f *clientFrame) error {
 		if f.Event == nil {
 			return refuse("invalid", "no event")
 		}
-		e, dup, err := c.srv.send(ctx, q, f.Event)
+		e, dup, err := c.srv.timedSend(ctx, q, f.Event)
 		if err != nil {
 			return err
 		}
@@ -446,6 +464,7 @@ func (c *conn) typing(ctx context.Context, f *clientFrame, q *request) error {
 		return err
 	}
 	if wait, ok := c.typed.Take(c.srv.Limits.Typing, time.Now()); !ok {
+		c.srv.metrics.refused.Inc("typing")
 		return limited("too many typing signals", wait)
 	}
 	if err := c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On); err != nil {

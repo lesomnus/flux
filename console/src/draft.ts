@@ -1,0 +1,170 @@
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import { Anonymity, type Board, ModerationMode, Preset, Reporters, Who } from '../gen/app/board_pb.js';
+import type { BoardUpdateRequestSchema } from '../gen/app/board_svc_pb.js';
+import { t } from './i18n/index.ts';
+
+export const ageUnits = { days: 86_400, hours: 3600, minutes: 60, seconds: 1 } as const;
+export const byteUnits = { GiB: 2 ** 30, MiB: 2 ** 20, KiB: 1024, bytes: 1 } as const;
+
+/** A board as its form holds it: numbers are what was typed, and empty is no bound. */
+export interface Draft {
+	alias: string;
+	name: string;
+	desc: string;
+	preset: Preset;
+	anonymity: Anonymity;
+	publicRead: boolean;
+	write: Who;
+	react: Who;
+	origins: string;
+	age: string;
+	ageUnit: keyof typeof ageUnits;
+	events: string;
+	bytes: string;
+	bytesUnit: keyof typeof byteUnits;
+	typing: boolean;
+	presence: boolean;
+	roomList: boolean;
+	/** Rates as the server writes them, `120/m:20`; empty is its default. */
+	participantRate: string;
+	roomRate: string;
+	mode: ModerationMode;
+	reports: Reporters;
+	/** Reports that hide a message, and links it may have; empty is never and any number. */
+	hideAfter: string;
+	maxLinks: string;
+	/** A rate; empty is as often as they like. */
+	repeat: string;
+}
+
+export function newDraft(): Draft {
+	return {
+		alias: '',
+		name: '',
+		desc: '',
+		preset: Preset.COMMENTS,
+		anonymity: Anonymity.BOARD,
+		publicRead: false,
+		write: Who.ANYONE,
+		react: Who.ANYONE,
+		origins: '',
+		age: '',
+		ageUnit: 'days',
+		events: '',
+		bytes: '',
+		bytesUnit: 'MiB',
+		typing: false,
+		presence: false,
+		roomList: false,
+		participantRate: '',
+		roomRate: '',
+		mode: ModerationMode.NONE,
+		reports: Reporters.ANYONE,
+		hideAfter: '',
+		maxLinks: '',
+		repeat: '',
+	};
+}
+
+export function draftOf(b: Board): Draft {
+	const [age, ageUnit] = inUnits(b.retention?.maxAgeSeconds ?? 0, ageUnits, 'days');
+	const [bytes, bytesUnit] = inUnits(Number(b.retention?.maxBytes ?? 0n), byteUnits, 'MiB');
+	return {
+		alias: b.alias,
+		name: b.name,
+		desc: b.desc,
+		preset: b.preset,
+		anonymity: b.anonymity,
+		publicRead: b.publicRead,
+		write: b.write,
+		react: b.react,
+		origins: b.origins?.items.join('\n') ?? '',
+		age,
+		ageUnit,
+		events: b.retention?.maxEvents ? String(b.retention.maxEvents) : '',
+		bytes,
+		bytesUnit,
+		typing: b.features?.typing ?? false,
+		presence: b.features?.presence ?? false,
+		roomList: b.features?.roomList ?? false,
+		participantRate: b.limits?.participant ?? '',
+		roomRate: b.limits?.room ?? '',
+		mode: b.moderation?.mode || ModerationMode.NONE,
+		reports: b.moderation?.reports || Reporters.ANYONE,
+		hideAfter: b.moderation?.hideAfter ? String(b.moderation.hideAfter) : '',
+		maxLinks: b.moderation?.maxLinks ? String(b.moderation.maxLinks) : '',
+		repeat: b.moderation?.repeat === 'off' ? '' : (b.moderation?.repeat ?? ''),
+	};
+}
+
+/** The number in the largest unit that leaves nothing over. */
+function inUnits<U extends string>(n: number, units: Record<U, number>, none: U): [string, U] {
+	if (!n) return ['', none];
+	for (const [unit, of] of Object.entries(units) as [U, number][]) if (n % of === 0) return [String(n / of), unit];
+	return [String(n), none];
+}
+
+export type Mistakes = Partial<Record<keyof Draft, string>>;
+
+const uint32 = 2 ** 32 - 1;
+
+export function mistakes(d: Draft): Mistakes {
+	const m: Mistakes = {};
+	if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(d.alias)) m.alias = t.form.badAlias;
+	const bound = (field: 'age' | 'events' | 'bytes' | 'hideAfter' | 'maxLinks', unit: number, max: number) => {
+		const v = d[field].trim();
+		if (!v) return;
+		if (!/^\d+$/.test(v) || Number(v) === 0) m[field] = t.form.badNumber;
+		else if (Number(v) * unit > max) m[field] = t.form.tooMuch;
+	};
+	bound('age', ageUnits[d.ageUnit], uint32);
+	bound('events', 1, uint32);
+	bound('bytes', byteUnits[d.bytesUnit], Number.MAX_SAFE_INTEGER);
+	bound('hideAfter', 1, 1_000_000);
+	bound('maxLinks', 1, 1_000_000);
+	const bad = origins(d).find((o) => !/^https?:\/\/[^/?#\s]+$/i.test(o));
+	if (bad) m.origins = t.form.badOrigin(bad);
+	else if (origins(d).length > 100) m.origins = t.form.tooManyOrigins;
+	for (const k of ['participantRate', 'roomRate', 'repeat'] as const) if (!isRate(d[k].trim())) m[k] = t.form.badRate;
+	return m;
+}
+
+/** What the control plane takes for a rate. */
+export function isRate(v: string): boolean {
+	if (v === '' || v === 'off') return true;
+	const [, n, burst] = /^([1-9]\d{0,6})\/[smh](?::([1-9]\d{0,6}))?$/.exec(v) ?? [];
+	return n !== undefined && Number(n) <= 1_000_000 && Number(burst ?? 1) <= 1_000_000;
+}
+
+function origins(d: Draft): string[] {
+	return d.origins
+		.split(/[\s,]+/)
+		.map((v) => v.replace(/\/$/, ''))
+		.filter(Boolean);
+}
+
+const n = (v: string) => Number(v.trim() || 0);
+const retention = (d: Draft) => ({ maxAgeSeconds: n(d.age) * ageUnits[d.ageUnit], maxEvents: n(d.events), maxBytes: BigInt(n(d.bytes) * byteUnits[d.bytesUnit]) });
+const features = (d: Draft) => ({ typing: d.typing, presence: d.presence, roomList: d.roomList });
+const limits = (d: Draft) => ({ participant: d.participantRate.trim(), room: d.roomRate.trim() });
+const moderation = (d: Draft) => ({ mode: d.mode, reports: d.reports, hideAfter: n(d.hideAfter), maxLinks: n(d.maxLinks), repeat: d.repeat.trim() || 'off' });
+
+export function toAdd(d: Draft) {
+	const { alias, name, desc, preset, anonymity, publicRead, write, react } = d;
+	return { alias, name, desc, preset, anonymity, publicRead, write, react, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d) };
+}
+
+/** What of a board the draft changes; undefined when that is nothing. */
+export function toUpdate(from: Board, d: Draft): MessageInitShape<typeof BoardUpdateRequestSchema> | undefined {
+	const was = draftOf(from);
+	const v: Record<string, unknown> = {};
+	for (const k of ['alias', 'name', 'desc', 'preset', 'anonymity', 'publicRead', 'write', 'react'] as const) if (d[k] !== was[k]) v[k] = d[k];
+	const same = (a: unknown, b: unknown) => JSON.stringify(a, (_, x) => (typeof x === 'bigint' ? String(x) : x)) === JSON.stringify(b, (_, x) => (typeof x === 'bigint' ? String(x) : x));
+	if (!same(origins(d), origins(was))) v.origins = { items: origins(d) };
+	if (!same(retention(d), retention(was))) v.retention = retention(d);
+	if (!same(features(d), features(was))) v.features = { ...from.features, ...features(d) }; // Replaced whole: one this form does not know stays.
+	if (!same(limits(d), limits(was))) v.limits = limits(d);
+	if (!same(moderation(d), moderation(was))) v.moderation = moderation(d);
+	if (!Object.keys(v).length) return undefined;
+	return { ...v, ref: { key: { case: 'id', value: from.id } }, dateUpdated: from.dateUpdated };
+}

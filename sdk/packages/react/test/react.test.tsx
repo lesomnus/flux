@@ -2,6 +2,11 @@
 import { createFlux, type Flux, type FluxOptions } from '@lesomnus/flux';
 import {
 	FluxProvider,
+	useCount,
+	useMentions,
+	useReport,
+	useRooms,
+	useUnread,
 	useMessages,
 	usePresence,
 	useRoom,
@@ -11,10 +16,10 @@ import {
 	useTyping,
 } from '@lesomnus/flux-react';
 import { FaultyNet, freshRoom, startTarget, type TestTarget } from '@lesomnus/flux-testing';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { type ReactNode, StrictMode } from 'react';
 import { renderToString } from 'react-dom/server';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 
 let target: TestTarget;
@@ -135,6 +140,30 @@ it('useRoom knows what the policy allows', async () => {
 	await waitFor(() => expect(b.result.current.canWrite).toBe(true));
 });
 
+it('useRoom follows what staff do to the room and to the visitor', async ({ skip }) => {
+	const { fake } = target;
+	if (!fake) return skip(); // packages/admin/test/real.test.ts has it with the real one
+	const name = freshRoom();
+	const { flux, wrapper } = client();
+	const { result } = renderHook(() => ({ ...useRoom(name, { live: true }), out: useSend(name) }), { wrapper });
+	await waitFor(() => expect(result.current).toMatchObject({ canWrite: true, canReact: true, closed: false }));
+	await waitFor(() => expect(result.current.room.timeline.getSnapshot().status).toBe('live'));
+
+	act(() => fake.setRoom(target.chat, name, { closed: true }));
+	await waitFor(() => expect(result.current).toMatchObject({ canWrite: false, canReact: false, closed: true }));
+	act(() => fake.setRoom(target.chat, name, { closed: false, write: 'writers' }));
+	await waitFor(() => expect(result.current).toMatchObject({ canWrite: false, canReact: true, closed: false }));
+	act(() => fake.setRoom(target.chat, name, { write: null }));
+	await waitFor(() => expect(result.current.canWrite).toBe(true));
+
+	const until = new Date(Date.now() + 1_500).toISOString();
+	fake.restrict(flux.session.getSnapshot().participant!.id, { code: 'muted', until });
+	await act(() => result.current.out.send('x'));
+	expect(result.current.out.error).toMatchObject({ code: 'muted', until });
+	expect(result.current).toMatchObject({ canWrite: false, restriction: { code: 'muted', until } });
+	await waitFor(() => expect(result.current).toMatchObject({ canWrite: true, restriction: null }), { timeout: 4_000 });
+});
+
 it('useTyping and usePresence tell of the others', async () => {
 	const name = freshRoom();
 	const a = client();
@@ -170,4 +199,54 @@ it('renders on a server without calling anybody', () => {
 
 it('says so when there is no provider', () => {
 	expect(() => renderHook(() => useTimeline('r'))).toThrow(/FluxProvider/);
+});
+
+it('useCount: many components make one request', async () => {
+	const names = Array.from({ length: 5 }, () => freshRoom());
+	await client().flux.room(names[3]!).send('hi');
+	const { net, wrapper: Wrapper } = client();
+	const Count = ({ name }: { name: string }) => <i>{useCount(name).count?.messages ?? '?'}</i>;
+	const { container } = render(<Wrapper>{names.map((n) => <Count key={n} name={n} />)}</Wrapper>);
+	await waitFor(() => expect(container.textContent).toBe('00010'));
+	expect(net.requests.filter((r) => r.includes('/counts'))).toHaveLength(1);
+});
+
+it('useRooms, useUnread and useMentions follow, and useUnread asks on focus', async () => {
+	const [one, two] = [freshRoom(), freshRoom()];
+	const { flux: other } = client();
+	const { flux, wrapper } = client();
+	const me = (await flux.open()).participant!.id;
+	await flux.room(one).send('mine');
+	const heard = vi.fn();
+	const { result } = renderHook(
+		() => ({ rooms: useRooms({ mine: true }), unread: useUnread({ poll: 60_000 }), mentions: useMentions({ onMention: heard }) }),
+		{ wrapper },
+	);
+	await waitFor(() => expect(result.current.rooms.rooms.map((r) => r.room)).toEqual([one]));
+	await waitFor(() => expect(result.current.mentions.loading).toBe(false));
+	await waitFor(() => expect(flux.connection.getSnapshot().status).toBe('open'));
+	await other.room(two).send({ body: 'you', mentions: [me] });
+	await waitFor(() => expect(result.current.mentions.mentions).toMatchObject([{ room: two }]));
+	expect(heard).toHaveBeenCalledTimes(1);
+	await other.room(one).send('hey');
+	expect(result.current.unread.rooms).toEqual([]);
+	vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6_000);
+	act(() => void window.dispatchEvent(new Event('focus')));
+	vi.restoreAllMocks();
+	await waitFor(() => expect(result.current.unread.rooms).toMatchObject([{ room: one, unread: 1 }]));
+});
+
+it('useSend and useReport say what became of it', async () => {
+	const name = freshRoom();
+	const { wrapper } = client({ board: target.strict });
+	const { result } = renderHook(() => ({ out: useSend(name), report: useReport(name) }), { wrapper });
+	await act(() => result.current.out.send('https://a https://b https://c'));
+	expect(result.current.out.error).toMatchObject({ code: 'invalid', reason: 'too_many_links' });
+	const m = await client({ board: target.strict }).flux.room(name).send('bad');
+	await act(() => result.current.report.report(m, 'rude'));
+	expect(result.current.report).toMatchObject({ error: null, reporting: false });
+	expect(result.current.report.reported.has(m.id)).toBe(true);
+	expect(await act(() => result.current.report.report(m))).toBe(false);
+	expect(await act(() => result.current.report.report(crypto.randomUUID()))).toBeUndefined();
+	expect(result.current.report.error).toMatchObject({ code: 'not_found' });
 });

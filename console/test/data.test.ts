@@ -1,0 +1,160 @@
+import { create } from '@bufbuild/protobuf';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { describe, expect, it, vi } from 'vitest';
+import { BoardSchema, Preset, Who } from '../gen/app/board_pb.js';
+import { createAdmin } from '../src/api/admin.ts';
+import { covers, everything } from '../src/api/control.ts';
+import { failure } from '../src/api/failure.ts';
+import { bytes, uuid } from '../src/api/ids.ts';
+import { passes } from '../src/api/pass.ts';
+import { draftOf, mistakes, newDraft, toAdd, toUpdate } from '../src/draft.ts';
+import { ago, compact, duration, size } from '../src/format.ts';
+import { filled, lastDays } from '../src/pages/usage.tsx';
+import { ceiling } from '../src/ui/chart.tsx';
+
+describe('ids', () => {
+	it('go both ways', () => {
+		const id = '00000000-0000-8000-8007-0000000000ff';
+		expect(uuid(bytes(id) as Uint8Array)).toBe(id);
+		expect(bytes('blog')).toBeUndefined();
+	});
+});
+
+describe('covers', () => {
+	// payday's frame.Covers, whose cases these are.
+	it.each([
+		['/flux.BoardService/List', '/flux.BoardService/List', true],
+		['/flux.BoardService/*', '/flux.BoardService/List', true],
+		['/flux.*/*', '/flux.Permission/Moderate', true],
+		['/*.*/*', '/flux.BoardService/Add', true],
+		['/flux.*/Get', '/flux.BoardService/List', false],
+		['/roster.*/*', '/flux.BoardService/List', false],
+		['/flux.Board*/*', '/flux.BoardService/List', false],
+		['*', '/flux.BoardService/List', false],
+	])('%s of %s: %s', (held, want, is) => expect(covers(held, want)).toBe(is));
+});
+
+describe('passes', () => {
+	it('asks once, renews before the end, and drops one that was refused', async () => {
+		let now = 0;
+		let n = 0;
+		const ask = vi.fn(async () => ({ pass: `p${++n}`, expires: now + 300_000 }));
+		const t = passes(ask, () => now);
+		expect(await Promise.all([t.get(), t.get()])).toEqual(['p1', 'p1']);
+		now = 200_000;
+		expect(await t.get()).toBe('p1');
+		now = 260_000;
+		expect(await t.get()).toBe('p2');
+		t.drop('p1');
+		expect(await t.get()).toBe('p2');
+		t.drop('p2');
+		expect(await t.get()).toBe('p3');
+		expect(ask).toHaveBeenCalledTimes(3);
+	});
+	it('asks again after a failure', async () => {
+		const ask = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue({ pass: 'p', expires: Number.MAX_SAFE_INTEGER });
+		const t = passes(ask);
+		await expect(t.get()).rejects.toThrow('down');
+		expect(await t.get()).toBe('p');
+	});
+});
+
+describe('the administration client', () => {
+	const token = () => ({ get: vi.fn(async () => 'pass'), drop: vi.fn() });
+	const answer = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
+
+	it('escapes what a room is called and leaves out what was not said', async () => {
+		const fetch = vi.fn(async (..._: Parameters<typeof globalThis.fetch>) => answer(200, { rooms: [], next: 'c' }));
+		const admin = createAdmin({ url: 'https://msg.test/', token: token(), fetch });
+		await admin.room('b', 'a/b?c');
+		expect(fetch.mock.calls[0]?.[0]).toBe('https://msg.test/v1/admin/boards/b/rooms/a%2Fb%3Fc');
+		expect(await admin.rooms('b', { prefix: '', order: 'name' })).toEqual({ items: [], next: 'c' });
+		expect(fetch.mock.calls[1]?.[0]).toBe('https://msg.test/v1/admin/boards/b/rooms?order=name');
+		expect(fetch.mock.calls[1]?.[1]?.headers).toEqual({ authorization: 'Bearer pass' });
+	});
+	it('sends null for going back to the board', async () => {
+		const fetch = vi.fn(async (..._: Parameters<typeof globalThis.fetch>) => answer(200, {}));
+		await createAdmin({ url: 'https://msg.test', token: token(), fetch }).setRoom('b', 'r', { write: null });
+		expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: 'PATCH', body: '{"write":null}' });
+	});
+	it('tries once more with another pass when one is refused, and no more than once', async () => {
+		const t = token();
+		const refused = { error: { code: 'unauthenticated', message: 'no' } };
+		const fetch = vi.fn(async () => answer(401, refused));
+		await expect(createAdmin({ url: 'https://msg.test', token: t, fetch }).stats()).rejects.toMatchObject({ code: 'unauthenticated', message: 'no' });
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(t.drop).toHaveBeenCalledWith('pass');
+	});
+	it('says what is wrong by its code, whoever answered', async () => {
+		const at = (fetch: typeof globalThis.fetch) => createAdmin({ url: 'https://msg.test', token: token(), fetch }).lift('t', 1);
+		await expect(at(async () => answer(204))).resolves.toBeUndefined();
+		await expect(at(async () => answer(403, { error: { code: 'forbidden', message: 'admins' } }))).rejects.toMatchObject({ code: 'forbidden' });
+		await expect(at(async () => new Response('<h1>proxy</h1>', { status: 502 }))).rejects.toMatchObject({ code: 'http_502' });
+		await expect(
+			at(async () => {
+				throw new TypeError('Failed to fetch');
+			}),
+		).rejects.toMatchObject({ code: 'network' });
+	});
+});
+
+it('names what a Connect call was refused with', () => {
+	expect(failure(new ConnectError('taken', Code.AlreadyExists))).toMatchObject({ code: 'already_exists', message: 'taken' });
+	expect(failure(new ConnectError('x', Code.Unknown, undefined, undefined, new TypeError('Failed to fetch')))).toMatchObject({ code: 'network' });
+});
+
+it('reads every page, up to a number', async () => {
+	const page = vi.fn(async (after: string) => ({ items: Array(400).fill(0), next: after === 'aa' ? '' : `${after}a` }));
+	expect(await everything(page)).toMatchObject({ items: { length: 1200 }, more: false });
+	const endless = await everything(async () => ({ items: Array(600).fill(0), next: 'x' }));
+	expect(endless).toMatchObject({ items: { length: 1200 }, more: true });
+});
+
+describe('a board as a form', () => {
+	const board = create(BoardSchema, {
+		id: new Uint8Array(16),
+		alias: 'blog',
+		preset: Preset.CHAT,
+		write: Who.ANYONE,
+		publicRead: true,
+		origins: { items: ['https://a.example'] },
+		retention: { maxAgeSeconds: 7200, maxBytes: 5n * 2n ** 20n },
+		features: { typing: true, presence: false },
+	});
+
+	it('shows numbers in the largest unit that fits', () => {
+		expect(draftOf(board)).toMatchObject({ age: '2', ageUnit: 'hours', bytes: '5', bytesUnit: 'MiB', events: '' });
+	});
+	it('sends what changed and nothing else', () => {
+		const d = draftOf(board);
+		expect(toUpdate(board, d)).toBeUndefined();
+		expect(toUpdate(board, { ...d, age: '120', ageUnit: 'minutes' })).toBeUndefined();
+		const v = toUpdate(board, { ...d, publicRead: false, bytes: '', origins: '' });
+		expect(Object.keys(v ?? {}).sort()).toEqual(['dateUpdated', 'origins', 'publicRead', 'ref', 'retention']);
+		expect(v).toMatchObject({ publicRead: false, origins: { items: [] }, retention: { maxAgeSeconds: 7200, maxEvents: 0, maxBytes: 0n } });
+	});
+	it('refuses what the server would', () => {
+		expect(mistakes({ ...newDraft(), alias: 'blog', origins: 'https://a.example/\nhttp://localhost:3000' })).toEqual({});
+		expect(toAdd({ ...newDraft(), origins: 'https://a.example/, http://b.example' }).origins).toEqual({ items: ['https://a.example', 'http://b.example'] });
+		expect(Object.keys(mistakes({ ...newDraft(), alias: 'The Blog', origins: 'a.example', age: '-1', events: '1.5', bytes: '99999999999999' }))).toEqual(['alias', 'age', 'events', 'bytes', 'origins']);
+	});
+});
+
+describe('usage', () => {
+	it('has a bar for each day', () => {
+		expect(lastDays(3, new Date('2027-01-01T01:00:00Z'))).toEqual({ from: '2026-12-30', to: '2027-01-01' });
+		const days = filled({ from: '2026-12-30', to: '2027-01-01', days: [{ day: '2026-12-31', events: 5, bytes: 1, active: 1 }] });
+		expect(days.map((d) => d.events)).toEqual([0, 5, 0]);
+	});
+	it('has a round top', () => {
+		expect([0, 3, 7, 12, 41, 100, 101].map(ceiling)).toEqual([4, 4, 10, 20, 50, 100, 200]);
+	});
+});
+
+it('writes numbers for people', () => {
+	expect([compact(1284), compact(12_900), size(500), size(1536), size(5 * 2 ** 30)]).toEqual(['1,284', '12.9K', '500 B', '1.5 KiB', '5 GiB']);
+	expect([duration(86_400), duration(5400), duration(2_592_000)]).toEqual(['1 day', '1.5 hours', '30 days']);
+	const now = new Date('2026-12-25T00:00:00Z');
+	expect(ago(new Date('2026-12-24T22:00:00Z'), now)).toBe('2 hours ago');
+	expect(ago(new Date('2026-12-26T00:00:00Z'), now)).toBe('in 1 day');
+});

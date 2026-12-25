@@ -1,0 +1,205 @@
+// What goes over the wire and what comes of the answers. real.test.ts has the server.
+import { type AdminOptions, createFluxAdmin, FluxAdminError, isFluxAdminError } from '@lesomnus/flux-admin';
+import { describe, expect, it, vi } from 'vitest';
+
+interface Asked {
+	method: string;
+	url: string;
+	headers: Record<string, string>;
+	body: unknown;
+}
+
+/** A client whose server gives these answers in turn, the last one for good. */
+function client(answers: (Response | Error | object)[], options: Partial<AdminOptions> = {}) {
+	const asked: Asked[] = [];
+	const admin = createFluxAdmin({
+		url: 'https://flux.example/',
+		token: 'secret',
+		fetch: async (input, init) => {
+			asked.push({
+				method: init!.method!,
+				url: String(input).replace('https://flux.example/v1/admin', ''),
+				headers: init!.headers as Record<string, string>,
+				body: init!.body === undefined ? undefined : JSON.parse(String(init!.body)),
+			});
+			const a = answers.length > 1 ? answers.shift()! : answers[0]!;
+			if (a instanceof Error) throw a;
+			return a instanceof Response ? a.clone() : Response.json(a);
+		},
+		...options,
+	});
+	return { admin, asked };
+}
+const refusal = (status: number, code: string) => Response.json({ error: { code, message: 'no' } }, { status });
+
+describe('calls', () => {
+	it('go where the protocol says', async () => {
+		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [] }]);
+		const t = admin.tenant('acme');
+		const b = admin.board('blog');
+		const r = b.room('한글/방 ?');
+		const at = `/boards/blog/rooms/${encodeURIComponent('한글/방 ?')}`;
+		const T = '/tenants/acme';
+		const calls: [() => Promise<unknown>, string, unknown?][] = [
+			[() => admin.me(), 'GET /me'],
+			[() => admin.tenants({ limit: 3 }).page(), 'GET /tenants?limit=3'],
+			[() => admin.usage({ from: '2026-01-01', to: new Date('2026-01-31T23:00:00Z') }), 'GET /usage?from=2026-01-01&to=2026-01-31'],
+			[() => admin.stats(), 'GET /stats'],
+			[() => b.rooms({ order: 'recent', prefix: 'p/', limit: 2, cursor: 'c' }).page(), 'GET /boards/blog/rooms?order=recent&prefix=p%2F&limit=2&cursor=c'],
+			[() => b.usage(), 'GET /boards/blog/usage'],
+			[() => r.get(), `GET ${at}`],
+			[() => r.set({ write: 'writers', react: null }), `PATCH ${at}`, { write: 'writers', react: null }],
+			[() => r.close(), `PATCH ${at}`, { closed: true }],
+			[() => r.reopen(), `PATCH ${at}`, { closed: false }],
+			[() => r.delete(), `DELETE ${at}`],
+			[() => r.messages({ order: 'top', thread: 'x' }).page(), `GET ${at}/events?order=top&thread=x&view=messages`],
+			[() => r.events().page(), `GET ${at}/events?view=log&after=0&limit=50`],
+			[() => r.events({ before: 9, limit: 500 }).page(), `GET ${at}/events?view=log&before=9&limit=200`],
+			[() => r.redact({ id: 'e1' }, { reason: 'rude' }), `POST ${at}/events/e1/redact`, { reason: 'rude' }],
+			[() => t.grants({ user: 'ada', role: 'writer' }).page(), `GET ${T}/grants?user=ada&role=writer`],
+			[() => t.grant({ user: 'ada', role: 'writer', board: 'blog' }), `POST ${T}/grants`, { user: 'ada', role: 'writer', board: 'blog' }],
+			[() => t.revoke(7), `DELETE ${T}/grants/7`],
+			[() => t.bans({ kind: 'mute' }).page(), `GET ${T}/bans?kind=mute`],
+			[
+				() => t.ban({ participant: 'p_a', board: 'blog', expiresAt: new Date(0) }),
+				`POST ${T}/bans`,
+				{ participant: 'p_a', board: 'blog', kind: 'ban', expires_at: '1970-01-01T00:00:00.000Z' },
+			],
+			[() => t.mute({ participant: 'p_a', reason: 'spam' }), `POST ${T}/bans`, { participant: 'p_a', kind: 'mute', reason: 'spam' }],
+			[() => t.unban(3), `DELETE ${T}/bans/3`],
+			[() => t.participants({ name: 'an', kind: 'anon' }).page(), `GET ${T}/participants?name=an&kind=anon`],
+			[() => t.participant('p_a'), `GET ${T}/participants/p_a`],
+			[() => t.participantEvents('p_a').page(), `GET ${T}/participants/p_a/events`],
+			[() => t.usage(), `GET ${T}/usage`],
+			[() => t.log().page(), `GET ${T}/log`],
+			[() => r.dismiss('e1'), `POST ${at}/events/e1/dismiss`, {}],
+			[() => b.filters(), 'GET /boards/blog/filters'],
+			[() => b.addFilters('rude', 'mask'), 'POST /boards/blog/filters', { patterns: ['rude'], action: 'mask' }],
+			[() => b.deleteFilter(5), 'DELETE /boards/blog/filters/5'],
+			[() => t.held({ board: 'blog', user: 'ada' }).page(), `GET ${T}/held?board=blog&user=ada`],
+			[() => t.approve([12, { id: 13 }]), `POST ${T}/held/approve`, { ids: [12, 13] }],
+			[() => t.reject(12, { reason: 'spam' }), `POST ${T}/held/reject`, { ids: [12], reason: 'spam' }],
+			[() => t.reports({ board: 'blog' }).page(), `GET ${T}/reports?board=blog`],
+			[() => t.webhooks(), `GET ${T}/webhooks`],
+			[() => t.addWebhook({ url: 'https://x', kinds: ['room.closed'] }), `POST ${T}/webhooks`, { url: 'https://x', kinds: ['room.closed'] }],
+			[() => t.setWebhook(4, { disabled: false }), `PATCH ${T}/webhooks/4`, { disabled: false }],
+			[() => t.deleteWebhook(4), `DELETE ${T}/webhooks/4`],
+			[() => t.testWebhook(4), `POST ${T}/webhooks/4/test`],
+			[() => t.deliveries(4, { limit: 2 }).page(), `GET ${T}/webhooks/4/deliveries?limit=2`],
+		];
+		for (const [call, want, body] of calls) {
+			// What some answers lack here is not what is looked at.
+			await call().catch((e: unknown) => {
+				if (e instanceof FluxAdminError) throw e;
+			});
+			const got = asked.at(-1)!;
+			expect(`${got.method} ${got.url}`).toBe(want);
+			expect(got.body).toEqual(body);
+			expect(got.headers['Authorization']).toBe('Bearer secret');
+		}
+		expect(asked).toHaveLength(calls.length);
+	});
+
+	it('name fields like the types do, and leave what sites and visitors wrote', async () => {
+		const event = { id: 'e', edited_seq: 3, body: null, content: { my_key: 1 }, reactions: { a_b: 1 } };
+		const { admin } = client([{ events: [{ board: 'b', room: 'r', event }] }]);
+		const [placed] = await admin.tenant('t').participantEvents('p_a').take(1);
+		expect(placed!.event).toEqual({ id: 'e', editedSeq: 3, held: false, body: '', content: { my_key: 1 }, reactions: { a_b: 1 } });
+	});
+
+	it('ask for the credential each time', async () => {
+		const token = vi.fn(async () => `t${token.mock.calls.length}`);
+		const { admin, asked } = client([{}], { token });
+		await admin.me();
+		await admin.me();
+		expect(asked.map((a) => a.headers['Authorization'])).toEqual(['Bearer t1', 'Bearer t2']);
+	});
+
+	it('refuse names that would be another path', () => {
+		const { admin } = client([{}]);
+		for (const name of ['', '.', '..']) expect(() => admin.board('b').room(name)).toThrow(FluxAdminError);
+		expect(() => createFluxAdmin({ url: 'flux.example', token: 'x' })).toThrow(FluxAdminError);
+	});
+});
+
+describe('lists', () => {
+	const three = () => [
+		{ rooms: [{ room: 'a' }, { room: 'b' }], next: 'n1' },
+		{ rooms: [{ room: 'c' }], next: 'n2' },
+		{ rooms: [] },
+	];
+
+	it('are walked item by item, page by page, and only as far as asked', async () => {
+		const all = client(three());
+		const names: string[] = [];
+		for await (const r of all.admin.board('b').rooms({ limit: 2 })) names.push(r.room);
+		expect(names).toEqual(['a', 'b', 'c']);
+		expect(all.asked.map((a) => a.url.split('?')[1])).toEqual(['limit=2', 'limit=2&cursor=n1', 'limit=2&cursor=n2']);
+
+		const pages = client(three());
+		const sizes: number[] = [];
+		for await (const p of pages.admin.board('b').rooms().pages()) sizes.push(p.items.length);
+		expect(sizes).toEqual([2, 1, 0]);
+
+		const some = client(three());
+		expect(await some.admin.board('b').rooms().take(2)).toHaveLength(2);
+		expect(some.asked).toHaveLength(1);
+		expect(await some.admin.board('b').rooms({ cursor: 'n1' }).page()).toEqual({ items: [{ room: 'c' }], next: 'n2' });
+	});
+
+	it('of the log end with a page that is not full', async () => {
+		const { admin, asked } = client([
+			{ events: [{ seq: 9 }, { seq: 7 }], head_seq: 9 },
+			{ events: [{ seq: 4 }], head_seq: 9 },
+		]);
+		const seqs: number[] = [];
+		for await (const e of admin.board('b').room('r').events({ before: 10, limit: 2 })) seqs.push(e.seq);
+		expect(seqs).toEqual([9, 7, 4]);
+		expect(asked.map((a) => /before=\d+/.exec(a.url)![0])).toEqual(['before=10', 'before=7']);
+	});
+});
+
+describe('errors', () => {
+	it('have the code of the protocol, or one made of the status', async () => {
+		for (const [status, code] of [[400, 'invalid'], [401, 'unauthenticated'], [403, 'forbidden'], [404, 'not_found'], [409, 'already'], [413, 'too_large']] as const) {
+			await expect(client([refusal(status, code)]).admin.me()).rejects.toMatchObject({ code, status, message: 'no', retryable: false });
+			await expect(client([new Response('<p>', { status })]).admin.me()).rejects.toMatchObject({ code, status });
+		}
+		const e = await client([new Response('<p>', { status: 502 })], { retries: 0 }).admin.me().catch((e: unknown) => e);
+		expect(isFluxAdminError(e, 'unavailable')).toBe(true);
+		await expect(client([new Response('hi')], { retries: 0 }).admin.me()).rejects.toMatchObject({ code: 'unavailable' });
+	});
+
+	it('that may pass have a read made again, and a change not', async () => {
+		const read = client([refusal(503, 'unavailable'), new TypeError('gone'), { id: 'ann' }]);
+		expect(await read.admin.me()).toEqual({ id: 'ann' });
+		expect(read.asked).toHaveLength(3);
+		const change = client([new TypeError('gone')]);
+		await expect(change.admin.board('b').room('r').close()).rejects.toMatchObject({ code: 'network', retryable: true });
+		expect(change.asked).toHaveLength(1);
+	});
+
+	it('have a pass that ended replaced once, for changes too', async () => {
+		let pass = 1;
+		const token = vi.fn((refused?: string) => (refused === `p${pass}` ? `p${++pass}` : `p${pass}`));
+		const { admin, asked } = client([refusal(401, 'unauthenticated'), {}], { token });
+		await admin.board('b').room('r').close();
+		expect(asked.map((x) => x.headers['Authorization'])).toEqual(['Bearer p1', 'Bearer p2']);
+		const never = client([refusal(401, 'unauthenticated')], { token: () => `x${Math.random()}` });
+		await expect(never.admin.me()).rejects.toMatchObject({ code: 'unauthenticated' });
+		expect(never.asked).toHaveLength(2);
+	});
+
+	it('come of a signal that fired', async () => {
+		const { admin, asked } = client([{}]);
+		await expect(admin.me({ signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'aborted' });
+		expect(asked).toHaveLength(0);
+		const slow = client([{}], {
+			fetch: (_, init) => new Promise((_, no) => init!.signal!.addEventListener('abort', () => no(new Error('x')))),
+		});
+		const abort = new AbortController();
+		const call = slow.admin.me({ signal: abort.signal });
+		setTimeout(() => abort.abort(), 10);
+		await expect(call).rejects.toMatchObject({ code: 'aborted' });
+	});
+});

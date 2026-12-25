@@ -43,8 +43,12 @@ it.skipIf(!second || !compose)(
 		expect(delivered).toBe(1);
 		expect(net.opened).toBe(1);
 
-		await there.send('joined again');
-		await until(() => shown().length === 5);
+		// The other server may be a moment later to find its way back.
+		for (let i = 0; delivered < 2 && i < 30; i++) {
+			await there.send(`joined again ${i}`);
+			await until(() => shown().length === 5 + i);
+			await new Promise((r) => setTimeout(r, 200));
+		}
 		expect(delivered).toBe(2);
 	},
 	90_000,

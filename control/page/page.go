@@ -1,10 +1,10 @@
-// Package page is the one page the control plane serves itself: enough to sign
-// in and see as whom. The consoles are another project's.
+// Package page is what the control plane serves where it was given no console
+// (`console.dir`): enough to sign in and out by. The console is console/.
 package page
 
 import (
 	"embed"
 )
 
-//go:embed index.html
+//go:embed index.html page.css
 var Files embed.FS

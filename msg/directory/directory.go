@@ -82,10 +82,12 @@ type Board struct {
 	Write      Access
 	React      Access
 	// Origins are the web origins that may use the board; empty means any.
-	Origins   []string
-	Retention Retention
-	Limits    Limits
-	Features  Features
+	Origins    []string
+	Retention  Retention
+	Limits     Limits
+	Features   Features
+	Moderation Moderation
+	Files      Files
 }
 
 // Retention bounds what a room keeps. Zero means no bound.
@@ -109,9 +111,60 @@ var (
 	DefaultRoomRate        = ratelimit.MustParse("6000/m:1000")
 )
 
+// ModerationMode is whose messages wait for staff. Those with a role never do.
+type ModerationMode string
+
+const (
+	ModerateNone      ModerationMode = "none"
+	ModerateAnonymous ModerationMode = "hold_anonymous"
+	ModerateAll       ModerationMode = "hold_all"
+	ModerateLinks     ModerationMode = "hold_links"
+)
+
+func (m ModerationMode) Valid() bool {
+	return m == ModerateNone || m == ModerateAnonymous || m == ModerateAll || m == ModerateLinks
+}
+
+// ReportsOff has nobody report.
+const ReportsOff Access = "off"
+
+// Moderation is what is done about messages that staff might not want. The zero value
+// lets everything through and everybody report.
+type Moderation struct {
+	Mode ModerationMode `yaml:"mode"`
+	// Reports says who may report: anyone, users or [ReportsOff].
+	Reports Access `yaml:"reports"`
+	// HideAfter is how many reports hide a message until staff look; 0 is never.
+	HideAfter int `yaml:"hide_after"`
+	// MaxLinks is how many links a message may have; 0 is any number.
+	MaxLinks int `yaml:"max_links"`
+	// Repeat is of messages of one participant that are the same.
+	Repeat ratelimit.Rate `yaml:"repeat"`
+}
+
+func (m *Moderation) normalize() error {
+	def(&m.Mode, ModerateNone)
+	def(&m.Reports, AccessAnyone)
+	switch {
+	case !m.Mode.Valid():
+		return fmt.Errorf("unknown moderation mode %q", m.Mode)
+	case m.Reports != AccessAnyone && m.Reports != AccessUsers && m.Reports != ReportsOff:
+		return fmt.Errorf("reports are by anyone, users or off, not %q", m.Reports)
+	case m.HideAfter < 0 || m.MaxLinks < 0:
+		return errors.New("negative hide_after or max_links")
+	}
+	return nil
+}
+
 type Features struct {
 	Typing   bool
 	Presence bool
+	// RoomList lets whoever reads the board list all of its rooms.
+	RoomList bool
+	// Search has the messages of the board indexed, for whoever reads it to search.
+	Search bool
+	// Files lets messages carry files, where the server has a place for them.
+	Files bool
 }
 
 // AllowsOrigin reports whether a page of the given origin may use the board. A
@@ -174,6 +227,12 @@ func (b *Board) Normalize() error {
 	b.Origins = origins
 	if b.Retention.MaxAge < 0 || b.Retention.MaxEvents < 0 || b.Retention.MaxBytes < 0 {
 		return fmt.Errorf("board %q: negative retention", b.ID)
+	}
+	if err := b.Moderation.normalize(); err != nil {
+		return fmt.Errorf("board %q: %w", b.ID, err)
+	}
+	if err := b.Files.normalize(); err != nil {
+		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
 	if b.Limits.Participant.IsZero() {
 		b.Limits.Participant = DefaultParticipantRate

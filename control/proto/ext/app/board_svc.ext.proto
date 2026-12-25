@@ -28,4 +28,6 @@ message BoardUpdateRequest {
   Origins origins = 16;
   Retention retention = 17;
   Features features = 18;
+  Limits limits = 19;
+  Moderation moderation = 20;
 }

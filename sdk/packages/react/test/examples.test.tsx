@@ -5,8 +5,9 @@ import { freshRoom, startTarget, type TestTarget } from '@lesomnus/flux-testing'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { Chat } from '../../../examples/chat/src/Chat.tsx';
+import { App, Chat } from '../../../examples/chat/src/Chat.tsx';
 import { Comments } from '../../../examples/comments/src/Comments.tsx';
+import { Posts } from '../../../examples/comments/src/Posts.tsx';
 
 let target: TestTarget;
 const open: Flux[] = [];
@@ -66,4 +67,40 @@ it('chat: two people talk', async () => {
 	await waitFor(() => expect(b.queryByText(/typing…/)).toBeNull());
 	fireEvent.click(b.getByRole('button', { name: '👍 0' }));
 	await a.findByRole('button', { name: '👍 1' });
+});
+
+it('posts: counts the comments of all with one request', async () => {
+	const posts = ['a', 'b', 'c'].map((x) => ({ id: freshRoom(x), title: `Post ${x}` }));
+	await client(target.comments).room(posts[1]!.id).send('hi');
+	render(
+		<FluxProvider flux={client(target.comments)}>
+			<Posts posts={posts} />
+		</FluxProvider>,
+	);
+	await screen.findByText('1 comments');
+	expect(screen.getAllByText('0 comments')).toHaveLength(2);
+	fireEvent.click(screen.getByRole('button', { name: 'Post b' }));
+	await screen.findByText('hi');
+});
+
+it('chat: channels with badges, mentions and pins', async () => {
+	const [here, there] = [freshRoom('here'), freshRoom('there')];
+	const token = target.userToken(`mod-${here}`, { name: 'Mo', roles: ['moderator'] });
+	const flux = createFlux({ url: target.url, board: target.chat, userToken: token, WebSocket });
+	const other = client(target.chat);
+	open.push(flux);
+	await flux.room(there).send('first');
+	await flux.room(here).send('pin me');
+	render(
+		<FluxProvider flux={flux}>
+			<App first={here} />
+		</FluxProvider>,
+	);
+	fireEvent.click(await screen.findByRole('button', { name: 'pin' }));
+	await screen.findByText(/📌 pin me/);
+	await other.room(there).send({ body: '@Mo look', mentions: [flux.session.getSnapshot().participant!.id] });
+	await screen.findByRole('button', { name: new RegExp(`${there}.*1 new`) });
+	fireEvent.click(await screen.findByRole('button', { name: new RegExp(`mentioned you in # ${there}`) }));
+	await screen.findByText(/@Mo look/);
+	await waitFor(() => expect(screen.queryByText(/mentioned you/)).toBeNull());
 });

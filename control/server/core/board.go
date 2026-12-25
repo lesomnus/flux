@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	app "github.com/lesomnus/flux/control"
@@ -13,6 +14,8 @@ const (
 	maxOrigins = 100
 	maxName    = 200
 	maxDesc    = 2000
+	maxRate    = 1_000_000
+	maxCount   = 1_000_000
 )
 
 var aliasPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -53,6 +56,12 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if req.GetOrigins() == nil {
 		req.SetOrigins(&app.Origins{})
 	}
+	if req.GetLimits() == nil {
+		req.SetLimits(&app.Limits{})
+	}
+	if req.GetModeration() == nil {
+		req.SetModeration(&app.Moderation{})
+	}
 
 	if err := alias(req.GetAlias()); err != nil {
 		return nil, err
@@ -64,6 +73,12 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 		return nil, err
 	}
 	if err := origins(req.GetOrigins()); err != nil {
+		return nil, err
+	}
+	if err := limits(req.GetLimits()); err != nil {
+		return nil, err
+	}
+	if err := moderation(req.GetModeration()); err != nil {
 		return nil, err
 	}
 
@@ -127,6 +142,18 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 		}
 		p.SetOrigins(v)
 	}
+	if v := req.GetLimits(); v != nil {
+		if err := limits(v); err != nil {
+			return nil, err
+		}
+		p.SetLimits(v)
+	}
+	if v := req.GetModeration(); v != nil {
+		if err := moderation(v); err != nil {
+			return nil, err
+		}
+		p.SetModeration(v)
+	}
 	if v := req.GetFeatures(); v != nil {
 		if !v.HasTyping() || !v.HasPresence() {
 			// What is left out follows the board's preset, as in Add.
@@ -147,7 +174,7 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 
 func features(v *app.Features, preset app.Preset) *app.Features {
 	chat := preset == app.Preset_PRESET_CHAT
-	o := app.Features_builder{Typing: &chat, Presence: new(chat)}.Build()
+	o := app.Features_builder{Typing: &chat, Presence: new(chat), RoomList: v.GetRoomList()}.Build()
 	if v.HasTyping() {
 		o.SetTyping(v.GetTyping())
 	}
@@ -226,4 +253,58 @@ func origins(v *app.Origins) error {
 	v.SetItems(vs)
 
 	return nil
+}
+
+var ratePattern = regexp.MustCompile(`^([1-9][0-9]{0,6})/[smh](:([1-9][0-9]{0,6}))?$`)
+
+// limits refuses what the message server's `ratelimit.Parse` would. This module
+// does not have that one, so the two are held together by what they are tested with.
+func limits(v *app.Limits) error {
+	for name, r := range map[string]string{"participant": v.GetParticipant(), "room": v.GetRoom()} {
+		if err := rate("limits."+name, r); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func rate(field, r string) error {
+	if r == "" || r == "off" {
+		return nil
+	}
+	m := ratePattern.FindStringSubmatch(r)
+	if m == nil || tooMany(m[1]) || tooMany(m[3]) {
+		return invalid("%s: not a rate: N/s, N/m or N/h, with :BURST or without, each %d at most, or off", field, maxRate)
+	}
+
+	return nil
+}
+
+// moderation checks and fills in what was left out, so that a row says all of it.
+func moderation(v *app.Moderation) error {
+	if v.GetMode() == app.ModerationMode_MODERATION_MODE_UNSPECIFIED {
+		v.SetMode(app.ModerationMode_MODERATION_MODE_NONE)
+	}
+	if v.GetReports() == app.Reporters_REPORTERS_UNSPECIFIED {
+		v.SetReports(app.Reporters_REPORTERS_ANYONE)
+	}
+	if v.GetRepeat() == "" {
+		v.SetRepeat("off")
+	}
+	switch {
+	case !named(app.ModerationMode_name, int32(v.GetMode())):
+		return invalid("moderation.mode: no such mode")
+	case !named(app.Reporters_name, int32(v.GetReports())):
+		return invalid("moderation.reports: nobody such")
+	case v.GetHideAfter() > maxCount || v.GetMaxLinks() > maxCount:
+		return invalid("moderation: hide_after and max_links are %d at most", maxCount)
+	}
+
+	return rate("moderation.repeat", v.GetRepeat())
+}
+
+func tooMany(digits string) bool {
+	n, _ := strconv.Atoi(digits) // digits alone, and seven at most
+	return n > maxRate
 }

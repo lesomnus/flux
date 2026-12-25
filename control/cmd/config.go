@@ -32,6 +32,7 @@ type Config struct {
 
 	Directory DirectoryConfig `yaml:"directory"`
 	Roster    RosterConfig    `yaml:"roster"`
+	Console   ConsoleConfig   `yaml:"console"`
 
 	// AuthPlain believes whatever a caller says of themselves and asks nobody
 	// what they may do. For a checkout with no roster beside it.

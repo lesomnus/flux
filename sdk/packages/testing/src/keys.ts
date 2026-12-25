@@ -1,0 +1,49 @@
+// Private keys of a server made for tests: test-server/directory.yaml has their
+// public sides. They are no secret, and must not be registered anywhere else.
+export const testKeys = {
+	EdDSA: {
+		kid: 'test-eddsa',
+		key: `-----BEGIN PRIVATE KEY-----
+MC4CAQAwBQYDK2VwBCIEIH9CynFJKK57qS7MH+zmyTz17E//JNVWud0jTLJJ4qGR
+-----END PRIVATE KEY-----`,
+	},
+	ES256: {
+		kid: 'test-es256',
+		key: `-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgbHRR1EO6//NTd20E
+LI2/ET5rePG1DRjZDC7e2GZ7raShRANCAASsJ/qhyeXtB8wjwsygDf23FiCn/LnB
+R9/y5rEyBffqiEhpISddRWlmcHvMDTeSSbx37iNJLDzFgfQi0jydXoNm
+-----END PRIVATE KEY-----`,
+	},
+	RS256: {
+		kid: 'test-rs256',
+		key: `-----BEGIN PRIVATE KEY-----
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDN0Zv72IW/tJWl
+U0Jw46cGZsll/Vsh6xTxxbLeT1WJSVvLTzYNiESMquVeHF8adDlPBAFF+8gwIeDE
+Gs0g/XaUWO3eTlr53CfV/fqCKyKJXQfdEHih2DKPoRRn9sUBDr4N/iC8d2FTbOjL
++hYzH0RdoJpOd5jtC39lZl4VJIgwh2SeXvME4VcbDpvRUiui0CC/5orRFRRUzu2U
+889zDMXdfY1cZzgTRZihweYoLpczoUXc2ti7B3UdXAkDw2ADP4FkkCfRnqHnRKbi
+SdhxiAnHbA5E49Yl5eKEJSQK6tOt93M7V2Iqo2xAaTqqrz2McgbpJLsLED5u+mDr
+QTKI628DAgMBAAECggEAMmJzUIpXZ7BCCAhjVfZs/4SvHfARXLLLXEp8+K4sLuEN
+/y3jehmXSmZVox3H7FZyZxUAaMzz21CX0PoMqFxUKInCpW7CF7Oc7uZvamk72au0
+DpqHJXujGQUiVTcUUCd3QD6rbee9pCofrTuKLrajSlZUIAxoG/N6Gu0d8AgS7Onv
+WoziMXhvvT/sk9VUbHO6yXqr05VfiqidEgNcahZNdvtVi9ru+nOpdGZC9STamF1C
+Yovk/A9OZmUjnzh0unJREzWbagpGj/O9Do87czbX21ucdRmUXzjAFpZIyMMTVYJT
+eaiJfEq2zHD/ZwsKPtBeRRkvSDklKEx3L7uRW1x88QKBgQD6NezpTQx2aby6PHal
+LIm8LP4A64fbyITgSbx0pV5ps52ONSrOUyfQ2YiJ3+2GKeDNI7f51a77uf43Q7lH
+TJ8aXdJk6ihFGpLma3FxTbiL1vrRGGvJh2sjl/tAfHcB5lbFAVkhD3pJBlHK27yn
+XuOLdqyeNCN5WUKa3s8uTruv0wKBgQDSlLy8J8HWjqbH94z5hUux0xIRoKnquBZz
+2lstr9rObKQD69iE80l2j9yhgOlA43VR5VbtvHvqGjyW43AdsYMCkCQKkinI+U3j
+HgSojg2P4yCGfbINUwbS8VPfcFxIKyeN29lUEsGgJhfapzuFDQTrO1TyOIxzG82o
+iqqIjoD2EQKBgQDYt3Rn7nBo79SjilNJZXY3ItEugtK9rsRIcBVnAwTvkL9auPpG
+kwfdgU0d/nKAzi0EAXgMUOSq68Igo+wKsXbtI25kMdyHXij2owEzHhpGJQJBsWFK
+wJwvzCe3Bxcc8iEdqblFRV6peWvGxOR2I137IeMJdCd1p7Zk5a+VcGRoOQKBgD8f
+YLfR/xPOrQXSGcsN/tOuHoN0MpruVaSitqQqS5+HB185iizINKQ6mXs8Bi9yP0+u
+PHGFB2v0M2dTg98Sv9+7z2Hv0GCzAnrrG6Be/Ie+IJjQAthlo+0FdAvNRYxIi1HF
+rg66lJnp8UqUyI2oimns3hjBhLBYjDxSXK4UcWnRAoGBAPct04ZRZnQh04TLaHb7
+nYhaGSldEC+bW7Bud3IZuRi3b6g8ku4lEKUsLYblhQHzVfnv2gMZ8szW+gwREdws
+Ofcsn/0OpFYsaFqvUInUcB6IXjYTQPzWmC69WilkpREkEylpyHeLPwmTbEEDgbl6
+9MFv4oPAPPZEGPNY1u/sW7i7
+-----END PRIVATE KEY-----`,
+	},
+};

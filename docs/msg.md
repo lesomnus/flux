@@ -42,6 +42,7 @@ variable, since flags show in the process list.
 | `FLUX_DIRECTORY_STALE` | `-directory-stale` | `24h` | how long to go on with what is known while the control plane is away |
 | `FLUX_SESSION_SECRETS` | `-session-secrets` | required | `kid:secret[,kid:secret...]`, 32 bytes or more each. Every server of a deployment has the same |
 | `FLUX_LISTEN` | `-listen` | `:8080` | |
+| `FLUX_DEBUG_LISTEN` | `-debug-listen` | none | `127.0.0.1:6060` serves metrics and profiles there, below |
 | `FLUX_SESSION_TTL` | `-session-ttl` | `1h` | |
 | `FLUX_DIRECTORY_INTERVAL` | `-directory-interval` | `5s` | how often the file is read again, or the control plane asked what changed |
 | `FLUX_PRESENCE_INTERVAL` | `-presence-interval` | `10s` | |
@@ -53,10 +54,13 @@ variable, since flags show in the process list.
 | `FLUX_RATE_SESSIONS` | `-rate-sessions` | `300/m:100` | sessions opened per client address |
 | `FLUX_RATE_SOCKETS` | `-rate-sockets` | `300/m:100` | sockets opened per client address |
 | `FLUX_RATE_TYPING` | `-rate-typing` | `2/s:10` | typing signals per socket |
+| `FLUX_RATE_SEARCHES` | `-rate-searches` | `60/m:20` | searches per participant, or per client address without one |
 | `FLUX_CLIENT_IP_HEADER` | `-client-ip-header` | none | where the proxy in front tells the client's address, below |
 | `FLUX_BUS` | `-bus` | `local` | `nats` when there is more than one server, below |
 | `FLUX_NATS_URL` | `-nats-url` | with `nats` | `nats://user:password@host:4222` or `tls://...`; several with commas between |
 | `FLUX_NATS_CREDS` | `-nats-creds` | none | path of a NATS credentials file |
+| `FLUX_WEBHOOKS_PRIVATE` | `-webhooks-private` | `false` | let webhooks go to `http` and to private addresses. For development only |
+| `FLUX_FILES`, `FLUX_FILES_...` | `-files` | none | where files of messages are kept, see [files.md](files.md) |
 | `FLUX_LOG_LEVEL` | `-log-level` | `info` | `debug` logs every request |
 | `FLUX_LOG_FORMAT` | `-log-format` | `text` | or `json` |
 
@@ -79,7 +83,8 @@ fill the gap.
 
 NATS Core is enough: flux keeps nothing in it and does not use JetStream. A server
 subscribes to `flux.<tenant>.<board>.<room>` for the rooms it has sockets for, and to
-`flux.gap` and `flux.control`, on which servers tell each other what staff changed.
+`flux.gap`, `flux.control`, on which servers tell each other what staff changed, and
+`flux.people`, which has what is for the sockets of a participant wherever they are.
 Whoever may publish on those subjects can put anything before the readers and close their
 sockets, and names are not told apart by deployment, so give each deployment a NATS account or
 server of its own.
@@ -134,7 +139,23 @@ boards:
     origins: []              # https://example.com, exactly; empty is any
     retention: { max_age: 720h, max_events: 100000, max_bytes: 0 } # 0 is no bound
     limits: { participant: "120/m:20", room: "6000/m:1000" } # events sent
-    features: { typing: true, presence: true } # follow the preset when left out
+    moderation:              # moderation.md says what comes of these
+      mode: none             # hold_anonymous, hold_all or hold_links; rooms may differ
+      reports: anyone        # users, or off
+      hide_after: 0          # reports that hide a message until staff look; 0 is never
+      max_links: 0           # links in a message; 0 is any number
+      repeat: off            # "3/m:3": the same text 3 times a minute from one participant
+    features:
+      typing: true           # typing and presence follow the preset when left out
+      presence: true
+      room_list: false       # whoever reads the board may list all of its rooms
+      search: false          # whoever reads the board may search it; costs disk, see search.md
+      files: false           # messages may carry files; needs FLUX_FILES
+    files:                   # files.md says what comes of these
+      max_bytes: 10485760    # of one file
+      max_count: 10          # in one message
+      types: ["image/*", "audio/*", "video/*", "application/pdf", "text/plain"]
+      upload: users          # writers, or anyone: who, of those who may write
 ```
 
 What is shown for `boards` are the defaults, except for retention, which is
@@ -162,7 +183,13 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
   without the control plane, give a `FLUX_DIRECTORY_FILE` as well: of that only
   `operators` and `staff` count, and its boards and keys do not exist. An operator there
   sees every tenant.
-- The control plane has no rates for boards yet, so all have the defaults.
+- What a control plane does not know of a board, one of an earlier version, is the default:
+  the rates above, no `room_list`, and no `moderation`.
+- Search is off until the control plane answers `search` among a board's `features`, which it
+  does not do yet.
+- Files are off until the control plane answers `files` among a board's `features`, which
+  it does not do yet; their rules would be `files`, with `maxBytes`, `maxCount`, `types`
+  and `upload`, and are the defaults without.
 
 ### The whole product
 
@@ -206,6 +233,65 @@ block the path in the proxy in front.
 The version in the stats is the commit, or what the build was given:
 `docker build --build-arg VERSION=v1.2.3 .`
 
+## Metrics and profiles
+
+With `FLUX_DEBUG_LISTEN=127.0.0.1:6060` flux serves, on that address alone,
+
+```sh
+curl -s localhost:6060/metrics
+go tool pprof 'http://localhost:6060/debug/pprof/profile?seconds=30'
+go tool pprof http://localhost:6060/debug/pprof/heap
+```
+
+Nobody is asked for a credential there, and a profile shows what is in memory. So it is
+off unless set, and never on the port of the rest. Where Prometheus is on another
+machine, give an address of a private network; flux logs a warning for one that is not
+loopback. In a container, `127.0.0.1` is the container's own.
+
+| metric | |
+| --- | --- |
+| `flux_http_requests_total{route,code}` | the route is the pattern, `GET /v1/boards/{board}/counts`, or `none` |
+| `flux_send_seconds` | histogram: from a checked session to the event stored and published, HTTP and sockets alike |
+| `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
+| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search` |
+| `flux_searches_total{result}` | `found`, `nothing`, `left` when the client did not wait, or the code of the refusal: `unavailable` are those that took too long |
+| `flux_search_seconds` | histogram: how long they took, those that were stopped included |
+| `flux_search_filled_total` | messages of before that this server added to the search index |
+| `flux_sockets`, `flux_subscriptions`, `flux_subscribed_rooms` | now |
+| `flux_socket_byes_total{code}` | sockets that flux closed; `slow` are the clients that did not keep up |
+| `flux_bus_publishes_total{kind}`, `flux_bus_publish_failures_total` | what this server told the others |
+| `flux_bus_gaps_total` | occasions on which this server may have missed something: a lost connection, or a room that dropped payloads. Not how many payloads |
+| `flux_held_total{cause}` | messages kept back: `policy`, `links`, `filter`; or hidden: `reports` |
+| `flux_held_decided_total{result}` | `approved`, `rejected`, `withdrawn` by the sender, and `restored` after being hidden |
+| `flux_filter_hits_total{action}` | sends that a blocklist had a say in: `reject`, `hold`, `mask`; one for each send, the strongest |
+| `flux_reports_total` | reports made |
+| `flux_files_removed_total{result}` | files removed from their store: `removed`, or `failed`, to be tried again |
+| `flux_webhook_deliveries_total{outcome}` | attempts: `delivered`, `retry`, `failed` for good |
+| `flux_webhook_backlog` | deliveries that wait in the whole deployment. Every server says the same, so do not add them up |
+| `flux_webhooks_disabled_total` | webhooks turned off since they kept failing |
+| `flux_sweeps_total{result}`, `flux_sweep_{rooms,events,bytes,failed_rooms}_total` | retention, of the turns this server took |
+| `flux_directory_lookups_total{kind,result}` | with a control plane: `hit`, `stale`, `miss` |
+| `flux_directory_calls_total{method,result}` | calls to it |
+| `flux_db_connections`, `_in_use`, `_max`, `flux_db_acquires_total`, `flux_db_acquire_waits_total`, `flux_db_acquire_seconds_total` | the pool. Waits that grow mean that it is too small |
+| `go_goroutines`, `flux_go_*`, `process_start_time_seconds`, `flux_build_info` | the process |
+
+No tenant, board or room is in a label: usage is in the [administration API](protocol.md#usage).
+
+## Moderation and webhooks
+
+[moderation.md](moderation.md) is for who runs a site. What matters to who runs flux:
+
+- Blocklists and webhooks are in the database and managed over `/v1/admin`. Every server
+  remembers them for 30 s, and forgets them at once when it hears over the bus of a change.
+- Every server delivers webhooks. They take turns by row locks, and nothing needs to be
+  set up. One that dies leaves what it was sending to the others, a minute later.
+- Endpoints are chosen by customers, so flux connects only to addresses of the internet:
+  it looks at the address after resolving the name, right before connecting, uses no
+  proxy and follows no redirect. **An address of yours that is public but not meant for
+  them is not protected by this**; let the firewall see to that.
+- `FLUX_WEBHOOKS_PRIVATE=true` takes all of that away, and lets customers reach whatever
+  flux can.
+
 ## Rates
 
 A rate is written `120/m:20`: 120 a minute, of which 20 may come at once. The unit is
@@ -232,7 +318,8 @@ over 1,000,000 rooms takes 100 minutes with the defaults. One visit removes at m
 100 batches from a room. The other servers find the sweep taken and skip their turn.
 Each server has a circle of its own.
 
-- The rooms of a board that is not in the directory are left as they are.
+- The rooms of a board that is not in the directory are left as they are. What waits for staff
+  there is dropped after an hour, by servers and not by `flux sweep`.
 - `max_events` counts seqs, so reactions, edits and redactions as well as messages.
 - `max_bytes` counts `body` and `content` as sent, the redacted and the replaced ones
   included. Rows and indexes come on top, a few hundred bytes for each event.
@@ -247,6 +334,37 @@ does not leave a room before it is within its limits. With `FLUX_SWEEP=false` on
 the servers it can be run by cron instead. It brings the schema up to date like
 `serve` does, so run the version that the servers run.
 
+## Personal data, and tenants that leave
+
+[The protocol](protocol.md#personal-data) has the calls with which a tenant's admin
+exports or erases one participant and takes all of the tenant's data along, and with
+which the operator removes a tenant. What erasing leaves behind is listed there; tell your
+customers, and mind that **your backups keep what was erased** until they expire.
+
+At a shell, with nothing but the database:
+
+```sh
+flux export -tenant acme > acme.ndjson             # -participant p_... or -user 42 for one
+flux purge -tenant acme -confirm acme              # everything, for good, until it is done
+```
+
+Files are listed without links there, and only servers remove bytes: a purge leaves them to
+those that run. An export is good when its last line is `{"kind":"end",...}`. In the staff log the first
+is by `operator/cli`; a purge takes the staff log with it, so all there is of it is what
+flux logs. Take the tenant out of the directory before purging, or people go on writing.
+Like `flux sweep` both bring the schema up to date, so run the version that the servers run.
+
+A purge empties every table that has a column `tenant`, and what refers to rooms and
+webhooks. **A table that is added needs one of the two**, and something about a participant
+needs a place in `Store.Erase` and `Store.ExportParticipant`. Files are the exception: they are
+handed to `files.Cleaner`, which takes the row away after the bytes.
+
+## Search
+
+[search.md](search.md) says what turning on `features.search` for a board gives and costs, and has
+`flux reindex`. Nothing needs to be set up: every server looks every 30 s for a board to fill in
+or to erase, and one of them does it.
+
 ## How it is put together
 
 | package | |
@@ -257,22 +375,59 @@ the servers it can be run by cron instead. It brings the schema up to date like
 | `msg/store` | rooms and logs. A send is one statement that moves the room's head and inserts under the row's lock; what it does to a target's summary goes in the same pipelined batch, which is one transaction |
 | `msg/retention` | goes around the rooms; what a sweep removes is decided in `Store.SweepRoom`, under the room's lock |
 | `msg/ratelimit` | token buckets in memory |
+| `msg/search` | cuts texts into pairs of characters, reads queries, and has the last word on whether one is in a text. The index is `msg/store/search.go` |
+| `msg/reindex` | fills the search index in for a board that turned search on, and erases it for one that turned it off |
+| `msg/moderation` | finds words and links in a text, and knows of nothing else |
+| `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go |
+| `msg/files` | the bytes of files: `s3.go` signs URLs for a bucket, `dir.go` is a directory, `clean.go` removes what is over. What is known of a file is in `msg/store/files.go` |
+| `msg/metrics` | counters and histograms, and the text that Prometheus reads |
 | `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
-| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, and `standing.go` what bans and grants do to everybody else |
+| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, `people.go` the sockets of a participant and mentions, `admin_data.go` exports, erasures and purges, and `moderation.go` what is looked at before a send is stored |
 
 What staff change is remembered by the servers that send for a participant or to a room.
 Every server listens to one more subject of the bus, `flux.control`, on which the one
 that made a change says what to forget and whose sockets to close.
+
+The number of messages of a room and its pins are in the row of the room, which every
+send locks anyway. So counting 100 rooms reads 100 rows, and no send writes a row more.
+Whoever writes a message in a room for the first time gets a row in `read_markers`, which
+is what makes it one of their rooms.
+
+A message that waits for staff is a row of `held`, not of `events`: it needs no seq there, so
+the log stays gapless and no read has to know of it. Approval deletes the row and appends
+the event in one transaction. A message hidden by reports has its seq already, and is
+marked in its row (`events.held`); the text is taken out when it is read
+(`Event.Conceal`), so whatever reads events for a participant has to go through that.
+
+An erasure is not a way of its own to change the log: it sends redactions as staff do, one
+for each event, and only then takes the sender off the events. So there is nothing that
+readers, counts and sweeps have to know of it, and what is not done yet is whatever still
+has the participant as its sender.
+
+A file is a row of `files` from when it is asked for. Its `remove_at` is a day ahead until a
+message carries it, null from then on, and now when the message goes. That last step is
+made by triggers on `events` and `held`, so that a redaction, a sweep, the deletion of a room
+and whatever else comes to delete or redact events need not think of it: they have to set
+`redacted`, or delete the row. The bytes are removed later, by `files.Cleaner`, which takes what
+is due. Readers get the files from the column `events.files`; a link is made for each read
+(`Server.link`), and each download looks at the row again.
 
 Usage per day is counted in memory and added to `usage_days` every 10 s, so a send
 writes no counter that others wait for. `usage_active` has who was counted today, and
 is emptied after two days.
 
 An original text stays in its row when the message is edited, and nobody can read
-it over the protocol. A redaction erases it, and its edits.
+it over the protocol but in an export. A redaction erases it, and its edits.
+
+A board that has search is a row of `search_boards`, whose number marks what is of it in the
+index. Sends look there, and not in the directory, whether to index, so all servers agree
+within 10 s, and `msg/reindex` waits a minute before it fills in what was there before.
+Whatever takes a message away has to take its row of `search_messages` as well: redactions,
+retention and purges do.
 
 ## Tests
 
 `scripts/test.sh` starts a PostgreSQL in Docker (`flux-msg-test-pg`, port 55471; set
 `FLUX_TEST_PG_NAME` and `FLUX_TEST_PG_PORT` to change them), runs everything with the
-race detector and removes it. NATS runs within the tests. Plain `go test ./...` skips what needs a database.
+race detector and removes it. A MinIO goes with it, on the port 1000 higher
+(`FLUX_TEST_MINIO_PORT`). NATS runs within the tests. Plain `go test ./...` skips what needs a database or a bucket.

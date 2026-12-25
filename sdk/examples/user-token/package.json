@@ -1,0 +1,7 @@
+{
+  "name": "flux-example-user-token",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/server.ts" },
+  "dependencies": { "@lesomnus/flux-server": "0.0.0" }
+}

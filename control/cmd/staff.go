@@ -29,6 +29,9 @@ const (
 type staff struct {
 	app.UnimplementedStaffServiceServer
 	policy *Policy
+	// open is a deployment that asks nobody what a caller may do (`auth_plain`), so
+	// that whoever calls may do anything in their tenant.
+	open bool
 	// pass is nil where there is no directory to read one back.
 	pass *passes
 }
@@ -60,6 +63,10 @@ func (s staff) Me(ctx context.Context, _ *app.StaffMeRequest) (*app.StaffMeRespo
 		return nil, err
 	}
 
+	if s.open {
+		o.Methods = []string{"/*.*/*"}
+	}
+
 	return o.Build(), nil
 }
 
@@ -74,6 +81,9 @@ func (s staff) Pass(ctx context.Context, _ *app.StaffPassRequest) (*app.StaffPas
 
 	at := time.Now().Add(passLife)
 	v := pass{Holder: f.Actor.String(), Tenant: f.Tenant.String(), Expires: at.Unix()}
+	if h, ok := f.Row.(*app.Holder); ok {
+		v.Alias, v.Name = h.GetAlias(), h.GetName()
+	}
 	if v.Operator, err = s.policy.operator(ctx, c); err != nil {
 		return nil, err
 	}
@@ -82,6 +92,9 @@ func (s staff) Pass(ctx context.Context, _ *app.StaffPassRequest) (*app.StaffPas
 	}
 	if v.Administer, err = s.policy.holds(ctx, c, PermissionAdminister); err != nil {
 		return nil, err
+	}
+	if s.open {
+		v.Moderate, v.Administer = true, true
 	}
 	if !v.Moderate && !v.Administer {
 		return nil, status.Error(codes.PermissionDenied, "nothing on the message server is yours to do")

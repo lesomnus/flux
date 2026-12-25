@@ -6,19 +6,25 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/lesomnus/flux/msg/api"
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/bus/natsbus"
+	"github.com/lesomnus/flux/msg/files"
+	"github.com/lesomnus/flux/msg/metrics"
+	"github.com/lesomnus/flux/msg/reindex"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
+	"github.com/lesomnus/flux/msg/webhook"
 )
 
 func main() {
@@ -26,15 +32,19 @@ func main() {
 	if len(os.Args) > 1 {
 		command = os.Args[1]
 	}
-	if command != "serve" && command != "sweep" {
-		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep [flags]")
+	jobs := map[string]func(context.Context, []string, func(string) string, io.Writer) error{
+		"sweep": sweep, "reindex": refill, "export": export, "purge": purge,
+	}
+	job := jobs[command]
+	if command != "serve" && job == nil {
+		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep|reindex|export|purge [flags]")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var err error
-	if command == "sweep" {
-		err = sweep(ctx, os.Args[2:], os.Getenv, os.Stdout)
+	if job != nil {
+		err = job(ctx, os.Args[2:], os.Getenv, os.Stdout)
 	} else {
 		err = serve(ctx, os.Args[2:])
 	}
@@ -47,6 +57,7 @@ func main() {
 type config struct {
 	databaseURL    string
 	listen         string
+	debugListen    string
 	directory      directoryConfig
 	sessionSecrets string
 	sessionTTL     time.Duration
@@ -58,6 +69,8 @@ type config struct {
 	bus            string
 	natsURL        string
 	natsCreds      string
+	webhooksInside bool
+	files          filesConfig
 }
 
 // parseConfig reads the flags, whose defaults come from the environment.
@@ -90,15 +103,24 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	fs.StringVar(&c.databaseURL, "database-url", "", "PostgreSQL URL ($FLUX_DATABASE_URL)")
 	fs.StringVar(&c.sessionSecrets, "session-secrets", "", "kid:secret[,kid:secret...]; the first signs, all verify ($FLUX_SESSION_SECRETS)")
 	fs.StringVar(&c.listen, "listen", env("FLUX_LISTEN", ":8080"), "address to serve on ($FLUX_LISTEN)")
+	fs.StringVar(&c.debugListen, "debug-listen", env("FLUX_DEBUG_LISTEN", ""), "address to serve /metrics and /debug/pprof on, for nobody else to reach; none when empty ($FLUX_DEBUG_LISTEN)")
 	errs = append(errs, c.directory.flags(fs, getenv))
 	duration(&c.sessionTTL, "session-ttl", "FLUX_SESSION_TTL", session.DefaultTTL, "life of a session")
 	duration(&c.presenceEvery, "presence-interval", "FLUX_PRESENCE_INTERVAL", 10*time.Second, "how often presence counts are sent")
 	duration(&c.shutdownGrace, "shutdown-grace", "FLUX_SHUTDOWN_GRACE", 10*time.Second, "how long open requests and sockets get at the end")
 	fs.TextVar(&c.logLevel, "log-level", c.logLevel, "debug, info, warn or error ($FLUX_LOG_LEVEL)")
 	fs.StringVar(&c.logFormat, "log-format", env("FLUX_LOG_FORMAT", "text"), "text or json ($FLUX_LOG_FORMAT)")
-	errs = append(errs, c.soft.flags(fs, getenv))
+	errs = append(errs, c.soft.flags(fs, getenv), c.files.flags(fs, getenv))
 	fs.StringVar(&c.bus, "bus", env("FLUX_BUS", "local"), "what joins the servers of a deployment: local for a single one, or nats ($FLUX_BUS)")
 	fs.StringVar(&c.natsCreds, "nats-creds", env("FLUX_NATS_CREDS", ""), "NATS credentials file ($FLUX_NATS_CREDS)")
+	if v := getenv("FLUX_WEBHOOKS_PRIVATE"); v != "" {
+		var err error
+		if c.webhooksInside, err = strconv.ParseBool(v); err != nil {
+			errs = append(errs, fmt.Errorf("FLUX_WEBHOOKS_PRIVATE: %w", err))
+		}
+	}
+	fs.BoolVar(&c.webhooksInside, "webhooks-private", c.webhooksInside,
+		"let webhooks go to http and to private addresses, for development ($FLUX_WEBHOOKS_PRIVATE)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -124,7 +146,7 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	if c.logFormat != "text" && c.logFormat != "json" {
 		errs = append(errs, fmt.Errorf("unknown log format %q", c.logFormat))
 	}
-	errs = append(errs, c.soft.check(), c.directory.check(getenv))
+	errs = append(errs, c.soft.check(), c.directory.check(getenv), c.files.check())
 	return c, errors.Join(errs...)
 }
 
@@ -147,7 +169,14 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("FLUX_SESSION_SECRETS: %w", err)
 	}
-	dir, staff, err := c.directory.open(ctx, log)
+	reg := metrics.New()
+	processMetrics(reg)
+	stopDebug, err := serveDebug(c.debugListen, reg, log)
+	if err != nil {
+		return fmt.Errorf("FLUX_DEBUG_LISTEN: %w", err)
+	}
+	defer stopDebug()
+	dir, staff, err := c.directory.open(ctx, log, reg)
 	if err != nil {
 		return fmt.Errorf("directory: %w", err)
 	}
@@ -169,13 +198,24 @@ func serve(ctx context.Context, args []string) error {
 	}
 	defer b.Close()
 
+	kept, err := c.files.open(ctx, secrets, log)
+	if err != nil {
+		return fmt.Errorf("files: %w", err)
+	}
+	if kept != nil {
+		go files.NewCleaner(st, kept, 0, log, reg).Run(ctx)
+	}
+
+	hooks := webhook.New(webhook.Config{Store: st, Log: log, Private: c.webhooksInside, Metrics: reg})
+	go hooks.Run(ctx)
 	app := api.New(api.Config{
 		Directory: dir, Admin: staff, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
-		Limits: c.soft.limits,
+		Limits: c.soft.limits, Metrics: reg, Webhooks: hooks, Files: kept,
 	})
 	if c.soft.sweep {
-		go c.soft.sweeper(st, dir, log).Run(ctx)
+		go c.soft.sweeper(st, dir, log, reg).Run(ctx)
 	}
+	go reindex.New(reindex.Config{Store: st, Directory: dir, Log: log, Metrics: reg}).Run(ctx)
 	srv := &http.Server{
 		Handler:           app,
 		ReadHeaderTimeout: 10 * time.Second,

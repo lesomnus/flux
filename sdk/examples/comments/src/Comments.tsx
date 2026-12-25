@@ -1,5 +1,5 @@
-import type { Message, Order } from '@lesomnus/flux';
-import { useMessages, useRoom, useSend, useSession, type Writer } from '@lesomnus/flux-react';
+import type { FluxError, Message, Order } from '@lesomnus/flux';
+import { useMessages, useReport, useRoom, useSend, useSession, type Writer } from '@lesomnus/flux-react';
 import { type FormEvent, useState } from 'react';
 
 const KEYS = ['👍', '❤️', '😂'];
@@ -8,7 +8,7 @@ export function Comments({ room }: { room: string }) {
 	const [order, setOrder] = useState<Order>('new');
 	// Reading needs no session here; opening one tells which comments are the visitor's.
 	useSession();
-	const { canWrite, canReact } = useRoom(room);
+	const { canWrite, canReact, closed, restriction } = useRoom(room);
 	const list = useMessages(room, { order, limit: 20 });
 	const writer = useSend(room);
 
@@ -24,7 +24,14 @@ export function Comments({ room }: { room: string }) {
 				</select>
 			</label>
 			{canWrite && <Form label="Comment" onSend={(body) => writer.send(body)} />}
-			{writer.error && <p role="alert">{writer.error.message}</p>}
+			{closed && <p>Comments are closed.</p>}
+			{restriction && (
+				<p>
+					You are {restriction.code}
+					{restriction.until && ` until ${new Date(restriction.until).toLocaleString()}`}.
+				</p>
+			)}
+			{writer.error && <p role="alert">{explain(writer.error)}</p>}
 			{list.error && (
 				<p role="alert">
 					{list.error.message} <button onClick={list.refresh}>try again</button>
@@ -47,6 +54,20 @@ export function Comments({ room }: { room: string }) {
 	);
 }
 
+/** Why something was refused, in the site's own words. */
+function explain({ reason, message }: FluxError): string {
+	switch (reason) {
+		case 'blocked_word':
+			return 'Please say it in other words.';
+		case 'too_many_links':
+			return 'That has too many links.';
+		case 'repeated':
+			return 'You have said that already.';
+		default:
+			return message;
+	}
+}
+
 interface CommentProps {
 	room: string;
 	message: Message;
@@ -63,7 +84,7 @@ function Comment({ room, message: m, writer, canWrite, canReact }: CommentProps)
 				<b>{m.sender?.name || 'Anonymous'}</b> <time dateTime={m.ts}>{new Date(m.ts).toLocaleString()}</time>
 				{m.edited && ' (edited)'}
 			</header>
-			<p>{m.redacted ? <i>removed</i> : m.body}</p>
+			<p>{m.redacted ? <i>removed</i> : m.hidden && !m.mine ? <i>hidden until it is looked at</i> : m.body}</p>
 			{m.status === 'pending' && <small>sending…</small>}
 			{m.status === 'failed' && (
 				<small>
@@ -71,6 +92,12 @@ function Comment({ room, message: m, writer, canWrite, canReact }: CommentProps)
 					<button onClick={() => writer.discard(m.id)}>discard</button>
 				</small>
 			)}
+			{m.status === 'held' && (
+				<small>
+					waiting for review <button onClick={() => writer.redact(m)}>withdraw</button>
+				</small>
+			)}
+			{m.status === 'rejected' && <small>it was not let through</small>}
 			{m.status === 'sent' && (
 				<footer>
 					{!m.redacted &&
@@ -86,10 +113,21 @@ function Comment({ room, message: m, writer, canWrite, canReact }: CommentProps)
 						))}
 					{m.thread === null && <button onClick={() => setOpen(!open)}>{m.replyCount} replies</button>}
 					{m.mine && !m.redacted && <button onClick={() => writer.redact(m)}>delete</button>}
+					{!m.mine && !m.redacted && !m.hidden && <Report room={room} message={m} />}
 				</footer>
 			)}
 			{open && <Replies root={m.id} room={room} writer={writer} canWrite={canWrite} canReact={canReact} />}
 		</article>
+	);
+}
+
+function Report({ room, message }: { room: string; message: Message }) {
+	const { report, reported, reporting, error } = useReport(room);
+	if (reported.has(message.id)) return <small>reported</small>;
+	return (
+		<button disabled={reporting} onClick={() => report(message)}>
+			{error ? 'report failed' : 'report'}
+		</button>
 	);
 }
 

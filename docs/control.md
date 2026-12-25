@@ -10,7 +10,7 @@ participant; the message server asks it for settings and is otherwise on its own
 | listener | for | default in `flux.yaml` | in the compose file |
 | --- | --- | --- | --- |
 | gRPC | programs | `127.0.0.1:50061` | not published |
-| HTTP | browsers and anything that speaks JSON: the same services, `/oidc/*`, a page that says who is signed in, `/healthz`, `/readyz` | `127.0.0.1:18080` | `https://<tenant>.flux.localhost:18443` |
+| HTTP | browsers and anything that speaks JSON: the same services, `/oidc/*`, the [console](console.md), `/healthz`, `/readyz` | `127.0.0.1:18080` | `https://<tenant>.flux.localhost:18443` |
 | directory | the message server, and nobody else | `127.0.0.1:18081` | `127.0.0.1:18081` |
 
 ## Running it
@@ -46,9 +46,13 @@ says `Authorization: Plain @acme/admin` and lets it do anything in that tenant.
 Changing it: edit `proto/app/*.proto` (entities, plain services) or
 `proto/ext/**` (methods added to a generated service, fields added to payday's
 own entities), run `go tool pd gen .`, and commit what it wrote; CI runs `pd gen
---check`. Tests are `go test ./...` on SQLite; `PDTEST_POSTGRES=<dsn>` puts them
+--check`. The console's client, `ts/gen`, is written by `pd gen --ts`
+([how](console.md#working-on-it)). Tests are `go test ./...` on SQLite; `PDTEST_POSTGRES=<dsn>` puts them
 on PostgreSQL, and `FLUX_TEST_ROSTER=<path to a roster binary>` adds the tests of
-signing in, which put a real roster up as a process.
+signing in, which put a real roster up as a process. That is a workaround for
+[roster#817](https://github.com/lesomnus/roster/issues/817), its server packages
+not building with the current payday: once they do, the tests are to use roster's
+own `rostertest` ([#4](https://github.com/lesomnus/flux/issues/4)).
 
 ## What is kept
 
@@ -74,11 +78,13 @@ tenant's row is `NotFound`.
   | `write`, `react` | `WHO_ANYONE`, `WHO_USERS`, `WHO_WRITERS` | anyone |
   | `origins.items` | `https://host[:port]`; empty is any | empty |
   | `retention` | `max_age_seconds`, `max_events`, `max_bytes`; 0 is no bound | none |
-  | `features` | `typing`, `presence` | on for chat, off for comments |
+  | `features` | `typing`, `presence`, `room_list` | the first two on for chat and off for comments; `room_list` off |
+  | `limits` | `participant`, `room`: rates such as `120/m:20`, or `off`; empty is the message server's default ([rates](msg.md#rates)) | empty |
+  | `moderation` | `mode` (`MODERATION_MODE_NONE`, `_HOLD_ANONYMOUS`, `_HOLD_ALL`, `_HOLD_LINKS`), `reports` (`REPORTERS_ANYONE`, `_USERS`, `_OFF`), `hide_after`, `max_links` (0 is none), `repeat` (a rate or `off`); see [moderation.md](moderation.md) | nothing waits, anyone reports, `off` |
 
-  `Update` changes the fields it names. `origins`, `retention` and `features` are
-  replaced whole, and one sent empty is emptied (a feature left out follows the
-  preset). With `date_updated` as it was read, a row written since is refused;
+  `Update` changes the fields it names. `origins`, `retention`, `features`, `limits`
+  and `moderation` are replaced whole, and one sent empty is emptied (`typing` and
+  `presence` left out follow the preset). With `date_updated` as it was read, a row written since is refused;
   without, the last write wins.
 - **OperatorKey** (`OperatorKeyService`: `Issue`, `Get`, `List`, `Rename`,
   `Erase`, `Watch`). Verifies the user tokens a customer's backend signs. The
@@ -95,7 +101,8 @@ tenant's row is `NotFound`.
   every anonymous participant of the tenant becomes somebody else, and cannot
   edit what they wrote before.
 
-Every write is in the trail (`AuditService`), with who made it.
+Every write is in the trail (`AuditService`), with who made it. `List` answers a tenant
+its own, the latest first, and the console shows it as the change history.
 
 Over HTTP a call is `POST /flux.<Service>/<Method>` with a JSON body,
 `content-type: application/json` and `connect-protocol-version: 1`. **Without the
@@ -136,14 +143,18 @@ strings here, and not base64.
   "react": "anyone",
   "origins": ["https://www.example.com"],
   "retention": {"maxAgeSeconds": 0, "maxEvents": 0, "maxBytes": "0"},
-  "features": {"typing": false, "presence": false},
+  "features": {"typing": false, "presence": false, "roomList": false},
+  "limits": {"participant": "", "room": ""},
+  "moderation": {"mode": "none", "reports": "anyone", "hideAfter": 0, "maxLinks": 0, "repeat": "off"},
   "anonymousSecret": "I+QY4+nlQy+vGLIi/8tKmXBOwlCqHZvn88xlyBn4GnQ=",
   "dateUpdated": "2026-12-25T02:31:05.428293Z"
 }
 ```
 
 `preset` is `comments` or `chat`; `anonymity` is `tenant`, `board`, `session` or
-`off`; `write` and `react` are `anyone`, `users` or `writers`. **`maxBytes` is a
+`off`; `write` and `react` are `anyone`, `users` or `writers`. An empty rate in `limits`
+is for the message server's default; `repeat` is never empty. `mode` is `none`,
+`hold_anonymous`, `hold_all` or `hold_links`, and `reports` is `anyone`, `users` or `off`. **`maxBytes` is a
 string.** `anonymousSecret` is base64 of the bytes that key the HMAC.
 
 **`GetTenant`** `{"id": "<tenant id>"}`
@@ -175,13 +186,14 @@ everything. `next` is ten seconds before now, so ids repeat for a few polls.
 **`GetStaff`** `{"pass": "fxp_…"}`
 
 ```json
-{"holder": "01a2…", "tenant": "01a2…", "operator": false, "moderate": true, "administer": false, "dateExpired": "2026-12-25T02:36:44Z"}
+{"holder": "01a2…", "tenant": "01a2…", "operator": false, "moderate": true, "administer": false, "dateExpired": "2026-12-25T02:36:44Z", "holderAlias": "mia", "holderName": "Mia"}
 ```
 
 For `/v1/admin` of the message server. A console calls `StaffService/Pass` here
 with its session and sends the `pass` to the message server as a bearer token; the
 message server reads it with this. Somebody may act in `tenant` alone, unless
-`operator`. `moderate` is redaction, bans and mutes; `administer` the rest.
+`operator`. `holderAlias` and `holderName` (which may be empty) are labels as they were
+when the pass was made; `holder` is who it is. `moderate` is redaction, bans and mutes; `administer` the rest.
 
 | status | body's `code` | means |
 | --- | --- | --- |
@@ -262,6 +274,8 @@ every name; roster's `login.callbacks` adds those as names are added. Then the
 | a staff pass | 5 minutes | the directory | ends by its clock alone: a role taken away or a sign-out is felt when it ends |
 | a change of a board, key or tenant | the message server's cache | the message server | however long it caches, or the interval it polls `GetChanges` at |
 | `GetChanges` | rows whose transaction ends within 10 s | nobody | one that took longer is not listed; keep a time limit on the cache as well |
+| rates of a board, and `repeat` | `N/s`, `N/m` or `N/h` with `:BURST` or without, each number 1,000,000 at most | at a write | the format is exact; the rates are not, being counted by each message server on its own ([limits.md](limits.md)) |
+| `hide_after`, `max_links` | 1,000,000 at most | at a write | exact |
 | origins | 100 a board | at a write | exact. As a guard it is soft: only browsers send an honest origin |
 | aliases and names of tenants and people | as roster had them at first sight | nobody | not followed afterwards. One whose alias is taken here gets part of its id after it |
 | HS256 secrets and tenant secrets | in the database as they are | nobody | who reads the database or a backup can sign as a customer's backend. Prefer a public key, which cannot |

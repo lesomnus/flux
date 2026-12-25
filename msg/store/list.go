@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -65,6 +66,8 @@ type MessagesPage struct {
 	// HeadSeq is where the log was at the moment of the page: the summaries count
 	// all events up to it and none after.
 	HeadSeq int64
+	// Generation is that of [Room.Generation], of the same moment.
+	Generation *string
 }
 
 func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*MessagesPage, error) {
@@ -75,7 +78,8 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*Mess
 	}
 
 	// The head is read by the same statement, and so of the same moment.
-	sql := `SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3), ` + eventColumns + ` FROM events WHERE room_id = ` + roomID + ` AND type = 'm.message'`
+	const ofRoom = ` FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`
+	sql := `SELECT (SELECT head_seq` + ofRoom + `), (SELECT created_at` + ofRoom + `), ` + eventColumns + ` FROM events WHERE room_id = ` + roomID + ` AND type = 'm.message'`
 	if q.Thread != nil {
 		sql += ` AND thread = ` + arg(*q.Thread)
 	} else {
@@ -107,25 +111,27 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*Mess
 	sql += ` LIMIT ` + arg(q.Limit+1)
 
 	page := &MessagesPage{}
+	var created *time.Time
 	b := &pgx.Batch{}
 	// An empty page has no row to tell the head. The head before it will do then: what
 	// came since is on no page and is taken for new.
-	b.Queue(`SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`, k.Tenant, k.Board, k.Room).
+	b.Queue(`SELECT head_seq, created_at`+ofRoom, k.Tenant, k.Board, k.Room).
 		QueryRow(func(row pgx.Row) error {
-			if err := row.Scan(&page.HeadSeq); !errors.Is(err, pgx.ErrNoRows) {
+			if err := row.Scan(&page.HeadSeq, &created); !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
 			return nil
 		})
 	b.Queue(sql, args...).Query(func(rows pgx.Rows) (err error) {
 		page.Events, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*Event, error) {
-			return scanEventAfter(row, &page.HeadSeq)
+			return scanEventAfter(row, &page.HeadSeq, &created)
 		})
 		return err
 	})
 	if err := s.pool.SendBatch(ctx, b).Close(); err != nil {
 		return nil, explain(err)
 	}
+	page.Generation = generation(created)
 	if len(page.Events) > q.Limit {
 		page.Events = page.Events[:q.Limit]
 		page.Next = makeCursor(q.Order, page.Events[q.Limit-1])

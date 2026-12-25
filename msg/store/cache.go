@@ -1,6 +1,7 @@
 package store
 
 import (
+	"maps"
 	"sync"
 	"time"
 )
@@ -41,6 +42,13 @@ func (c *cache[K, V]) put(k K, v V) {
 		clear(c.m)
 	}
 	c.m[k] = cached[V]{v: v, exp: time.Now().Add(c.ttl)}
+}
+
+// dropAll looks at everything there is.
+func (c *cache[K, V]) dropAll(which func(K) bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	maps.DeleteFunc(c.m, func(k K, _ cached[V]) bool { return which(k) })
 }
 
 func (c *cache[K, V]) drop(k K) {

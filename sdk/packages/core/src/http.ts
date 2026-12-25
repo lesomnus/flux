@@ -1,11 +1,11 @@
-import { asFluxError, FluxError, wireError } from './errors.ts';
+import { asFluxError, FluxError, type WireError, wireError } from './errors.ts';
 import { backoff, sleep } from './util.ts';
 
 /** @internal */
 export interface Request {
 	method: 'GET' | 'POST' | 'PUT';
 	path: string;
-	query?: Record<string, string | number | undefined>;
+	query?: Record<string, string | number | readonly string[] | undefined>;
 	body?: unknown;
 	token?: string | null;
 	/** Ask the browser's cache not to answer. */
@@ -14,6 +14,8 @@ export interface Request {
 }
 
 const TIMEOUT_MS = 15_000;
+/** A server that asks to wait longer than this is not waited for: the caller hears of it. */
+const MAX_WAIT_MS = 30_000;
 
 /** @internal */
 export class Http {
@@ -29,7 +31,10 @@ export class Http {
 	async once<T>(r: Request): Promise<T> {
 		let url = this.#base + r.path;
 		const q = new URLSearchParams();
-		for (const [k, v] of Object.entries(r.query ?? {})) if (v !== undefined) q.set(k, String(v));
+		for (const [k, v] of Object.entries(r.query ?? {})) {
+			if (typeof v === 'object') for (const x of v) q.append(k, x);
+			else if (v !== undefined) q.set(k, String(v));
+		}
 		if (q.size > 0) url += `?${q}`;
 
 		const headers: Record<string, string> = {};
@@ -59,11 +64,9 @@ export class Http {
 				json = undefined;
 			}
 			if (!res.ok) {
-				const e = (json as { error?: { code?: unknown; message?: unknown; event_id?: unknown } } | undefined)?.error;
 				const after = Number(res.headers.get('Retry-After'));
-				throw wireError(e?.code, e?.message, {
+				throw wireError((json as { error?: WireError } | null | undefined)?.error, {
 					status: res.status,
-					...(typeof e?.event_id === 'string' ? { eventId: e.event_id } : {}),
 					...(after > 0 ? { retryAfter: after * 1000 } : {}),
 				});
 			}
@@ -94,7 +97,7 @@ export async function retrying<T>(
 			return await fn(attempt);
 		} catch (e) {
 			const err = asFluxError(e);
-			if (!err.retryable || attempt + 1 >= attempts) throw err;
+			if (!err.retryable || attempt + 1 >= attempts || (err.retryAfter ?? 0) > MAX_WAIT_MS) throw err;
 			await sleep(Math.max(err.retryAfter ?? 0, backoff(attempt, minDelay, 10_000)), signal);
 		}
 	}

@@ -1,0 +1,252 @@
+// The dialogs of moderation, opened from a room, a participant and the lists.
+
+import { useState } from 'react';
+import type { Ban, Event, Grant, Subject } from '../api/admin.ts';
+import { uuid } from '../api/ids.ts';
+import { useAdmin, useArea } from '../context.tsx';
+import { t } from '../i18n/index.ts';
+import { useAction } from '../load.ts';
+import { Button, Choices, Confirm, Dialog, Note, Problem, say, SelectField, TextField } from '../ui/index.tsx';
+
+/** Where something was seen: what a ban may be narrowed to. */
+export interface Place {
+	board?: string;
+	room?: string;
+}
+
+const lasting = () => ({ '': t.moderate.untilLifted, '3600': t.moderate.hour, '86400': t.moderate.day, '604800': t.moderate.week, '2592000': t.moderate.month, custom: t.moderate.custom });
+type Lasting = keyof ReturnType<typeof lasting>;
+
+function Who({ value, onChange, error }: { value: { by: 'participant' | 'user'; id: string }; onChange: (v: { by: 'participant' | 'user'; id: string }) => void; error?: string }) {
+	return (
+		<>
+			<Choices
+				legend={t.common.who}
+				options={[
+					{ value: 'user' as const, label: t.moderate.aUser, hint: t.moderate.aUserHint },
+					{ value: 'participant' as const, label: t.moderate.aParticipant, hint: t.moderate.aParticipantHint },
+				]}
+				value={value.by}
+				onChange={(by) => onChange({ by, id: '' })}
+			/>
+			<TextField label={value.by === 'user' ? t.moderate.userId : t.moderate.participantId} placeholder={value.by === 'user' ? undefined : 'p_…'} value={value.id} error={error} onChange={(e) => onChange({ ...value, id: e.target.value })} />
+		</>
+	);
+}
+
+const subject = (v: { by: 'participant' | 'user'; id: string }): Subject => (v.by === 'user' ? { user: v.id } : { participant: v.id.trim() });
+const unnamed = (v: { by: 'participant' | 'user'; id: string }) => (!v.id.trim() ? t.moderate.sayWho : v.by === 'participant' && !/^p_[a-z0-9]{26}$/i.test(v.id.trim()) ? t.moderate.badParticipant : undefined);
+
+export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onDone }: { of?: string; name?: string; kind?: Ban['kind']; at?: Place; onClose: () => void; onDone?: (b: Ban) => void }) {
+	const admin = useAdmin();
+	const { id, boards, boardName } = useArea();
+	const [who, setWho] = useState<{ by: 'participant' | 'user'; id: string }>(of ? { by: 'participant', id: of } : { by: 'user', id: '' });
+	const [kind, setKind] = useState<Ban['kind']>(first);
+	const [scope, setScope] = useState<'room' | 'board' | 'tenant'>(at.room ? 'room' : at.board ? 'board' : 'tenant');
+	const [board, setBoard] = useState(at.board ?? '');
+	const [lasts, setLasts] = useState<Lasting>('');
+	const [until, setUntil] = useState('');
+	const [reason, setReason] = useState('');
+	const [wrong, setWrong] = useState<{ who?: string; board?: string; until?: string }>({});
+	const act = useAction(async () => {
+		const expires = lasts === 'custom' ? new Date(until) : lasts ? new Date(Date.now() + Number(lasts) * 1000) : undefined;
+		const b = await admin.ban(id, {
+			...subject(who),
+			kind,
+			...(scope === 'tenant' ? {} : { board }),
+			...(scope === 'room' ? { room: at.room } : {}),
+			...(reason ? { reason } : {}),
+			...(expires ? { expires_at: expires.toISOString() } : {}),
+		});
+		say(kind === 'ban' ? t.moderate.banned : t.moderate.muted);
+		onDone?.(b);
+		onClose();
+	});
+	return (
+		<Dialog title={of ? t.moderate.titleOf(name ?? of) : t.moderate.title} onClose={onClose}>
+			<form
+				noValidate
+				onSubmit={(e) => {
+					e.preventDefault();
+					const w = {
+						who: unnamed(who),
+						board: scope !== 'tenant' && !board ? t.moderate.chooseBoard : undefined,
+						until: lasts === 'custom' && !(new Date(until).getTime() > Date.now()) ? t.moderate.future : undefined,
+					};
+					setWrong(w);
+					if (!w.who && !w.board && !w.until) act.run();
+				}}
+			>
+				{!of && <Who value={who} onChange={setWho} error={wrong.who} />}
+				<Choices
+					legend={t.common.kind}
+					options={[
+						{ value: 'mute' as const, label: t.moderate.mute, hint: t.moderate.muteHint },
+						{ value: 'ban' as const, label: t.moderate.ban, hint: t.moderate.banHint },
+					]}
+					value={kind}
+					onChange={setKind}
+				/>
+				<Choices
+					legend={t.common.where}
+					options={[
+						...(at.room ? [{ value: 'room' as const, label: t.moderate.thisRoom(at.room) }] : []),
+						{ value: 'board' as const, label: at.board ? t.moderate.thisBoard(boardName(at.board)) : t.moderate.oneBoard },
+						{ value: 'tenant' as const, label: t.moderate.allBoards },
+					]}
+					value={scope}
+					onChange={setScope}
+				/>
+				{scope === 'board' && !at.board && (
+					<SelectField label={t.common.board} value={board} error={wrong.board} onChange={(e) => setBoard(e.target.value)}>
+						<option value="">{t.common.choose}</option>
+						{boards.data?.items.map((b) => (
+							<option key={uuid(b.id)} value={uuid(b.id)}>
+								{b.name || b.alias}
+							</option>
+						))}
+					</SelectField>
+				)}
+				<SelectField label={t.moderate.howLong} value={lasts} onChange={(e) => setLasts(e.target.value as Lasting)}>
+					{(Object.entries(lasting()) as [Lasting, string][])
+						.sort(([a], [b]) => (Number(a) || Number.MAX_VALUE) - (Number(b) || Number.MAX_VALUE))
+						.map(([v, label]) => (
+							<option key={v} value={v}>
+								{label}
+							</option>
+						))}
+				</SelectField>
+				{lasts === 'custom' && <TextField type="datetime-local" label={t.moderate.until} value={until} error={wrong.until} onChange={(e) => setUntil(e.target.value)} />}
+				<TextField label={t.common.reason} hint={t.moderate.reasonHint} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+				<Note>
+					<p>{t.moderate.reading}</p>
+					<p>{t.moderate.anonymous}</p>
+				</Note>
+				<Problem error={act.error} />
+				<div className="buttons">
+					<Button onClick={onClose}>{t.common.cancel}</Button>
+					<Button type="submit" look="danger" busy={act.busy}>
+						{kind === 'ban' ? t.moderate.ban : t.moderate.mute}
+					</Button>
+				</div>
+			</form>
+		</Dialog>
+	);
+}
+
+export function GrantDialog({ of, name, at = {}, onClose, onDone }: { of?: string; name?: string; at?: Place; onClose: () => void; onDone?: (g: Grant) => void }) {
+	const admin = useAdmin();
+	const { id, boards } = useArea();
+	const [who, setWho] = useState<{ by: 'participant' | 'user'; id: string }>(of ? { by: 'participant', id: of } : { by: 'user', id: '' });
+	const [role, setRole] = useState<Grant['role']>('writer');
+	const [board, setBoard] = useState(at.board ?? '');
+	const [room, setRoom] = useState(at.room ?? '');
+	const [wrong, setWrong] = useState<{ who?: string; board?: string }>({});
+	const act = useAction(async () => {
+		const g = await admin.grant(id, { ...subject(who), role, board, ...(room ? { room } : {}) });
+		say(t.moderate.granted);
+		onDone?.(g);
+		onClose();
+	});
+	return (
+		<Dialog title={of ? t.moderate.grantTitleOf(name ?? of) : t.moderate.grantTitle} onClose={onClose}>
+			<form
+				noValidate
+				onSubmit={(e) => {
+					e.preventDefault();
+					const w = { who: unnamed(who), board: board ? undefined : t.moderate.chooseBoard };
+					setWrong(w);
+					if (!w.who && !w.board) act.run();
+				}}
+			>
+				{!of && <Who value={who} onChange={setWho} error={wrong.who} />}
+				<Choices
+					legend={t.moderate.role}
+					options={[
+						{ value: 'writer' as const, label: t.moderate.writer, hint: t.moderate.writerHint },
+						{ value: 'moderator' as const, label: t.moderate.moderator, hint: t.moderate.moderatorHint },
+					]}
+					value={role}
+					onChange={setRole}
+				/>
+				<SelectField label={t.common.board} value={board} error={wrong.board} onChange={(e) => setBoard(e.target.value)}>
+					<option value="">{t.common.choose}</option>
+					{boards.data?.items.map((b) => (
+						<option key={uuid(b.id)} value={uuid(b.id)}>
+							{b.name || b.alias}
+						</option>
+					))}
+				</SelectField>
+				<TextField label={t.common.room} hint={t.moderate.roomHint} value={room} onChange={(e) => setRoom(e.target.value)} />
+				<p className="hint">{t.moderate.grantHint}</p>
+				<Problem error={act.error} />
+				<div className="buttons">
+					<Button onClick={onClose}>{t.common.cancel}</Button>
+					<Button type="submit" look="primary" busy={act.busy}>
+						{t.moderate.grantAct}
+					</Button>
+				</div>
+			</form>
+		</Dialog>
+	);
+}
+
+export function RedactDialog({ board, room, event, onClose, onDone }: { board: string; room: string; event: Event; onClose: () => void; onDone: () => void }) {
+	const admin = useAdmin();
+	const [reason, setReason] = useState('');
+	return (
+		<Confirm
+			title={t.moderate.removeTitle}
+			act={t.rooms.remove}
+			onClose={onClose}
+			does={async () => {
+				await admin.redact(board, room, event.id, reason || undefined);
+				say(t.moderate.removed);
+				onDone();
+			}}
+		>
+			{event.body && <blockquote className="hint">{event.body.length > 200 ? `${event.body.slice(0, 200)}…` : event.body}</blockquote>}
+			<p>{t.moderate.removeWarn}</p>
+			<TextField label={t.common.reason} hint={t.moderate.removeReasonHint} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+		</Confirm>
+	);
+}
+
+export function LiftDialog({ ban, onClose, onDone }: { ban: Ban; onClose: () => void; onDone: () => void }) {
+	const admin = useAdmin();
+	const { id } = useArea();
+	return (
+		<Confirm
+			title={t.moderate.liftTitle[ban.kind]}
+			act={t.moderate.liftAct[ban.kind]}
+			danger={false}
+			onClose={onClose}
+			does={async () => {
+				await admin.lift(id, ban.id);
+				say(t.moderate.lifted);
+				onDone();
+			}}
+		>
+			<p>{t.moderate.liftHint(ban.name ?? ban.participant)}</p>
+		</Confirm>
+	);
+}
+
+export function RevokeDialog({ grant, onClose, onDone }: { grant: Grant; onClose: () => void; onDone: () => void }) {
+	const admin = useAdmin();
+	const { id } = useArea();
+	return (
+		<Confirm
+			title={t.moderate.revokeTitle(grant.role)}
+			act={t.moderate.revokeAct}
+			onClose={onClose}
+			does={async () => {
+				await admin.revoke(id, grant.id);
+				say(t.moderate.revoked);
+				onDone();
+			}}
+		>
+			<p>{t.moderate.revokeHint(grant.name ?? grant.participant)}</p>
+		</Confirm>
+	);
+}

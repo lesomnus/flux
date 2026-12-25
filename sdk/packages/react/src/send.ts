@@ -22,9 +22,15 @@ export interface Writer {
 	toggleReaction: (message: Message, key: string) => Promise<FluxEvent | null | undefined>;
 	edit: (target: Target, change: { body?: string; content?: Json }) => Promise<FluxEvent | undefined>;
 	redact: (target: Target) => Promise<FluxEvent | undefined>;
+	/** Pins a message, for writers and moderators; `useRoom` has the pins. Null when it was pinned already. */
+	pin: (target: Target) => Promise<FluxEvent | null | undefined>;
+	unpin: (target: Target) => Promise<FluxEvent | null | undefined>;
 	/** Whether any of this hook's writes is under way. */
 	sending: boolean;
-	/** Why the last write failed; null once one succeeded. */
+	/**
+	 * Why the last write failed; null once one succeeded. Its `reason` says that a
+	 * message was refused for what it says: `blocked_word`, `too_many_links`, `repeated`.
+	 */
 	error: FluxError | null;
 }
 
@@ -60,6 +66,8 @@ export function useSend(name: string): Writer {
 			toggleReaction: (m: Message, key: string) => run(room.toggleReaction(m, key)),
 			edit: (t: Target, change: { body?: string; content?: Json }) => run(room.edit(t, change)),
 			redact: (t: Target) => run(room.redact(t)),
+			pin: (t: Target) => run(room.pin(t)),
+			unpin: (t: Target) => run(room.unpin(t)),
 		};
 	}, [room]);
 

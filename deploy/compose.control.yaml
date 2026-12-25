@@ -93,6 +93,8 @@ services:
       URLS_LOGOUT: https://login.flux.localhost:18443/logout
       URLS_POST_LOGOUT_REDIRECT: https://login.flux.localhost:18443/signed-out
       LOG_LEVEL: warn
+      # `--dev` sets SameSite=None without Secure, which a browser drops; curl keeps it.
+      SERVE_COOKIES_SAME_SITE_MODE: Lax
     # `--dev` for plain HTTP behind Caddy.
     command: ["serve", "all", "--dev"]
 

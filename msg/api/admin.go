@@ -43,7 +43,8 @@ func (c *staffCall) room() (store.RoomKey, error) {
 
 func (c *staffCall) decode(v any) error { return decode(c.w, c.Request, maxAdminRequest, v) }
 
-// staffFunc answers a call. A nil answer is 204.
+// staffFunc answers a call. A nil answer is 204, and [answered] is none, since the call
+// has written its own.
 type staffFunc func(ctx context.Context, c *staffCall) (any, error)
 
 func (s *Server) adminRoutes() {
@@ -68,6 +69,12 @@ func (s *Server) adminRoutes() {
 	ofBoard("DELETE "+room, admin.RoleAdmin, s.adminDeleteRoom)
 	ofBoard("GET "+room+"/events", admin.RoleModerator, s.adminEvents)
 	ofBoard("POST "+room+"/events/{event}/redact", admin.RoleModerator, s.adminRedact)
+	ofBoard("POST "+room+"/events/{event}/dismiss", admin.RoleModerator, s.adminDismiss)
+	ofBoard("POST "+room+"/events/{event}/pin", admin.RoleModerator, s.adminPin(store.TypePin))
+	ofBoard("POST "+room+"/events/{event}/unpin", admin.RoleModerator, s.adminPin(store.TypeUnpin))
+	ofBoard("GET "+board+"/filters", admin.RoleModerator, s.adminFilters)
+	ofBoard("POST "+board+"/filters", admin.RoleModerator, s.adminAddFilters)
+	ofBoard("DELETE "+board+"/filters/{id}", admin.RoleModerator, s.adminDeleteFilter)
 	ofBoard("GET "+board+"/usage", admin.RoleModerator, s.adminUsage)
 
 	ofTenant("GET "+tenant+"/grants", admin.RoleModerator, s.adminGrants)
@@ -79,12 +86,28 @@ func (s *Server) adminRoutes() {
 	ofTenant("GET "+tenant+"/participants", admin.RoleModerator, s.adminParticipants)
 	ofTenant("GET "+person, admin.RoleModerator, s.adminParticipant)
 	ofTenant("GET "+person+"/events", admin.RoleModerator, s.adminParticipantEvents)
+	ofTenant("POST "+person+"/export", admin.RoleAdmin, s.adminExportParticipant)
+	ofTenant("POST "+person+"/erase", admin.RoleAdmin, s.adminErase)
+	ofTenant("POST "+tenant+"/export", admin.RoleAdmin, s.adminExport)
 	ofTenant("GET "+tenant+"/usage", admin.RoleModerator, s.adminUsage)
 	ofTenant("GET "+tenant+"/log", admin.RoleAdmin, s.adminLog)
+
+	ofTenant("GET "+tenant+"/search", admin.RoleModerator, s.adminSearch)
+	ofTenant("GET "+tenant+"/reports", admin.RoleModerator, s.adminReports)
+	ofTenant("GET "+tenant+"/held", admin.RoleModerator, s.adminHeld)
+	ofTenant("POST "+tenant+"/held/approve", admin.RoleModerator, s.adminApprove)
+	ofTenant("POST "+tenant+"/held/reject", admin.RoleModerator, s.adminReject)
+	ofTenant("GET "+tenant+"/webhooks", admin.RoleAdmin, s.adminWebhooks)
+	ofTenant("POST "+tenant+"/webhooks", admin.RoleAdmin, s.adminAddWebhook)
+	ofTenant("PATCH "+tenant+"/webhooks/{id}", admin.RoleAdmin, s.adminSetWebhook)
+	ofTenant("DELETE "+tenant+"/webhooks/{id}", admin.RoleAdmin, s.adminDeleteWebhook)
+	ofTenant("POST "+tenant+"/webhooks/{id}/test", admin.RoleAdmin, s.adminTestWebhook)
+	ofTenant("GET "+tenant+"/webhooks/{id}/deliveries", admin.RoleAdmin, s.adminDeliveries)
 
 	operator("GET /v1/admin/tenants", s.adminTenants)
 	operator("GET /v1/admin/usage", s.adminDeploymentUsage)
 	operator("GET /v1/admin/stats", s.adminStats)
+	operator("DELETE "+tenant+"/data", s.adminPurge)
 }
 
 // staff finds out who calls, and that they have the role.
@@ -116,13 +139,14 @@ func (s *Server) staff(role admin.Role, h staffFunc) http.HandlerFunc {
 			if !caller.Has(role) {
 				return nil, refuse("forbidden", "it takes the role "+string(role))
 			}
-			return h(ctx, &staffCall{Request: r, w: w, caller: caller})
+			return h(store.WithActorName(ctx, caller.Name), &staffCall{Request: r, w: w, caller: caller})
 		}()
 		switch {
 		case err != nil:
 			s.fail(w, r, err)
 		case out == nil:
 			w.WriteHeader(http.StatusNoContent)
+		case out == answered:
 		default:
 			reply(w, out)
 		}
@@ -196,15 +220,7 @@ func (s *Server) adminMe(_ context.Context, c *staffCall) (any, error) {
 }
 
 func (c *staffCall) limit() (int, error) {
-	v := c.URL.Query().Get("limit")
-	if v == "" {
-		return defaultLimit, nil
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 1 {
-		return 0, refuse("invalid", "limit is not a number over 0")
-	}
-	return min(n, maxLimit), nil
+	return readLimit(c.Request)
 }
 
 // page is a page of a list under its name.

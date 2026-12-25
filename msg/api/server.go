@@ -14,8 +14,11 @@ import (
 	"github.com/lesomnus/flux/msg/admin"
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/files"
+	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
+	"github.com/lesomnus/flux/msg/webhook"
 )
 
 const (
@@ -38,6 +41,15 @@ type Config struct {
 	// PresenceInterval is how often presence counts are exchanged and sent.
 	PresenceInterval time.Duration
 	Limits           Limits
+	// Metrics is where the server counts. Nil counts nothing.
+	Metrics *metrics.Registry
+	// Webhooks is told what happens. Somebody has to run it for anything to be
+	// delivered.
+	Webhooks *webhook.Sender
+	// Search finds messages. Nil is the store.
+	Search Searcher
+	// Files is where what messages carry is kept. Without it no board takes files.
+	Files *files.Service
 }
 
 // Server is the handler of the whole protocol. Close it with [Server.Shutdown].
@@ -46,6 +58,7 @@ type Server struct {
 	mux     *http.ServeMux
 	hub     *hub
 	limits  *limiters
+	metrics *serverMetrics
 	started time.Time
 }
 
@@ -56,11 +69,22 @@ func New(c Config) *Server {
 	if c.PresenceInterval <= 0 {
 		c.PresenceInterval = 10 * time.Second
 	}
-	s := &Server{
-		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(),
-		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval),
+	m := newServerMetrics(c.Metrics)
+	if c.Webhooks == nil {
+		c.Webhooks = webhook.New(webhook.Config{Store: c.Store, Log: c.Log})
 	}
-	c.Bus.OnGap(s.hub.gaps.add)
+	if c.Search == nil {
+		c.Search = c.Store
+	}
+	s := &Server{
+		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(), metrics: m,
+		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval, m.hub),
+	}
+	s.observe(c.Metrics)
+	c.Bus.OnGap(func(subject string) {
+		m.hub.gaps.Inc()
+		s.hub.gaps.add(subject)
+	})
 	go s.hub.fillGaps(c.Store.Room)
 
 	const room = "/v1/boards/{board}/rooms/{room}"
@@ -71,8 +95,13 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("GET "+room+"/events", s.listEvents)
 	s.mux.HandleFunc("POST "+room+"/events", s.postEvent)
 	s.mux.HandleFunc("PUT "+room+"/read", s.putRead)
+	s.mux.HandleFunc("POST "+room+"/events/{event}/report", s.postReport)
+	s.mux.HandleFunc("GET "+room+"/held", s.listHeld)
 	s.mux.HandleFunc("GET /v1/ws", s.serveWS)
 	s.mux.HandleFunc("OPTIONS /v1/", preflight)
+	s.readRoutes()
+	s.searchRoutes()
+	s.fileRoutes()
 	s.adminRoutes()
 	return s
 }
@@ -87,6 +116,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	rec := &recorder{ResponseWriter: w}
 	s.mux.ServeHTTP(rec, r)
+	s.metrics.request(r.Pattern, rec.status)
 
 	level := slog.LevelDebug
 	if rec.status >= 500 {
@@ -136,6 +166,8 @@ type apiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	EventID string `json:"event_id,omitempty"`
+	// Reason is why the text of a message is refused, when Code is "invalid" for it.
+	Reason string `json:"reason,omitempty"`
 	// Until is when a ban or a mute ends, if it does.
 	Until *time.Time `json:"until,omitempty"`
 	// RetryAfter is in seconds, when Code is "rate_limited" or "unavailable".
@@ -171,7 +203,14 @@ func (s *Server) explain(err error) *apiError {
 	case errors.As(err, &known):
 		return known
 	case errors.As(err, &refusal):
-		return &apiError{Code: refusal.Code, Message: refusal.Message, EventID: refusal.EventID}
+		e := &apiError{Code: refusal.Code, Message: refusal.Message, EventID: refusal.EventID}
+		switch e.Code {
+		case "rate_limited": // it waits for staff
+			e.RetryAfter = 60
+		case "unavailable": // a search that took too long
+			e.RetryAfter = 1 + rand.IntN(3)
+		}
+		return e
 	case errors.As(err, &tooBig):
 		return &apiError{Code: "too_large", Message: "the request is too large"}
 	case errors.Is(err, session.ErrInvalid):
@@ -216,6 +255,7 @@ func (s *Server) board(ctx context.Context, id, origin string) (*directory.Board
 	if !b.AllowsOrigin(origin) {
 		return nil, refuse("forbidden", "the board does not allow this origin")
 	}
+	s.wantSearch(ctx, b)
 	return b, nil
 }
 

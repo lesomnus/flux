@@ -4,8 +4,8 @@ import { FakeServer } from './server.ts';
 // suite needs of a server it did not start itself; see startTarget().
 const server = await new FakeServer({
 	boards: [
-		{ id: 'demo', preset: 'chat', publicRead: true },
-		{ id: 'chat', preset: 'chat' },
+		{ id: 'demo', preset: 'chat', publicRead: true, roomList: true },
+		{ id: 'chat', preset: 'chat', roomList: true },
 		{ id: 'comments', preset: 'comments', publicRead: true },
 		{ id: 'news', preset: 'comments', write: 'writers' },
 	],

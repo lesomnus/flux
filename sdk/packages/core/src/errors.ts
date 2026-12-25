@@ -1,9 +1,10 @@
 /**
- * What went wrong. The first eight are the protocol's own codes; the rest are
- * made by the SDK.
+ * What went wrong. Those up to `unavailable` are the protocol's own codes; the
+ * rest are made by the SDK.
  *
+ * - `muted`: staff let the participant write nothing here, `until` some time.
+ * - `banned`: the same, and the participant gets no session or live updates either.
  * - `network`: no answer came: the connection failed or timed out.
- * - `banned`: the server closed the socket because the participant is banned.
  * - `aborted`: the caller's `AbortSignal` fired.
  * - `closed`: the client was closed with `flux.close()`.
  */
@@ -11,15 +12,27 @@ export type FluxErrorCode =
 	| 'invalid'
 	| 'unauthenticated'
 	| 'forbidden'
+	| 'banned'
+	| 'muted'
 	| 'not_found'
 	| 'already'
 	| 'too_large'
 	| 'rate_limited'
 	| 'unavailable'
 	| 'network'
-	| 'banned'
 	| 'aborted'
 	| 'closed';
+
+/** Why a message was refused for what it says. A later server may have more of these. */
+export type RefusalReason = 'blocked_word' | 'too_many_links' | 'repeated' | (string & {});
+
+interface FluxErrorDetails {
+	status?: number;
+	retryAfter?: number;
+	eventId?: string;
+	until?: string;
+	reason?: RefusalReason;
+}
 
 /** Every error the SDK rejects with. Tell them apart by `code`. */
 export class FluxError extends Error {
@@ -29,20 +42,25 @@ export class FluxError extends Error {
 	readonly status: number | undefined;
 	/** How long the server asked to wait, in milliseconds, when it said so. */
 	readonly retryAfter: number | undefined;
-
+	/** With `muted` and `banned`, when that ends, RFC 3339; undefined when it does not end by itself. */
+	readonly until: string | undefined;
 	/** With `already`, the id of the reaction that is there. */
 	readonly eventId: string | undefined;
+	/** With `invalid`, that a message was refused for what it says, and why. */
+	readonly reason: RefusalReason | undefined;
 
 	constructor(
 		code: FluxErrorCode,
 		message: string,
-		options: { status?: number; retryAfter?: number; eventId?: string; cause?: unknown } = {},
+		options: FluxErrorDetails & { cause?: unknown } = {},
 	) {
 		super(message, options.cause === undefined ? undefined : { cause: options.cause });
 		this.code = code;
 		this.status = options.status;
 		this.retryAfter = options.retryAfter;
 		this.eventId = options.eventId;
+		this.until = options.until;
+		this.reason = options.reason;
 	}
 
 	/** Whether the same call may succeed later without anything being changed. */
@@ -60,6 +78,8 @@ const wireCodes = new Set<string>([
 	'invalid',
 	'unauthenticated',
 	'forbidden',
+	'banned',
+	'muted',
 	'not_found',
 	'already',
 	'too_large',
@@ -67,17 +87,31 @@ const wireCodes = new Set<string>([
 	'unavailable',
 ]);
 
-/** @internal The error for a code a socket frame or an HTTP body carried. */
-export function wireError(
-	code: unknown,
-	message: unknown,
-	options: { status?: number; retryAfter?: number; eventId?: string } = {},
-): FluxError {
+/** @internal An error as a socket frame or an HTTP body carries it. */
+export interface WireError {
+	code?: unknown;
+	message?: unknown;
+	event_id?: unknown;
+	retry_after?: unknown;
+	until?: unknown;
+	reason?: unknown;
+}
+
+/** @internal */
+export function wireError(w: WireError | undefined, options: { status?: number; retryAfter?: number } = {}): FluxError {
+	const { code, message } = w ?? {};
+	const after = Number(w?.retry_after);
 	const known =
 		typeof code === 'string' && wireCodes.has(code)
 			? (code as FluxErrorCode)
 			: codeOfStatus(options.status ?? 500);
-	return new FluxError(known, typeof message === 'string' && message ? message : known, options);
+	return new FluxError(known, typeof message === 'string' && message ? message : known, {
+		...options,
+		...(after > 0 ? { retryAfter: after * 1000 } : {}),
+		...(typeof w?.event_id === 'string' ? { eventId: w.event_id } : {}),
+		...(typeof w?.until === 'string' ? { until: w.until } : {}),
+		...(typeof w?.reason === 'string' ? { reason: w.reason } : {}),
+	});
 }
 
 function codeOfStatus(status: number): FluxErrorCode {

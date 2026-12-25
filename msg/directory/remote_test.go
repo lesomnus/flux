@@ -15,11 +15,14 @@ import (
 	"net/http/httptest"
 	"path"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/lesomnus/flux/msg/admin"
+	"github.com/lesomnus/flux/msg/metrics"
+	"github.com/lesomnus/flux/msg/ratelimit"
 )
 
 const (
@@ -133,6 +136,33 @@ func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	say(200, out)
 }
 
+func TestRemoteReadsRates(t *testing.T) {
+	for _, tc := range []struct {
+		limits            any
+		participant, room ratelimit.Rate
+	}{
+		{nil, DefaultParticipantRate, DefaultRoomRate},
+		{obj{"participant": "", "room": ""}, DefaultParticipantRate, DefaultRoomRate},
+		{obj{"participant": "10/s:3", "room": "off"}, ratelimit.Rate{N: 10, Per: time.Second, Burst: 3}, ratelimit.Off},
+		{obj{"participant": "", "room": "60/h"}, DefaultParticipantRate, ratelimit.Rate{N: 60, Per: time.Hour, Burst: 5}},
+	} {
+		c := serveControl(t)
+		if tc.limits != nil {
+			c.board["limits"] = tc.limits
+		}
+		b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID)
+		if err != nil || b.Limits != (Limits{Participant: tc.participant, Room: tc.room}) {
+			t.Errorf("%v: %+v %v", tc.limits, b, err)
+		}
+	}
+
+	c := serveControl(t)
+	c.board["limits"] = obj{"participant": "often"}
+	if _, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("a rate that is none: %v", err)
+	}
+}
+
 func (c *control) set(f func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -178,6 +208,29 @@ func eventually(t *testing.T, what string, ok func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("never: " + what)
+}
+
+func TestRemoteCounts(t *testing.T) {
+	c := serveControl(t)
+	reg := metrics.New()
+	r := c.remote(RemoteOptions{Metrics: reg})
+	c.set(func() { c.board["features"] = obj{"roomList": true} })
+	for range 2 { // a miss, a hit
+		if b, err := r.Board(t.Context(), boardID); err != nil || b.Features != (Features{RoomList: true}) {
+			t.Fatal(b, err)
+		}
+	}
+	r.boards.overdue(boardID)
+	if _, err := r.Board(t.Context(), boardID); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	reg.Write(&out)
+	for _, result := range []string{"miss", "hit", "stale"} {
+		if line := `flux_directory_lookups_total{kind="board",result="` + result + `"} 1` + "\n"; !strings.Contains(out.String(), line) {
+			t.Errorf("no %s in\n%s", line, out.String())
+		}
+	}
 }
 
 func TestRemoteAnswers(t *testing.T) {
@@ -473,9 +526,11 @@ func TestRemoteStaff(t *testing.T) {
 		"fxp_nothing":  staff(true, false, false, in(time.Hour)),
 		"fxp_last_sec": staff(false, true, true, in(-time.Second)),
 	}
+	c.passes["fxp_admin"]["holderAlias"], c.passes["fxp_admin"]["holderName"] = "ann", "Ann Lee"
+	c.passes["fxp_mod"]["holderAlias"] = "moe"
 	for pass, want := range map[string]admin.Caller{
-		"fxp_admin":  {ID: nobody, Tenant: acme, Role: admin.RoleAdmin},
-		"fxp_mod":    {ID: nobody, Tenant: acme, Role: admin.RoleModerator},
+		"fxp_admin":  {ID: nobody, Name: "Ann Lee", Tenant: acme, Role: admin.RoleAdmin},
+		"fxp_mod":    {ID: nobody, Name: "moe", Tenant: acme, Role: admin.RoleModerator},
 		"fxp_op":     {ID: nobody, Operator: true, Role: admin.RoleAdmin},
 		"fxp_op_mod": {ID: nobody, Operator: true, Role: admin.RoleModerator},
 	} {

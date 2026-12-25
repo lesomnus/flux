@@ -7,13 +7,15 @@ functions; there are no components and no CSS.
 | --- | --- |
 | `@lesomnus/flux` | the client; no dependencies. Browsers and Node 22 or later |
 | `@lesomnus/flux-react` | hooks over it, for React 18 or later |
+| [`@lesomnus/flux-server`](#the-sites-backend) | signs who a user is; for the site's backend, on Node 22 or later |
+| [`@lesomnus/flux-admin`](#administration) | rooms, roles, bans, usage; for a backend or a console. No dependencies |
 
 It speaks [the flux protocol](../docs/protocol.md).
 
 ## Install
 
 The packages are not on npm yet. From this directory, `npm ci && npm run build`,
-then `npm pack -w @lesomnus/flux -w @lesomnus/flux-react` makes tarballs to
+then `npm pack -w` with the name of each package you need makes tarballs to
 install. They are ESM only.
 
 ## Start
@@ -74,6 +76,83 @@ SDK gives up it stays as `failed`, for `room.retry(id)` or `room.discard(id)`.
 `room.sendEvent({ type: 'com.example.poke', content })` and `room.onEvent(fn)`
 carry events of the site's own.
 
+## Many rooms: counts, channels, unread, mentions
+
+A listing of posts wants the number of comments next to each. Let every item ask for its
+own; what mounts at once is one request for up to 100 rooms, with the names sorted so
+that a cache can answer:
+
+```tsx
+function CommentCount({ post }: { post: string }) {
+	const { count } = useCount(post);
+	return <>{count?.messages ?? '…'} comments</>;
+}
+```
+
+| | without React | |
+| --- | --- | --- |
+| `useCount(name)`, `useCounts(names)` | `flux.counts(names)`, `flux.countList(names)` | messages of each room, replies included |
+| `useRooms({ mine, order, poll })` | `flux.rooms()`, `flux.roomList()` | rooms the visitor is in, or all of them where the board has `room_list` on |
+| `useUnread({ poll, live })` | `flux.unread()`, `flux.unreadList()` | the visitor's rooms with something new |
+| `useMentions({ live, onMention })` | `flux.mentions()`, `flux.mentionList()`, `flux.onMention(fn)` | messages that mention the visitor |
+
+The first of each pair reads one page, `{ rooms | mentions, next }`; the second is a store
+that pages itself with `loadMore()` and follows what the page hears.
+
+```ts
+await room.send({ body: '@anna look', mentions: [anna.id] }); // or mentionUsers: ['anna'], the site's ids
+const stop = flux.onMention(({ room, event }) => notify(room, event.body)); // keeps the socket open
+await room.markRead(); // in every tab
+await room.pin(message); // for writers and moderators; useRoom(name).pins
+```
+
+- **`unread` may be too high, never too low.** It counts reactions, edits, redactions and
+  the visitor's own events. Show a dot, or "9+".
+- **Nothing but mentions is told of a room that is not live.** So `useUnread` asks every 30
+  seconds while the page is visible, and when the visitor comes back to it; `poll`
+  changes that, and 0 turns it off. `useRooms` asks only when `poll` is given. What comes
+  in a live room that is not on the list yet shows within some 10 seconds.
+- **On a board with public reads a count may be 2 seconds old**, but for the writes this
+  page hears of. The redaction of an event of a type of the site's own counts as that of
+  a message until the count is read again.
+- `onMention` tells each mention once, and not those that came while the socket was away,
+  unless their room is live. `useMentions` has them after the next read, which follows
+  a reconnect.
+- Pins follow what the page hears; the reactions on them are as when they were read.
+  Retention may remove a pinned message, and nobody tells.
+
+## Moderation
+
+What staff can set up is in [moderation.md](../docs/moderation.md). A page has to do with
+it in four places; the examples show all of them.
+
+- **A message may wait for staff.** `send` resolves as ever, and the message stays in the
+  timeline and in lists with `status: 'held'`, for its writer alone. When staff let it
+  through it takes its place as `sent`. If they do not, it is `rejected` and has no text.
+  `redact(message)` withdraws one that waits. An edit may wait, too: the event that
+  `edit` resolves to is `held` then, and the old text shows.
+- **A message may be refused for what it says**: the error is `invalid` with a `reason`,
+  `blocked_word`, `too_many_links` or `repeated`. Words may also be masked, so what is shown
+  is what the server answered, not what was typed.
+- **A message may be hidden by reports**: `hidden` is true, and the text is empty but for its
+  sender. It comes back when staff dismiss the reports.
+- **Visitors report** with `room.report(message, reason)`, or:
+
+```tsx
+const { report, reported, error } = useReport(post);
+<button disabled={reported.has(m.id)} onClick={() => report(m)}>report</button>
+```
+
+Its limits:
+
+- Nobody tells of a rejection. It shows when the room is opened again, after a reconnect,
+  or after `room.held()`. That is one request each time a room opens, for a visitor who
+  has a session.
+- Rejected messages are there for up to 30 days, and `room.discard(id)` puts one away until
+  the page is reloaded.
+- A message that is shown again after reports takes up to a second longer, since everybody
+  there has to read it anew. If that read fails it stays hidden until the next one.
+
 ## Who the visitor is
 
 - **Anonymous.** The SDK makes a random seed and keeps it in `localStorage` under
@@ -81,14 +160,157 @@ carry events of the site's own.
   makes a new one. A site may pass its own `seed`. Whether one seed is the same
   person on every board is the board's setting, not the SDK's.
 - **Signed in at the site.** Pass `userToken`, a JWT the site's backend signs with
-  a key registered at flux. As a function it is called at every renewal, about
+  a key registered at flux ([how](#the-sites-backend)). As a function it is called at every renewal, about
   once an hour, so it can fetch a fresh one. While it gives null the visitor is
   anonymous. Call `flux.renew()` (or `useSession().renew()`) when they sign in or
   out. Never sign in the browser.
 
 ```ts
-createFlux({ url, board, userToken: () => fetch('/api/flux-token').then((r) => (r.ok ? r.text() : null)) });
+const userToken = async () => {
+	const r = await fetch('/api/flux-token');
+	if (r.status === 401) return null; // not signed in
+	if (!r.ok) throw new Error('no token'); // or the visitor would turn anonymous
+	return r.text();
+};
+createFlux({ url, board, userToken });
 ```
+
+## What the visitor may do
+
+`useRoom(name)`, or `room.state` once `room.info()` was called, has `canWrite`,
+`canReact` and `closed` with roles, bans and mutes counted. While the room is live
+it follows what staff change; it is read again when a write is refused, too.
+
+A mute shows with the first write it refuses: `restriction` is then
+`{ code: 'muted', until }`, and goes when the time is over.
+
+```tsx
+const { canWrite, closed, restriction } = useRoom(post);
+if (restriction) return <p>You are {restriction.code}{restriction.until && ` until ${new Date(restriction.until).toLocaleString()}`}.</p>;
+```
+
+Whoever is banned from the board goes on reading, live too, in a session that is
+nobody's: `useSession()` has the `restriction` and no participant. One who is banned
+from a single room has an error in its timeline, and the other rooms go on.
+
+## The site's backend
+
+`npx flux-keygen --kid acme-2026 --out flux.pem` makes a key and prints what to put
+under the tenant's `keys` in [the directory file](../docs/msg.md#the-directory-file).
+A control plane takes the public key instead, and gives the `kid` to sign with.
+In code it is `generateKey()`. Then a route tells the page who is signed in:
+
+```ts
+import { signUserToken } from '@lesomnus/flux-server';
+
+app.get('/api/flux-token', (req, res) => {
+	if (!req.user) return res.sendStatus(401);
+	res.set('Cache-Control', 'no-store').type('text/plain').send(
+		signUserToken({ key: process.env.FLUX_KEY!, kid: 'acme-2026', alg: 'EdDSA', sub: req.user.id, name: req.user.name }),
+	);
+});
+```
+
+[`examples/user-token`](examples/user-token/src) is that route with nothing but Node.
+`key` is PEM, a JWK or a `KeyObject`, or the secret for `HS256`. `roles` makes a user
+a `writer` or a `moderator`, `board` keeps the token to one board, and `expiresIn` is
+in seconds, 600 by default. A session that a token opened outlives it, by an hour at
+most by default: that is how long a role taken out of the token still works.
+
+## Administration
+
+```ts
+import { createFluxAdmin } from '@lesomnus/flux-admin';
+
+const admin = createFluxAdmin({ url, token: process.env.FLUX_STAFF_TOKEN! });
+const room = admin.board('blog').room('post-42');
+await room.close();
+await room.redact(eventId, { reason: 'spam' });
+
+const acme = admin.tenant('acme');
+await acme.mute({ participant, board: 'blog', expiresAt: new Date(Date.now() + 86_400_000) });
+for await (const entry of acme.log()) console.log(entry.by, entry.action);
+```
+
+It has every call of [section 9 of the protocol](../docs/protocol.md#9-administration),
+with fields named the JavaScript way. `admin.board(id)` has rooms, `admin.tenant(id)`
+people, bans, roles and the log; `admin.tenants()`, `usage()` and `stats()` are the
+operator's. A list is walked with `for await`, which reads page after page, or read a
+page at a time with `.page()`, which gives `{ items, next }`, or up to a number of
+items with `.take(n)`.
+
+Everything rejects with a `FluxAdminError`; look at `code`. Reads that got no answer
+are tried twice more. A change is not, so after `network` it may have been made.
+The token does all that its role allows, so it stays on the backend, or in a console
+where staff have their own. The control plane gives passes that end after 5 minutes:
+let `token` be a function that keeps one. It is asked again, with the pass that was
+refused, when the server does not take it any more.
+
+```ts
+let pass: string | undefined;
+createFluxAdmin({ url, token: async (refused) => (pass && pass !== refused ? pass : (pass = await getPass())) });
+```
+
+### Moderating
+
+```ts
+const acme = admin.tenant('acme');
+for await (const item of acme.held({ board: 'blog' })) {
+	const [result] = isFine(item.event.body) ? await acme.approve(item) : await acme.reject(item, { reason: 'spam' });
+	if (result!.error) console.warn(result!.error.code); // a colleague was faster, say
+}
+for await (const { room, event, reports } of acme.reports()) await admin.board('blog').room(room).dismiss(event);
+
+await admin.board('blog').addFilters(['바보', 'free*money'], 'mask'); // or 'hold', 'reject'
+await admin.board('blog').room('post-42').set({ moderation: 'hold_all' });
+```
+
+Up to 100 items go into one `approve` or `reject`, and each has a result of its own.
+
+### A webhook receiver
+
+Register it once, and keep the secret, which is never told again:
+
+```ts
+const { secret } = await acme.addWebhook({ url: 'https://example.com/flux', kinds: ['message.held', 'report.opened'] });
+```
+
+```ts
+import { verifyWebhook, type WebhookPayload } from '@lesomnus/flux-server';
+
+// The bytes as they came: a body that was parsed and written again has another signature.
+app.post('/flux', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
+	if (!verifyWebhook({ secret, headers: req.headers, body: req.body })) return res.sendStatus(401);
+	const hook = JSON.parse(req.body) as WebhookPayload;
+	res.sendStatus(204); // within 5 seconds, so work after it
+	if (seen.has(hook.id)) return; // it may come twice, and out of order
+	seen.add(hook.id);
+	alertStaff(hook.kind, hook.room);
+});
+```
+
+A request more than 5 minutes old is refused, or `tolerance` seconds; so the clock has to
+be right. `acme.testWebhook(id)` sends one now, and `acme.deliveries(id)` says how the last
+ones went.
+
+### An announcement room
+
+Staff write and everybody reacts. Set the room up once, on the backend:
+
+```ts
+await admin.board('blog').room('news').set({ write: 'writers' });
+```
+
+Then have the site say who its writers are, when it signs who they are:
+
+```ts
+signUserToken({ key, kid, alg: 'EdDSA', sub: user.id, name: user.name, roles: user.isEditor ? ['writer'] : [] });
+```
+
+The page needs nothing special: `useRoom('news').canWrite` is true for them alone,
+and `canReact` for everybody. The role in a token is for the whole board. For somebody
+who writes in this room only, or at once, grant it instead:
+`admin.tenant('acme').grant({ user: user.id, role: 'writer', board: 'blog', room: 'news' })`.
 
 ## Errors
 
@@ -101,8 +323,10 @@ do not reject: they resolve to undefined and leave the reason in `error`.
 - A room's writes go out one at a time, in the order they were made. So a page
   writes to one room at most once per round trip, and one that is being retried
   holds up those behind it.
-- A write is tried 5 times, for some 5 to 10 seconds when the server refuses at
-  once and longer when it does not answer. A `failed` message whose error is
+- A write is tried 5 times, for some 5 to 15 seconds when the server refuses at
+  once and longer when it does not answer. When the server says how long to wait
+  (`rate_limited`), that is waited for, up to 30 seconds a time; a write that would
+  have to wait longer fails at once, and its error has `retryAfter`. A `failed` message whose error is
   `network` or `unavailable` got no answer: the server may have it. With any other
   code the server refused it.
 - A read position sent over the socket is not acknowledged and may be lost with it;
@@ -116,14 +340,22 @@ do not reject: they resolve to undefined and leave the reason in `error`.
   - It holds 10000 events and then forgets the oldest tenth, to be paged in again
     (`timeline.maxEvents`), also while somebody is looking at them.
   - What retention removes on the server stays on a screen that has it.
-  - A room that was deleted and written again is noticed at the first event whose
-    seq the timeline holds under another id, or on reconnecting. When the new room
-    has already grown past the old one, the two may be mixed until a reload.
+  - A room that staff delete is emptied at once, in lists too while it is live. When
+    the news of it is lost, the SDK finds out when it reconnects or reads the log. A
+    page that was there before the room was learns which life of the room it is in
+    within a second or so of the first event; deleted and written again before that,
+    old and new may be mixed until a reload.
+- `canWrite` and `canReact` are what was true when the room was last read. Nobody
+  tells a page of a role that was granted or of a mute that was lifted: it hears of
+  them with its next write, on reconnecting, or on `refresh()`. After staff change a
+  room it goes by the policy alone for up to a second.
+- A ban without an end is asked about again when the session is renewed, about once
+  an hour, or on `flux.renew()`.
 - Only messages are optimistic. A reaction, an edit and a redaction show when the
   server has answered.
 - A list from `room.list()` or `useMessages` is a page that was read, brought up
-  to date with the writes this page hears of. A reaction that was stored while the
-  page was being read may count twice until `refresh()`.
+  to date with the writes this page hears of: its own, and everybody's while the room
+  is live.
 - With `publicRead`, a reload within a few seconds of a write may not show it yet,
   and `myReactions` does not know the reactions made before the page loaded.
   Pressing one of them finds out.
@@ -136,9 +368,9 @@ do not reject: they resolve to undefined and leave the reason in `error`.
   somebody else's: it cannot be taken back, and the visitor can react again.
 - Typing and presence are hints. Somebody who goes silent stops typing after 6
   seconds; presence is an estimate.
+- On a board whose anonymity is `session` somebody who is banned could come back as a new
+  participant. The SDK does not, and gives an error in place of a session.
 - A client holds 50 live rooms. The one after that gets an error in its timeline.
-- Session lifetimes are measured with the visitor's clock. A wrong one costs a
-  refused request now and then, not the session.
 
 ## Working on it
 
@@ -150,7 +382,7 @@ npm run build && npm run build:examples
 ```
 
 The tests run over real HTTP and WebSocket against a fake server
-(`packages/testing`). `npm run test:real` builds the message server of this
+(`packages/testing`), which has no administration API. `npm run test:real` builds the message server of this
 checkout, runs two of it with NATS in Docker, points the same tests at one, and
 then stops and starts NATS between the two. For any other server
 set `FLUX_TEST_URL`; it needs the boards and the key of

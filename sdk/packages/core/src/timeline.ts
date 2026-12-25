@@ -1,5 +1,5 @@
 import { asFluxError, FluxError } from './errors.ts';
-import { type Outgoing, outgoingView } from './outbox.ts';
+import { type Outgoing, outgoingView, weave } from './outbox.ts';
 import { Derived, type Store } from './store.ts';
 import { TimelineState } from './timeline-state.ts';
 import type { FluxEvent, Message, Participant } from './types.ts';
@@ -57,6 +57,8 @@ export interface TimelineHost {
 	outbox: Map<string, Outgoing>;
 	/** An event was applied; they come in seq order and once. */
 	applied(e: FluxEvent): void;
+	/** A message is shown again, and its text has to be read. */
+	reveal(id: string, seq: number): void;
 	/** The room was deleted and began again: what was known of it is void. */
 	restarted(): void;
 }
@@ -66,6 +68,8 @@ const FILL_PAGE = 200;
 const FRAME_MS = 16;
 /** How often to ask again when the answer lacks events the socket spoke of. */
 const STALE_TRIES = 4;
+/** Over how long the readers of a deleted room spread their looks at it, in ms. */
+const LOOK_SPREAD_MS = 500;
 
 /** A room's messages, kept up to date while the room is subscribed. */
 export class Timeline implements Store<TimelineSnapshot> {
@@ -134,6 +138,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 					break;
 				}
 				this.#state.add(older, 'start');
+				this.#reveal(older);
 				this.#lo = older[0]!.seq - 1;
 				if (older.some((e) => e.type === 'm.message')) break;
 			}
@@ -154,6 +159,21 @@ export class Timeline implements Store<TimelineSnapshot> {
 	/** @internal */
 	invalidate(): void {
 		this.#store.invalidate();
+	}
+
+	#reveal(events: FluxEvent[]): void {
+		for (const e of this.#state.blanks(events)) this.#host.reveal(e.id, e.seq);
+	}
+
+	/** @internal A message as it was read again. */
+	replace(e: FluxEvent): void {
+		this.#state.replace(e);
+		this.#store.invalidate();
+	}
+
+	/** @internal */
+	find(id: string): Message | undefined {
+		return this.#state.message(id, this.#host.me(), this.#host.isMe);
 	}
 
 	/** @internal The viewer is somebody else now. */
@@ -222,6 +242,36 @@ export class Timeline implements Store<TimelineSnapshot> {
 		this.#fillSoon();
 	}
 
+	/** @internal Staff deleted the room: it is empty, and its next event has seq 1. */
+	deleted(): void {
+		this.#reset();
+		this.#early = null;
+		if (!this.#live) return; // the subscription will say where the head is
+		this.#hi = 0;
+		this.#floor = 1;
+		this.#set('live', null);
+		// What was written to the new room before this was heard went with the rest.
+		const gen = this.#gen;
+		this.#gapTimer = setTimeout(
+			async () => {
+				this.#gapTimer = undefined;
+				const page = await this.#host.read({ after: 0, limit: 1 }).catch(() => null);
+				if (gen !== this.#gen) return;
+				this.#target = Math.max(this.#target, page?.head ?? 0);
+				void this.#fill();
+			},
+			this.#opts.gapDelay + Math.random() * LOOK_SPREAD_MS,
+		);
+	}
+
+	/** @internal The room is in another life than what is held is of; its head is at `head`. */
+	replaced(head: number): void {
+		if (head === 0) return this.deleted();
+		this.#reset();
+		this.#early = null;
+		if (this.#live) void this.#load(head);
+	}
+
 	/** @internal The socket is gone, or nobody is subscribed any more. */
 	down(status: 'reconnecting' | 'idle' | 'error', error: FluxError | null = null): void {
 		this.#live = false;
@@ -230,7 +280,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 		clearTimeout(this.#gapTimer);
 		this.#gapTimer = undefined;
 		if (status === 'idle') {
-			for (const [id, o] of this.#host.outbox) if (o.event) this.#host.outbox.delete(id);
+			for (const [id, o] of this.#host.outbox) if (o.status === 'sent') this.#host.outbox.delete(id);
 		}
 		this.#set(status, error);
 	}
@@ -265,9 +315,12 @@ export class Timeline implements Store<TimelineSnapshot> {
 	#compute(): TimelineSnapshot {
 		const me = this.#host.me();
 		const messages = this.#state.messages(me, this.#host.isMe);
+		const rejected: Message[] = [];
 		for (const o of this.#host.outbox.values()) {
-			if (!this.#state.has(o.id)) messages.push(outgoingView(o, me));
+			if (this.#state.has(o.id)) continue;
+			(o.status === 'rejected' ? rejected : messages).push(outgoingView(o, me));
 		}
+		if (rejected.length > 0) weave(messages, rejected, 'old', this.#hi === null || this.#hasMore());
 		return {
 			messages,
 			status: this.#status,
@@ -334,6 +387,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 				this.#hi = whole ? head : page[page.length - 1]!.seq;
 				if (page.length === 0) this.#floor = head + 1;
 				this.#state.add(page, 'end');
+				this.#reveal(page);
 				this.#target = Math.max(head, this.#hi, this.#target, ...this.#ahead.keys());
 				this.#drain();
 				this.#store.invalidate();
@@ -382,6 +436,11 @@ export class Timeline implements Store<TimelineSnapshot> {
 				if (stale++ < STALE_TRIES) {
 					await sleep(100 * 2 ** stale);
 					if (gen !== this.#gen) return;
+				} else if (at !== null) {
+					// The server keeps saying that the head is behind what was heard of:
+					// that was of a room which has been deleted since.
+					this.#restart(at);
+					return;
 				} else {
 					this.#hi = Math.min(this.#target, ...[...this.#ahead.keys()].map((s) => s - 1));
 				}
@@ -411,17 +470,18 @@ export class Timeline implements Store<TimelineSnapshot> {
 		for (;;) {
 			const e = this.#ahead.get(this.#hi + 1);
 			if (e) run.push(e);
-			else if (this.#hi >= through) break;
+			else if (!(this.#hi < through)) break;
 			this.#hi++;
 		}
 		for (const seq of this.#ahead.keys()) if (seq <= this.#hi) this.#ahead.delete(seq);
 		if (run.length > 0) {
 			this.#state.add(run, 'end');
+			this.#reveal(run);
 			if (this.#state.events.length > this.#opts.maxEvents && !this.#more) this.#trim();
 			for (const e of run) this.#host.applied(e);
 		}
 		for (const [id, o] of this.#host.outbox) {
-			if (o.event && o.event.seq <= this.#hi) this.#host.outbox.delete(id);
+			if (o.status === 'sent' && o.event && o.event.seq <= this.#hi) this.#host.outbox.delete(id);
 		}
 		this.#store.invalidate();
 	}

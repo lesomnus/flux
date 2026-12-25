@@ -1,0 +1,394 @@
+import { useState } from 'react';
+import { Anonymity, type Board, ModerationMode, Preset, Reporters, Who } from '../../gen/app/board_pb.js';
+import { byId, dateOf, mostRows } from '../api/control.ts';
+import { uuid } from '../api/ids.ts';
+import { useApp, useArea } from '../context.tsx';
+import { ageUnits, byteUnits, type Draft, draftOf, type Mistakes, mistakes, newDraft, toAdd, toUpdate } from '../draft.ts';
+import { count, duration, size } from '../format.ts';
+import { t } from '../i18n/index.ts';
+import { useAction, useLoad } from '../load.ts';
+import { anonymities, labelOf, modes, presets, rateText, reporters, whos } from '../options.ts';
+import { navigate } from '../router.tsx';
+import { Badge, Button, Card, Check, Choices, Confirm, Empty, Facts, Id, Link, LinkButton, Note, Problem, Read, say, SelectField, Snippet, Table, Tabs, TextArea, TextField, Time, Title } from '../ui/index.tsx';
+import { Blocklist } from './review.tsx';
+import { Rooms } from './rooms.tsx';
+import { BoardUsage } from './usage.tsx';
+
+export function Boards() {
+	const { can } = useApp();
+	const { base, boards } = useArea();
+	return (
+		<>
+			<Title actions={can.addBoard && <LinkButton to={`${base}/boards/new`} look="primary">{t.boards.add}</LinkButton>} sub={t.boards.sub}>
+				{t.boards.title}
+			</Title>
+			<Card flush>
+				<Read of={boards}>
+					{({ items, more }) =>
+						items.length === 0 ? (
+							<Empty title={t.boards.empty}>{can.addBoard ? t.boards.emptyCan : t.boards.emptyCannot}</Empty>
+						) : (
+							<>
+								<Table label={t.boards.title} head={[t.common.board, t.common.kind, t.boards.reading, t.boards.writing, t.boards.id, t.common.created]}>
+									{items.map((b) => (
+										<tr key={uuid(b.id)}>
+											<td className="name">
+												<Link to={`${base}/boards/${uuid(b.id)}`}>{b.name || b.alias}</Link>
+												{b.name && <div className="hint">{b.alias}</div>}
+											</td>
+											<td>{labelOf(presets(), b.preset)}</td>
+											<td>{b.publicRead ? t.boards.readPublic : t.boards.readSession}</td>
+											<td>{b.write === Who.WRITERS ? <Badge tone="info">{t.who.writers}</Badge> : labelOf(whos(), b.write)}</td>
+											<td>
+												<Id id={uuid(b.id)} cut />
+											</td>
+											<td className="num">
+												<Time at={dateOf(b.dateCreated)} />
+											</td>
+										</tr>
+									))}
+								</Table>
+								{more && <p className="more hint">{t.common.onlyFirst(count(mostRows))}</p>}
+							</>
+						)
+					}
+				</Read>
+			</Card>
+		</>
+	);
+}
+
+export function NewBoard() {
+	const { control } = useApp();
+	const area = useArea();
+	const add = useAction(async (d: Draft) => {
+		const b = await control.board.add({ ...toAdd(d), tenant: byId(area.id) });
+		area.boards.reload();
+		say(t.boards.wasCreated);
+		navigate(`${area.base}/boards/${uuid(b.id)}`);
+	});
+	return (
+		<>
+			<Title above={<Link to={`${area.base}/boards`}>{t.boards.title}</Link>}>{t.boards.add}</Title>
+			<BoardForm from={newDraft()} fresh act={t.boards.create} busy={add.busy} onSubmit={(d) => add.run(d)} cancel={() => navigate(`${area.base}/boards`)}>
+				<Problem error={add.error} />
+			</BoardForm>
+		</>
+	);
+}
+
+const boardSelect = { all: true } as const;
+
+export function BoardPages({ id, tab }: { id: string; tab: string }) {
+	const { control, can, admin } = useApp();
+	const area = useArea();
+	const board = useLoad(`board ${id}`, () => control.board.get({ ref: byId(id), select: boardSelect }));
+	const at = `${area.base}/boards/${id}`;
+	const b = board.data;
+	return (
+		<>
+			<Title above={<Link to={`${area.base}/boards`}>{t.boards.title}</Link>} badges={b && <Badge>{labelOf(presets(), b.preset)}</Badge>} sub={b?.desc}>
+				{b ? b.name || b.alias : t.common.board}
+			</Title>
+			<Tabs
+				label={t.common.board}
+				tabs={[
+					{ to: at, label: t.boards.overview },
+					...(can.editBoard || can.eraseBoard ? [{ to: `${at}/settings`, label: t.boards.settings }] : []),
+					...(admin && can.moderate ? [{ to: `${at}/rooms`, label: t.common.rooms }, { to: `${at}/blocklist`, label: t.blocklist.title }, { to: `${at}/usage`, label: t.usage.title }] : []),
+				]}
+			/>
+			{tab === 'rooms' ? (
+				<Rooms board={id} />
+			) : tab === 'blocklist' ? (
+				<Blocklist board={id} />
+			) : tab === 'usage' ? (
+				<BoardUsage board={id} />
+			) : (
+				<Read of={board}>{(b) => (tab === 'settings' ? <Settings key={uuid(b.id) + (b.dateUpdated ? `${b.dateUpdated.seconds}.${b.dateUpdated.nanos}` : '')} board={b} onSaved={board.set} reload={board.reload} /> : <Overview board={b} />)}</Read>
+			)}
+		</>
+	);
+}
+
+function Overview({ board: b }: { board: Board }) {
+	const { info } = useApp();
+	const id = uuid(b.id);
+	const r = b.retention;
+	const kept = [
+		r?.maxAgeSeconds ? duration(r.maxAgeSeconds) : '',
+		r?.maxEvents ? t.boards.eventCount(r.maxEvents, count(r.maxEvents)) : '',
+		r?.maxBytes ? size(Number(r.maxBytes)) : '',
+	].filter(Boolean);
+	const url = info.messageServer || 'https://flux.example.com';
+	const chat = b.preset === Preset.CHAT;
+	return (
+		<>
+			<Card title={t.boards.settings}>
+				<Facts
+					items={[
+						[t.boards.boardId, <Id key="id" id={id} />],
+						[t.common.alias, b.alias],
+						[t.boards.visitors, labelOf(anonymities(), b.anonymity)],
+						[t.boards.reading, b.publicRead ? t.boards.readPublicLong : t.boards.readSession],
+						[t.boards.mayWrite, labelOf(whos(), b.write)],
+						[t.boards.mayReact, labelOf(whos(), b.react)],
+						[t.boards.sites, b.origins?.items.length ? b.origins.items.join(', ') : t.common.any],
+						[t.boards.keeps, kept.length ? t.boards.keepsAbout(kept) : t.boards.keepsAll],
+						[t.boards.rates, t.boards.rateOf(rateText(b.limits?.participant), rateText(b.limits?.room))],
+						[t.boards.moderation, moderationText(b)],
+						[t.boards.features, [b.features?.typing && t.boards.typing, b.features?.presence && t.boards.presence, b.features?.roomList && t.boards.roomList].filter(Boolean).join(', ') || t.common.none],
+						[t.boards.changed, <Time key="t" at={dateOf(b.dateUpdated)} />],
+					]}
+				/>
+				{kept.length > 0 && <p className="hint">{t.form.keepsHint}</p>}
+			</Card>
+			<Card title={t.boards.embed}>
+				<p>{t.boards.embedHint}</p>
+				<Snippet label={t.boards.withReact} code={reactSnippet(url, id, b)} />
+				<Snippet label={t.boards.withoutReact} code={plainSnippet(url, id, b)} />
+				{chat && <p className="hint">{t.boards.chatSocket}</p>}
+				{!info.messageServer && <Note tone="warn">{t.boards.noServer(url)}</Note>}
+				{b.anonymity === Anonymity.OFF && <Note>{t.boards.needsToken}</Note>}
+			</Card>
+		</>
+	);
+}
+
+function moderationText({ moderation: m }: Board): string {
+	return [
+		labelOf(modes(), m?.mode || ModerationMode.NONE),
+		m?.reports === Reporters.OFF ? t.form.reportOff : m?.hideAfter ? t.boards.hidesAfter(count(m.hideAfter)) : '',
+		m?.maxLinks ? t.boards.linksAtMost(count(m.maxLinks)) : '',
+		m?.repeat && m.repeat !== 'off' ? t.boards.sameText(rateText(m.repeat)) : '',
+	]
+		.filter(Boolean)
+		.join(', ');
+}
+
+const options = (url: string, id: string, b: Board, indent: string) =>
+	[`url: '${url}'`, `board: '${id}'`, ...(b.publicRead ? ['publicRead: true'] : []), ...(b.anonymity === Anonymity.OFF || b.write !== Who.ANYONE ? ["userToken: () => fetch('/api/flux-token').then((r) => (r.ok ? r.text() : null))"] : [])]
+		.map((v) => `${indent}${v},\n`)
+		.join('');
+
+export function reactSnippet(url: string, id: string, b: Board): string {
+	const chat = b.preset === Preset.CHAT;
+	const list = chat ? 'useTimeline' : 'useMessages';
+	return `import { createFlux } from '@lesomnus/flux';
+import { FluxProvider, ${list}, useSend } from '@lesomnus/flux-react';
+
+const flux = createFlux({
+${options(url, id, b, '  ')}});
+
+export const ${chat ? 'Chat' : 'Comments'} = ({ room }: { room: string }) => (
+  <FluxProvider flux={flux}><List room={room} /></FluxProvider>
+);
+
+function List({ room }: { room: string }) {
+  const { messages } = ${chat ? 'useTimeline(room)' : "useMessages(room, { order: 'new' })"};
+  const { send } = useSend(room);
+  return <>
+    {messages.map((m) => <p key={m.id}><b>{m.sender.name}</b> {m.body}</p>)}
+    <button onClick={() => send('Hello!')}>Say hello</button>
+  </>;
+}
+`;
+}
+
+export function plainSnippet(url: string, id: string, b: Board): string {
+	const chat = b.preset === Preset.CHAT;
+	return `import { createFlux } from '@lesomnus/flux';
+
+const flux = createFlux({
+${options(url, id, b, '  ')}});
+const room = flux.room('${chat ? 'lobby' : 'post-42'}');
+${
+	chat
+		? `room.subscribe();
+room.timeline.subscribe(() => draw(room.timeline.getSnapshot().messages));`
+		: `const { messages } = await room.messages({ order: 'new', limit: 20 });`
+}
+await room.send('Hello!');
+`;
+}
+
+function Settings({ board, onSaved, reload }: { board: Board; onSaved: (b: Board) => void; reload: () => void }) {
+	const { control, can } = useApp();
+	const area = useArea();
+	const [erasing, setErasing] = useState(false);
+	const save = useAction(async (d: Draft) => {
+		const req = toUpdate(board, d);
+		if (!req) return say(t.boards.nothingChanged);
+		await control.board.update(req);
+		// Read again: what an update answers is not promised to be the whole row.
+		onSaved(await control.board.get({ ref: byId(uuid(board.id)), select: boardSelect }));
+		area.boards.reload();
+		say(t.common.saved);
+	});
+	return (
+		<>
+			{can.editBoard ? (
+				<BoardForm from={draftOf(board)} act={t.common.save} busy={save.busy} onSubmit={(d) => save.run(d)}>
+					<Problem error={save.error} />
+					{save.error?.code === 'aborted' && (
+						<Note tone="warn">
+							<p>{t.boards.stale}</p>
+							<Button small onClick={reload}>
+								{t.boards.loadAgain}
+							</Button>
+						</Note>
+					)}
+				</BoardForm>
+			) : (
+				<Note>{t.boards.adminsOnly}</Note>
+			)}
+			{can.eraseBoard && (
+				<Card title={t.boards.erase}>
+					<p>{t.boards.eraseHint}</p>
+					<div>
+						<Button onClick={() => setErasing(true)}>
+							{t.boards.eraseAsk}
+						</Button>
+					</div>
+				</Card>
+			)}
+			{erasing && (
+				<Confirm
+					title={t.boards.eraseTitle(board.name || board.alias)}
+					act={t.boards.erase}
+					word={board.alias}
+					onClose={() => setErasing(false)}
+					does={async () => {
+						await control.board.erase({ key: { case: 'id', value: board.id } });
+						area.boards.reload();
+						say(t.boards.erased);
+						navigate(`${area.base}/boards`);
+					}}
+				>
+					<p>{t.boards.eraseWarn}</p>
+					<p className="hint">{t.boards.eraseKept}</p>
+				</Confirm>
+			)}
+		</>
+	);
+}
+
+interface FormProps {
+	from: Draft;
+	fresh?: boolean;
+	act: string;
+	busy: boolean;
+	onSubmit: (d: Draft) => void;
+	cancel?: () => void;
+	children?: React.ReactNode;
+}
+
+function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormProps) {
+	const [d, setD] = useState(from);
+	const [wrong, setWrong] = useState<Mistakes>({});
+	const set = (v: Partial<Draft>) => setD({ ...d, ...v });
+	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat') => ({
+		value: d[k],
+		error: wrong[k],
+		onChange: (e: { target: { value: string } }) => set({ [k]: e.target.value }),
+	});
+	return (
+		<form
+			className="narrow"
+			noValidate
+			onSubmit={(e) => {
+				e.preventDefault();
+				const m = mistakes(d);
+				setWrong(m);
+				if (Object.keys(m).length === 0) return onSubmit(d);
+				const form = e.currentTarget;
+				setTimeout(() => form.querySelector<HTMLElement>('[aria-invalid]')?.focus());
+			}}
+		>
+			<Card title={t.form.basics}>
+				<TextField label={t.common.alias} hint={t.form.aliasHint} {...type('alias')} />
+				<TextField label={t.common.name} hint={t.form.nameHint} maxLength={200} {...type('name')} />
+				<TextField label={t.form.desc} {...type('desc')} />
+				<Choices
+					legend={t.common.kind}
+					hint={fresh ? undefined : t.form.presetHint}
+					options={presets()}
+					value={d.preset}
+					onChange={(preset) => set(fresh ? { preset, typing: preset === Preset.CHAT, presence: preset === Preset.CHAT } : { preset })}
+				/>
+			</Card>
+			<Card title={t.form.who}>
+				<Choices legend={t.boards.visitors} options={anonymities()} value={d.anonymity} onChange={(anonymity) => set({ anonymity })} />
+				{!fresh && d.anonymity !== from.anonymity && <Note tone="warn">{t.form.anonymousWarn}</Note>}
+				<Check label={t.form.publicRead} hint={t.form.publicReadHint} checked={d.publicRead} onChange={(e) => set({ publicRead: e.target.checked })} />
+				<Choices legend={t.boards.mayWrite} hint={t.form.writeHint} options={whos()} value={d.write} onChange={(write) => set({ write })} />
+				<Choices legend={t.boards.mayReact} options={whos()} value={d.react} onChange={(react) => set({ react })} />
+				{d.anonymity === Anonymity.OFF && (d.write === Who.ANYONE || d.react === Who.ANYONE) && <Note>{t.form.offNote}</Note>}
+			</Card>
+			<Card title={t.form.where}>
+				<TextArea label={t.boards.sites} hint={t.form.originsHint} placeholder="https://www.example.com" {...type('origins')} />
+			</Card>
+			<Card title={t.form.keeps}>
+				<p className="hint">{t.form.keepsHint} {t.form.keepsEmpty}</p>
+				<div className="withunit">
+					<TextField label={t.form.age} inputMode="numeric" placeholder={t.form.noLimit} {...type('age')} />
+					<SelectField label={t.form.ageUnit} value={d.ageUnit} onChange={(e) => set({ ageUnit: e.target.value as Draft['ageUnit'] })}>
+						{(Object.keys(ageUnits) as Draft['ageUnit'][]).map((u) => (
+							<option key={u} value={u}>
+								{t.form.units[u]}
+							</option>
+						))}
+					</SelectField>
+				</div>
+				<p className="hint">{t.form.ageHint}</p>
+				<TextField label={t.form.events} inputMode="numeric" placeholder={t.form.noLimit} hint={t.form.eventsHint} {...type('events')} />
+				<div className="withunit">
+					<TextField label={t.form.size} inputMode="numeric" placeholder={t.form.noLimit} {...type('bytes')} />
+					<SelectField label={t.form.sizeUnit} value={d.bytesUnit} onChange={(e) => set({ bytesUnit: e.target.value as Draft['bytesUnit'] })}>
+						{Object.keys(byteUnits).map((u) => (
+							<option key={u} value={u}>
+								{u === 'bytes' ? t.form.bytes : u}
+							</option>
+						))}
+					</SelectField>
+				</div>
+				<p className="hint">{t.form.sizeHint}</p>
+				{!fresh && tighter(from, d) && <Note tone="warn">{t.form.tighter}</Note>}
+			</Card>
+			<Card title={t.boards.moderation}>
+				<p className="hint">{t.form.moderationHint}</p>
+				<Choices legend={t.form.mode} options={modes()} value={d.mode} onChange={(mode) => set({ mode })} />
+				<TextField label={t.form.maxLinks} inputMode="numeric" placeholder={t.form.noLimit} hint={t.form.maxLinksHint} {...type('maxLinks')} />
+				<TextField label={t.form.repeat} placeholder={t.form.noLimit} hint={t.form.repeatHint} spellCheck={false} {...type('repeat')} />
+				<Choices legend={t.form.reports} options={reporters()} value={d.reports} onChange={(reports) => set({ reports })} />
+				<TextField label={t.form.hideAfter} inputMode="numeric" placeholder={t.form.neverHide} hint={t.form.hideAfterHint} disabled={d.reports === Reporters.OFF} {...type('hideAfter')} />
+			</Card>
+			<Card title={t.form.rates}>
+				<p className="hint">{t.form.ratesHint}</p>
+				<p className="hint">{t.form.ratesFormat}</p>
+				<TextField label={t.form.rateParticipant} hint={t.form.rateParticipantHint} spellCheck={false} {...type('participantRate')} />
+				<TextField label={t.form.rateRoom} hint={t.form.rateRoomHint} spellCheck={false} {...type('roomRate')} />
+			</Card>
+			<Card title={t.form.features}>
+				<Check label={t.form.typing} hint={t.form.typingHint} checked={d.typing} onChange={(e) => set({ typing: e.target.checked })} />
+				<Check label={t.form.presence} hint={t.form.presenceHint} checked={d.presence} onChange={(e) => set({ presence: e.target.checked })} />
+				<Check label={t.form.roomList} hint={t.form.roomListHint} checked={d.roomList} onChange={(e) => set({ roomList: e.target.checked })} />
+			</Card>
+			{children}
+			<p className="hint">{t.form.directory}</p>
+			<div className="buttons">
+				{cancel && <Button onClick={cancel}>{t.common.cancel}</Button>}
+				<Button type="submit" look="primary" busy={busy}>
+					{act}
+				</Button>
+			</div>
+		</form>
+	);
+}
+
+/** Whether a bound is set or lowered. */
+function tighter(was: Draft, d: Draft): boolean {
+	const bounds = (v: Draft) => [Number(v.age || 0) * ageUnits[v.ageUnit], Number(v.events || 0), Number(v.bytes || 0) * byteUnits[v.bytesUnit]].map((n) => n || Number.POSITIVE_INFINITY);
+	const before = bounds(was);
+	return bounds(d).some((n, i) => n < (before[i] ?? 0));
+}

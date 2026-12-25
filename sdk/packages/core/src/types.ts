@@ -4,12 +4,18 @@ export type Json = string | number | boolean | null | readonly Json[] | { readon
 /** Who may write to a room, or react in it. */
 export type Policy = 'anyone' | 'users' | 'writers';
 
+/** Which messages of a room wait for staff before anybody else sees them, beside those with certain words. */
+export type Moderation = 'none' | 'hold_anonymous' | 'hold_all' | 'hold_links';
+
 /** Someone who writes. */
 export interface Participant {
 	/** `p_` and 26 characters. The same person has the same id wherever the board's anonymity says so. */
 	readonly id: string;
-	/** `user` when the site vouched for them, `anon` when they came with a seed. */
-	readonly kind: 'anon' | 'user';
+	/**
+	 * `user` when the site vouched for them, `anon` when they came with a seed.
+	 * `staff` is the sender of a redaction by staff, and never a session's own.
+	 */
+	readonly kind: 'anon' | 'user' | 'staff';
 	/** Display name; empty when they have none. */
 	readonly name: string;
 	/** `writer`, `moderator`. Only filled for the session's own participant. */
@@ -22,23 +28,28 @@ export interface Board {
 	readonly preset: 'comments' | 'chat';
 	readonly write: Policy;
 	readonly react: Policy;
-	readonly features: { readonly typing?: boolean; readonly presence?: boolean };
+	readonly features: {
+		readonly typing: boolean;
+		readonly presence: boolean;
+		/** Whether whoever reads the board may list all of its rooms. */
+		readonly roomList: boolean;
+	};
 }
 
 /** One entry of a room's log, as the protocol's section 4 describes it. */
 export interface FluxEvent {
 	/** The id its sender chose. A UUID. */
 	readonly id: string;
-	/** Its position in the room. */
+	/** Its position in the room. 0 is none: it waits for staff, or took back something that did. */
 	readonly seq: number;
-	/** `m.message`, `m.reaction`, `m.edit`, `m.redaction`, or a type of the site's own. */
+	/** `m.message`, `m.reaction`, `m.edit`, `m.redaction`, `m.pin`, `m.unpin`, or a type of the site's own. */
 	readonly type: string;
 	/** When the server stored it, RFC 3339. */
 	readonly ts: string;
 	readonly sender: Participant | null;
 	readonly body: string;
 	readonly content: Json;
-	/** The event it is about, for a reaction, an edit and a redaction. */
+	/** The event it is about, for a reaction, an edit, a redaction, a pin and an unpin. */
 	readonly target: string | null;
 	/** The root message of the thread it is in. */
 	readonly thread: string | null;
@@ -47,6 +58,10 @@ export interface FluxEvent {
 	readonly key: string | null;
 	/** On the redaction of a reaction: the event the reaction was on; `key` is the reaction's then. */
 	readonly relatesTo: string | null;
+	/** It waits for staff, or was hidden by reports; then `body` and `content` are empty for all but its sender. */
+	readonly held: boolean;
+	/** The participants that a message mentions, without its sender. */
+	readonly mentions: readonly string[];
 	/** The seq of the latest edit, or null. */
 	readonly editedSeq: number | null;
 	readonly redacted: boolean;
@@ -60,7 +75,7 @@ export interface FluxEvent {
 /** A message as it should be shown: edits, redactions and reactions already applied. */
 export interface Message {
 	readonly id: string;
-	/** Null until the server took it. */
+	/** Null until it is in the room's log. */
 	readonly seq: number | null;
 	readonly ts: string;
 	/** Null while a message is being sent before the session opened. */
@@ -71,13 +86,17 @@ export interface Message {
 	 * server will no longer let them edit or redact.
 	 */
 	readonly mine: boolean;
-	/** The text to show. Empty when redacted. */
+	/** The text to show. Empty when redacted, and when `hidden` unless it is the visitor's own. */
 	readonly body: string;
 	readonly content: Json;
 	readonly thread: string | null;
 	readonly replyTo: string | null;
+	/** The participants it mentions, by id. While it is being sent, those given as `mentionUsers` are missing. */
+	readonly mentions: readonly string[];
 	readonly edited: boolean;
 	readonly redacted: boolean;
+	/** Reports had it hidden until staff look at it. */
+	readonly hidden: boolean;
 	/** How many of each reaction it has. */
 	readonly reactions: Readonly<Record<string, number>>;
 	/**
@@ -87,8 +106,12 @@ export interface Message {
 	readonly myReactions: readonly string[];
 	readonly replyCount: number;
 	readonly score: number;
-	/** `pending` while it is being sent, `failed` when the SDK gave up on it. */
-	readonly status: 'sent' | 'pending' | 'failed';
+	/**
+	 * `pending` while it is being sent, `failed` when the SDK gave up on it. `held`
+	 * while it waits for staff and only the visitor sees it, and `rejected` when they
+	 * did not let it through; it has no text then. Everybody else's is `sent`.
+	 */
+	readonly status: 'sent' | 'pending' | 'failed' | 'held' | 'rejected';
 	/** Why it failed. */
 	readonly error: import('./errors.ts').FluxError | null;
 }
@@ -101,8 +124,67 @@ export interface RoomInfo {
 	readonly floorSeq: number;
 	readonly write: Policy;
 	readonly react: Policy;
+	readonly moderation: Moderation;
+	/** Staff closed the room: it takes nothing but redactions. */
+	readonly closed: boolean;
+	/**
+	 * Whether this participant may write, with its roles, bans and mutes counted.
+	 * False when it was read without a session; `room.state` allows for that.
+	 */
+	readonly canWrite: boolean;
+	readonly canReact: boolean;
+	/** Whether it may pin: for writers and moderators who may write here. */
+	readonly canPin: boolean;
+	/** How many messages it has, replies included and redacted ones not. */
+	readonly messages: number;
+	/** When anything was last written; null when nothing ever was. */
+	readonly lastActivity: string | null;
+	/** The pinned messages, the last pinned first. `room.state` keeps them up to date. */
+	readonly pins: readonly Message[];
 	/** How far this participant has read; 0 when unknown. */
 	readonly readSeq: number;
+}
+
+/** How much there is in a room. */
+export interface RoomCount {
+	readonly room: string;
+	/** Messages kept and not redacted, replies included. */
+	readonly messages: number;
+	readonly headSeq: number;
+	/** When anything was last written; null when nothing ever was. */
+	readonly lastActivity: string | null;
+}
+
+/** A room as a list of rooms has it. */
+export interface RoomListing extends RoomCount {
+	readonly write: Policy;
+	readonly react: Policy;
+	readonly closed: boolean;
+	readonly canWrite: boolean;
+	readonly canReact: boolean;
+	/** How far this participant has read; null when it is not in the room. */
+	readonly readSeq: number | null;
+	/**
+	 * How much came after `readSeq`; null when the participant is not in the room.
+	 * It counts reactions, edits, redactions and one's own events too, so there may
+	 * be fewer unread messages, and never more. Show a dot, or "9+".
+	 */
+	readonly unread: number | null;
+}
+
+/** A message that mentions this participant. */
+export interface Mention {
+	readonly room: string;
+	/** Whether the participant has read past it. */
+	readonly read: boolean;
+	readonly event: FluxEvent;
+}
+
+/** What staff did to this participant. */
+export interface Restriction {
+	readonly code: 'muted' | 'banned';
+	/** When it ends, RFC 3339; null when it does not end by itself. */
+	readonly until: string | null;
 }
 
 /** What a message carries. At least one of `body` and `content` should be there. */
@@ -115,6 +197,10 @@ export interface MessageDraft {
 	thread?: string;
 	/** The message this one answers. */
 	replyTo?: string;
+	/** The ids of participants to tell of it. With `mentionUsers` 20 at most. */
+	mentions?: readonly string[];
+	/** The same by the site's own ids of its users, the `sub` of their user tokens. */
+	mentionUsers?: readonly string[];
 }
 
 /** What may be written with `room.sendEvent`. */
@@ -137,6 +223,14 @@ export type Target = string | { readonly id: string; readonly seq?: number | nul
 
 // The wire.
 
+/** @internal What the server says when staff changed a room. */
+export interface RoomChange {
+	write: Policy;
+	react: Policy;
+	closed: boolean;
+	deleted: boolean;
+}
+
 /** @internal */
 export interface WireEvent {
 	id: string;
@@ -151,6 +245,8 @@ export interface WireEvent {
 	reply_to?: string | null;
 	key?: string | null;
 	relates_to?: string | null;
+	held?: boolean;
+	mentions?: string[] | null;
 	edited_seq?: number | null;
 	redacted?: boolean;
 	reactions?: Record<string, number> | null;
@@ -170,15 +266,19 @@ export interface WireDraft {
 	thread?: string;
 	reply_to?: string;
 	key?: string;
+	mentions?: readonly string[];
+	mention_users?: readonly string[];
 }
 
 /** @internal */
 export interface WireSession {
 	token: string;
 	expires_at: string;
+	/** Seconds left. */
+	expires_in: number;
 	participant: Participant | null;
 	can_write: boolean;
-	board: Board;
+	board: Omit<Board, 'features'> & { features?: { typing?: boolean; presence?: boolean; room_list?: boolean } };
 }
 
 /** @internal */
@@ -196,12 +296,26 @@ export function decodeEvent(w: WireEvent): FluxEvent {
 		replyTo: w.reply_to ?? null,
 		key: w.key ?? null,
 		relatesTo: w.relates_to ?? null,
+		held: w.held ?? false,
+		mentions: w.mentions ?? [],
 		editedSeq: w.edited_seq ?? null,
 		redacted: w.redacted ?? false,
 		reactions: w.reactions ?? {},
 		replyCount: w.reply_count ?? 0,
 		score: w.score ?? 0,
 	};
+}
+
+/**
+ * @internal By how much an event changes the number of messages in its room. The
+ * redaction of an event of a type of the site's own cannot be told from that of a
+ * message, and counts as one until the count is read again.
+ */
+export function messagesBy(e: FluxEvent): number {
+	if (e.type === 'm.message') return e.redacted ? 0 : 1;
+	if (e.type === 'm.hold') return -1;
+	if (e.type === 'm.release') return 1;
+	return e.type === 'm.redaction' && e.relatesTo === null ? -1 : 0;
 }
 
 /** @internal */
@@ -213,6 +327,8 @@ export function encodeDraft(id: string, d: EventDraft): WireDraft {
 	if (d.thread !== undefined) w.thread = d.thread;
 	if (d.replyTo !== undefined) w.reply_to = d.replyTo;
 	if (d.key !== undefined) w.key = d.key;
+	if (d.mentions?.length) w.mentions = d.mentions;
+	if (d.mentionUsers?.length) w.mention_users = d.mentionUsers;
 	return w;
 }
 

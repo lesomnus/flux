@@ -1,11 +1,19 @@
+import { Api } from './api.ts';
+import { BoardReads, type MentionPage, type PageQuery, type RoomPage, type RoomsQuery } from './board.ts';
+import type { CountList } from './counts.ts';
 import { FluxError } from './errors.ts';
 import { Http } from './http.ts';
+import type { MentionList, MentionListOptions } from './mention-list.ts';
+import type { PagedOptions } from './paged.ts';
 import { Room } from './room.ts';
+import type { RoomList, RoomListOptions } from './room-list.ts';
 import { Sessions, type SessionSnapshot } from './session.ts';
 import { Connection, type ConnectionSnapshot, type SocketOptions, type WebSocketConstructor } from './socket.ts';
 import { defaultStorage, loadSeed, type SeedStorage } from './storage.ts';
 import type { Store } from './store.ts';
 import type { TimelineOptions } from './timeline.ts';
+import type { Mention, RoomCount } from './types.ts';
+import { checkRoom } from './util.ts';
 
 /** What {@link createFlux} takes. */
 export interface FluxOptions {
@@ -43,7 +51,7 @@ export interface FluxOptions {
 	socket?: SocketOptions;
 	/** How timelines are kept. */
 	timeline?: TimelineOptions;
-	/** How many times to try a write before it fails. 5 by default, which is about 5 to 10 seconds when nothing answers at once. */
+	/** How many times to try a write before it fails. 5 by default, which is some 5 to 15 seconds when nothing answers at once. */
 	sendAttempts?: number;
 	/** The first delay between tries of a request, in ms; it doubles after that. 500 by default. */
 	retryDelay?: number;
@@ -60,6 +68,7 @@ export class Flux {
 
 	readonly #sessions: Sessions;
 	readonly #socket: Connection;
+	readonly #reads: BoardReads;
 	readonly #rooms = new Map<string, Room>();
 	readonly #make: (name: string) => Room;
 
@@ -76,10 +85,20 @@ export class Flux {
 			userToken: typeof userToken === 'string' ? () => userToken : userToken,
 			name: options.name,
 		});
+		const retryDelay = options.retryDelay ?? 500;
+		const api = new Api(http, sessions, { retryDelay, bare: options.publicRead ?? false });
+		const reads = new BoardReads(api, options.board);
 		const socket = new Connection(
 			`${base.replace(/^http/, 'ws')}/v1/ws`,
 			options.board,
 			sessions,
+			{
+				onRead: (room, seq) => {
+					this.#rooms.get(room)?.readTo(seq);
+					reads.read(room, seq);
+				},
+				onMention: (room, event) => reads.heard(room, event),
+			},
 			options.WebSocket ?? (globalThis.WebSocket as WebSocketConstructor | undefined),
 			options.socket ?? {},
 		);
@@ -89,28 +108,40 @@ export class Flux {
 		this.connection = socket.state;
 		this.#sessions = sessions;
 		this.#socket = socket;
+		this.#reads = reads;
 
-		let bare = options.publicRead ?? false;
 		this.#make = (name) =>
 			new Room(name, {
 				board: options.board,
-				http,
+				api,
 				sessions,
 				socket,
 				timeline: options.timeline ?? {},
 				sendAttempts: options.sendAttempts ?? 5,
-				retryDelay: options.retryDelay ?? 500,
-				bare: () => bare,
-				refuseBare: () => {
-					bare = false;
-				},
+				retryDelay,
+				heard: (room, event) => reads.heard(room, event),
+				read: (room, seq) => reads.read(room, seq),
+				changed: (room, change) => reads.changed(room, change),
+				replaced: (room) => reads.replaced(room),
 			});
 
 		let me = sessions.participant?.id;
 		sessions.state.subscribe(() => {
+			for (const room of this.#rooms.values()) room.sessionChanged();
 			if (me === sessions.participant?.id) return;
 			me = sessions.participant?.id;
 			for (const room of this.#rooms.values()) room.viewerChanged();
+			reads.viewerChanged();
+		});
+		let opened = false;
+		let up = false;
+		socket.state.subscribe(() => {
+			const now = socket.state.getSnapshot().status === 'open';
+			if (now && !up) {
+				if (opened) reads.reconnected();
+				opened = true;
+			}
+			up = now;
 		});
 	}
 
@@ -119,13 +150,89 @@ export class Flux {
 	 * exist: the first write makes it.
 	 */
 	room(name: string): Room {
-		// These would name another path once in a URL.
-		if (name === '' || name === '.' || name === '..') {
-			throw new FluxError('invalid', `${JSON.stringify(name)} cannot be the name of a room`);
-		}
+		const wrong = checkRoom(name);
+		if (wrong) throw wrong;
 		let room = this.#rooms.get(name);
 		if (!room) this.#rooms.set(name, (room = this.#make(name)));
 		return room;
+	}
+
+	// About the board.
+
+	/**
+	 * How many messages each of the rooms has, in the order asked; a room need not
+	 * exist. Everything that is asked for in one go, by any part of the page, is one
+	 * request for up to 100 rooms, with the names sorted so that a cache can answer.
+	 */
+	counts(names: readonly string[]): Promise<RoomCount[]> {
+		return Promise.all(names.map((n) => this.#reads.counter.count(n)));
+	}
+
+	/** The same as a store, which follows the writes this page hears of. Nothing is read before its `refresh()`. */
+	countList(names: readonly string[]): CountList {
+		return this.#reads.countList(names);
+	}
+
+	/**
+	 * Reads one page of the board's rooms, all of them or `mine`. All of them only
+	 * where the board has the feature `room_list`; `forbidden` elsewhere.
+	 */
+	async rooms(query: RoomsQuery = {}): Promise<RoomPage> {
+		const { items, next } = await this.#reads.rooms(query.mine ? 'mine' : 'all', query);
+		return { rooms: items, next };
+	}
+
+	/** The same as a self-paging store. Nothing is read before its `load()`. It is read again only when `poll` says so. */
+	roomList(options: RoomListOptions = {}): RoomList {
+		return this.#reads.roomList(options.mine ? 'mine' : 'all', options);
+	}
+
+	/** Reads one page of the rooms the visitor is in that have something new, the last active first. */
+	async unread(query: PageQuery = {}): Promise<RoomPage> {
+		const { items, next } = await this.#reads.rooms('unread', query);
+		return { rooms: items, next };
+	}
+
+	/**
+	 * The same as a self-paging store. Of a room that is not live only mentions are
+	 * told, so while somebody listens it reads again every 30 seconds, or as `poll`
+	 * says, and when the visitor comes back to the page.
+	 */
+	unreadList(options: PagedOptions = {}): RoomList {
+		return this.#reads.roomList('unread', options);
+	}
+
+	/** Reads one page of the messages that mention the visitor, the newest first. */
+	async mentions(query: PageQuery = {}): Promise<MentionPage> {
+		const { items, next } = await this.#reads.mentions(query);
+		return { mentions: items, next };
+	}
+
+	/** The same as a self-paging store. New ones come in while the socket is open: see {@link Flux.connect}. */
+	mentionList(options: MentionListOptions = {}): MentionList {
+		return this.#reads.mentionList(options);
+	}
+
+	/**
+	 * Hears of each message that mentions the visitor, in whatever room of the
+	 * board, once. It keeps the socket open. One that came while the socket was away
+	 * is not told, unless its room is live; {@link Flux.mentions} has it.
+	 */
+	onMention(listener: (mention: Mention) => void): () => void {
+		const stop = this.#reads.onMention(listener);
+		const release = this.connect();
+		return () => {
+			stop();
+			release();
+		};
+	}
+
+	/**
+	 * Keeps the socket open though no room is subscribed, so that mentions and read
+	 * positions are heard of. Returns the function that lets go of it.
+	 */
+	connect(): () => void {
+		return this.#socket.hold();
 	}
 
 	/** Opens a session now rather than when something needs it. */
@@ -148,6 +255,7 @@ export class Flux {
 		this.#sessions.close();
 		this.#socket.dispose();
 		for (const room of this.#rooms.values()) room.dispose();
+		this.#reads.dispose();
 	}
 }
 

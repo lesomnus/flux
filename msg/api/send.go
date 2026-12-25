@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/store"
+	"github.com/lesomnus/flux/msg/webhook"
 )
 
 const (
@@ -31,6 +33,11 @@ type clientEvent struct {
 	Thread  *string         `json:"thread"`
 	ReplyTo *string         `json:"reply_to"`
 	Key     *string         `json:"key"`
+	// Mentions are participant ids, and MentionUsers the site's own ids of users.
+	Mentions     []string `json:"mentions"`
+	MentionUsers []string `json:"mention_users"`
+	// Files are uploads of the sender.
+	Files []clientFile `json:"files"`
 }
 
 // checkRoom checks the name of a room. The dots are refused because a URL cannot
@@ -79,8 +86,8 @@ func (e *clientEvent) draft() (store.Draft, error) {
 	d := store.Draft{ID: e.ID, Type: e.Type}
 	switch e.Type {
 	case store.TypeMessage:
-		if empty {
-			return none, refuse("invalid", "a message needs a body or a content")
+		if empty && len(e.Files) == 0 {
+			return none, refuse("invalid", "a message needs a body, a content or files")
 		}
 		d.Body, d.Content, d.Thread, d.ReplyTo = e.Body, e.Content, e.Thread, e.ReplyTo
 		return d, nil
@@ -97,7 +104,9 @@ func (e *clientEvent) draft() (store.Draft, error) {
 			return none, refuse("invalid", "an edit needs a body or a content")
 		}
 		d.Body, d.Content = e.Body, e.Content
-	case store.TypeRedaction:
+	case store.TypeRedaction, store.TypePin, store.TypeUnpin:
+	case store.TypeHold, store.TypeRelease:
+		return none, refuse("invalid", "only the server sends "+e.Type)
 	default:
 		d.Body, d.Content, d.Target = e.Body, e.Content, e.Target
 		return d, nil
@@ -131,6 +140,9 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if err != nil {
 		return nil, false, err
 	}
+	if d.Mentions, err = ev.mentions(q); err != nil {
+		return nil, false, err
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), opTimeout)
 	defer cancel()
 
@@ -151,6 +163,8 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 		ok = q.sess.Allowed(react)
 	case store.TypeRedaction:
 		ok = q.sess.Allowed(write) || q.sess.Allowed(react)
+	case store.TypePin, store.TypeUnpin:
+		ok = q.sess.Allowed(write) && q.sess.Allowed(directory.AccessWriters)
 	default:
 		ok = q.sess.Allowed(write)
 	}
@@ -161,13 +175,47 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if err := s.limitSend(q, d.Type); err != nil {
 		return nil, false, err
 	}
-	e, dup, err := s.Store.Append(ctx, q.key, q.participant(), d)
-	if err != nil || dup {
-		return e, dup, err
+	from, cause, err := q.participant(), "", s.attach(ctx, q, ev, &d)
+	if err == nil {
+		from, cause, err = s.review(ctx, q, &room, &d)
 	}
-	if err := s.hub.publishEvent(ctx, q.key, e); err != nil {
+	if err != nil {
+		// It may be the answer of one that got through that was lost.
+		if e, dup, sentErr := s.Store.Sent(ctx, q.key, q.participant(), d.ID); sentErr == nil && dup {
+			s.link(q.board, e)
+			return e, true, nil
+		}
+		return nil, false, err
+	}
+	if cause != "" {
+		return s.hold(ctx, q.key, from, d, cause)
+	}
+	e, dup, err := s.Store.Append(ctx, q.key, from, d)
+	if refusal := (*store.Refusal)(nil); d.Type == store.TypeRedaction && errors.As(err, &refusal) && refusal.Code == "not_found" {
+		return s.withdraw(ctx, q, d, err)
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	s.link(q.board, e)
+	if dup {
+		return e, true, nil
+	}
+	s.publish(ctx, q.key, e)
+	return e, false, nil
+}
+
+// publish tells everybody of an event that was just stored.
+func (s *Server) publish(ctx context.Context, k store.RoomKey, e *store.Event) {
+	if err := s.hub.publishEvent(ctx, k, e); err != nil {
 		// It is stored, so it was sent. Subscribers find it by the gap.
 		s.Log.Warn("event not published", "error", err)
 	}
-	return e, false, nil
+	if len(e.Mentions) > 0 {
+		s.hub.tellPeople(ctx, k, e.Mentions, mentionFrame{Op: "mention", Board: k.Board, Room: k.Room, Event: e})
+		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MentionCreated, map[string]any{"event": e})
+	}
+	if e.Type == store.TypeMessage {
+		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MessageCreated, map[string]any{"event": e})
+	}
 }

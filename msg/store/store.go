@@ -15,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lesomnus/flux/msg/moderation"
 )
 
 const (
@@ -23,7 +25,10 @@ const (
 	RoomCacheTTL = 10 * time.Second
 
 	participantCacheTTL = time.Hour
-	cacheSize           = 100_000
+	// settingsCacheTTL is of blocklists and webhooks. A change is told to other
+	// processes, so this is how late one is that did not hear.
+	settingsCacheTTL = 30 * time.Second
+	cacheSize        = 100_000
 )
 
 type Store struct {
@@ -31,7 +36,16 @@ type Store struct {
 	rooms        *cache[RoomKey, Room]
 	participants *cache[participantKey, string] // to the name last written
 	standings    *cache[participantKey, *Standing]
-	usage        *usageCounter
+	// joined is who has a marker in the room by now.
+	joined     *cache[joinedKey, struct{}]
+	usage      *usageCounter
+	blocklists *cache[boardKey, *moderation.Blocklist]
+	webhooks   *cache[string, []Webhook] // by tenant
+	searched   *cache[boardKey, searchedBoard]
+	searches   chan struct{} // of those under way
+	// searchTimeout is of each statement of a search.
+	searchTimeout time.Duration
+	searchRecent  int
 }
 
 // Open connects to the database and brings its schema up to date.
@@ -49,9 +63,18 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		rooms:        newCache[RoomKey, Room](cacheSize, RoomCacheTTL),
 		participants: newCache[participantKey, string](cacheSize, participantCacheTTL),
 		standings:    newCache[participantKey, *Standing](cacheSize, StandingCacheTTL),
+		joined:       newCache[joinedKey, struct{}](cacheSize, participantCacheTTL),
 		usage:        newUsageCounter(),
+		blocklists:   newCache[boardKey, *moderation.Blocklist](cacheSize, settingsCacheTTL),
+		webhooks:     newCache[string, []Webhook](cacheSize, settingsCacheTTL),
+		searched:     newCache[boardKey, searchedBoard](cacheSize, searchedCacheTTL),
+		searches:     make(chan struct{}, max(1, pool.Config().MaxConns/4)),
+
+		searchTimeout: SearchTimeout,
+		searchRecent:  defaultSearchRecent,
 	}
 	go s.countUsage()
+	go s.keepTidy()
 	return s, nil
 }
 

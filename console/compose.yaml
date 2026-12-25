@@ -1,0 +1,20 @@
+# The console on top of the development stack. Build it first:
+#
+#   (cd console && npm ci && npm run build)
+#   docker compose -f deploy/compose.full.yaml -f console/compose.yaml up --build -d
+#
+# FLUX_CONSOLE_MESSAGE_SERVER is where a browser reaches the message server.
+services:
+  # Without it Hydra's `--dev` sets `SameSite=None` cookies that are not `Secure`,
+  # which curl keeps and a browser drops: nobody signs in. It belongs in
+  # deploy/compose.control.yaml, and goes from here once it is there.
+  hydra:
+    environment:
+      SERVE_COOKIES_SAME_SITE_MODE: Lax
+
+  control:
+    environment:
+      FLUX_CONSOLE_DIR: /usr/share/flux/console
+      FLUX_CONSOLE_MESSAGE_SERVER: ${FLUX_CONSOLE_MESSAGE_SERVER:-http://localhost:8080}
+    volumes:
+      - ../console/dist:/usr/share/flux/console:ro

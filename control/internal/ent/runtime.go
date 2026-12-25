@@ -39,4 +39,10 @@ func init() {
 	// boardDescFeatures is the schema descriptor for features field.
 	boardDescFeatures := boardFields[11].Descriptor()
 	entboard.ValueScanner.Features = boardDescFeatures.ValueScanner.(field.TypeValueScanner[*control.Features])
+	// boardDescLimits is the schema descriptor for limits field.
+	boardDescLimits := boardFields[12].Descriptor()
+	entboard.ValueScanner.Limits = boardDescLimits.ValueScanner.(field.TypeValueScanner[*control.Limits])
+	// boardDescModeration is the schema descriptor for moderation field.
+	boardDescModeration := boardFields[13].Descriptor()
+	entboard.ValueScanner.Moderation = boardDescModeration.ValueScanner.(field.TypeValueScanner[*control.Moderation])
 }

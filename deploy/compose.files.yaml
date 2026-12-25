@@ -1,0 +1,42 @@
+# An object store for the files of messages. Goes on top of compose.yaml or
+# compose.full.yaml, neither of which takes files without it:
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.files.yaml up --build
+#
+# MinIO is on http://localhost:9000, FLUX_MINIO_PORT for another port, since browsers
+# upload to it and download from it on their own. docs/files.md has the rest.
+services:
+  minio:
+    # MinIO itself publishes no images any more.
+    image: cgr.dev/chainguard/minio:latest
+    command: server /data
+    user: "0" # the volume is root's
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FLUX_MINIO_PORT:-9000}:9000"
+    environment:
+      MINIO_ROOT_USER: flux
+      MINIO_ROOT_PASSWORD: only-for-development
+    volumes:
+      - files:/data
+
+  # Makes the bucket, and tries until MinIO is there.
+  minio-bucket:
+    image: cgr.dev/chainguard/minio-client:latest
+    command: mb --ignore-existing store/flux
+    restart: on-failure
+    depends_on: [minio]
+    environment:
+      MC_HOST_store: http://flux:only-for-development@minio:9000
+
+  flux:
+    environment:
+      FLUX_FILES: s3
+      FLUX_FILES_URL: http://localhost:${FLUX_PORT:-8080}
+      FLUX_FILES_S3_URL: http://minio:9000/flux
+      FLUX_FILES_S3_PUBLIC_URL: http://localhost:${FLUX_MINIO_PORT:-9000}/flux
+      FLUX_FILES_S3_ACCESS_KEY: flux
+      FLUX_FILES_S3_SECRET_KEY: only-for-development
+
+volumes:
+  files:

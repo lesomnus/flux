@@ -1,0 +1,9 @@
+{
+  "name": "flux-control-client",
+  "private": true,
+  "description": "Where `go tool pd gen --ts .` finds its plugin and writes the control plane's messages and services. console/ uses them",
+  "type": "module",
+  "devDependencies": {
+    "@bufbuild/protoc-gen-es": "^2.13.0"
+  }
+}

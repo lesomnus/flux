@@ -29,7 +29,7 @@ boards:
     preset: chat
     origins: ["https://Example.com"]
     retention: { max_age: 720h, max_events: 10 }
-    features: { presence: false }
+    features: { presence: false, room_list: true }
   - id: notes
     tenant: acme
 `
@@ -52,7 +52,7 @@ func TestFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !b.Features.Typing || b.Features.Presence || b.Write != AccessAnyone || b.Retention.MaxAge != 720*time.Hour {
+	if !b.Features.Typing || b.Features.Presence || !b.Features.RoomList || b.Write != AccessAnyone || b.Retention.MaxAge != 720*time.Hour {
 		t.Errorf("unexpected board: %+v", b)
 	}
 	if !b.AllowsOrigin("https://example.com") || b.AllowsOrigin("https://evil.com") || !b.AllowsOrigin("") {
@@ -141,6 +141,28 @@ func TestKeys(t *testing.T) {
 	for name, s := range bad {
 		if _, err := parse([]byte(s)); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestModeration(t *testing.T) {
+	const doc = "tenants: [{id: t, secret: 0123456789abcdef}]\nboards: [{id: b, tenant: t, moderation: {%s}}]\n"
+	s, err := parse(fmt.Appendf(nil, doc, `mode: hold_links, reports: "off", hide_after: 3, max_links: 2, repeat: "3/m:3"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := s.boards["b"].Moderation; m.Mode != ModerateLinks || m.Reports != ReportsOff || m.HideAfter != 3 || m.MaxLinks != 2 || m.Repeat.N != 3 {
+		t.Errorf("%+v", m)
+	}
+	if s, err = parse(fmt.Appendf(nil, doc, "")); err != nil {
+		t.Fatal(err)
+	}
+	if m := s.boards["b"].Moderation; m.Mode != ModerateNone || m.Reports != AccessAnyone || m.HideAfter != 0 || !m.Repeat.Unlimited() {
+		t.Errorf("%+v", m)
+	}
+	for _, bad := range []string{"mode: x", "reports: writers", "hide_after: -1", "repeat: x", "x: 1"} {
+		if _, err := parse(fmt.Appendf(nil, doc, bad)); err == nil {
+			t.Errorf("%s is taken", bad)
 		}
 	}
 }

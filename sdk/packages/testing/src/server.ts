@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { type WebSocket, WebSocketServer } from 'ws';
@@ -9,6 +9,8 @@ import { type WebSocket, WebSocketServer } from 'ws';
 
 type Policy = 'anyone' | 'users' | 'writers';
 
+type Moderation = 'none' | 'hold_anonymous' | 'hold_all' | 'hold_links';
+
 export interface FakeBoard {
 	id: string;
 	preset?: 'comments' | 'chat';
@@ -18,6 +20,19 @@ export interface FakeBoard {
 	publicRead?: boolean;
 	typing?: boolean;
 	presence?: boolean;
+	/** Whether all of its rooms may be listed. */
+	roomList?: boolean;
+	moderation?: {
+		mode?: Moderation;
+		reports?: 'anyone' | 'users' | 'off';
+		/** So many reports hide a message. */
+		hideAfter?: number;
+		maxLinks?: number;
+		/** How often one participant may send the same text. */
+		repeat?: number;
+	};
+	/** The blocklist: parts of words, without `*`. */
+	filters?: { pattern: string; action: 'reject' | 'hold' | 'mask' }[];
 }
 
 export interface FakeOptions {
@@ -32,7 +47,7 @@ export interface FakeOptions {
 
 interface Participant {
 	id: string;
-	kind: 'anon' | 'user';
+	kind: 'anon' | 'user' | 'staff';
 	name: string;
 	roles: string[];
 }
@@ -56,21 +71,52 @@ interface Event {
 	reply_to: string | null;
 	key: string | null;
 	relates_to: string | null;
+	mentions: string[];
 	edited_seq: number | null;
 	redacted: boolean;
+	held?: true;
 	reactions: Record<string, number>;
 	reply_count: number;
 	score: number;
 }
 
+interface Overrides {
+	write?: Policy | null;
+	react?: Policy | null;
+	closed?: boolean;
+	moderation?: Moderation | null;
+}
+
+/** What waits for staff, or was rejected. */
+interface Held {
+	session: Session;
+	draft: Record<string, unknown>;
+	event: Event;
+}
+
+interface Sanction {
+	code: 'muted' | 'banned';
+	/** Without it, on the whole board. */
+	room?: string;
+	until?: string;
+}
+
 interface Room {
 	board: string;
 	name: string;
+	/** Which life of the room this is. */
+	generation: string;
 	head: number;
 	floor: number;
 	log: Event[];
 	byId: Map<string, Event>;
 	read: Map<string, number>;
+	/** The last pinned last. */
+	pins: string[];
+	/** When it was made or last written to, in an order. */
+	updated: number;
+	/** event id -> who reported it */
+	reports: Map<string, Set<string>>;
 }
 
 interface Client {
@@ -83,12 +129,13 @@ interface Client {
 class Refusal extends Error {
 	readonly status: number;
 	readonly code: string;
-	readonly eventId: string | undefined;
-	constructor(status: number, code: string, message: string, eventId?: string) {
+	/** `event_id`, `retry_after`, `until` */
+	readonly more: Record<string, unknown>;
+	constructor(status: number, code: string, message: string, more: Record<string, unknown> = {}) {
 		super(message);
 		this.status = status;
 		this.code = code;
-		this.eventId = eventId;
+		this.more = more;
 	}
 }
 
@@ -97,7 +144,8 @@ const unauthenticated = (m: string) => new Refusal(401, 'unauthenticated', m);
 const forbidden = (m: string) => new Refusal(403, 'forbidden', m);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_SUBS = 50;
-const relations = new Set(['m.reaction', 'm.edit', 'm.redaction']);
+const relations = new Set(['m.reaction', 'm.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release']);
+const staff: Participant = { id: 'staff', kind: 'staff', name: 'staff', roles: ['moderator'] };
 
 export class FakeServer {
 	/** Where it listens, `http://127.0.0.1:port`. Set by `start()`. */
@@ -107,6 +155,8 @@ export class FakeServer {
 	/** Frames received, by op. */
 	readonly frames: { op: string; [key: string]: unknown }[] = [];
 	sessionTtl: number;
+	/** By how much its clock is ahead of the client's, in ms. `expires_at` and the ends of sanctions are by it. */
+	clockAhead = 0;
 
 	readonly #boards = new Map<string, FakeBoard>();
 	readonly #keys: Record<string, string>;
@@ -114,16 +164,28 @@ export class FakeServer {
 	readonly #sessions = new Map<string, Session>();
 	readonly #rooms = new Map<string, Room>();
 	readonly #clients = new Set<Client>();
+	/** What staff set of a room, which need not have been written to. */
+	readonly #overrides = new Map<string, Overrides>();
+	/** By participant id. */
+	readonly #sanctions = new Map<string, Sanction>();
 	readonly #http: Server;
 	readonly #wss: WebSocketServer;
 	readonly #opts: FakeOptions;
 
+	/** By room, the oldest first. */
+	readonly #held = new Map<string, Held[]>();
+	readonly #repeats = new Map<string, number>();
+
+	#lives = 0;
+	#clock = 0;
+	#losePeople = 0;
 	#drop = 0;
 	#hold = 0;
-	#held: (() => void)[] = [];
+	#delayed: (() => void)[] = [];
 	#lose = 0;
 	#cross = { left: 0, behind: 0 };
-	#fail = { left: 0, status: 503, code: 'unavailable' };
+	#fail = { left: 0, status: 503, code: 'unavailable', retryAfter: 0 };
+	#limit = { left: 0, retryAfter: 0 };
 	#down = false;
 
 	constructor(opts: FakeOptions) {
@@ -162,9 +224,20 @@ export class FakeServer {
 		this.#drop = n;
 	}
 
+	/** Loses the next `n` `read` and `mention` frames, counted per receiving socket. */
+	dropPeople(n: number): void {
+		this.#losePeople = n;
+	}
+
 	/** Holds the next `n` event deliveries and then makes them in reverse. */
 	reorderDeliveries(n: number): void {
 		this.#hold = n;
+	}
+
+	/** Makes the deliveries held so far, in reverse. */
+	releaseDeliveries(): void {
+		this.#hold = 0;
+		for (const f of this.#delayed.splice(0).reverse()) f();
 	}
 
 	/**
@@ -189,9 +262,14 @@ export class FakeServer {
 		this.#lose = n;
 	}
 
-	/** Refuses the next `n` HTTP requests. */
-	failRequests(n: number, status = 503, code = 'unavailable'): void {
-		this.#fail = { left: n, status, code };
+	/** Refuses the next `n` HTTP requests; `retryAfter` is in seconds. */
+	failRequests(n: number, status = 503, code = 'unavailable', retryAfter = 0): void {
+		this.#fail = { left: n, status, code, retryAfter };
+	}
+
+	/** Finds the next `n` writes, over HTTP or a socket, too many. */
+	limitWrites(n: number, retryAfter: number): void {
+		this.#limit = { left: n, retryAfter };
 	}
 
 	/** Cuts every socket, and until called with false refuses all connections. */
@@ -231,8 +309,108 @@ export class FakeServer {
 		r.byId = new Map(r.log.map((e) => [e.id, e]));
 	}
 
-	deleteRoom(board: string, room: string): void {
+	/** What staff do. With `tell` false the frame about it is lost. */
+	setRoom(board: string, room: string, change: Overrides, tell = true): void {
+		const key = keyOf(board, room);
+		this.#make(board, room);
+		this.#overrides.set(key, { ...this.#overrides.get(key), ...change });
+		if (tell) this.tellRoom(board, room, false);
+	}
+
+	deleteRoom(board: string, room: string, tell = true): void {
 		this.#rooms.delete(keyOf(board, room));
+		this.#held.delete(keyOf(board, room));
+		this.#overrides.delete(keyOf(board, room));
+		if (tell) this.tellRoom(board, room, true);
+	}
+
+	#make(board: string, name: string): Room {
+		const key = keyOf(board, name);
+		let r = this.#rooms.get(key);
+		if (!r) {
+			r = { board, name, generation: `g${++this.#lives}`, head: 0, floor: 1, log: [], byId: new Map(), read: new Map(), pins: [], updated: ++this.#clock, reports: new Map() };
+			this.#rooms.set(key, r);
+		}
+		return r;
+	}
+
+	/** Bans or mutes a participant, or with null lets them be again. */
+	restrict(participant: string, sanction: Sanction | null): void {
+		if (!sanction) return void this.#sanctions.delete(participant);
+		this.#sanctions.set(participant, sanction);
+		if (sanction.code !== 'banned') return;
+		for (const c of this.#clients) {
+			const who = c.session;
+			if (who?.participant?.id !== participant) continue;
+			if (!sanction.room || c.subs.has(keyOf(who.board.id, sanction.room))) this.#bye(c, 'banned');
+		}
+	}
+
+	redactByStaff(board: string, room: string, target: string): void {
+		this.#byStaff(board, room, 'm.redaction', target);
+	}
+
+	#byStaff(board: string, room: string, type: string, target: string): void {
+		const session = { board: this.#boards.get(board)!, participant: staff, expires: Infinity };
+		this.#write(session, room, { id: randomUUID(), type, target }, true);
+	}
+
+	/** The ids of what waits in a room, the oldest first. */
+	waiting(board: string, room: string): string[] {
+		return (this.#held.get(keyOf(board, room)) ?? []).filter((h) => !h.event.redacted).map((h) => h.event.id);
+	}
+
+	/** Lets something through that waits. */
+	approve(board: string, room: string, id: string): void {
+		const h = this.#takeHeld(board, room, id);
+		this.#write(h.session, room, h.draft, true);
+	}
+
+	/** Erases something that waits; its sender sees that it was. */
+	reject(board: string, room: string, id: string): void {
+		const h = this.#takeHeld(board, room, id);
+		Object.assign(h.event, { redacted: true, body: null, content: null, held: undefined });
+		this.#held.get(keyOf(board, room))!.push(h);
+	}
+
+	#takeHeld(board: string, room: string, id: string): Held {
+		const all = this.#held.get(keyOf(board, room)) ?? [];
+		const i = all.findIndex((h) => h.event.id === id && !h.event.redacted);
+		if (i < 0) throw new Error('nothing with this id waits');
+		return all.splice(i, 1)[0]!;
+	}
+
+	/** Has reports of a message count no more, and shows it again. */
+	dismiss(board: string, room: string, id: string): void {
+		const r = this.#rooms.get(keyOf(board, room))!;
+		r.reports.delete(id);
+		if (r.byId.get(id)?.held) this.#byStaff(board, room, 'm.release', id);
+	}
+
+	/** Tells the sockets on a room what became of it. */
+	tellRoom(board: string, room: string, deleted: boolean): void {
+		const { write, react, closed } = this.#policy(this.#boards.get(board)!, room);
+		for (const c of this.#clients) {
+			if (c.subs.has(keyOf(board, room))) say(c, { op: 'room', board, room, write, react, closed, deleted });
+		}
+	}
+
+	#policy(board: FakeBoard, room: string): { write: Policy; react: Policy; closed: boolean; moderation: Moderation } {
+		const o = this.#overrides.get(keyOf(board.id, room)) ?? {};
+		return {
+			write: o.write ?? board.write ?? 'anyone',
+			react: o.react ?? board.react ?? 'anyone',
+			closed: o.closed ?? false,
+			moderation: o.moderation ?? board.moderation?.mode ?? 'none',
+		};
+	}
+
+	/** Refuses who is banned, or with `mutes` muted, from the room or, without one, the board. */
+	#admit(who: Participant | null, room: string | null, mutes: boolean): void {
+		const s = who && this.#sanctions.get(who.id);
+		if (!s || (s.room !== undefined && s.room !== room) || (s.code === 'muted' && !mutes)) return;
+		if (s.until && Date.parse(s.until) <= Date.now() + this.clockAhead) return;
+		throw new Refusal(403, s.code, `you are ${s.code} here`, { until: s.until });
 	}
 
 	// HTTP.
@@ -249,7 +427,9 @@ export class FakeServer {
 		try {
 			if (this.#fail.left > 0) {
 				this.#fail.left--;
-				throw new Refusal(this.#fail.status, this.#fail.code, 'told to fail');
+				throw new Refusal(this.#fail.status, this.#fail.code, 'told to fail', {
+					retry_after: this.#fail.retryAfter || undefined,
+				});
 			}
 			const text = await readBody(req);
 			let body: Record<string, unknown> = {};
@@ -271,17 +451,18 @@ export class FakeServer {
 			const r = e instanceof Refusal ? e : new Refusal(503, 'unavailable', String(e));
 			res
 				.writeHead(r.status, { 'Content-Type': 'application/json' })
-				.end(JSON.stringify({ error: { code: r.code, message: r.message, event_id: r.eventId } }));
+				.end(JSON.stringify({ error: { code: r.code, message: r.message, ...r.more } }));
 		}
 	}
 
 	#route(req: IncomingMessage, url: URL, body: Record<string, unknown>, res: ServerResponse): unknown {
 		if (req.method === 'POST' && url.pathname === '/v1/session') return this.#openSession(body);
 
-		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/read)?$/.exec(url.pathname);
-		if (!m) throw new Refusal(404, 'not_found', 'no such path');
-		const board = this.#boards.get(decodeURIComponent(m[1]!));
-		const name = decodeURIComponent(m[2]!);
+		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions)$/.exec(url.pathname);
+		const report = /^(.+\/events)\/([^/]+)\/report$/.exec(url.pathname);
+		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/read|\/held)?$/.exec(report?.[1] ?? url.pathname);
+		if (!m && !b) throw new Refusal(404, 'not_found', 'no such path');
+		const board = this.#boards.get(decodeURIComponent((m ?? b)![1]!));
 		if (!board) throw new Refusal(404, 'not_found', 'no such board');
 
 		const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
@@ -294,14 +475,35 @@ export class FakeServer {
 		}
 
 		const q = url.searchParams;
+		if (!m) {
+			if (req.method !== 'GET') throw new Refusal(404, 'not_found', 'no such path');
+			if (!session && (b![2] === 'unread' || b![2] === 'mentions')) throw unauthenticated('no session');
+			return this.#readBoard(board, b![2]!, session, q);
+		}
+		const name = decodeURIComponent(m[2]!);
+		if (report) return this.#report(session!, name, decodeURIComponent(report[2]!));
 		switch (`${req.method} ${m[3] ?? ''}`) {
 			case 'GET ': {
 				const r = this.#rooms.get(keyOf(board.id, name));
+				const { write, react, closed, moderation } = this.#policy(board, name);
+				const who = session?.participant ?? null;
+				const may = this.#may(board, name, who);
 				return {
 					head_seq: r?.head ?? 0,
 					floor_seq: r?.floor ?? 1,
-					write: board.write ?? 'anyone',
-					react: board.react ?? 'anyone',
+					generation: r?.generation ?? null,
+					write,
+					react,
+					moderation,
+					closed,
+					...may,
+					can_pin: may.can_write && allowed('writers', who),
+					messages: r ? countOf(r) : 0,
+					last_activity: r?.log.at(-1)?.ts ?? null,
+					pins: (r?.pins ?? [])
+						.map((id) => r!.byId.get(id))
+						.filter((e) => e && !e.held)
+						.reverse(),
 					read_seq: session?.participant ? (r?.read.get(session.participant.id) ?? 0) : null,
 				};
 			}
@@ -311,17 +513,132 @@ export class FakeServer {
 				const r = this.#rooms.get(keyOf(board.id, name));
 				const log = r?.log ?? [];
 				if ((q.get('view') ?? 'messages') === 'log') {
-					return { ...readLog(log, q, limit), head_seq: r?.head ?? 0, floor_seq: r?.floor ?? 1 };
+					return {
+						events: conceal(readLog(log, q, limit).events, log, session?.participant?.id),
+						head_seq: r?.head ?? 0,
+						floor_seq: r?.floor ?? 1,
+						generation: r?.generation ?? null,
+					};
 				}
-				return readMessages(log, q, limit, session?.participant?.id);
+				const page = readMessages(log, q, limit, session?.participant?.id);
+				return { ...page, events: conceal(page.events, log, session?.participant?.id), head_seq: r?.head ?? 0 };
 			}
 			case 'POST /events':
 				return this.#write(session!, name, body);
+			case 'GET /held': {
+				if (!session) throw unauthenticated('no session');
+				const me = session.participant?.id;
+				if (!me) throw forbidden('the session has no participant');
+				const mine = (this.#held.get(keyOf(board.id, name)) ?? []).filter((h) => h.event.sender.id === me);
+				return { events: mine.map((h) => h.event).sort((x, y) => (x.ts < y.ts ? 1 : -1)).slice(0, 50) };
+			}
 			case 'PUT /read': {
 				return { read_seq: this.#markRead(session!, name, Number(body['seq'])) };
 			}
 		}
 		throw new Refusal(404, 'not_found', 'no such path');
+	}
+
+	#may(board: FakeBoard, name: string, who: Participant | null): { can_write: boolean; can_react: boolean } {
+		const { write, react, closed } = this.#policy(board, name);
+		let may = !closed;
+		try {
+			this.#admit(who, name, true);
+		} catch {
+			may = false;
+		}
+		return { can_write: may && allowed(write, who), can_react: may && allowed(react, who) };
+	}
+
+	// The board as a whole.
+
+	#readBoard(board: FakeBoard, what: string, session: Session | null, q: URLSearchParams): unknown {
+		const me = session?.participant?.id;
+		const rooms = [...this.#rooms.values()].filter((r) => r.board === board.id);
+		if (what === 'counts') {
+			const names = [...new Set(q.getAll('room'))];
+			if (names.length === 0) throw invalid('name the rooms');
+			if (q.getAll('room').length > 100) throw new Refusal(413, 'too_large', 'a call counts 100 rooms at most');
+			return {
+				rooms: names.map((name) => {
+					const r = this.#rooms.get(keyOf(board.id, name));
+					return { room: name, messages: r ? countOf(r) : 0, head_seq: r?.head ?? 0, last_activity: r?.log.at(-1)?.ts ?? null };
+				}),
+			};
+		}
+		const mine = what === 'unread' || ['1', 'true'].includes(q.get('mine') ?? '');
+		if (what === 'rooms' && !mine && !board.roomList) throw forbidden('the board does not list its rooms');
+		if (!me && (mine || what === 'mentions')) {
+			throw session ? forbidden('the session has no participant') : unauthenticated('a session is needed');
+		}
+		if (what === 'mentions') {
+			const all = rooms
+				.flatMap((r) => r.log.filter((e) => e.mentions.includes(me!)).map((event) => ({ r, event })))
+				.sort((x, y) => (x.event.ts === y.event.ts ? y.event.seq - x.event.seq : x.event.ts < y.event.ts ? 1 : -1));
+			const { page, next } = cut(all, q, (x) => x.event.id);
+			return {
+				mentions: page.map(({ r, event }) => ({
+					room: r.name,
+					read: (r.read.get(me!) ?? 0) >= event.seq,
+					event: conceal([event], r.log, me)[0],
+				})),
+				next,
+			};
+		}
+		const unread = (r: Room) => {
+			const at = me === undefined ? undefined : r.read.get(me);
+			return at === undefined ? null : Math.max(0, r.head - Math.max(at, r.floor - 1));
+		};
+		const all = rooms
+			.filter((r) => !mine || r.read.has(me!))
+			.filter((r) => what !== 'unread' || unread(r)! > 0)
+			.sort(q.get('order') === 'name' ? (x, y) => (x.name < y.name ? -1 : 1) : (x, y) => y.updated - x.updated);
+		const { page, next } = cut(all, q, (r) => r.name);
+		return {
+			rooms: page.map((r) => {
+				const { write, react, closed } = this.#policy(board, r.name);
+				return {
+					room: r.name,
+					messages: countOf(r),
+					head_seq: r.head,
+					last_activity: r.log.at(-1)?.ts ?? null,
+					write,
+					react,
+					closed,
+					...this.#may(board, r.name, session?.participant ?? null),
+					read_seq: (me !== undefined && r.read.get(me)) ?? null,
+					unread: unread(r),
+				};
+			}),
+			next,
+		};
+	}
+
+	#report(session: Session, name: string, id: string): unknown {
+		const { board, participant } = session;
+		const who = board.moderation?.reports ?? 'anyone';
+		if (!participant || who === 'off' || (who === 'users' && participant.kind !== 'user')) {
+			throw forbidden('the board does not take reports from you');
+		}
+		const room = this.#rooms.get(keyOf(board.id, name));
+		const e = room?.byId.get(id);
+		if (!room || !e) throw new Refusal(404, 'not_found', 'no such event');
+		if (relations.has(e.type) || e.redacted || e.sender.id === participant.id) throw invalid('it cannot be reported');
+		const by = room.reports.get(id) ?? new Set();
+		if (by.has(participant.id)) throw new Refusal(409, 'already', 'you reported it');
+		room.reports.set(id, by.add(participant.id));
+		const after = board.moderation?.hideAfter ?? 0;
+		if (after > 0 && by.size >= after && !e.held) this.#byStaff(board.id, name, 'm.hold', id);
+		return { reported: true };
+	}
+
+	/** Tells the sockets of a participant, whatever they are subscribed to. */
+	#tellPerson(board: string, participant: string, frame: object): void {
+		for (const c of this.#clients) {
+			if (c.session?.board.id !== board || c.session.participant?.id !== participant) continue;
+			if (this.#losePeople > 0) this.#losePeople--;
+			else say(c, frame);
+		}
 	}
 
 	// Sessions.
@@ -349,6 +666,7 @@ export class FakeServer {
 			participant = { id: this.#pid('anon', subject), kind: 'anon', name, roles: [] };
 		}
 
+		this.#admit(participant, null, false);
 		if (participant && !participant.name) participant.name = `anon-${participant.id.slice(2, 6)}`;
 
 		const token = randomBytes(24).toString('base64url');
@@ -356,7 +674,8 @@ export class FakeServer {
 		this.#sessions.set(token, { board, participant, expires });
 		return {
 			token,
-			expires_at: new Date(expires).toISOString(),
+			expires_at: new Date(expires + this.clockAhead).toISOString(),
+			expires_in: secondsLeft(expires),
 			participant,
 			can_write: allowed(board.write ?? 'anyone', participant),
 			board: {
@@ -364,7 +683,7 @@ export class FakeServer {
 				preset: board.preset ?? 'comments',
 				write: board.write ?? 'anyone',
 				react: board.react ?? 'anyone',
-				features: { typing: board.typing ?? true, presence: board.presence ?? true },
+				features: { typing: board.typing ?? true, presence: board.presence ?? true, room_list: board.roomList ?? false },
 			},
 		};
 	}
@@ -397,7 +716,48 @@ export class FakeServer {
 
 	// Writing.
 
-	#write(session: Session, name: string, d: Record<string, unknown>): { event: Event; duplicate: boolean } {
+	/** What a filter, a rule or the room's mode does to a text. */
+	#review(session: Session, name: string, d: Record<string, unknown>): { body: string; held: boolean } {
+		const { board, participant } = session;
+		let body = typeof d['body'] === 'string' ? d['body'] : '';
+		const refuse = (reason: string) => new Refusal(400, 'invalid', 'the message is not welcome here', { reason });
+		if (d['type'] === 'm.redaction' || participant!.roles.length > 0) return { body, held: false };
+		const has = (text: unknown, p: string) => String(text ?? '').toLowerCase().includes(p.toLowerCase());
+		const { mode: _, ...rules } = board.moderation ?? {};
+		const filters = board.filters ?? [];
+		if (relations.has(String(d['type'])) && d['type'] !== 'm.edit') {
+			if (d['type'] === 'm.reaction' && filters.some((f) => has(d['key'], f.pattern))) throw refuse('blocked_word');
+			return { body, held: false };
+		}
+		const links = body.match(/https?:\/\//g)?.length ?? 0;
+		if (rules.maxLinks && links > rules.maxLinks) throw refuse('too_many_links');
+		const found = filters.filter((f) => has(body, f.pattern));
+		if (found.some((f) => f.action === 'reject')) throw refuse('blocked_word');
+		if (rules.repeat && d['type'] === 'm.message') {
+			const key = JSON.stringify([board.id, participant!.id, body]);
+			const n = (this.#repeats.get(key) ?? 0) + 1;
+			this.#repeats.set(key, n);
+			if (n > rules.repeat) throw refuse('repeated');
+		}
+		for (const f of found) {
+			if (f.action === 'mask') body = body.replaceAll(new RegExp(f.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), (w) => '*'.repeat(w.length));
+		}
+		const { moderation } = this.#policy(board, name);
+		const held =
+			found.some((f) => f.action === 'hold') ||
+			moderation === 'hold_all' ||
+			(moderation === 'hold_anonymous' && participant!.kind === 'anon') ||
+			(moderation === 'hold_links' && links > 0);
+		return { body, held };
+	}
+
+	/** Writes an event; with `decided` staff do it or let it through, and nothing is looked at again. */
+	#write(
+		session: Session,
+		name: string,
+		d: Record<string, unknown>,
+		decided = false,
+	): { event: Event; duplicate: boolean } {
 		const { board, participant } = session;
 		if (!participant) throw forbidden('a reader cannot write');
 		if (Buffer.byteLength(name) > 200 || ['', '.', '..'].includes(name)) throw invalid('room');
@@ -413,18 +773,39 @@ export class FakeServer {
 			return { event: clone(old), duplicate: true };
 		}
 
-		const write = allowed(board.write ?? 'anyone', participant);
-		const react = allowed(board.react ?? 'anyone', participant);
-		if (!(type === 'm.redaction' ? write || react : type === 'm.reaction' ? react : write)) {
+		const waits = this.#held.get(key)?.find((h) => h.event.id === id);
+		if (waits && !decided) {
+			if (waits.event.sender.id !== participant.id) throw new Refusal(409, 'already', 'the id is taken');
+			return { event: clone(waits.event), duplicate: true };
+		}
+		if (!decided && (type === 'm.hold' || type === 'm.release')) throw invalid('only the server writes this');
+
+		if (this.#limit.left > 0) {
+			this.#limit.left--;
+			throw new Refusal(429, 'rate_limited', 'too fast', { retry_after: this.#limit.retryAfter });
+		}
+		if (!decided) this.#admit(participant, name, true);
+		const policy = this.#policy(board, name);
+		if (!decided && policy.closed && type !== 'm.redaction') throw forbidden('the room is closed');
+		const write = allowed(policy.write, participant);
+		const react = allowed(policy.react, participant);
+		const pins = type === 'm.pin' || type === 'm.unpin';
+		if (pins && participant.roles.length === 0) throw forbidden('only writers and moderators pin');
+		if (!decided && !(type === 'm.redaction' ? write || react : type === 'm.reaction' ? react : write)) {
 			throw forbidden('the policy does not allow it');
 		}
 
 		const str = (k: string): string | null => (typeof d[k] === 'string' ? (d[k] as string) : null);
-		const body = str('body') ?? '';
+		const { body, held } = decided ? { body: str('body') ?? '', held: false } : this.#review(session, name, d);
 		if (Buffer.byteLength(body) > 16 * 1024) throw new Refusal(413, 'too_large', 'body');
 		if (d['content'] !== undefined && Buffer.byteLength(JSON.stringify(d['content'])) > 64 * 1024) {
 			throw new Refusal(413, 'too_large', 'content');
 		}
+
+		const strings = (k: string) => (Array.isArray(d[k]) ? (d[k] as string[]) : []);
+		const named = [...strings('mentions'), ...strings('mention_users').map((sub) => this.#pid('user', sub))];
+		if (named.length > 20) throw new Refusal(413, 'too_large', 'a message mentions 20 at most');
+		const mentions = type === 'm.message' ? [...new Set(named)].filter((p) => p !== participant.id) : [];
 
 		let room = this.#rooms.get(key);
 		const target = str('target') ? room?.byId.get(str('target')!) : undefined;
@@ -442,6 +823,7 @@ export class FakeServer {
 			reply_to: str('reply_to'),
 			key: str('key'),
 			relates_to: null,
+			mentions,
 			edited_seq: null,
 			redacted: false,
 			reactions: {},
@@ -460,27 +842,58 @@ export class FakeServer {
 				if (!e.key || Buffer.byteLength(e.key) > 64) throw invalid('key');
 				{
 					const mine = mineOn(room!.log, e.target!, participant.id)[e.key];
-					if (mine) throw new Refusal(409, 'already', 'this reaction is there already', mine);
+					if (mine) throw new Refusal(409, 'already', 'this reaction is there already', { event_id: mine });
 				}
 				break;
 			case 'm.edit':
 				if (!target) throw new Refusal(404, 'not_found', 'target');
 				if (target.type !== 'm.message' || target.redacted) throw invalid('target');
+				if (target.held) throw forbidden('it is hidden');
 				if (target.sender.id !== participant.id) throw forbidden('only the sender edits a message');
 				break;
-			case 'm.redaction':
+			case 'm.pin':
 				if (!target) throw new Refusal(404, 'not_found', 'target');
-				if (target.type === 'm.edit' || target.type === 'm.redaction') throw invalid('target cannot be redacted');
+				if (target.type !== 'm.message' || target.redacted || target.held) throw invalid('target');
+				if (room!.pins.includes(target.id)) throw new Refusal(409, 'already', 'it is pinned');
+				if (room!.pins.length >= 10) throw new Refusal(413, 'too_large', 'the room has 10 pins');
+				break;
+			case 'm.unpin':
+				if (!target) throw new Refusal(404, 'not_found', 'target');
+				if (!room!.pins.includes(target.id)) throw new Refusal(409, 'already', 'it is not pinned');
+				break;
+			case 'm.redaction':
+				if (!target) {
+					const queue = this.#held.get(key) ?? [];
+					const i = queue.findIndex((h) => h.event.id === e.target && h.event.sender.id === participant.id && !h.event.redacted);
+					if (i < 0) throw new Refusal(404, 'not_found', 'target');
+					queue.splice(i, 1);
+					return { event: e, duplicate: false };
+				}
+				if (['m.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release'].includes(target.type)) throw invalid('target cannot be redacted');
 				if (target.sender.id !== participant.id && !moderator) throw forbidden('not yours');
 				if (target.redacted) throw new Refusal(409, 'already', 'it is redacted already');
 				break;
 		}
 
+		if (held) {
+			e.held = true;
+			const queue = this.#held.get(key) ?? [];
+			this.#held.set(key, queue);
+			queue.push({ session, draft: { ...d, body }, event: e });
+			return { event: clone(e), duplicate: false };
+		}
+
 		if (!room) {
-			room = { board: board.id, name, head: 0, floor: 1, log: [], byId: new Map(), read: new Map() };
-			this.#rooms.set(key, room);
+			room = this.#make(board.id, name);
 		}
 		e.seq = ++room.head;
+		room.updated = ++this.#clock;
+
+		if (type === 'm.pin') room.pins.push(e.target!);
+		if (type === 'm.unpin' || type === 'm.redaction') room.pins = room.pins.filter((p) => p !== e.target);
+		if (type === 'm.hold') target!.held = true;
+		if (type === 'm.release') delete target!.held;
+		if (type === 'm.message' && !room.read.has(participant.id)) room.read.set(participant.id, e.seq);
 
 		if (type === 'm.message' && thread) thread.reply_count++;
 		if (type === 'm.reaction') {
@@ -506,6 +919,9 @@ export class FakeServer {
 				}
 			} else {
 				t.body = '';
+				t.mentions = [];
+				delete t.held;
+				room.reports.delete(t.id);
 				t.content = null;
 				t.reactions = {};
 				t.score = 0;
@@ -519,6 +935,7 @@ export class FakeServer {
 		room.byId.set(id, e);
 		const sent = clone(e);
 		this.#publish(room, { op: 'event', board: board.id, room: name, event: sent });
+		for (const p of mentions) this.#tellPerson(board.id, p, { op: 'mention', board: board.id, room: name, event: sent });
 		return { event: sent, duplicate: false };
 	}
 
@@ -528,8 +945,12 @@ export class FakeServer {
 		const r = this.#rooms.get(keyOf(session.board.id, name));
 		if (!r) return 0;
 		const id = session.participant.id;
-		const at = Math.max(r.read.get(id) ?? 0, Math.min(seq, r.head));
+		const was = r.read.get(id);
+		const at = Math.max(was ?? 0, Math.min(seq, r.head));
 		r.read.set(id, at);
+		if (at !== was) {
+			this.#tellPerson(session.board.id, id, { op: 'read', board: session.board.id, room: name, read_seq: at });
+		}
 		return at;
 	}
 
@@ -544,8 +965,8 @@ export class FakeServer {
 				continue;
 			}
 			if (this.#hold > 0) {
-				this.#held.push(() => c.ws.send(text));
-				if (--this.#hold === 0) for (const f of this.#held.splice(0).reverse()) f();
+				this.#delayed.push(() => c.ws.send(text));
+				if (--this.#hold === 0) this.releaseDeliveries();
 				continue;
 			}
 			c.ws.send(text);
@@ -573,7 +994,7 @@ export class FakeServer {
 				this.#frame(c, f);
 			} catch (e) {
 				const r = e instanceof Refusal ? e : new Refusal(503, 'unavailable', String(e));
-				say(c, { op: 'err', ref: f['ref'], code: r.code, message: r.message, event_id: r.eventId });
+				say(c, { op: 'err', ref: f['ref'], code: r.code, message: r.message, ...r.more });
 				if (!c.session) ws.close();
 			}
 		});
@@ -589,7 +1010,8 @@ export class FakeServer {
 			return say(c, {
 				op: 'ready',
 				participant: s.participant,
-				expires_at: new Date(s.expires).toISOString(),
+				expires_at: new Date(s.expires + this.clockAhead).toISOString(),
+				expires_in: secondsLeft(s.expires),
 			});
 		}
 		if (!c.session) throw unauthenticated('hello comes first');
@@ -601,7 +1023,8 @@ export class FakeServer {
 		const key = keyOf(board.id, name);
 		switch (f.op) {
 			case 'sub': {
-				if (!c.subs.has(key) && c.subs.size >= MAX_SUBS) throw invalid('too many subscriptions');
+				this.#admit(participant, name, false);
+				if (!c.subs.has(key) && c.subs.size >= MAX_SUBS) throw new Refusal(413, 'too_large', 'a connection holds 50 subscriptions');
 				c.subs.add(key);
 				const frame = this.#subFrame(board.id, name);
 				if (this.#cross.left > 0) {
@@ -622,7 +1045,7 @@ export class FakeServer {
 			}
 			case 'typing': {
 				if (!participant || board.typing === false || !c.subs.has(key)) return;
-				if (!allowed(board.write ?? 'anyone', participant)) return;
+				if (!allowed(this.#policy(board, name).write, participant)) return;
 				const { roles: _, ...who } = participant;
 				for (const o of this.#clients) {
 					if (o.session?.participant?.id !== participant.id && o.subs.has(key)) {
@@ -641,7 +1064,7 @@ export class FakeServer {
 
 	#subFrame(board: string, room: string, head?: number) {
 		const r = this.#rooms.get(keyOf(board, room));
-		return { op: 'sub', board, room, head_seq: head ?? r?.head ?? 0, floor_seq: r?.floor ?? 1 };
+		return { op: 'sub', board, room, head_seq: head ?? r?.head ?? 0, floor_seq: r?.floor ?? 1, generation: r?.generation ?? null };
 	}
 
 	#presence(key: string): void {
@@ -663,6 +1086,10 @@ function say(c: Client, frame: unknown): void {
 
 function keyOf(board: string, room: string): string {
 	return JSON.stringify([board, room]);
+}
+
+function secondsLeft(at: number): number {
+	return Math.max(0, Math.floor((at - Date.now()) / 1000));
 }
 
 function clone<T>(v: T): T {
@@ -706,7 +1133,30 @@ function readLog(log: Event[], q: URLSearchParams, limit: number): { events: Eve
 	};
 }
 
-function readMessages(log: Event[], q: URLSearchParams, limit: number, me: string | undefined): unknown {
+function countOf(r: Room): number {
+	return r.log.filter((e) => e.type === 'm.message' && !e.redacted && !e.held).length;
+}
+
+/** A page of a list whose items have a name; the cursor is the last one's. */
+function cut<T>(all: T[], q: URLSearchParams, name: (x: T) => string): { page: T[]; next: string | undefined } {
+	const limit = Math.min(200, intOf(q, 'limit') ?? 50);
+	if (limit < 1) throw invalid('limit');
+	const cursor = q.get('cursor');
+	const from = cursor === null ? 0 : all.findIndex((x) => name(x) === cursor) + 1;
+	const page = all.slice(from, from + limit);
+	return { page, next: from + limit < all.length ? name(page.at(-1)!) : undefined };
+}
+
+/** Hides what only staff and the sender may read. */
+function conceal(events: Event[], log: Event[], viewer: string | undefined): unknown[] {
+	return events.map((e) => {
+		const held = e.held || (e.type === 'm.edit' && log.some((x) => x.id === e.target && x.held));
+		if (!held) return e;
+		return { ...e, held: true, ...(e.sender.id === viewer ? {} : { body: null, content: null }) };
+	});
+}
+
+function readMessages(log: Event[], q: URLSearchParams, limit: number, me: string | undefined): { events: Event[]; next?: string } {
 	const thread = q.get('thread') || null;
 	const order = q.get('order') ?? 'new';
 	const by: Record<string, (a: Event, b: Event) => number> = {
