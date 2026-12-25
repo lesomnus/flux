@@ -45,6 +45,18 @@ func (e *Board) Proto() *control.Board {
 	if e.Files != nil {
 		x.SetFiles(e.Files)
 	}
+	if e.Notifications != nil {
+		x.SetNotifications(e.Notifications)
+	}
+	if e.Content != nil {
+		x.SetContent(e.Content)
+	}
+	if e.MemberRooms != nil {
+		x.SetMemberRooms(e.MemberRooms)
+	}
+	if e.Direct != nil {
+		x.SetDirect(e.Direct)
+	}
 	x.SetDateUpdated(timestamppb.New(e.DateUpdated))
 	if e.DateErased != nil {
 		x.SetDateErased(timestamppb.New(*e.DateErased))

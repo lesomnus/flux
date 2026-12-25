@@ -46,4 +46,5 @@ for _ in $(seq 60); do
 	sleep 1
 done
 export LEVYAN_ADMIN="docker compose -p flux-console-e2e -f $PWD/deploy/compose.full.yaml -f $PWD/deploy/compose.levyan.yaml exec -T levyan-admin levyan-admin"
+export FLUX_ROLLUP="docker compose -p flux-console-e2e -f $PWD/deploy/compose.full.yaml exec -T flux /flux rollup"
 (cd console && node e2e/e2e.ts)

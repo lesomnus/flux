@@ -16,16 +16,18 @@ export function lastDays(n: number, now = new Date()): { from: string; to: strin
 }
 
 /** Every day from the first to the last, those that were left out for having nothing too. */
-export function filled(u: Pick<Usage, 'from' | 'to' | 'days'>): UsageDay[] {
+export function everyDay<D extends { day: string }>(u: { from: string; to: string; days: readonly D[] }, empty: (day: string) => D): D[] {
 	const by = new Map(u.days.map((d) => [d.day, d]));
-	const days: UsageDay[] = [];
+	const days: D[] = [];
 	const end = Date.parse(u.to);
 	for (let t = Date.parse(u.from); t <= end && days.length < 400; t += 86_400_000) {
 		const day = iso(new Date(t));
-		days.push(by.get(day) ?? { day, events: 0, bytes: 0, active: 0 });
+		days.push(by.get(day) ?? empty(day));
 	}
 	return days;
 }
+
+export const filled = (u: Pick<Usage, 'from' | 'to' | 'days'>): UsageDay[] => everyDay(u, (day) => ({ day, events: 0, bytes: 0, active: 0 }));
 
 export function useRange() {
 	const [q, setQ] = useSearch();

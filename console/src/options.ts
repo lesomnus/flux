@@ -1,6 +1,6 @@
 // The choices that more than one page gives, in the language in use.
 
-import { Anonymity, ModerationMode, Preset, Reporters, Who } from '../gen/app/board_pb.js';
+import { Anonymity, BodyFormat, DirectFrom, DirectStaff, ModerationMode, NotifyLevel, Pollers, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../gen/app/board_pb.js';
 import { compact } from './format.ts';
 import { t } from './i18n/index.ts';
 import type { Option } from './ui/index.tsx';
@@ -41,6 +41,55 @@ export const uploaders = (): Option<Who>[] => [
 	{ value: Who.USERS, label: t.who.users, hint: t.form.uploadUsersHint },
 	{ value: Who.WRITERS, label: t.who.writers },
 	{ value: Who.ANYONE, label: t.who.anyone, hint: t.form.uploadAnyoneHint },
+];
+
+export const formats = (): Option<BodyFormat>[] => [
+	{ value: BodyFormat.PLAIN, label: t.form.formatPlain },
+	{ value: BodyFormat.MARKDOWN, label: t.form.formatMarkdown, hint: t.form.formatMarkdownHint },
+];
+
+export const pictures = (): Option<PreviewImages>[] => [
+	{ value: PreviewImages.LINK, label: t.form.picturesLink, hint: t.form.picturesLinkHint },
+	{ value: PreviewImages.PROXY, label: t.form.picturesProxy, hint: t.form.picturesProxyHint },
+	{ value: PreviewImages.NONE, label: t.form.picturesNone },
+];
+
+export const pollers = (): Option<Pollers>[] => [
+	{ value: Pollers.OFF, label: t.form.pollsOff },
+	{ value: Pollers.WRITERS, label: t.who.writers },
+	{ value: Pollers.USERS, label: t.who.users },
+	{ value: Pollers.ANYONE, label: t.who.anyone },
+];
+
+export const accesses = (): Option<RoomAccess>[] => [
+	{ value: RoomAccess.OPEN, label: t.members.open, hint: t.members.openHint },
+	{ value: RoomAccess.MEMBERS, label: t.members.only, hint: t.members.onlyHint },
+];
+
+export const makers = (): Option<RoomMakers>[] => [
+	{ value: RoomMakers.OFF, label: t.form.pollsOff, hint: t.form.makersOffHint },
+	{ value: RoomMakers.WRITERS, label: t.who.writers },
+	{ value: RoomMakers.USERS, label: t.who.users },
+	{ value: RoomMakers.ANYONE, label: t.who.anyone },
+];
+
+export const beginners = (): Option<DirectFrom>[] => [
+	{ value: DirectFrom.OFF, label: t.form.directOff },
+	{ value: DirectFrom.STAFF, label: t.form.directByStaff, hint: t.form.directByStaffHint },
+	{ value: DirectFrom.SHARED, label: t.form.directShared, hint: t.form.directSharedHint },
+	{ value: DirectFrom.USERS, label: t.who.users, hint: t.form.directUsersHint },
+];
+
+export const staffReads = (): Option<DirectStaff>[] => [
+	{ value: DirectStaff.REPORTED, label: t.form.staffReported, hint: t.form.staffReportedHint },
+	{ value: DirectStaff.ALL, label: t.form.staffAll, hint: t.form.staffAllHint },
+];
+
+/** What participants are told of who did not choose. */
+export const levels = (): Option<NotifyLevel>[] => [
+	{ value: NotifyLevel.ALL, label: t.form.levelAll, hint: t.form.levelAllHint },
+	{ value: NotifyLevel.MENTIONS, label: t.form.levelMentions },
+	{ value: NotifyLevel.OFF, label: t.form.levelOff, hint: t.form.levelOffHint },
 ];
 
 export const labelOf = <T,>(options: Option<T>[], v: T) => options.find((o) => o.value === v)?.label ?? t.common.unknown;

@@ -43,6 +43,14 @@ func (Board) Fields() []ent.Field {
 			Optional(),
 		field.Json("files", &control.Files{}).ValueScanner(entpb.ValueScanner[*control.Files]{}).
 			Optional(),
+		field.Json("notifications", &control.Notifications{}).ValueScanner(entpb.ValueScanner[*control.Notifications]{}).
+			Optional(),
+		field.Json("content", &control.Content{}).ValueScanner(entpb.ValueScanner[*control.Content]{}).
+			Optional(),
+		field.Json("member_rooms", &control.MemberRooms{}).ValueScanner(entpb.ValueScanner[*control.MemberRooms]{}).
+			Optional(),
+		field.Json("direct", &control.Direct{}).ValueScanner(entpb.ValueScanner[*control.Direct]{}).
+			Optional(),
 		field.Time("date_updated"),
 		field.Time("date_erased").
 			Nillable().

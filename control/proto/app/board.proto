@@ -68,6 +68,19 @@ message Board {
   // Update that names it.
   Files files = 21;
 
+  // How participants are told of what they miss, where `features.notifications` is on.
+  // Replaced whole by an Update that names it.
+  Notifications notifications = 22;
+
+  // What messages may have in them. Replaced whole by an Update that names it.
+  Content content = 23;
+
+  // Rooms that only their members read. Replaced whole by an Update that names it.
+  MemberRooms member_rooms = 24;
+
+  // Conversations between a few participants. Replaced whole by an Update that names it.
+  Direct direct = 25;
+
   google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
   google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
   google.protobuf.Timestamp date_created = 15 [(orm.field) = {
@@ -176,6 +189,9 @@ message Features {
   // Whether whoever reads the board may search it (docs/search.md). About doubles
   // what a message takes on disk. Off when nobody said.
   bool search = 5;
+  // Whether participants can be told of what they miss, by push messages and webhooks
+  // (docs/notifications.md). Off when nobody said.
+  bool notifications = 6;
 }
 
 // Limits are rates, written `120/m:20` (120 a minute, 20 of them at once), with
@@ -235,4 +251,141 @@ message Files {
   // Who may upload, of those who may write. Unsaid is stored as `WHO_USERS`: with
   // `WHO_ANYONE` whoever makes up a visitor can fill the store.
   Who upload = 4;
+}
+
+// What participants are told of who did not choose.
+enum NotifyLevel {
+  NOTIFY_LEVEL_UNSPECIFIED = 0;
+  NOTIFY_LEVEL_OFF = 1;
+  // Mentions and replies.
+  NOTIFY_LEVEL_MENTIONS = 2;
+  // Those, and all in the rooms they follow.
+  NOTIFY_LEVEL_ALL = 3;
+}
+
+// Notifications are what docs/notifications.md says of a board. What is left out of it
+// is filled in.
+message Notifications {
+  // Unsaid is stored as `NOTIFY_LEVEL_ALL`.
+  NotifyLevel level = 1;
+  // Whether who writes in a room follows it.
+  bool auto_follow = 2;
+  // From the first message to the notification, an hour at most. 0 is stored as 60.
+  uint32 window_seconds = 3;
+  // Between two notifications of a room that is not read, a day at most. 0 is stored
+  // as 600.
+  uint32 pause_seconds = 4;
+  // For each participant, in a day of UTC, 1000 at most. 0 is stored as 20.
+  uint32 daily = 5;
+  // Whether push messages have the sender and the beginning of the text.
+  bool snippet = 6;
+  // The hour of UTC when the digests of a day are made, 0 to 23.
+  uint32 digest_hour = 7;
+}
+
+// What the bodies of a board are written in.
+enum BodyFormat {
+  BODY_FORMAT_UNSPECIFIED = 0;
+  BODY_FORMAT_PLAIN = 1;
+  // The markup of docs/content.md.
+  BODY_FORMAT_MARKDOWN = 2;
+}
+
+// Where the browsers of readers get the pictures of previews from.
+enum PreviewImages {
+  PREVIEW_IMAGES_UNSPECIFIED = 0;
+  // From where the page has them, which learns the addresses of the readers.
+  PREVIEW_IMAGES_LINK = 1;
+  // Through flux.
+  PREVIEW_IMAGES_PROXY = 2;
+  PREVIEW_IMAGES_NONE = 3;
+}
+
+// Who may make polls, of those who may write.
+enum Pollers {
+  POLLERS_UNSPECIFIED = 0;
+  POLLERS_OFF = 1;
+  POLLERS_ANYONE = 2;
+  POLLERS_USERS = 3;
+  POLLERS_WRITERS = 4;
+}
+
+// Content is what docs/content.md says of a board. What is left out of it is filled in.
+message Content {
+  // Unsaid is stored as `BODY_FORMAT_PLAIN`.
+  BodyFormat format = 1;
+  // Whether markdown shows images by their URL.
+  bool images = 2;
+  // How many links of a message flux looks at, 5 at most. 0 is none.
+  uint32 previews = 3;
+  // Unsaid is stored as `PREVIEW_IMAGES_LINK`.
+  PreviewImages preview_images = 4;
+  // Unsaid is stored as `POLLERS_OFF`.
+  Pollers polls = 5;
+  // Who may vote, of those who may react. Unsaid is stored as `WHO_USERS`: with
+  // `WHO_ANYONE` whoever makes up a visitor has another vote.
+  Who vote = 6;
+  // The only keys that may be reacted with, 100 at most of 64 bytes, and `:*:` for all
+  // emoji of the board. Empty is any.
+  repeated string reactions = 7;
+}
+
+// Who gets to know anything of a room.
+enum RoomAccess {
+  ROOM_ACCESS_UNSPECIFIED = 0;
+  // Whoever reads the board.
+  ROOM_ACCESS_OPEN = 1;
+  // The members of the room, and staff.
+  ROOM_ACCESS_MEMBERS = 2;
+}
+
+// Which participants make rooms for members and look after them.
+enum RoomMakers {
+  ROOM_MAKERS_UNSPECIFIED = 0;
+  ROOM_MAKERS_OFF = 1;
+  ROOM_MAKERS_ANYONE = 2;
+  ROOM_MAKERS_USERS = 3;
+  ROOM_MAKERS_WRITERS = 4;
+}
+
+// MemberRooms is what docs/private-rooms.md says of a board. What is left out of it is
+// filled in.
+message MemberRooms {
+  // Of rooms that do not say. Unsaid is stored as `ROOM_ACCESS_OPEN`.
+  RoomAccess access = 1;
+  // Unsaid is stored as `ROOM_MAKERS_OFF`.
+  RoomMakers create = 2;
+  // How many one participant owns, 10000 at most. 0 is stored as 20.
+  uint32 max = 3;
+}
+
+// Who begins conversations.
+enum DirectFrom {
+  DIRECT_FROM_UNSPECIFIED = 0;
+  DIRECT_FROM_OFF = 1;
+  DIRECT_FROM_USERS = 2;
+  // Users, with whom they share a room for members.
+  DIRECT_FROM_SHARED = 3;
+  DIRECT_FROM_STAFF = 4;
+}
+
+// What staff read of conversations.
+enum DirectStaff {
+  DIRECT_STAFF_UNSPECIFIED = 0;
+  // Messages with open reports and those around them.
+  DIRECT_STAFF_REPORTED = 1;
+  DIRECT_STAFF_ALL = 2;
+}
+
+// Direct is of the conversations of a board. What is left out of it is filled in. They are
+// not end-to-end encrypted, whatever is set here.
+message Direct {
+  // Unsaid is stored as `DIRECT_FROM_OFF`.
+  DirectFrom from = 1;
+  // Whether participants that the site did not vouch for take part.
+  bool anonymous = 2;
+  // In one conversation, 2 to 20. 0 is stored as 8.
+  uint32 max_people = 3;
+  // Unsaid is stored as `DIRECT_STAFF_REPORTED`.
+  DirectStaff staff = 4;
 }

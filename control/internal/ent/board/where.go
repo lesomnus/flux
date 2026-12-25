@@ -541,6 +541,46 @@ func FilesNotNil() predicate.Board {
 	return predicate.Board(sql.FieldNotNull(FieldFiles))
 }
 
+// NotificationsIsNil applies the IsNil predicate on the "notifications" field.
+func NotificationsIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldNotifications))
+}
+
+// NotificationsNotNil applies the NotNil predicate on the "notifications" field.
+func NotificationsNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldNotifications))
+}
+
+// ContentIsNil applies the IsNil predicate on the "content" field.
+func ContentIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldContent))
+}
+
+// ContentNotNil applies the NotNil predicate on the "content" field.
+func ContentNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldContent))
+}
+
+// MemberRoomsIsNil applies the IsNil predicate on the "member_rooms" field.
+func MemberRoomsIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldMemberRooms))
+}
+
+// MemberRoomsNotNil applies the NotNil predicate on the "member_rooms" field.
+func MemberRoomsNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldMemberRooms))
+}
+
+// DirectIsNil applies the IsNil predicate on the "direct" field.
+func DirectIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldDirect))
+}
+
+// DirectNotNil applies the NotNil predicate on the "direct" field.
+func DirectNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldDirect))
+}
+
 // DateUpdatedEQ applies the EQ predicate on the "date_updated" field.
 func DateUpdatedEQ(v time.Time) predicate.Board {
 	return predicate.Board(sql.FieldEQ(FieldDateUpdated, v))

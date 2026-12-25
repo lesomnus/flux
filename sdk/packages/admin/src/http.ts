@@ -6,12 +6,14 @@ export type Query = Record<string, string | number | undefined>;
 
 /** @internal */
 export interface Call {
-	method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 	path: string;
 	query?: Query;
 	body?: unknown;
 	/** Lines of JSON, in place of a body. */
 	lines?: string;
+	/** A file, in place of a body. */
+	file?: Blob | Uint8Array<ArrayBuffer>;
 	signal?: AbortSignal | undefined;
 	timeout?: number;
 }
@@ -140,13 +142,14 @@ export class Http {
 		return { items: items as T[], next: (next as string | undefined) || null };
 	}
 
-	async #once<T>({ method = 'GET', path, query = {}, body, lines, signal, timeout = TIMEOUT_MS }: Call, token: string): Promise<T> {
+	async #once<T>({ method = 'GET', path, query = {}, body, lines, file, signal, timeout = TIMEOUT_MS }: Call, token: string): Promise<T> {
 		const q = new URLSearchParams();
 		for (const [k, v] of Object.entries(query)) if (v !== undefined) q.set(k, String(v));
 
 		const gone = () => new FluxAdminError('aborted', 'aborted', { cause: signal?.reason });
 		if (signal?.aborted) throw gone();
-		const [type, content] = lines === undefined ? ['application/json', JSON.stringify(body)] : ['application/x-ndjson', lines];
+		const [type, content] =
+			file !== undefined ? ['application/octet-stream', file] : lines !== undefined ? ['application/x-ndjson', lines] : ['application/json', JSON.stringify(body)];
 		const abort = new AbortController();
 		const stop = () => abort.abort();
 		signal?.addEventListener('abort', stop, { once: true });

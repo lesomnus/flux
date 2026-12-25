@@ -381,13 +381,16 @@ function detail(v: object | null): string {
 		if (typeof x === 'number') return count(x);
 		if (k.endsWith('At')) return when(new Date(String(x)));
 		if ((k === 'write' || k === 'react') && (x === 'anyone' || x === 'users' || x === 'writers')) return t.who[x];
+		if (k === 'access') return x === 'members' ? t.members.only : t.members.open;
+		if (k === 'history') return x === 'since_join' ? t.members.historyJoined : t.members.historyAll;
+		if (k === 'role' && (x === 'member' || x === 'owner')) return t.members[x];
 		if (k === 'moderation') return t.modes[x as Moderation] ?? String(x);
 		if (k === 'action') return t.blocklist.actions[x as FilterAction] ?? String(x);
 		if (Array.isArray(x)) return x.join(', ');
 		return typeof x === 'object' ? JSON.stringify(x) : String(x);
 	};
 	return Object.entries(v ?? {})
-		.filter(([k, x]) => x !== '' && (x !== null || ['write', 'react', 'moderation'].includes(k)))
+		.filter(([k, x]) => x !== '' && (x !== null || ['write', 'react', 'moderation', 'access'].includes(k)))
 		.map(([k, x]) => `${t.log.fields[k] ?? k.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)}: ${x === null ? t.who.asBoard : value(k, x)}`)
 		.join(', ');
 }

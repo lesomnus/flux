@@ -89,6 +89,28 @@ message DirectoryBoard {
   string restricted = 17;
   // The tenant's, as DirectoryTenant has it.
   bool webhooks = 18;
+  DirectoryNotifications notifications = 19;
+  DirectoryContent content = 20;
+  // Of rooms that do not say: open, members. Empty for a board of before there were any,
+  // which is open.
+  string access = 21;
+  DirectoryMemberRooms member_rooms = 22;
+  DirectoryDirect direct = 23;
+}
+
+// What messages may have in them. Empty and 0 are for the message server's defaults.
+message DirectoryContent {
+  // plain, markdown
+  string format = 1;
+  bool images = 2;
+  uint32 previews = 3;
+  // link, proxy, none
+  string preview_images = 4;
+  // off, anyone, users, writers
+  string polls = 5;
+  // anyone, users, writers
+  string vote = 6;
+  repeated string reactions = 7;
 }
 
 // Rates as `120/m:20`, or `off`. Empty is for the message server's default.
@@ -122,6 +144,37 @@ message DirectoryFeatures {
   bool room_list = 3;
   bool files = 4;
   bool search = 5;
+  bool notifications = 6;
+}
+
+// How participants are told of what they miss, where the feature is on. 0 and empty are
+// for the message server's defaults, but for the hour.
+message DirectoryNotifications {
+  // off, mentions, all
+  string level = 1;
+  bool auto_follow = 2;
+  uint32 window_seconds = 3;
+  uint32 pause_seconds = 4;
+  uint32 daily = 5;
+  bool snippet = 6;
+  uint32 digest_hour = 7;
+}
+
+// Rooms that participants make. 0 and empty are for the message server's defaults.
+message DirectoryMemberRooms {
+  // off, anyone, users, writers
+  string create = 1;
+  uint32 max = 2;
+}
+
+// Conversations. 0 and empty are for the message server's defaults.
+message DirectoryDirect {
+  // off, users, shared, staff
+  string from = 1;
+  bool anonymous = 2;
+  uint32 max_people = 3;
+  // reported, all
+  string staff = 4;
 }
 
 // What messages may carry, where the feature is on. 0 and empty are for the message

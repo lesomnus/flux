@@ -10,7 +10,7 @@ import { useStaff } from '../staff.ts';
 import { useLacks } from './billing.tsx';
 import { Badge, Button, Card, Check, Confirm, Copy, Dialog, Empty, Facts, Link, Loading, More, Note, Problem, Read, say, SelectField, Snippet, Table, TextField, Time, Title } from '../ui/index.tsx';
 
-const webhookKinds: readonly WebhookKind[] = ['message.created', 'message.held', 'report.opened', 'mention.created', 'ban.created', 'room.closed', 'room.deleted'];
+const webhookKinds: readonly WebhookKind[] = ['message.created', 'message.held', 'report.opened', 'mention.created', 'ban.created', 'room.closed', 'room.deleted', 'notify', 'notify.digest'];
 
 function State({ of }: { of: Webhook }) {
 	if (of.disabled) return <Badge tone={of.disabledBy === 'failing' ? 'bad' : 'plain'}>{of.disabledBy === 'failing' ? t.webhooks.offFailing : t.common.off}</Badge>;
@@ -125,6 +125,7 @@ function AddDialog({ onClose, onMade }: { onClose: () => void; onMade: () => voi
 					{webhookKinds.map((k) => (
 						<Check key={k} label={t.webhooks.kindNames[k]} hint={<code>{k}</code>} checked={kinds.includes(k)} onChange={(e) => setKinds(e.target.checked ? [...kinds, k] : kinds.filter((v) => v !== k))} />
 					))}
+					<p className="hint">{t.webhooks.notifyHint}</p>
 					{wrong.kinds && <p className="wrong">{wrong.kinds}</p>}
 				</fieldset>
 				<Problem error={add.error} />

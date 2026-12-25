@@ -897,6 +897,9 @@ grants and log entries are integers.
 | `PATCH B/guard` | admin | the same |
 | `GET B/usage` | moderator | usage |
 | `GET T/usage` | moderator | usage |
+| `GET B/analytics`, `GET T/analytics` | moderator | [analytics](#analytics) by day and hour |
+| `GET B/analytics/rooms`, `GET T/analytics/rooms` | moderator | `rooms`, the busiest |
+| `GET B/analytics/writers`, `GET T/analytics/writers` | moderator | `writers`, the users who wrote the most |
 | `GET T/grants` | moderator | `grants` |
 | `POST T/grants` | admin | the grant |
 | `DELETE T/grants/{id}` | admin | 204 |
@@ -924,6 +927,8 @@ grants and log entries are integers.
 | `GET T/log` | admin | `log` |
 | `GET /v1/admin/tenants` | *operator* | `tenants` |
 | `GET /v1/admin/usage` | *operator* | usage of the deployment |
+| `GET /v1/admin/analytics` | *operator* | analytics of the deployment |
+| `GET /v1/admin/analytics/tenants` | *operator* | `tenants`, the busiest |
 | `GET /v1/admin/stats` | *operator* | the process that answers |
 | `DELETE T/data` | *operator* | how far it got |
 
@@ -1402,7 +1407,7 @@ again after that is harmless, and erases what was written since.
 - **What stays**: replies to them and quotes of them, which others wrote, with the names
   and ids in the text and in `mentions`; the staff log, which has their id and the reasons staff gave;
   bans, mutes and grants, since a ban must not end this way (delete them by their own
-  calls); for two days that they were active, as an id; what a webhook was sent or still has waiting;
+  calls); for two days that they were active, as an id; the numbers of the analytics, which name nobody; what a webhook was sent or still has waiting;
   what browsers and caches have; and the backups of the database. After a backup is
   restored, erase again.
 - Sessions stay good, and whoever goes on writing meanwhile keeps it from being done. Ban them first,
@@ -1422,7 +1427,7 @@ events by seq. Conversations are in it in full, whatever `direct.staff` says:
 A `room` has the fields of a room above, but for `effective`. Files are listed by the events that
 carry them, with a `url` as in the export of a participant; the bytes are not in it. It is no snapshot: what is
 written while it runs may be in it or not. Not in it are read positions, mentions, follows, browsers to push to,
-reports, messages that wait, blocklists, webhooks, usage and the staff log. There is no
+reports, messages that wait, blocklists, webhooks, usage, analytics and the staff log. There is no
 going on from the middle: one that broke off is started over.
 
 ### Moving in
@@ -1492,7 +1497,7 @@ older; `expiring` says how many of the lines are.
 
 `DELETE T/data` with `{ "tenant": "acme" }`, the same id as in the path once more, removes
 **everything** that the message server stores for the tenant: rooms, events, participants, bans, grants, blocklists,
-webhooks, usage and the staff log. It cannot be undone. It works for some 40 seconds and
+webhooks, usage, analytics and the staff log. It cannot be undone. It works for some 40 seconds and
 answers `{ "tenant": "acme", "done": false, "rooms": 1200, "events": 340000, "files": 50 }`, with what this
 call removed; call it again until `done`. `files` is different: it is how many files are yet to be
 removed from their store, which the servers do on their own, in turns of 30 s. The tenant need not be in the directory any
@@ -1525,6 +1530,56 @@ without `boards`.
 `{ "tenant": "acme", "rooms", "events", "bytes", "files", "file_bytes", "last_activity" }` by id. A tenant
 without rooms is not in it, whatever the directory knows: the control plane's
 `TenantService/List` has them all.
+
+### Analytics
+
+What was written by day, counted from the logs about once a minute, and kept for 400 days.
+[analytics.md](analytics.md) says what each number is and how far off it can be. `from` and
+`to` are as for usage, and days and hours are of **UTC**.
+
+```
+GET T/analytics?from=&to=
+{ "tenant": "acme", "from": "2026-12-01", "to": "2026-12-30", "as_of": "2026-12-30T09:00:12Z",
+  "days": [ { "day": "2026-12-25",
+    "messages": 120, "anonymous_messages": 90, "replies": 40, "reactions": 55,
+    "polls": 2, "votes": 31, "files": 3, "file_bytes": 812000,
+    "users": 12, "anonymous": 30, "new_users": 2, "new_anonymous": 25,
+    "held": 9, "approved": 6, "rejected": 2, "reported": 4, "dismissed": 1,
+    "removed": 5, "withdrawn": 3, "peak_sockets": 41 } ],
+  "hours": [ [0, 0, 3, ...], ... ] }
+```
+
+- `as_of`: everything written before then is counted, or null when nothing was ever counted. A
+  day on which nothing was counted is left out.
+- `messages` has the replies, the polls, those of the site and those removed since. `votes` are as cast: one
+  that is changed is two. `users` and `anonymous` are how many
+  different people wrote a message, whom the site vouched for or not; the `new_` ones wrote
+  for the first time ever on that day.
+- `held` are messages that began to wait for staff, `approved` and `rejected` what staff decided on that
+  day, `reported` the reports made, `dismissed` the messages whose reports staff set aside.
+  `removed` were redacted by somebody else than who wrote them, `withdrawn` by who did or at
+  their request; one that came to its `expires_at` is neither.
+- `peak_sockets` is the most sockets there were at the beginning of any minute.
+- `hours` has 7 days, Monday first, of 24 hours each, with the messages of the whole range.
+- `GET B/analytics` is the same of one board, with `board`. The people of a tenant are **not** the
+  sum of those of its boards, nor those of a month the sum of its days.
+- `GET /v1/admin/analytics` has no `tenant` and sums over all tenants, `peak_sockets` too, though the
+  peaks of two may be at different times.
+
+The lists below take `from`, `to` and `limit` (50 when absent, at most 200), have no `next`, and
+answer with the same `tenant`, `board`, `from`, `to` and `as_of` beside the list. They are made of the first 50 of
+each day and board.
+
+```
+GET T/analytics/rooms     "rooms":   [ { "board": "acme-blog", "room": "post-1", "messages": 80, "reactions": 20 } ]
+GET T/analytics/writers   "writers": [ { "participant": "p_...", "user": "42", "name": "Ann", "messages": 31 } ]
+GET /v1/admin/analytics/tenants
+                          "tenants": [ { "tenant": "acme", "messages": 120, ... } ]
+```
+
+`writers` are users of the site only: anonymous people are in the numbers of the days and
+nowhere by themselves. Deleted rooms and erased participants are not listed. A tenant has all the fields of a
+day, summed, with `peak_sockets` the highest of its days.
 
 ### The log
 
