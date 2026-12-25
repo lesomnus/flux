@@ -17,6 +17,7 @@ import (
 
 	"github.com/lesomnus/flux/msg/admin"
 	"github.com/lesomnus/flux/msg/metrics"
+	"github.com/lesomnus/flux/msg/ratelimit"
 )
 
 const (
@@ -220,6 +221,14 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Presence bool `json:"presence"`
 			RoomList bool `json:"roomList"`
 		} `json:"features"`
+		// The control plane does not have these yet. What is absent is the default.
+		Moderation struct {
+			Mode      ModerationMode `json:"mode"`
+			Reports   Access         `json:"reports"`
+			HideAfter int            `json:"hideAfter"`
+			MaxLinks  int            `json:"maxLinks"`
+			Repeat    ratelimit.Rate `json:"repeat"`
+		} `json:"moderation"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
 	}
 	if err := r.call(ctx, "GetBoard", map[string]string{"id": id}, &a); err != nil {
@@ -233,7 +242,8 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			MaxEvents: a.Retention.MaxEvents, MaxBytes: a.Retention.MaxBytes,
 		},
 		// The control plane has no Limits, so they are the defaults.
-		Features: Features(a.Features),
+		Features:   Features(a.Features),
+		Moderation: Moderation(a.Moderation),
 	}
 	if err := errors.Join(sameID(id, a.ID), b.Normalize()); err != nil {
 		return nil, r.odd("GetBoard", id, err)

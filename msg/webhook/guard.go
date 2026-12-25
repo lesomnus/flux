@@ -1,0 +1,73 @@
+package webhook
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
+	"syscall"
+)
+
+const maxURL = 2000
+
+// inside are addresses that no customer's endpoint has, next to those that
+// [netip.Addr] knows of. Those of IPv6 that carry one of IPv4 are among them.
+var inside = func() (ps []netip.Prefix) {
+	for _, s := range []string{
+		"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15",
+		"198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
+		"2001::/23", "2001:db8::/32", "2002::/16",
+	} {
+		ps = append(ps, netip.MustParsePrefix(s))
+	}
+	return ps
+}()
+
+var global6 = netip.MustParsePrefix("2000::/3")
+
+// public reports whether the address is one of the internet.
+func public(a netip.Addr) bool {
+	a = a.Unmap()
+	if !a.IsValid() || !a.IsGlobalUnicast() || a.IsPrivate() || a.Is6() && !global6.Contains(a) {
+		return false
+	}
+	for _, p := range inside {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return true
+}
+
+var errInside = errors.New("the address is not on the internet")
+
+// guard is asked with the address that is about to be connected to, after the name
+// was resolved, so there is no moment for the name to mean something else.
+func guard(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil || !public(ap.Addr()) {
+		return errInside
+	}
+	return nil
+}
+
+// CheckURL says what is wrong with the URL of an endpoint. A name is not resolved
+// here; that is for every connection.
+func (s *Sender) CheckURL(raw string) error {
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil || u.Hostname() == "" || len(raw) > maxURL:
+		return errors.New("url is not a URL of 2000 bytes at most")
+	case u.Scheme != "https" && !(s.private && u.Scheme == "http"):
+		return errors.New("url must begin with https://")
+	case u.User != nil:
+		return errors.New("url must not have a user or a password")
+	}
+	if ip := net.ParseIP(u.Hostname()); ip != nil && !s.private {
+		if a, _ := netip.AddrFromSlice(ip); !public(a) {
+			return fmt.Errorf("url: %w", errInside)
+		}
+	}
+	return nil
+}

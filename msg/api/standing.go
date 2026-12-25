@@ -28,6 +28,10 @@ const (
 	// signalRoom says that a room was changed or deleted. Its frame is for the
 	// sockets subscribed to the room.
 	signalRoom = "room"
+	// signalFilters and signalWebhooks say that a board's blocklist or a tenant's
+	// webhooks changed.
+	signalFilters  = "filters"
+	signalWebhooks = "webhooks"
 )
 
 // roomFrame tells sockets what became of a room.
@@ -202,6 +206,10 @@ func (h *hub) onControl(payload []byte) {
 		if sig.Kind == signalBan {
 			h.kick(sig)
 		}
+	case signalFilters:
+		h.store.ForgetBlocklist(sig.Tenant, sig.Board)
+	case signalWebhooks:
+		h.store.ForgetWebhooks(sig.Tenant)
 	case signalRoom:
 		k := store.RoomKey{Tenant: sig.Tenant, Board: sig.Board, Room: sig.Room}
 		h.store.ForgetRoom(k)

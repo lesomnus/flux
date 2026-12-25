@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/store"
+	"github.com/lesomnus/flux/msg/webhook"
 )
 
 const (
@@ -101,6 +103,8 @@ func (e *clientEvent) draft() (store.Draft, error) {
 		}
 		d.Body, d.Content = e.Body, e.Content
 	case store.TypeRedaction, store.TypePin, store.TypeUnpin:
+	case store.TypeHold, store.TypeRelease:
+		return none, refuse("invalid", "only the server sends "+e.Type)
 	default:
 		d.Body, d.Content, d.Target = e.Body, e.Content, e.Target
 		return d, nil
@@ -169,16 +173,39 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if err := s.limitSend(q, d.Type); err != nil {
 		return nil, false, err
 	}
-	e, dup, err := s.Store.Append(ctx, q.key, q.participant(), d)
+	from, cause, err := s.review(ctx, q, &room, &d)
+	if err != nil {
+		// It may be the answer of one that got through that was lost.
+		if e, dup, sentErr := s.Store.Sent(ctx, q.key, q.participant(), d.ID); sentErr == nil && dup {
+			return e, true, nil
+		}
+		return nil, false, err
+	}
+	if cause != "" {
+		return s.hold(ctx, q.key, from, d, cause)
+	}
+	e, dup, err := s.Store.Append(ctx, q.key, from, d)
+	if refusal := (*store.Refusal)(nil); d.Type == store.TypeRedaction && errors.As(err, &refusal) && refusal.Code == "not_found" {
+		return s.withdraw(ctx, q, d, err)
+	}
 	if err != nil || dup {
 		return e, dup, err
 	}
-	if err := s.hub.publishEvent(ctx, q.key, e); err != nil {
+	s.publish(ctx, q.key, e)
+	return e, false, nil
+}
+
+// publish tells everybody of an event that was just stored.
+func (s *Server) publish(ctx context.Context, k store.RoomKey, e *store.Event) {
+	if err := s.hub.publishEvent(ctx, k, e); err != nil {
 		// It is stored, so it was sent. Subscribers find it by the gap.
 		s.Log.Warn("event not published", "error", err)
 	}
 	if len(e.Mentions) > 0 {
-		s.hub.tellPeople(ctx, q.key, e.Mentions, mentionFrame{Op: "mention", Board: q.key.Board, Room: q.key.Room, Event: e})
+		s.hub.tellPeople(ctx, k, e.Mentions, mentionFrame{Op: "mention", Board: k.Board, Room: k.Room, Event: e})
+		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MentionCreated, map[string]any{"event": e})
 	}
-	return e, false, nil
+	if e.Type == store.TypeMessage {
+		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MessageCreated, map[string]any{"event": e})
+	}
 }

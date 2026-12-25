@@ -25,6 +25,8 @@ type request struct {
 	board *directory.Board
 	sess  *session.Session // nil for a public read
 	key   store.RoomKey
+	// staff reads what is held, too.
+	staff bool
 }
 
 func (q *request) participant() *session.Participant {
@@ -174,6 +176,7 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		"write": canWrite, "react": canReact, "read_seq": read,
 		"closed": room.Closed, "can_write": mayWrite, "can_react": mayReact, "can_pin": mayPin,
 		"messages": room.Messages, "last_activity": room.LastActivity(), "pins": pins,
+		"moderation": moderationOf(q.board, &room),
 	})
 }
 
@@ -233,6 +236,7 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		q.conceal(events)
 		return struct {
 			Events     []*store.Event `json:"events"`
 			HeadSeq    int64          `json:"head_seq"`
@@ -258,6 +262,7 @@ func (s *Server) list(r *http.Request, q *request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		q.conceal(page.Events)
 		return struct {
 			Events  []*store.Event `json:"events"`
 			HeadSeq int64          `json:"head_seq"`

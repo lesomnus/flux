@@ -17,6 +17,10 @@ type serverMetrics struct {
 	sends    *metrics.Counter
 	latency  *metrics.Histogram
 	refused  *metrics.Counter
+	held     *metrics.Counter
+	decided  *metrics.Counter
+	reports  *metrics.Counter
+	filtered *metrics.Counter
 	hub      hubMetrics
 }
 
@@ -30,9 +34,13 @@ type hubMetrics struct {
 func newServerMetrics(r *metrics.Registry) *serverMetrics {
 	return &serverMetrics{
 		requests: r.Counter("flux_http_requests_total", "Requests answered, by route and status. A socket counts when it closes.", "route", "code"),
-		sends:    r.Counter("flux_sends_total", "Events sent, by what became of them: stored, duplicate or an error code.", "result"),
+		sends:    r.Counter("flux_sends_total", "Events sent, by what became of them: stored, held, duplicate or an error code.", "result"),
 		latency:  r.Histogram("flux_send_seconds", "Time to store and publish an event, of those stored.", metrics.Latencies),
 		refused:  r.Counter("flux_rate_limited_total", "Refusals for a rate, by whose it was.", "limit"),
+		held:     r.Counter("flux_held_total", "Messages kept back for staff or hidden until they look, by cause.", "cause"),
+		decided:  r.Counter("flux_held_decided_total", "Messages that waited, by what became of them.", "result"),
+		reports:  r.Counter("flux_reports_total", "Reports made by participants."),
+		filtered: r.Counter("flux_filter_hits_total", "Sends that the blocklist of a board changed the fate of, by action.", "action"),
 		hub: hubMetrics{
 			published: r.Counter("flux_bus_publishes_total", "Payloads handed to the bus, by kind.", "kind"),
 			failed:    r.Counter("flux_bus_publish_failures_total", "Payloads that other servers may not have heard."),
@@ -80,6 +88,8 @@ func (s *Server) timedSend(ctx context.Context, q *request, ev *clientEvent) (*s
 		s.metrics.sends.Inc(codeOf(err))
 	case dup:
 		s.metrics.sends.Inc("duplicate")
+	case e.Held:
+		s.metrics.sends.Inc("held")
 	default:
 		s.metrics.sends.Inc("stored")
 		s.metrics.latency.Observe(time.Since(start))

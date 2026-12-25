@@ -1,0 +1,294 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/lesomnus/flux/msg/session"
+)
+
+const (
+	// maxHeldBySender is of one participant in one room, and maxHeld of a board. They
+	// are counted without a lock.
+	maxHeldBySender = 20
+	maxHeld         = 10_000
+	// listedHeld is how many a sender gets of its own.
+	listedHeld = 50
+)
+
+var errDecided = refuse("already", "it does not wait any more")
+
+// HeldItem is a message that waits for staff.
+type HeldItem struct {
+	ID    int64  `json:"id"`
+	Board string `json:"board"`
+	Room  string `json:"room"`
+	// Cause is what it is held by: policy, links or filter.
+	Cause string `json:"cause"`
+	// Event has no seq, and the time at which it was sent.
+	Event *Event `json:"event"`
+
+	draft Draft
+}
+
+const (
+	heldColumns = `h.id, h.board, r.key, h.cause, h.event_id::text, h.type, h.sender_id, h.sender_kind,
+		h.sender_name, h.draft, h.created_at, h.rejected_at IS NOT NULL`
+	fromHeld = ` FROM held h JOIN rooms r ON r.id = h.room_id `
+)
+
+func scanHeld(row pgx.CollectableRow) (HeldItem, error) {
+	h := HeldItem{Event: &Event{Held: true, Reactions: json.RawMessage(`{}`)}}
+	e := h.Event
+	var draft []byte
+	err := row.Scan(&h.ID, &h.Board, &h.Room, &h.Cause, &e.ID, &e.Type, &e.Sender.ID, &e.Sender.Kind,
+		&e.Sender.Name, &draft, &e.TS, &e.Redacted)
+	if err == nil && draft != nil {
+		err = json.Unmarshal(draft, &h.draft)
+	}
+	e.TS = e.TS.UTC()
+	d := &h.draft
+	e.Body, e.Content, e.Target, e.Thread, e.ReplyTo, e.Key = d.Body, d.Content, d.Target, d.Thread, d.ReplyTo, d.Key
+	e.Mentions = append([]string{}, d.Mentions...)
+	return h, err
+}
+
+// Hold keeps an event back for staff to decide on, after checking it the way
+// [Store.Append] does. One sent before is answered as it is now.
+func (s *Store) Hold(ctx context.Context, k RoomKey, from *session.Participant, d Draft, cause string) (h HeldItem, duplicate bool, err error) {
+	for range 3 {
+		h, duplicate, err = s.hold(ctx, k, from, d, cause)
+		if !errors.Is(err, errAgain) {
+			break
+		}
+	}
+	return h, duplicate, explain(err)
+}
+
+func (s *Store) hold(ctx context.Context, k RoomKey, from *session.Participant, d Draft, cause string) (HeldItem, bool, error) {
+	none := HeldItem{}
+	if e, dup, err := s.Sent(ctx, k, from, d.ID); err != nil || dup {
+		return HeldItem{Event: e}, dup, err
+	}
+	if _, _, _, err := s.prepare(ctx, k, from, d); err != nil {
+		return none, false, err
+	}
+	if err := s.ensureParticipant(ctx, k.Tenant, from); err != nil {
+		return none, false, err
+	}
+	room, err := s.ensureRoom(ctx, k)
+	if err != nil {
+		return none, false, err
+	}
+	draft, err := json.Marshal(d)
+	if err != nil {
+		return none, false, err
+	}
+	rows, err := s.pool.Query(ctx, `
+		WITH h AS (
+			INSERT INTO held (room_id, tenant, board, event_id, type, sender_id, sender_kind, sender_name, draft, cause)
+			SELECT $1::bigint, $2::text, $3::text, $4::uuid, $5::text, $6::text, $7::text, $8::text, $9::json, $10::text
+			WHERE (SELECT count(*) FROM held WHERE room_id = $1 AND sender_id = $6 AND rejected_at IS NULL) < $11
+				AND (SELECT count(*) FROM held WHERE tenant = $2 AND board = $3 AND rejected_at IS NULL) < $12
+			ON CONFLICT DO NOTHING RETURNING *
+		) SELECT `+heldColumns+` FROM h JOIN rooms r ON r.id = h.room_id`,
+		room.ID, k.Tenant, k.Board, d.ID, d.Type, from.ID, string(from.Kind), from.Name, draft, cause,
+		maxHeldBySender, maxHeld)
+	if err != nil {
+		return none, false, err
+	}
+	h, err := pgx.CollectExactlyOneRow(rows, scanHeld)
+	var pg *pgconn.PgError
+	switch {
+	case errors.As(err, &pg) && pg.Code == "23503": // the room is gone
+		s.rooms.drop(k)
+		return none, false, errAgain
+	case errors.Is(err, pgx.ErrNoRows):
+		if e, dup, err := s.Sent(ctx, k, from, d.ID); err != nil || dup { // at this very moment
+			return HeldItem{Event: e}, dup, err
+		}
+		return none, false, refuse("rate_limited", "too many messages wait for staff already")
+	}
+	return h, false, err
+}
+
+// Sent finds what a participant sent before under the id, in the log or waiting.
+func (s *Store) Sent(ctx context.Context, k RoomKey, from *session.Participant, id string) (*Event, bool, error) {
+	if e, dup, err := s.sent(ctx, k, from, id); err != nil || dup {
+		return e, dup, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT `+heldColumns+fromHeld+`
+		WHERE r.tenant = $1 AND r.board = $2 AND r.key = $3 AND h.event_id = $4`, k.Tenant, k.Board, k.Room, id)
+	if err != nil {
+		return nil, false, err
+	}
+	h, err := pgx.CollectExactlyOneRow(rows, scanHeld)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, false, nil
+	case err != nil:
+		return nil, false, err
+	case h.Event.Sender.ID != from.ID:
+		return nil, false, refuse("already", "the id is taken by another participant")
+	}
+	return h.Event, true, nil
+}
+
+// HeldBy lists what a participant sent to the room and is not in its log, the latest
+// first: what waits, and what staff rejected lately.
+func (s *Store) HeldBy(ctx context.Context, k RoomKey, participant string) ([]*Event, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+heldColumns+fromHeld+`
+		WHERE r.tenant = $1 AND r.board = $2 AND r.key = $3 AND h.sender_id = $4
+		ORDER BY h.id DESC LIMIT $5`, k.Tenant, k.Board, k.Room, participant, listedHeld)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*Event, error) {
+		h, err := scanHeld(row)
+		return h.Event, err
+	})
+}
+
+// Withdraw takes back what its sender has waiting, and reports whether there was any.
+func (s *Store) Withdraw(ctx context.Context, k RoomKey, participant, id string) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM held
+		WHERE room_id = `+roomID+` AND event_id = $4 AND sender_id = $5 AND rejected_at IS NULL`,
+		k.Tenant, k.Board, k.Room, id, participant)
+	return tag.RowsAffected() > 0, err
+}
+
+type HeldQuery struct {
+	Board       string
+	Room        string
+	Participant string
+	Cursor      string
+	Limit       int
+}
+
+// Held lists what waits for the staff of a tenant, the oldest first.
+func (s *Store) Held(ctx context.Context, tenant string, hq HeldQuery) ([]HeldItem, string, error) {
+	q := &query{args: []any{tenant}}
+	sql := `SELECT ` + heldColumns + fromHeld + `WHERE h.tenant = $1 AND h.rejected_at IS NULL`
+	for column, v := range map[string]string{"h.board": hq.Board, "r.key": hq.Room, "h.sender_id": hq.Participant} {
+		if v != "" {
+			sql += ` AND ` + column + ` = ` + q.arg(v)
+		}
+	}
+	if hq.Cursor != "" {
+		var last int64
+		if err := decodeCursor(hq.Cursor, "held", &last); err != nil {
+			return nil, "", err
+		}
+		sql += ` AND h.id > ` + q.arg(last)
+	}
+	rows, err := s.pool.Query(ctx, sql+` ORDER BY h.id LIMIT `+q.arg(hq.Limit+1), q.args...)
+	if err != nil {
+		return nil, "", explain(err)
+	}
+	out, err := pgx.CollectRows(rows, scanHeld)
+	if err != nil {
+		return nil, "", explain(err)
+	}
+	out, next := cut(out, hq.Limit, func(h HeldItem) string { return encodeCursor("held", h.ID) })
+	return out, next, nil
+}
+
+// HeldItem finds one that waits.
+func (s *Store) HeldItem(ctx context.Context, tenant string, id int64) (HeldItem, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+heldColumns+fromHeld+`
+		WHERE h.tenant = $1 AND h.id = $2 AND h.rejected_at IS NULL`, tenant, id)
+	if err != nil {
+		return HeldItem{}, err
+	}
+	h, err := pgx.CollectExactlyOneRow(rows, scanHeld)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return h, refuse("not_found", "nothing waits under the id")
+	}
+	return h, err
+}
+
+// Approve writes what waited to the log of its room, where it gets its seq and time.
+func (s *Store) Approve(ctx context.Context, tenant string, h HeldItem, actor string) (*Event, error) {
+	k := RoomKey{Tenant: tenant, Board: h.Board, Room: h.Room}
+	d := h.draft
+	d.Held = h.ID
+	d.Staff = &StaffAction{
+		Actor: actor, Action: "approve", Board: k.Board, Room: k.Room,
+		Participant: h.Event.Sender.ID, Event: h.Event.ID,
+	}
+	from := &session.Participant{ID: h.Event.Sender.ID, Kind: h.Event.Sender.Kind, Name: h.Event.Sender.Name}
+	e, dup, err := s.Append(ctx, k, from, d)
+	if err == nil && dup { // it got there some other way
+		_, err = s.pool.Exec(ctx, `DELETE FROM held WHERE id = $1 AND tenant = $2`, h.ID, tenant)
+	}
+	return e, err
+}
+
+// Reject erases what waited. Its sender still finds that it was there.
+func (s *Store) Reject(ctx context.Context, tenant string, h HeldItem, reason, actor string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE held SET draft = NULL, rejected_at = now()
+			WHERE id = $1 AND tenant = $2 AND rejected_at IS NULL`, h.ID, tenant)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errDecided
+		}
+		return logStaff(ctx, tx, tenant, StaffAction{
+			Actor: actor, Action: "reject", Board: h.Board, Room: h.Room,
+			Participant: h.Event.Sender.ID, Event: h.Event.ID, Detail: map[string]any{"reason": reason},
+		})
+	})
+}
+
+// setHeld hides an event that is in the log already, or shows it again.
+func (s *Store) setHeld(ctx context.Context, k RoomKey, typ, target string, a *StaffAction) (*Event, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
+	e, _, err := s.Append(ctx, k, &staff, Draft{ID: id.String(), Type: typ, Target: &target, Staff: a})
+	return e, err
+}
+
+const (
+	// keptMatter is for how long a message waits, and what was decided is remembered.
+	keptMatter = "30 days"
+	// keptDeliveries is for how long the outcome of a delivery is.
+	keptDeliveries = "1 day"
+	tidyInterval   = 10 * time.Minute
+)
+
+// Tidy removes what nobody will ask for any more, for all tenants.
+func (s *Store) Tidy(ctx context.Context) error {
+	var errs []error
+	for _, sql := range []string{
+		`DELETE FROM held WHERE created_at < now() - interval '` + keptMatter + `'`,
+		`DELETE FROM reports WHERE resolved_at < now() - interval '` + keptMatter + `'`,
+		// Retention does not look at reports.
+		`DELETE FROM reports r WHERE resolved_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM events e WHERE e.room_id = r.room_id AND e.id = r.event_id)`,
+		`DELETE FROM deliveries WHERE state <> 'pending' AND finished_at < now() - interval '` + keptDeliveries + `'`,
+	} {
+		_, err := s.pool.Exec(ctx, sql)
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+// Withdrawn is what a redaction is answered that took back what waited. It is stored
+// nowhere.
+func Withdrawn(from *session.Participant, d Draft) *Event {
+	return &Event{
+		ID: d.ID, Type: d.Type, TS: time.Now().UTC(), Held: true, Target: d.Target, Mentions: []string{},
+		Sender:    Sender{ID: from.ID, Kind: from.Kind, Name: from.Name},
+		Reactions: json.RawMessage(`{}`),
+	}
+}

@@ -33,6 +33,8 @@ type limiters struct {
 	rooms        *ratelimit.Limiter[store.RoomKey]
 	sessions     *ratelimit.Limiter[netip.Prefix]
 	sockets      *ratelimit.Limiter[netip.Prefix]
+	reports      *ratelimit.Limiter[participantKey]
+	repeats      *ratelimit.Limiter[repeatKey]
 
 	hintProxy sync.Once
 }
@@ -45,6 +47,8 @@ func newLimiters() *limiters {
 		rooms:        ratelimit.New[store.RoomKey](maxBuckets),
 		sessions:     ratelimit.New[netip.Prefix](maxBuckets),
 		sockets:      ratelimit.New[netip.Prefix](maxBuckets),
+		reports:      ratelimit.New[participantKey](maxBuckets),
+		repeats:      ratelimit.New[repeatKey](maxBuckets),
 	}
 }
 

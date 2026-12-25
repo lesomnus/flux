@@ -6,6 +6,7 @@ import (
 
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
+	"github.com/lesomnus/flux/msg/webhook"
 )
 
 // standingQuery reads what the lists of bans and grants are narrowed down by.
@@ -140,6 +141,7 @@ func (s *Server) adminBan(ctx context.Context, c *staffCall) (any, error) {
 		sig.Kind, sig.Board, sig.Room = signalBan, body.Board, body.Room
 	}
 	s.hub.tellStanding(ctx, sig)
+	s.Webhooks.Notify(ctx, c.tenant, body.Board, body.Room, webhook.BanCreated, map[string]any{"ban": b})
 	return b, nil
 }
 

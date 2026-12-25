@@ -190,7 +190,7 @@ func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Reten
 			DELETE FROM events WHERE room_id = $1 AND seq <= $2
 			RETURNING id::text, size, type NOT IN ('m.reaction', 'm.edit', 'm.redaction')
 				AND (score > 0 OR edited_seq IS NOT NULL OR redacted),
-				type = 'm.message' AND NOT redacted`, room, past)
+				type = 'm.message' AND NOT redacted AND NOT held`, room, past)
 		if err != nil {
 			return err
 		}

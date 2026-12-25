@@ -123,8 +123,9 @@ type fileDoc struct {
 			MaxEvents int64         `yaml:"max_events"`
 			MaxBytes  int64         `yaml:"max_bytes"`
 		} `yaml:"retention"`
-		Limits   Limits `yaml:"limits"`
-		Features struct {
+		Limits     Limits     `yaml:"limits"`
+		Moderation Moderation `yaml:"moderation"`
+		Features   struct {
 			Typing   *bool `yaml:"typing"`
 			Presence *bool `yaml:"presence"`
 			RoomList bool  `yaml:"room_list"`
@@ -188,7 +189,7 @@ func parse(raw []byte) (*snapshot, error) {
 		b := &Board{
 			ID: d.ID, Tenant: d.Tenant, Preset: d.Preset, Anonymity: d.Anonymity,
 			PublicRead: d.PublicRead, Write: d.Write, React: d.React, Origins: d.Origins,
-			Retention: Retention(d.Retention), Limits: d.Limits,
+			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation,
 		}
 		if err := b.Normalize(); err != nil {
 			return nil, err

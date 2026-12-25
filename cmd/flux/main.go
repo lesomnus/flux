@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
+	"github.com/lesomnus/flux/msg/webhook"
 )
 
 func main() {
@@ -60,6 +62,7 @@ type config struct {
 	bus            string
 	natsURL        string
 	natsCreds      string
+	webhooksInside bool
 }
 
 // parseConfig reads the flags, whose defaults come from the environment.
@@ -102,6 +105,14 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	errs = append(errs, c.soft.flags(fs, getenv))
 	fs.StringVar(&c.bus, "bus", env("FLUX_BUS", "local"), "what joins the servers of a deployment: local for a single one, or nats ($FLUX_BUS)")
 	fs.StringVar(&c.natsCreds, "nats-creds", env("FLUX_NATS_CREDS", ""), "NATS credentials file ($FLUX_NATS_CREDS)")
+	if v := getenv("FLUX_WEBHOOKS_PRIVATE"); v != "" {
+		var err error
+		if c.webhooksInside, err = strconv.ParseBool(v); err != nil {
+			errs = append(errs, fmt.Errorf("FLUX_WEBHOOKS_PRIVATE: %w", err))
+		}
+	}
+	fs.BoolVar(&c.webhooksInside, "webhooks-private", c.webhooksInside,
+		"let webhooks go to http and to private addresses, for development ($FLUX_WEBHOOKS_PRIVATE)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -179,9 +190,11 @@ func serve(ctx context.Context, args []string) error {
 	}
 	defer b.Close()
 
+	hooks := webhook.New(webhook.Config{Store: st, Log: log, Private: c.webhooksInside, Metrics: reg})
+	go hooks.Run(ctx)
 	app := api.New(api.Config{
 		Directory: dir, Admin: staff, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
-		Limits: c.soft.limits, Metrics: reg,
+		Limits: c.soft.limits, Metrics: reg, Webhooks: hooks,
 	})
 	if c.soft.sweep {
 		go c.soft.sweeper(st, dir, log, reg).Run(ctx)
