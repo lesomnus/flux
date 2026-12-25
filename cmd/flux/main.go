@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -30,15 +31,19 @@ func main() {
 	if len(os.Args) > 1 {
 		command = os.Args[1]
 	}
-	if command != "serve" && command != "sweep" {
-		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep [flags]")
+	jobs := map[string]func(context.Context, []string, func(string) string, io.Writer) error{
+		"sweep": sweep, "export": export, "purge": purge,
+	}
+	job := jobs[command]
+	if command != "serve" && job == nil {
+		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep|export|purge [flags]")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var err error
-	if command == "sweep" {
-		err = sweep(ctx, os.Args[2:], os.Getenv, os.Stdout)
+	if job != nil {
+		err = job(ctx, os.Args[2:], os.Getenv, os.Stdout)
 	} else {
 		err = serve(ctx, os.Args[2:])
 	}

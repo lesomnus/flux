@@ -262,6 +262,24 @@ func (s *Store) setHeld(ctx context.Context, k RoomKey, typ, target string, a *S
 	return e, err
 }
 
+// BoardKey is a board as the rows of the store name it.
+type BoardKey struct{ Tenant, Board string }
+
+// HeldBoards lists the boards of all tenants that have something in [Store.Held].
+func (s *Store) HeldBoards(ctx context.Context) ([]BoardKey, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT tenant, board FROM held WHERE rejected_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[BoardKey])
+}
+
+// DropHeld removes all that waits on a board, and returns how much it was.
+func (s *Store) DropHeld(ctx context.Context, b BoardKey) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM held WHERE tenant = $1 AND board = $2 AND rejected_at IS NULL`, b.Tenant, b.Board)
+	return tag.RowsAffected(), err
+}
+
 const (
 	// keptMatter is for how long a message waits, and what was decided is remembered.
 	keptMatter = "30 days"

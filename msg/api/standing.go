@@ -21,7 +21,8 @@ const controlSubject = "flux.control"
 
 // Kinds of signals on [controlSubject].
 const (
-	// signalStanding says that a participant's bans, mutes or grants changed.
+	// signalStanding says that a participant's bans, mutes or grants changed, in the
+	// room, on the board or, with neither, in the whole tenant.
 	signalStanding = "standing"
 	// signalBan is a standing that changed for the worse: sockets are closed too.
 	signalBan = "ban"
@@ -32,6 +33,9 @@ const (
 	// webhooks changed.
 	signalFilters  = "filters"
 	signalWebhooks = "webhooks"
+	// signalErased says that a participant was erased or, without one, that everything of
+	// a tenant was.
+	signalErased = "erased"
 )
 
 // roomFrame tells sockets what became of a room.
@@ -43,6 +47,36 @@ type roomFrame struct {
 	React   directory.Access `json:"react"`
 	Closed  bool             `json:"closed"`
 	Deleted bool             `json:"deleted"`
+}
+
+// standingFrame tells a participant that what it may do changed, and not what.
+type standingFrame struct {
+	Op    string  `json:"op"`
+	Board string  `json:"board"`
+	Room  *string `json:"room"` // null is every room of the board
+}
+
+// refused is a ban or a mute in the words of `GET R`.
+type refused struct {
+	Code  string     `json:"code"`
+	Until *time.Time `json:"until"`
+}
+
+// refusedIn is nil for who is neither banned nor muted in the room.
+func (s *Server) refusedIn(ctx context.Context, q *request) (*refused, error) {
+	p := q.participant()
+	if p == nil {
+		return nil, nil
+	}
+	st, err := s.Store.Standing(ctx, q.key.Tenant, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	var e *apiError
+	if errors.As(refuseSanction(st.Sanction(q.key.Board, q.key.Room)), &e) {
+		return &refused{e.Code, e.Until}, nil
+	}
+	return nil, nil
 }
 
 // refuseSanction is nil when nothing is in force.
@@ -164,7 +198,7 @@ func (h *hub) listen() {
 	h.controlMu.Lock()
 	defer h.controlMu.Unlock()
 	if h.control == nil {
-		sub, err := h.bus.Subscribe(controlSubject, h.onControl)
+		sub, err := h.bus.Subscribe(controlSubject, func(p []byte) { h.onControl(p, false) })
 		if err != nil {
 			h.log.Warn("not listening to what staff change", "error", err)
 			return
@@ -192,22 +226,26 @@ func (h *hub) unlisten() {
 	}
 }
 
-// onControl is called by the bus, and by the process that made the change. Doing it
-// twice is harmless.
-func (h *hub) onControl(payload []byte) {
+// onControl is called by the bus, and by the process that made the change, which has
+// done it by the time it hears itself.
+func (h *hub) onControl(payload []byte, own bool) {
 	head, frame, _ := bytes.Cut(payload, []byte("\n"))
 	var sig signal
-	if json.Unmarshal(head, &sig) != nil {
+	if json.Unmarshal(head, &sig) != nil || sig.Node == h.node && !own {
 		return
 	}
 	switch sig.Kind {
 	case signalStanding, signalBan:
 		h.store.ForgetStanding(sig.Tenant, sig.Participant)
-		if sig.Kind == signalBan {
-			h.kick(sig)
-		}
+		h.onStanding(sig)
 	case signalFilters:
 		h.store.ForgetBlocklist(sig.Tenant, sig.Board)
+	case signalErased:
+		if sig.Participant == "" {
+			h.store.ForgetTenant(sig.Tenant)
+		} else {
+			h.store.ForgetParticipant(sig.Tenant, sig.Participant)
+		}
 	case signalWebhooks:
 		h.store.ForgetWebhooks(sig.Tenant)
 	case signalRoom:
@@ -227,27 +265,29 @@ func (h *hub) onControl(payload []byte) {
 	}
 }
 
-// kick closes the sockets of a participant within the scope of a ban. It looks at
-// every socket of the process: bans are rare, and an index would be kept for all.
-func (h *hub) kick(sig signal) {
+// onStanding closes the sockets of a participant that a ban is about, and tells the
+// others within the scope of the change. It looks at every socket of the process:
+// changes are rare, and an index would be kept for all.
+func (h *hub) onStanding(sig signal) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	conns := h.conns
-	if sig.Room != "" {
-		r := h.rooms[subject(store.RoomKey{Tenant: sig.Tenant, Board: sig.Board, Room: sig.Room})]
-		if r == nil {
-			return
-		}
+	var in map[*conn]struct{} // subscribed to the room
+	if r := h.rooms[subject(store.RoomKey{Tenant: sig.Tenant, Board: sig.Board, Room: sig.Room})]; sig.Room != "" && r != nil {
 		r.mu.RLock()
 		defer r.mu.RUnlock()
-		conns = r.conns
+		in = r.conns
 	}
-	for c := range conns {
+	for c := range h.conns {
 		s := c.sess.Load()
-		if s != nil && s.Participant != nil && s.Participant.ID == sig.Participant &&
-			s.Tenant == sig.Tenant && (sig.Board == "" || s.Board == sig.Board) {
-			c.bye("banned")
+		if s == nil || s.Participant == nil || s.Participant.ID != sig.Participant ||
+			s.Tenant != sig.Tenant || sig.Board != "" && s.Board != sig.Board {
+			continue
 		}
+		if _, subscribed := in[c]; sig.Kind == signalBan && (sig.Room == "" || subscribed) {
+			c.banned(nonEmpty(sig.Room), sig.Until)
+			continue
+		}
+		c.enqueue(encode(standingFrame{Op: "standing", Board: s.Board, Room: nonEmpty(sig.Room)}))
 	}
 }
 
@@ -260,7 +300,7 @@ func (h *hub) tellControl(ctx context.Context, sig signal, frame []byte) {
 		panic(err) // it is made of strings
 	}
 	payload := bytes.Join([][]byte{head, frame}, []byte("\n"))
-	h.onControl(payload)
+	h.onControl(payload, true)
 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

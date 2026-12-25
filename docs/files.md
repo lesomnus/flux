@@ -14,11 +14,12 @@ boards:
       max_bytes: 10485760    # of one file; 5 GiB at most
       max_count: 10          # in one message; 20 at most
       types: ["image/*", "audio/*", "video/*", "application/pdf", "text/plain"]
-      upload: anyone         # or users, or writers: who, of those who may write
+      upload: users          # or writers, or anyone: who, of those who may write
 ```
 
-`types` goes by what the sender says a file is. **On a board that anybody may write on, think
-of `upload: users`**: otherwise whoever makes up a visitor can fill your store.
+`types` goes by what the sender says a file is. By default only participants that your site
+vouched for may upload. **With `upload: anyone` whoever makes up a visitor can fill your
+store**, a board that only takes anonymous visitors needs it nevertheless.
 
 ## Where the bytes go
 
@@ -86,7 +87,9 @@ Objects are named `<board>/<file id>`, so what a board uses can be seen in the s
 | --- | --- |
 | its message is redacted, rejected, taken back, or removed by retention, or its room deleted | links stop working at once; the bytes go within a minute |
 | no message carries it | a day after it was asked for |
+| its sender was [erased](protocol.md#personal-data), or its tenant purged | within a minute, sent or not |
 
+One that is removed within 20 minutes of its asking is removed once more when they are over.
 Every server removes files every 30 s, up to 10,000 a turn. When the store does not answer, the
 same files are tried again after 5 minutes, for as long as it takes. Watch
 `flux_files_removed_total{result="failed"}`.

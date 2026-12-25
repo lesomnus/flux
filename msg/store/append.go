@@ -146,7 +146,7 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 			SELECT 1 / count(*) FROM gone`, d.Held, k.Tenant)
 	}
 	if d.Staff != nil {
-		batch.Queue(insertStaffLog, d.Staff.args(k.Tenant)...)
+		batch.Queue(insertStaffLog, d.Staff.args(ctx, k.Tenant)...)
 	}
 	err = s.pool.SendBatch(ctx, batch).Close()
 

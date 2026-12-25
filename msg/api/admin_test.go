@@ -63,10 +63,10 @@ boards:
     tenant: %[1]s
     public_read: true
     moderation: {mode: hold_links, max_links: 2, hide_after: 2, repeat: "2/h:2"}
-  - {id: pics, tenant: %[1]s, preset: chat, features: {files: true}, files: {max_bytes: 1000, max_count: 2, types: [image/*, text/html]}}
-  - {id: gallery, tenant: %[1]s, public_read: true, features: {files: true}, moderation: {hide_after: 1}}
-  - {id: vetted, tenant: %[1]s, features: {files: true}, moderation: {mode: hold_all}}
-  - {id: signed, tenant: %[1]s, features: {files: true}, files: {upload: users}}
+  - {id: pics, tenant: %[1]s, preset: chat, features: {files: true}, files: {upload: anyone, max_bytes: 1000, max_count: 2, types: [image/*, text/html]}}
+  - {id: gallery, tenant: %[1]s, public_read: true, features: {files: true}, files: {upload: anyone}, moderation: {hide_after: 1}}
+  - {id: vetted, tenant: %[1]s, features: {files: true}, files: {upload: anyone}, moderation: {mode: hold_all}}
+  - {id: signed, tenant: %[1]s, features: {files: true}}
 `, e.a, e.b, e.admin, e.mod, e.stranger, e.operator, userSecret)
 	path := filepath.Join(t.TempDir(), "directory.yaml")
 	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {

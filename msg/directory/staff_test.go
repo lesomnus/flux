@@ -25,9 +25,9 @@ func TestStaff(t *testing.T) {
 	f := &File{}
 	f.cur.Store(s)
 	for token, want := range map[string]admin.Caller{
-		long("a"): {ID: "a", Tenant: "acme", Role: admin.RoleAdmin},
-		long("m"): {ID: "m", Tenant: "acme", Role: admin.RoleModerator},
-		long("o"): {ID: "a", Operator: true},
+		long("a"): {ID: "a", Name: "a", Tenant: "acme", Role: admin.RoleAdmin},
+		long("m"): {ID: "m", Name: "m", Tenant: "acme", Role: admin.RoleModerator},
+		long("o"): {ID: "a", Name: "a", Operator: true},
 	} {
 		if c, err := f.Authenticate(t.Context(), token); err != nil || *c != want {
 			t.Errorf("want %+v, got %+v %v", want, c, err)

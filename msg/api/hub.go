@@ -74,6 +74,8 @@ type signal struct {
 	Participant string `json:"participant,omitempty"`
 	Board       string `json:"board,omitempty"`
 	Room        string `json:"room,omitempty"`
+	// Until is when a ban ends, if it does.
+	Until *time.Time `json:"until,omitempty"`
 }
 
 const (

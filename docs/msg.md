@@ -153,7 +153,7 @@ boards:
       max_bytes: 10485760    # of one file
       max_count: 10          # in one message
       types: ["image/*", "audio/*", "video/*", "application/pdf", "text/plain"]
-      upload: anyone         # users, or writers: who, of those who may write
+      upload: users          # writers, or anyone: who, of those who may write
 ```
 
 What is shown for `boards` are the defaults, except for retention, which is
@@ -253,7 +253,7 @@ loopback. In a container, `127.0.0.1` is the container's own.
 | `flux_sockets`, `flux_subscriptions`, `flux_subscribed_rooms` | now |
 | `flux_socket_byes_total{code}` | sockets that flux closed; `slow` are the clients that did not keep up |
 | `flux_bus_publishes_total{kind}`, `flux_bus_publish_failures_total` | what this server told the others |
-| `flux_bus_gaps_total` | how often this server may have missed something: a lost connection, or a room that dropped payloads. Not how many |
+| `flux_bus_gaps_total` | occasions on which this server may have missed something: a lost connection, or a room that dropped payloads. Not how many payloads |
 | `flux_held_total{cause}` | messages kept back: `policy`, `links`, `filter`; or hidden: `reports` |
 | `flux_held_decided_total{result}` | `approved`, `rejected`, `withdrawn` by the sender, and `restored` after being hidden |
 | `flux_filter_hits_total{action}` | sends that a blocklist had a say in: `reject`, `hold`, `mask`; one for each send, the strongest |
@@ -311,7 +311,8 @@ over 1,000,000 rooms takes 100 minutes with the defaults. One visit removes at m
 100 batches from a room. The other servers find the sweep taken and skip their turn.
 Each server has a circle of its own.
 
-- The rooms of a board that is not in the directory are left as they are.
+- The rooms of a board that is not in the directory are left as they are. What waits for staff
+  there is dropped after an hour, by servers and not by `flux sweep`.
 - `max_events` counts seqs, so reactions, edits and redactions as well as messages.
 - `max_bytes` counts `body` and `content` as sent, the redacted and the replaced ones
   included. Rows and indexes come on top, a few hundred bytes for each event.
@@ -325,6 +326,31 @@ does one round now, waiting for its turn, and prints what it removed by board. I
 does not leave a room before it is within its limits. With `FLUX_SWEEP=false` on
 the servers it can be run by cron instead. It brings the schema up to date like
 `serve` does, so run the version that the servers run.
+
+## Personal data, and tenants that leave
+
+[The protocol](protocol.md#personal-data) has the calls with which a tenant's admin
+exports or erases one participant and takes all of the tenant's data along, and with
+which the operator removes a tenant. What erasing leaves behind is listed there; tell your
+customers, and mind that **your backups keep what was erased** until they expire.
+
+At a shell, with nothing but the database:
+
+```sh
+flux export -tenant acme > acme.ndjson             # -participant p_... or -user 42 for one
+flux purge -tenant acme -confirm acme              # everything, for good, until it is done
+```
+
+Files are listed without links there, and only servers remove bytes: a purge leaves them to
+those that run. An export is good when its last line is `{"kind":"end",...}`. In the staff log the first
+is by `operator/cli`; a purge takes the staff log with it, so all there is of it is what
+flux logs. Take the tenant out of the directory before purging, or people go on writing.
+Like `flux sweep` both bring the schema up to date, so run the version that the servers run.
+
+A purge empties every table that has a column `tenant`, and what refers to rooms and
+webhooks. **A table that is added needs one of the two**, and something about a participant
+needs a place in `Store.Erase` and `Store.ExportParticipant`. Files are the exception: they are
+handed to `files.Cleaner`, which takes the row away after the bytes.
 
 ## How it is put together
 
@@ -341,7 +367,7 @@ the servers it can be run by cron instead. It brings the schema up to date like
 | `msg/files` | the bytes of files: `s3.go` signs URLs for a bucket, `dir.go` is a directory, `clean.go` removes what is over. What is known of a file is in `msg/store/files.go` |
 | `msg/metrics` | counters and histograms, and the text that Prometheus reads |
 | `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
-| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, `people.go` the sockets of a participant and mentions, and `moderation.go` what is looked at before a send is stored |
+| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, `people.go` the sockets of a participant and mentions, `admin_data.go` exports, erasures and purges, and `moderation.go` what is looked at before a send is stored |
 
 What staff change is remembered by the servers that send for a participant or to a room.
 Every server listens to one more subject of the bus, `flux.control`, on which the one
@@ -358,6 +384,11 @@ the event in one transaction. A message hidden by reports has its seq already, a
 marked in its row (`events.held`); the text is taken out when it is read
 (`Event.Conceal`), so whatever reads events for a participant has to go through that.
 
+An erasure is not a way of its own to change the log: it sends redactions as staff do, one
+for each event, and only then takes the sender off the events. So there is nothing that
+readers, counts and sweeps have to know of it, and what is not done yet is whatever still
+has the participant as its sender.
+
 A file is a row of `files` from when it is asked for. Its `remove_at` is a day ahead until a
 message carries it, null from then on, and now when the message goes. That last step is
 made by triggers on `events` and `held`, so that a redaction, a sweep, the deletion of a room
@@ -371,7 +402,7 @@ writes no counter that others wait for. `usage_active` has who was counted today
 is emptied after two days.
 
 An original text stays in its row when the message is edited, and nobody can read
-it over the protocol. A redaction erases it, and its edits.
+it over the protocol but in an export. A redaction erases it, and its edits.
 
 ## Tests
 

@@ -63,6 +63,13 @@ func (u *usageCounter) add(k RoomKey, e *Event, size int) {
 	}
 }
 
+// forget drops what was counted of a tenant and not written down yet.
+func (u *usageCounter) forget(tenant string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	maps.DeleteFunc(u.counts, func(k usageKey, _ *usageCount) bool { return k.tenant == tenant })
+}
+
 // at is called with the lock.
 func (u *usageCounter) at(k usageKey) *usageCount {
 	c := u.counts[k]

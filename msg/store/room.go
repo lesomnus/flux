@@ -46,7 +46,14 @@ func (r *Room) Generation() *string {
 	if !r.Exists() {
 		return nil
 	}
-	g := strconv.FormatInt(r.Created.UnixMicro(), 36)
+	return generation(&r.Created)
+}
+
+func generation(created *time.Time) *string {
+	if created == nil {
+		return nil
+	}
+	g := strconv.FormatInt(created.UnixMicro(), 36)
 	return &g
 }
 

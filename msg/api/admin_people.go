@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/lesomnus/flux/msg/session"
@@ -23,6 +24,15 @@ func (c *staffCall) standingQuery(kind string) (store.ListQuery, error) {
 	}
 	q.Limit, err = c.limit()
 	return q, err
+}
+
+// person is the participant that the path names, by its id or as `user:<sub>`.
+func (c *staffCall) person() (string, error) {
+	who := c.PathValue("participant")
+	if user, ok := strings.CutPrefix(who, "user:"); ok {
+		return subjectOf(c.tenant, "", user)
+	}
+	return subjectOf(c.tenant, who, "")
 }
 
 func (s *Server) adminGrants(ctx context.Context, c *staffCall) (any, error) {
@@ -64,7 +74,7 @@ func (s *Server) adminGrant(ctx context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.hub.tellStanding(ctx, signal{Kind: signalStanding, Tenant: c.tenant, Participant: who})
+	s.hub.tellStanding(ctx, signal{Kind: signalStanding, Tenant: c.tenant, Participant: who, Board: body.Board, Room: body.Room})
 	return g, nil
 }
 
@@ -77,17 +87,17 @@ func (s *Server) adminUnban(ctx context.Context, c *staffCall) (any, error) {
 }
 
 func (s *Server) undo(ctx context.Context, c *staffCall,
-	del func(ctx context.Context, tenant string, id int64, actor string) (string, error),
+	del func(ctx context.Context, tenant string, id int64, actor string) (store.StaffAction, error),
 ) (any, error) {
 	id, err := c.id()
 	if err != nil {
 		return nil, err
 	}
-	who, err := del(ctx, c.tenant, id, c.caller.String())
+	was, err := del(ctx, c.tenant, id, c.caller.String())
 	if err != nil {
 		return nil, err
 	}
-	s.hub.tellStanding(ctx, signal{Kind: signalStanding, Tenant: c.tenant, Participant: who})
+	s.hub.tellStanding(ctx, signal{Kind: signalStanding, Tenant: c.tenant, Participant: was.Participant, Board: was.Board, Room: was.Room})
 	return nil, nil
 }
 
@@ -136,9 +146,9 @@ func (s *Server) adminBan(ctx context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	sig := signal{Kind: signalStanding, Tenant: c.tenant, Participant: who}
+	sig := signal{Kind: signalStanding, Tenant: c.tenant, Participant: who, Board: body.Board, Room: body.Room}
 	if body.Kind == store.Ban {
-		sig.Kind, sig.Board, sig.Room = signalBan, body.Board, body.Room
+		sig.Kind, sig.Until = signalBan, b.ExpiresAt
 	}
 	s.hub.tellStanding(ctx, sig)
 	s.Webhooks.Notify(ctx, c.tenant, body.Board, body.Room, webhook.BanCreated, map[string]any{"ban": b})
@@ -167,7 +177,7 @@ func (s *Server) adminParticipants(ctx context.Context, c *staffCall) (any, erro
 }
 
 func (s *Server) adminParticipant(ctx context.Context, c *staffCall) (any, error) {
-	id, err := subjectOf(c.tenant, c.PathValue("participant"), "")
+	id, err := c.person()
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +208,7 @@ func (s *Server) adminParticipant(ctx context.Context, c *staffCall) (any, error
 }
 
 func (s *Server) adminParticipantEvents(ctx context.Context, c *staffCall) (any, error) {
-	id, err := subjectOf(c.tenant, c.PathValue("participant"), "")
+	id, err := c.person()
 	if err != nil {
 		return nil, err
 	}

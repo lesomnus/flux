@@ -15,7 +15,8 @@ type Files struct {
 	MaxCount int `yaml:"max_count"`
 	// Types are media types, `image/*` or `*/*`.
 	Types []string `yaml:"types"`
-	// Upload says who may, of those who may write.
+	// Upload says who may, of those who may write. Users by default: whoever makes up a
+	// visitor could fill the store otherwise.
 	Upload Access `yaml:"upload"`
 }
 
@@ -27,7 +28,7 @@ const (
 
 // DefaultFiles is what a board has that says nothing.
 var DefaultFiles = Files{
-	MaxBytes: 10 << 20, MaxCount: 10, Upload: AccessAnyone,
+	MaxBytes: 10 << 20, MaxCount: 10, Upload: AccessUsers,
 	Types: []string{"image/*", "audio/*", "video/*", "application/pdf", "text/plain"},
 }
 

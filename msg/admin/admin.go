@@ -49,7 +49,9 @@ func (r Role) Valid() bool { return r == RoleModerator || r == RoleAdmin }
 // deployment, who sees every tenant.
 type Caller struct {
 	// ID names the credential in the staff log.
-	ID       string
+	ID string
+	// Name is what people call them, for the staff log. It may be empty.
+	Name     string
 	Operator bool
 	// Tenant is empty for an operator.
 	Tenant string

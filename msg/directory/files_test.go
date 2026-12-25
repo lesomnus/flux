@@ -8,7 +8,7 @@ func TestFilesPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := b.Files
-	if f.MaxBytes != 10<<20 || f.MaxCount != 10 || f.Upload != AccessAnyone {
+	if f.MaxBytes != 10<<20 || f.MaxCount != 10 || f.Upload != AccessUsers {
 		t.Errorf("%+v", f)
 	}
 	for typ, want := range map[string]bool{"image/png": true, "image/svg+xml": true, "application/pdf": true, "application/zip": false, "text/html": false} {
