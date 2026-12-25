@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/lesomnus/flux/msg/session"
@@ -19,14 +20,13 @@ func (s *Server) shadow(ctx context.Context, q *request, from *session.Participa
 	if err != nil {
 		return nil, false, err
 	}
-	s.link(q.board, e)
+	s.link(ctx, q.board, q.key.Room, e)
 	if dup {
 		return e, true, nil
 	}
 	s.metrics.held.Inc(store.CauseShadow)
 	if d.Type != store.TypeVote { // which is nobody's business
-		s.Webhooks.Notify(ctx, q.key.Tenant, q.key.Board, q.key.Room, webhook.MessageHeld,
-			map[string]any{"event": e, "cause": store.CauseShadow})
+		s.notice(ctx, q.key, webhook.MessageHeld, map[string]any{"event": e, "cause": store.CauseShadow})
 	}
 	s.tellOwn(ctx, q.key, e)
 	return e, false, nil
@@ -43,7 +43,8 @@ func (s *Server) tellOwn(ctx context.Context, k store.RoomKey, e *store.Event) {
 }
 
 // shadows are the events in the room that only the caller is to see, or nil. Hardly
-// anybody has any, and that is known from memory.
+// anybody has any, and that is known from memory. Those of before a member came back, who
+// reads from where it joined, are gone for it like the rest.
 func (s *Server) shadows(ctx context.Context, q *request) ([]*store.Event, error) {
 	p := q.participant()
 	if p == nil || q.staff {
@@ -53,7 +54,8 @@ func (s *Server) shadows(ctx context.Context, q *request) ([]*store.Event, error
 	if err != nil || !st.HasShadows && !st.Shadowed(q.key.Board) {
 		return nil, err
 	}
-	return s.Store.Shadows(ctx, q.key, p.ID)
+	mine, err := s.Store.Shadows(ctx, q.key, p.ID)
+	return slices.DeleteFunc(mine, func(e *store.Event) bool { return e.Seq < q.member.Floor }), err
 }
 
 // headFor is where the caller is to believe the head of the room.

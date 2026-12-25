@@ -43,6 +43,7 @@ type limiters struct {
 	slow         *ratelimit.Limiter[slowKey]
 	daily        dailyCount
 	floods       floods
+	changes      *ratelimit.Limiter[participantKey]
 
 	hintProxy sync.Once
 }
@@ -61,6 +62,7 @@ func newLimiters() *limiters {
 		searchers:    ratelimit.New[netip.Prefix](maxBuckets),
 		files:        ratelimit.New[participantKey](maxBuckets),
 		slow:         ratelimit.New[slowKey](maxBuckets),
+		changes:      ratelimit.New[participantKey](maxBuckets),
 	}
 }
 

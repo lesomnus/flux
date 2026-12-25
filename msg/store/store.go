@@ -39,6 +39,7 @@ type Store struct {
 	standings    *cache[participantKey, *Standing]
 	// joined is who has a marker in the room by now.
 	joined     *cache[joinedKey, struct{}]
+	members    *cache[joinedKey, Membership]
 	usage      *usageCounter
 	blocklists *cache[boardKey, *moderation.Blocklist]
 	webhooks   *cache[string, []Webhook] // by tenant
@@ -75,6 +76,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		participants: newCache[participantKey, string](cacheSize, participantCacheTTL),
 		standings:    newCache[participantKey, *Standing](cacheSize, StandingCacheTTL),
 		joined:       newCache[joinedKey, struct{}](cacheSize, participantCacheTTL),
+		members:      newCache[joinedKey, Membership](cacheSize, MemberCacheTTL),
 		usage:        newUsageCounter(),
 		blocklists:   newCache[boardKey, *moderation.Blocklist](cacheSize, settingsCacheTTL),
 		webhooks:     newCache[string, []Webhook](cacheSize, settingsCacheTTL),

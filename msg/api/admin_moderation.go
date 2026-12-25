@@ -39,6 +39,9 @@ func (s *Server) adminHeld(ctx context.Context, c *staffCall) (any, error) {
 	default:
 		return nil, refuse("invalid", "no message is held for this cause")
 	}
+	if q.Reader, err = s.staffReader(ctx, c.tenant); err != nil {
+		return nil, err
+	}
 	rows, next, err := s.Store.Held(ctx, c.tenant, q)
 	for _, h := range rows {
 		s.linkFiles(h.Board, false, h.Event)
@@ -72,9 +75,13 @@ func (s *Server) decide(ctx context.Context, c *staffCall, do func(h store.HeldI
 	if err := checkReason(body.Reason); err != nil {
 		return nil, err
 	}
+	who, err := s.staffReader(ctx, c.tenant)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]decided, len(body.IDs))
 	for i, id := range body.IDs {
-		h, err := s.Store.HeldItem(ctx, c.tenant, id)
+		h, err := s.Store.HeldItem(ctx, c.tenant, id, who)
 		out[i].ID = id
 		if err == nil {
 			out[i].Event, err = do(h, body.Reason)
@@ -101,7 +108,7 @@ func (s *Server) adminApprove(ctx context.Context, c *staffCall) (any, error) {
 			return nil, err
 		}
 		s.metrics.decided.Inc("approved")
-		s.linkFiles(k.Board, s.isPublic(ctx, k.Board), e)
+		s.linkFiles(k.Board, s.isPublic(ctx, k), e)
 		s.notify(ctx, k, e)
 		return e, nil
 	})

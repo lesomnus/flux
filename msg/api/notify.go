@@ -154,6 +154,12 @@ func (s *Server) putFollow(w http.ResponseWriter, r *http.Request, q *request) (
 	if body.Following == nil {
 		return nil, refuse("invalid", "following is true or false")
 	}
+	// Whoever is not in a room any more may still stop following it.
+	if *body.Following {
+		if err := s.enter(r.Context(), q); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.Store.Follow(r.Context(), q.key, q.participant(), *body.Following); err != nil {
 		return nil, err
 	}

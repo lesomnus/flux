@@ -52,6 +52,7 @@ func (s *Server) searchBoard(r *http.Request, q *request, room string) (any, err
 	}
 	page, err := s.search(r.Context(), r, store.SearchQuery{
 		Tenant: q.key.Tenant, Board: q.key.Board, Room: room, Cursor: r.URL.Query().Get("before"),
+		Reader: store.ReaderOf(q.board, q.sess),
 	})
 	if err != nil {
 		return nil, err
@@ -64,7 +65,7 @@ func (s *Server) searchBoard(r *http.Request, q *request, room string) (any, err
 	}
 	out := make([]found, len(page.Results))
 	for i, f := range page.Results {
-		s.link(q.board, f.Event)
+		s.link(r.Context(), q.board, f.Room, f.Event)
 		out[i] = found{f.Room, f.Event, f.Matches}
 	}
 	return searched(out, page), nil
@@ -123,8 +124,12 @@ func (s *Server) adminSearch(ctx context.Context, c *staffCall) (any, error) {
 		}
 		s.wantSearch(ctx, b)
 	}
+	who, err := s.staffReader(ctx, c.tenant)
+	if err != nil {
+		return nil, err
+	}
 	page, err := s.search(ctx, c.Request, store.SearchQuery{
-		Tenant: c.tenant, Board: mq.Board, Room: mq.Room, Participant: mq.Participant, Cursor: mq.Cursor,
+		Tenant: c.tenant, Board: mq.Board, Room: mq.Room, Participant: mq.Participant, Cursor: mq.Cursor, Reader: who,
 	})
 	if err != nil {
 		return nil, err

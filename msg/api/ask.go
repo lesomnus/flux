@@ -161,6 +161,9 @@ type question struct {
 	Event *store.Event `json:"event"`
 	// User is the site's own id of who sends it, null for an anonymous one.
 	User *string `json:"user"`
+	// Private and Direct are of the room, as in what webhooks get.
+	Private bool `json:"private,omitempty"`
+	Direct  bool `json:"direct,omitempty"`
 }
 
 // ask has the hook of the board say what becomes of a message. It may replace the body of
@@ -205,6 +208,7 @@ func (s *Server) verdict(ctx context.Context, q *request, h *directory.Hook, fro
 	ctx, cancel := context.WithTimeout(ctx, h.Timeout())
 	defer cancel()
 	ask := question{Event: d.Preview(from)}
+	ask.Private, ask.Direct = s.kindOf(ctx, q.key)
 	if from.Kind == session.KindUser {
 		ask.User = &from.Subject
 	}

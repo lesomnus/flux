@@ -96,7 +96,8 @@ challenge and nothing else, and what your own backend posts is not looked at. Yo
 | have a troll talk to the wall | a shadow ban | nothing |
 
 **After an attack**: open one of the messages, and purge its author, which removes all they
-sent and can ban them in the same call. Do it for each of the accounts.
+sent and can ban them in the same call. Do it for each of the accounts. Their direct messages go as well, though you do
+not get to read them: the number of removed messages is all you learn of those.
 
 What each of them cannot do:
 
@@ -142,6 +143,8 @@ you allow it, hold it, reject it with a reason, or replace its text.
   Then one message tries again. Your staff log says `hook_down` and `hook_up`.
 - 64 messages of a board are asked about at once on each server. One more counts as a failure.
 - It is not asked about reactions, nor about what is held anyway.
+- **It gets direct messages as well**, and those of rooms for members, marked `direct` and `private`. If your server is not to
+  have them, let it drop them unread and answer `{}`; flux sends them either way. Tell your users so.
 
 ### Shadow bans
 
@@ -160,6 +163,9 @@ was sent meanwhile; the messages from before the ban are still there for all.
   and on a page that was open the order may change when it is loaded again;
 - links in their messages get no previews, and the list of who voted in a named poll does not have them;
 - the latest 100 of theirs in a room are kept, and for 30 days. Older ones are gone for them as well.
+
+It hides what they send, and not that they are there: where they may make rooms or begin conversations, others get to see
+an empty one, with the title they gave it. Ban them if they write in titles.
 
 Anonymous ones can do this too, of course, and then take a new seed. It is a way to win time, not a lock.
 Webhooks tell your server of such messages as `message.held` with the cause `shadow`. If somebody asks

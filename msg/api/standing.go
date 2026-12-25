@@ -31,6 +31,9 @@ const (
 	// signalRoom says that a room was changed or deleted. Its frame is for the
 	// sockets subscribed to the room.
 	signalRoom = "room"
+	// signalMembers says that who is in a room changed, for the participants it is to, or
+	// when there is no room that they block or are blocked.
+	signalMembers = "members"
 	// signalFilters, signalWebhooks and signalGuard say that a board's blocklist, a tenant's
 	// webhooks or the guard of a board changed.
 	signalFilters  = "filters"
@@ -171,7 +174,7 @@ func (s *Server) withGrants(ctx context.Context, b *directory.Board, sess *sessi
 
 // rights is what the caller may do in the room now.
 func (s *Server) rights(ctx context.Context, q *request, room *store.Room) (write, react bool, err error) {
-	if q.participant() == nil || room.Closed || q.board.Restricted != "" {
+	if q.participant() == nil || room.Closed || q.member.Blocked || q.board.Restricted != "" {
 		return false, false, nil
 	}
 	in, err := s.admit(ctx, q)
@@ -250,6 +253,8 @@ func (h *hub) onControl(payload []byte, own bool) {
 		h.store.ForgetStanding(sig.Tenant, sig.Participant)
 	case signalGuard:
 		h.store.ForgetGuard(sig.Tenant, sig.Board)
+	case signalMembers:
+		h.onMembers(sig)
 	case signalFilters:
 		h.store.ForgetBlocklist(sig.Tenant, sig.Board)
 	case signalErased:
@@ -270,10 +275,11 @@ func (h *hub) onControl(payload []byte, own bool) {
 			return
 		}
 		r.mu.RLock()
-		defer r.mu.RUnlock()
 		for c := range r.conns {
 			c.enqueue(frame)
 		}
+		r.mu.RUnlock()
+		go h.recheck(r, nil) // it may be for members alone now
 	}
 }
 

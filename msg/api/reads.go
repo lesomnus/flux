@@ -63,7 +63,7 @@ func (s *Server) getCounts(r *http.Request, q *request) (any, error) {
 			return nil, err
 		}
 	}
-	rooms, err := s.Store.Counts(r.Context(), q.key.Tenant, q.key.Board, names)
+	rooms, err := s.Store.Counts(r.Context(), q.key.Tenant, q.key.Board, store.ReaderOf(q.board, q.sess), names)
 	return map[string]any{"rooms": rooms}, err
 }
 
@@ -80,6 +80,7 @@ type listedRoom struct {
 	CanReact     bool             `json:"can_react"`
 	ReadSeq      *int64           `json:"read_seq"`
 	Unread       *int64           `json:"unread"`
+	roomFacts
 }
 
 func (s *Server) getRooms(r *http.Request, q *request) (any, error) {
@@ -110,10 +111,16 @@ func (s *Server) listRooms(r *http.Request, q *request, which store.Which, order
 	if err != nil {
 		return nil, err
 	}
-	rq := store.ReaderRoomsQuery{Which: which, Order: order, Cursor: r.URL.Query().Get("cursor"), Limit: limit}
-	if p := q.participant(); p != nil {
-		rq.Reader = p.ID
-	} else if which != store.RoomsAll {
+	rq := store.ReaderRoomsQuery{Which: which, Order: order, Cursor: r.URL.Query().Get("cursor"), Limit: limit, Reader: store.ReaderOf(q.board, q.sess)}
+	switch v := r.URL.Query().Get("direct"); v {
+	case "":
+	case "0", "1":
+		direct := v == "1"
+		rq.Direct = &direct
+	default:
+		return nil, refuse("invalid", "direct is 1 or 0")
+	}
+	if p := q.participant(); p == nil && which != store.RoomsAll {
 		// With no session either: a public board has no rooms of nobody's.
 		if q.sess == nil {
 			return nil, refuse("unauthenticated", "a session is needed")
@@ -124,11 +131,18 @@ func (s *Server) listRooms(r *http.Request, q *request, which store.Which, order
 	if err != nil {
 		return nil, err
 	}
+	people, err := s.peopleOf(r.Context(), q, rooms)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]listedRoom, len(rooms))
 	for i := range rooms {
 		room := &rooms[i]
 		in := *q
 		in.key.Room = room.Name
+		if in.member, err = s.memberIn(r.Context(), q, room.Name, &room.Room); err != nil {
+			return nil, err
+		}
 		mayWrite, mayReact, err := s.rights(r.Context(), &in, &room.Room) // from memory after the first
 		if err != nil {
 			return nil, err
@@ -138,6 +152,7 @@ func (s *Server) listRooms(r *http.Request, q *request, which store.Which, order
 			Room: room.Name, Messages: room.Messages, HeadSeq: room.HeadSeq, LastActivity: room.LastActivity(),
 			Write: write, React: react, Closed: room.Closed, CanWrite: mayWrite, CanReact: mayReact,
 			ReadSeq: room.Read, Unread: room.Unread(),
+			roomFacts: factsOf(q.board, &in, &room.Room, people[room.ID]),
 		}
 	}
 	return page("rooms", out, next, nil)
@@ -152,10 +167,10 @@ func (s *Server) getMentions(r *http.Request, q *request) (any, error) {
 	if p == nil {
 		return nil, refuse("forbidden", "the session has no participant")
 	}
-	found, next, err := s.Store.Mentions(r.Context(), q.key.Tenant, q.key.Board, p.ID, r.URL.Query().Get("cursor"), limit)
+	found, next, err := s.Store.Mentions(r.Context(), q.key.Tenant, q.key.Board, store.ReaderOf(q.board, q.sess), r.URL.Query().Get("cursor"), limit)
 	for _, m := range found {
 		m.Event.Conceal(p.ID)
-		s.link(q.board, m.Event)
+		s.link(r.Context(), q.board, m.Room, m.Event)
 	}
 	return page("mentions", found, next, err)
 }

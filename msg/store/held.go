@@ -224,7 +224,10 @@ type HeldQuery struct {
 	Room        string
 	Participant string
 	// Cause is [CauseShadow] for what does not wait, or empty for what does.
-	Cause  string
+	Cause string
+	// Reader is the staff that asks. Shadows are of rooms that it reads: they wait for nobody,
+	// so there is no reason to show those of a conversation.
+	Reader Reader
 	Cursor string
 	Limit  int
 }
@@ -237,6 +240,9 @@ func (s *Store) Held(ctx context.Context, tenant string, hq HeldQuery) ([]HeldIt
 		sql += ` AND h.cause <> 'shadow'`
 	} else {
 		sql += ` AND h.type <> 'm.vote'` // staff are not told who votes for what
+	}
+	if hq.Cause == CauseShadow {
+		sql += ` AND ` + q.visible(hq.Reader, "r", "")
 	}
 	for column, v := range map[string]string{"h.board": hq.Board, "r.key": hq.Room, "h.sender_id": hq.Participant, "h.cause": hq.Cause} {
 		if v != "" {
@@ -262,10 +268,12 @@ func (s *Store) Held(ctx context.Context, tenant string, hq HeldQuery) ([]HeldIt
 	return out, next, nil
 }
 
-// HeldItem finds one that waits.
-func (s *Store) HeldItem(ctx context.Context, tenant string, id int64) (HeldItem, error) {
+// HeldItem finds one of those that [Store.Held] lists for the staff.
+func (s *Store) HeldItem(ctx context.Context, tenant string, id int64, who Reader) (HeldItem, error) {
+	q := &query{args: []any{tenant, id}}
 	rows, err := s.pool.Query(ctx, `SELECT `+heldColumns+fromHeld+`
-		WHERE h.tenant = $1 AND h.id = $2 AND h.rejected_at IS NULL AND (h.cause, h.type) <> ('shadow', 'm.vote')`, tenant, id)
+		WHERE h.tenant = $1 AND h.id = $2 AND h.rejected_at IS NULL
+			AND (h.cause <> 'shadow' OR h.type <> 'm.vote' AND `+q.visible(who, "r", "")+`)`, q.args...)
 	if err != nil {
 		return HeldItem{}, err
 	}

@@ -45,6 +45,9 @@ type File struct {
 type StoredFile struct {
 	File
 	Sender string
+	Room   string
+	// Seq is of the event that carries it, or 0.
+	Seq int64
 	// Event carries it, and is nil when none does.
 	Event *string
 	// Hidden says that only the sender and staff may have it, as the message waits for
@@ -52,11 +55,12 @@ type StoredFile struct {
 	Hidden bool
 }
 
-const fileColumns = `f.id::text, f.name, f.size, f.type, f.width, f.height, f.sender_id, f.event_id::text, coalesce(e.held, true)`
+const fileColumns = `f.id::text, f.name, f.size, f.type, f.width, f.height, f.sender_id, f.event_id::text, coalesce(e.held, true),
+	f.room, coalesce(e.seq, 0)`
 
 func scanFile(row pgx.CollectableRow) (*StoredFile, error) {
 	var f StoredFile
-	err := row.Scan(&f.ID, &f.Name, &f.Size, &f.Type, &f.Width, &f.Height, &f.Sender, &f.Event, &f.Hidden)
+	err := row.Scan(&f.ID, &f.Name, &f.Size, &f.Type, &f.Width, &f.Height, &f.Sender, &f.Event, &f.Hidden, &f.Room, &f.Seq)
 	return &f, err
 }
 

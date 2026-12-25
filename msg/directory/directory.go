@@ -97,12 +97,16 @@ type Board struct {
 	Write      Access
 	React      Access
 	// Origins are the web origins that may use the board; empty means any.
-	Origins       []string
-	Retention     Retention
-	Limits        Limits
-	Features      Features
-	Moderation    Moderation
-	Files         Files
+	Origins    []string
+	Retention  Retention
+	Limits     Limits
+	Features   Features
+	Moderation Moderation
+	Files      Files
+	// Access is that of rooms that do not say.
+	Access        RoomAccess
+	MemberRooms   MemberRooms
+	Direct        Direct
 	Notifications Notifications
 	Guard         Guard
 	Content       Content
@@ -259,6 +263,9 @@ func (b *Board) Normalize() error {
 	}
 	if err := b.Guard.Normalize(); err != nil {
 		return fmt.Errorf("board %q: guard: %w", b.ID, err)
+	}
+	if err := b.normalizePrivate(); err != nil {
+		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
 	if err := b.Content.normalize(); err != nil {
 		return fmt.Errorf("board %q: %w", b.ID, err)

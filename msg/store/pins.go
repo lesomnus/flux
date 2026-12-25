@@ -60,13 +60,13 @@ func (s *Store) preparePin(ctx context.Context, k RoomKey, d Draft) (effect, err
 }
 
 // Pinned reads the pinned messages of a room as [Store.Room] found it, the last
-// pinned first. Those that were hidden since are left out until they are back.
-func (s *Store) Pinned(ctx context.Context, r *Room) ([]*Event, error) {
+// pinned first, but for those before the floor of its reader. Those that were hidden since are left out until they are back.
+func (s *Store) Pinned(ctx context.Context, r *Room, floor int64) ([]*Event, error) {
 	if len(r.Pins) == 0 {
 		return []*Event{}, nil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+eventColumns+` FROM events
-		WHERE room_id = $1 AND id = ANY($2::uuid[]) AND NOT redacted AND NOT held`, r.ID, r.Pins)
+		WHERE room_id = $1 AND id = ANY($2::uuid[]) AND NOT redacted AND NOT held AND seq >= $3`, r.ID, r.Pins, floor)
 	if err != nil {
 		return nil, err
 	}

@@ -30,6 +30,13 @@ type Room struct {
 	Moderation directory.ModerationMode
 	// SlowMode overrides the board's when it is not nil, in seconds.
 	SlowMode *int
+	// Access is that of the board when it is empty.
+	Access directory.RoomAccess
+	// Direct is for how many people a conversation was opened, 0 for a room that is none.
+	Direct int
+	// SinceJoin has members read from where they joined.
+	SinceJoin bool
+	Title     string
 	// Closed rooms take nothing but redactions.
 	Closed  bool
 	Created time.Time
@@ -66,7 +73,7 @@ func (r *Room) Exists() bool { return r.ID != 0 }
 
 const (
 	roomColumns = `id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), coalesce(moderation, ''), closed, created_at,
-		messages, pins::text[], updated_at, slow_mode`
+		messages, pins::text[], updated_at, coalesce(access, ''), direct, since_join, title, slow_mode`
 	selectRoom = `SELECT ` + roomColumns + ` FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`
 	// roomID resolves the room of a query whose first three arguments are its key.
 	roomID = `(SELECT id FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3)`
@@ -75,7 +82,7 @@ const (
 // fields are where the roomColumns go.
 func (r *Room) fields() []any {
 	return []any{&r.ID, &r.HeadSeq, &r.FloorSeq, &r.Write, &r.React, &r.Moderation, &r.Closed, &r.Created,
-		&r.Messages, &r.Pins, &r.Updated, &r.SlowMode}
+		&r.Messages, &r.Pins, &r.Updated, &r.Access, &r.Direct, &r.SinceJoin, &r.Title, &r.SlowMode}
 }
 
 // LastActivity is nil when nothing was ever written.

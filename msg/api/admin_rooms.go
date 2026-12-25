@@ -14,6 +14,7 @@ type effective struct {
 	React      directory.Access         `json:"react"`
 	Moderation directory.ModerationMode `json:"moderation"`
 	SlowMode   int                      `json:"slow_mode"`
+	Access     directory.RoomAccess     `json:"access"`
 }
 
 // roomView is a room with the policy that its overrides make of the board's.
@@ -33,8 +34,12 @@ func viewRoom(b *directory.Board, g *directory.Guard, r store.RoomInfo) roomView
 	if r.Moderation != nil {
 		room.Moderation = *r.Moderation
 	}
+	access := b.Access
+	if r.Access != nil {
+		access = *r.Access
+	}
 	write, react := policy(b, &room)
-	return roomView{r, effective{write, react, moderationOf(b, &room), slowOf(g, &room)}}
+	return roomView{r, effective{write, react, moderationOf(b, &room), slowOf(g, &room), access}}
 }
 
 func (s *Server) adminRooms(ctx context.Context, c *staffCall) (any, error) {
@@ -74,11 +79,14 @@ func (s *Server) adminRoom(ctx context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	pins, err := s.Store.Pinned(ctx, &room)
+	if hidesDirect(c.board, &room) {
+		room.Pins = nil
+	}
+	pins, err := s.Store.Pinned(ctx, &room, 0)
 	if err != nil {
 		return nil, err
 	}
-	s.link(c.board, pins...)
+	s.link(ctx, c.board, k.Room, pins...)
 	g, err := s.guardOf(ctx, c.board)
 	if err != nil {
 		return nil, err
@@ -100,6 +108,9 @@ func (s *Server) adminSetRoom(ctx context.Context, c *staffCall) (any, error) {
 		Closed     *bool                              `json:"closed"`
 		Moderation optional[directory.ModerationMode] `json:"moderation"`
 		SlowMode   optional[int]                      `json:"slow_mode"`
+		Access     optional[directory.RoomAccess]     `json:"access"`
+		History    *string                            `json:"history"`
+		Title      *string                            `json:"title"`
 	}
 	if err := c.decode(&body); err != nil {
 		return nil, err
@@ -142,8 +153,33 @@ func (s *Server) adminSetRoom(ctx context.Context, c *staffCall) (any, error) {
 		}
 		p.SlowMode = f.v
 	}
+	if body.Access.set || body.History != nil {
+		if !c.caller.Has(admin.RoleAdmin) {
+			return nil, refuse("forbidden", "changing who reads the room takes the role admin")
+		}
+	}
+	if f := body.Access; f.set {
+		if f.v == nil {
+			f.v = new(directory.RoomAccess)
+		} else if !f.v.Valid() {
+			return nil, refuse("invalid", "access is open, members or null")
+		}
+		p.Access = f.v
+	}
+	if body.History != nil {
+		since, err := sinceJoin(*body.History)
+		if err != nil {
+			return nil, err
+		}
+		p.SinceJoin = &since
+	}
+	if p.Title = body.Title; p.Title != nil {
+		if err := checkTitle(*p.Title); err != nil {
+			return nil, err
+		}
+	}
 	if p == (store.RoomPatch{}) {
-		return nil, refuse("invalid", "nothing to change: give write, react, moderation, slow_mode or closed")
+		return nil, refuse("invalid", "nothing to change: give write, react, moderation, slow_mode, access, history, title or closed")
 	}
 	g, err := s.guardOf(ctx, c.board)
 	if err != nil {
@@ -159,7 +195,7 @@ func (s *Server) adminSetRoom(ctx context.Context, c *staffCall) (any, error) {
 		Write: view.Effective.Write, React: view.Effective.React, Closed: r.Closed, Slow: view.Effective.SlowMode,
 	})
 	if p.Closed != nil && *p.Closed {
-		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.RoomClosed, map[string]any{"room": view})
+		s.notice(ctx, k, webhook.RoomClosed, map[string]any{"room": view})
 	}
 	return view, nil
 }
@@ -169,6 +205,7 @@ func (s *Server) adminDeleteRoom(ctx context.Context, c *staffCall) (any, error)
 	if err != nil {
 		return nil, err
 	}
+	private, direct := s.kindOf(ctx, k)
 	if err := s.Store.DeleteRoom(ctx, k, c.caller.String()); err != nil {
 		return nil, err
 	}
@@ -179,16 +216,24 @@ func (s *Server) adminDeleteRoom(ctx context.Context, c *staffCall) (any, error)
 	s.hub.tellRoom(ctx, k, roomFrame{
 		Op: "room", Board: k.Board, Room: k.Room, Write: c.board.Write, React: c.board.React, Slow: g.SlowMode, Deleted: true,
 	})
-	s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.RoomDeleted, map[string]any{})
+	s.noticeOf(ctx, k, webhook.RoomDeleted, map[string]any{}, private, direct)
 	return nil, nil
 }
 
-func (s *Server) adminEvents(_ context.Context, c *staffCall) (any, error) {
+func (s *Server) adminEvents(ctx context.Context, c *staffCall) (any, error) {
 	k, err := c.room()
 	if err != nil {
 		return nil, err
 	}
-	return s.list(c.Request, &request{board: c.board, key: k, staff: true})
+	q := &request{board: c.board, key: k, staff: true}
+	room, err := s.Store.RoomPolicy(ctx, k)
+	if err != nil {
+		return nil, err
+	}
+	if room.Direct > 0 {
+		return s.adminDirectEvents(ctx, c, q)
+	}
+	return s.list(c.Request, q)
 }
 
 // eventAndReason reads a call about one event.

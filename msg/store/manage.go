@@ -32,8 +32,15 @@ type RoomInfo struct {
 	// Moderation is an override as well.
 	Moderation *directory.ModerationMode `json:"moderation"`
 	// SlowMode is one, too.
-	SlowMode  *int      `json:"slow_mode"`
-	Closed    bool      `json:"closed"`
+	SlowMode *int `json:"slow_mode"`
+	Closed   bool `json:"closed"`
+	// Access is an override, too.
+	Access *directory.RoomAccess `json:"access"`
+	// History is since_join when members read from where they joined, or else all.
+	History string `json:"history"`
+	// Direct is for how many people a conversation was opened, null for a room.
+	Direct    *int      `json:"direct"`
+	Title     string    `json:"title"`
 	CreatedAt time.Time `json:"created_at"`
 	// LastActivity is null when nothing was ever written.
 	LastActivity *time.Time `json:"last_activity"`
@@ -43,12 +50,14 @@ type RoomInfo struct {
 }
 
 const roomInfoColumns = `id, board, key, head_seq, floor_seq, greatest(head_seq - floor_seq + 1, 0), messages, bytes,
-	write_policy, react_policy, moderation, closed, created_at, updated_at, slow_mode`
+	write_policy, react_policy, moderation, closed, created_at, updated_at, access,
+	CASE WHEN since_join THEN '` + HistorySinceJoin + `' ELSE '` + HistoryAll + `' END, nullif(direct, 0), title, slow_mode`
 
 func scanRoomInfo(row pgx.CollectableRow) (RoomInfo, error) {
 	var r RoomInfo
 	err := row.Scan(&r.id, &r.Board, &r.Room, &r.HeadSeq, &r.FloorSeq, &r.Events, &r.Messages, &r.Bytes,
-		&r.Write, &r.React, &r.Moderation, &r.Closed, &r.CreatedAt, &r.updated, &r.SlowMode)
+		&r.Write, &r.React, &r.Moderation, &r.Closed, &r.CreatedAt, &r.updated,
+		&r.Access, &r.History, &r.Direct, &r.Title, &r.SlowMode)
 	r.CreatedAt, r.updated = r.CreatedAt.UTC(), r.updated.UTC()
 	if r.HeadSeq > 0 {
 		r.LastActivity = &r.updated
@@ -144,7 +153,10 @@ type RoomPatch struct {
 	Closed     *bool
 	Moderation *directory.ModerationMode
 	// SlowMode is in seconds, and goes back to the board's when it is negative.
-	SlowMode *int
+	SlowMode  *int
+	Access    *directory.RoomAccess
+	SinceJoin *bool
+	Title     *string
 }
 
 // SetRoom changes a room, and creates it when nobody wrote to it yet, so that it
@@ -153,22 +165,30 @@ func (s *Store) SetRoom(ctx context.Context, k RoomKey, p RoomPatch, actor strin
 	var out RoomInfo
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			INSERT INTO rooms AS r (tenant, board, key, write_policy, react_policy, closed, moderation, slow_mode)
+			INSERT INTO rooms AS r (tenant, board, key, write_policy, react_policy, closed, moderation, access, since_join, title, slow_mode)
 			VALUES ($1, $2, $3, nullif($4::text, ''), nullif($5::text, ''), coalesce($6::boolean, false), nullif($7::text, ''),
-				CASE WHEN $8::integer >= 0 THEN $8::integer END)
+				nullif($8::text, ''), coalesce($9::boolean, false), coalesce($10::text, ''),
+				CASE WHEN $11::integer >= 0 THEN $11::integer END)
 			ON CONFLICT (tenant, board, key) DO UPDATE SET
 				write_policy = CASE WHEN $4::text IS NULL THEN r.write_policy ELSE excluded.write_policy END,
 				react_policy = CASE WHEN $5::text IS NULL THEN r.react_policy ELSE excluded.react_policy END,
 				closed = coalesce($6::boolean, r.closed),
 				moderation = CASE WHEN $7::text IS NULL THEN r.moderation ELSE excluded.moderation END,
-				slow_mode = CASE WHEN $8::integer IS NULL THEN r.slow_mode ELSE excluded.slow_mode END,
+				access = CASE WHEN $8::text IS NULL THEN r.access ELSE excluded.access END,
+				since_join = coalesce($9::boolean, r.since_join),
+				title = coalesce($10::text, r.title),
+				slow_mode = CASE WHEN $11::integer IS NULL THEN r.slow_mode ELSE excluded.slow_mode END,
 				shadow = false
+			WHERE r.direct = 0 OR $8::text IS NULL AND $9::boolean IS NULL
 			RETURNING `+roomInfoColumns,
-			k.Tenant, k.Board, k.Room, (*string)(p.Write), (*string)(p.React), p.Closed, (*string)(p.Moderation), p.SlowMode)
+			k.Tenant, k.Board, k.Room, (*string)(p.Write), (*string)(p.React), p.Closed, (*string)(p.Moderation),
+			(*string)(p.Access), p.SinceJoin, p.Title, p.SlowMode)
 		if err != nil {
 			return err
 		}
-		if out, err = pgx.CollectExactlyOneRow(rows, scanRoomInfo); err != nil {
+		if out, err = pgx.CollectExactlyOneRow(rows, scanRoomInfo); errors.Is(err, pgx.ErrNoRows) {
+			return refuse("invalid", "who reads a conversation does not change")
+		} else if err != nil {
 			return err
 		}
 		detail := map[string]any{}
@@ -183,6 +203,15 @@ func (s *Store) SetRoom(ctx context.Context, k RoomKey, p RoomPatch, actor strin
 		}
 		if p.SlowMode != nil {
 			detail["slow_mode"] = out.SlowMode
+		}
+		if p.Access != nil {
+			detail["access"] = out.Access
+		}
+		if p.SinceJoin != nil {
+			detail["history"] = out.History
+		}
+		if p.Title != nil {
+			detail["title"] = out.Title
 		}
 		if p.Closed != nil {
 			detail["closed"] = out.Closed
@@ -353,12 +382,13 @@ type PlacedEvent struct {
 	room int64
 }
 
-// EventsBy lists what a participant wrote, reactions aside, the latest first.
-func (s *Store) EventsBy(ctx context.Context, tenant, participant, cursor string, limit int) ([]PlacedEvent, string, error) {
+// EventsBy lists what a participant wrote and the reader gets to see, reactions aside, the
+// latest first.
+func (s *Store) EventsBy(ctx context.Context, tenant, participant string, who Reader, cursor string, limit int) ([]PlacedEvent, string, error) {
 	q := &query{args: []any{tenant, participant}}
 	// Votes are left out as well, and that one was taken back, or the staff would know who
 	// voted where nobody is to.
-	where := `e.sender_id = $2 AND e.type <> 'm.reaction' AND e.extra -> 'vote' IS NULL AND r.tenant = $1`
+	where := `e.sender_id = $2 AND e.type <> 'm.reaction' AND e.extra -> 'vote' IS NULL AND r.tenant = $1 AND ` + q.visible(who, "r", "e.seq")
 	if cursor != "" {
 		var (
 			at        time.Time

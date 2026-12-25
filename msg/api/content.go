@@ -211,7 +211,7 @@ func (s *Server) poll(r *http.Request, q *request) (*store.Event, error) {
 		return nil, err
 	}
 	store.Overlay([]*store.Event{e}, mine, false, false, func(*store.Event) bool { return false })
-	if e.Conceal(reader); e.Poll == nil {
+	if e.Conceal(reader); e.Poll == nil || e.Seq < q.member.Floor {
 		return nil, refuse("not_found", "no such poll in the room")
 	}
 	return e, nil
@@ -443,6 +443,12 @@ func (s *Server) adminPost(ctx context.Context, c *staffCall) (any, error) {
 			d.Extra = &store.Extra{}
 		}
 		d.Extra.Avatar = body.As.Avatar
+	}
+	if strings.HasPrefix(k.Room, ownNames) {
+		// None of these comes to be by writing to it: it would be open.
+		if _, err := s.Store.RoomInfo(ctx, k); err != nil {
+			return nil, err
+		}
 	}
 	d.Staff = &store.StaffAction{Actor: c.caller.String(), Action: "post", Board: k.Board, Room: k.Room, Event: d.ID}
 	e, dup, err := s.Store.Append(ctx, k, from, d)

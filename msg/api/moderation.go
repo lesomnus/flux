@@ -168,7 +168,7 @@ func (s *Server) hold(ctx context.Context, k store.RoomKey, from *session.Partic
 func (s *Server) tellHeld(ctx context.Context, k store.RoomKey, e *store.Event, cause string) {
 	s.metrics.held.Inc(cause)
 	s.linkFiles(k.Board, false, e)
-	s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MessageHeld, map[string]any{"event": e, "cause": cause})
+	s.notice(ctx, k, webhook.MessageHeld, map[string]any{"event": e, "cause": cause})
 }
 
 // withdraw is for a redaction of what is not in the log: the sender may take back
@@ -191,7 +191,7 @@ func (s *Server) withdraw(ctx context.Context, q *request, d store.Draft, notFou
 
 // show makes events what the caller gets: it hides what only staff and the sender may
 // read, and links to the files that are left.
-func (s *Server) show(q *request, es []*store.Event) {
+func (s *Server) show(ctx context.Context, q *request, es []*store.Event) {
 	viewer := ""
 	if p := q.participant(); p != nil {
 		viewer = p.ID
@@ -204,7 +204,7 @@ func (s *Server) show(q *request, es []*store.Event) {
 			e.Conceal(viewer)
 		}
 	}
-	s.link(q.board, es...)
+	s.link(ctx, q.board, q.key.Room, es...)
 }
 
 func (s *Server) listHeld(w http.ResponseWriter, r *http.Request) {
@@ -217,7 +217,7 @@ func (s *Server) listHeld(w http.ResponseWriter, r *http.Request) {
 			return nil, refuse("forbidden", "the session has no participant")
 		}
 		es, err := s.Store.HeldBy(r.Context(), q.key, q.participant().ID)
-		s.link(q.board, es...)
+		s.link(r.Context(), q.board, q.key.Room, es...)
 		return es, err
 	}()
 	if err != nil {
@@ -289,9 +289,9 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.metrics.reports.Inc()
-	s.link(q.board, got.Event)
+	s.link(ctx, q.board, q.key.Room, got.Event)
 	if got.First {
-		s.Webhooks.Notify(ctx, q.key.Tenant, q.key.Board, q.key.Room, webhook.ReportOpened, map[string]any{
+		s.notice(ctx, q.key, webhook.ReportOpened, map[string]any{
 			"event": got.Event, "participant": p.ID, "reason": body.Reason,
 		})
 	}
