@@ -340,7 +340,7 @@ export const ko: Messages = {
 		snippet: '알림에 메시지 내용 표시',
 		snippetHint: '보낸 사람의 이름과 메시지의 첫 200자를 표시합니다. 잠금 화면에도 보일 수 있습니다.',
 		window: '메시지를 모으는 시간',
-		windowUnit: '모으는 시간 단위',
+		windowUnit: '시간 단위',
 		windowHint: '첫 메시지가 온 뒤 이 시간 동안 온 메시지를 한 번에 알립니다. 기본값은 1분이며 최대 1시간입니다.',
 		badWindow: '최대 1시간까지 정수로 입력해 주세요',
 		pause: '같은 방의 다음 알림까지 간격',

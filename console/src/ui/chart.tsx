@@ -102,8 +102,9 @@ function useDays(days: string[], highest: number, format: (n: number) => string)
 				{days.map(
 					(day, i) =>
 						i % every === 0 &&
+						// Where days are narrow each label starts at its day, so that all are as far apart.
 						i <= days.length - every / 2 && (
-							<text key={day} x={left + i * slot + slot / 2} y={H - 4} textAnchor={i === 0 ? 'start' : 'middle'}>
+							<text key={day} x={left + i * slot + slot / 2} y={H - 4} textAnchor={slot < 30 ? 'start' : 'middle'}>
 								{dayName(day)}
 							</text>
 						),
