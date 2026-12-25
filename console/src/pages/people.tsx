@@ -10,7 +10,9 @@ import { navigate, useSearch } from '../router.tsx';
 import { useStaff } from '../staff.ts';
 import { Badge, Button, Card, Empty, Facts, Id, Link, More, Note, Problem, Read, SelectField, Table, TextField, Time, Title } from '../ui/index.tsx';
 import { BanDialog, GrantDialog, LiftDialog, RevokeDialog } from './moderate.tsx';
-import { EraseDialog, ExportCard } from './data.tsx';
+import { EraseDialog, ExportCard, RemoveAllDialog } from './data.tsx';
+import { hasTalks, TalkDialog } from './members.tsx';
+import { slowText } from './guard.tsx';
 import { EventRow, roomPath } from './rooms.tsx';
 
 function Where({ board, room }: { board: string | null; room: string | null }) {
@@ -119,10 +121,11 @@ export function Participants() {
 export function ParticipantPage({ participant }: { participant: string }) {
 	const admin = useAdmin();
 	const { can } = useApp();
-	const { id, base, boardName } = useArea();
+	const { id, base, boards, boardName } = useArea();
+	const talks = (boards.data?.items ?? []).some(hasTalks);
 	const one = useLoad(`participant ${id} ${participant}`, () => admin.tenant(id).participant(participant));
 	const events = usePages(`events of ${id} ${participant}`, (cursor) => admin.tenant(id).participantEvents(participant, { cursor }).page());
-	const [open, setOpen] = useState<{ what: 'ban' | 'grant' | 'erase' } | { what: 'lift'; ban: Ban } | { what: 'revoke'; grant: Grant }>();
+	const [open, setOpen] = useState<{ what: 'ban' | 'grant' | 'erase' | 'remove' | 'talk' } | { what: 'lift'; ban: Ban } | { what: 'revoke'; grant: Grant }>();
 	const close = () => setOpen(undefined);
 	const { participant: found, bans = [], grants = [] } = one.data ?? {};
 	const user = participant.startsWith('user:') ? participant.slice(5) : undefined;
@@ -139,11 +142,12 @@ export function ParticipantPage({ participant }: { participant: string }) {
 				above={<Link to={`${base}/participants`}>{t.people.title}</Link>}
 				badges={one.data?.bans.map((b) => (
 					<Badge key={b.id} tone="bad">
-						{b.kind === 'ban' ? t.people.banned : t.people.muted}
+						{t.people.is[b.kind]}
 					</Badge>
 				))}
 				actions={
 					<>
+						{can.administer && talks && <Button onClick={() => setOpen({ what: 'talk' })}>{t.talk.ask}</Button>}
 						{can.administer && <Button onClick={() => setOpen({ what: 'grant' })}>{t.people.giveRole}</Button>}
 						<Button onClick={() => setOpen({ what: 'ban' })}>
 							{t.people.banOrMute}
@@ -172,6 +176,11 @@ export function ParticipantPage({ participant }: { participant: string }) {
 							<Card title={t.people.bans} flush>
 								<BanTable bans={bans} onLift={(ban) => setOpen({ what: 'lift', ban })} anonymous />
 							</Card>
+						)}
+						{pid && bans.some((b) => b.kind === 'shadow') && (
+							<Note>
+								{t.people.shadowed} <Link to={`${base}/held?${new URLSearchParams({ cause: 'shadow', participant: pid })}`}>{t.people.seeShadowed}</Link>
+							</Note>
 						)}
 						{grants.length > 0 && (
 							<Card title={t.people.roles} flush>
@@ -203,6 +212,12 @@ export function ParticipantPage({ participant }: { participant: string }) {
 			<p>
 				<Link to={`${base}/search?${new URLSearchParams(user === undefined ? { participant } : { user })}`}>{t.people.searchWrote}</Link>
 			</p>
+			<Card title={t.removeAll.title}>
+				<p>{t.removeAll.hint}</p>
+				<div>
+					<Button onClick={() => setOpen({ what: 'remove' })}>{t.removeAll.ask}</Button>
+				</div>
+			</Card>
 			{can.administer && (
 				<div className="pair">
 					<ExportCard title={t.data.person} hint={t.data.personHint} name={`flux-${pid ?? 'participant'}`} act={(signal) => admin.tenant(id).exportBytes({ participant, signal })} />
@@ -215,6 +230,8 @@ export function ParticipantPage({ participant }: { participant: string }) {
 				</div>
 			)}
 			{open?.what === 'erase' && <EraseDialog participant={participant} name={name ?? user ?? participant} banned={bans.some((b) => b.kind === 'ban')} onClose={close} onDone={again} />}
+			{open?.what === 'remove' && <RemoveAllDialog participant={participant} name={name ?? user ?? participant} onClose={close} onDone={again} />}
+			{open?.what === 'talk' && <TalkDialog people={[participant]} onClose={close} />}
 			{open?.what === 'ban' && <BanDialog of={participant} name={name} onClose={close} onDone={one.reload} />}
 			{open?.what === 'grant' && <GrantDialog of={participant} name={name} onClose={close} onDone={one.reload} />}
 			{open?.what === 'lift' && <LiftDialog ban={open.ban} onClose={close} onDone={one.reload} />}
@@ -235,7 +252,7 @@ function BanTable({ bans, onLift, anonymous }: { bans: readonly Ban[]; onLift: (
 						</td>
 					)}
 					<td>
-						<Badge tone={b.kind === 'ban' ? 'bad' : 'warn'}>{b.kind === 'ban' ? t.people.ban : t.people.mute}</Badge>
+						<Badge tone={b.kind === 'mute' ? 'warn' : 'bad'}>{t.moderate[b.kind]}</Badge>
 					</td>
 					<td className="name">
 						<Where board={b.board} room={b.room} />
@@ -286,6 +303,7 @@ export function Bans() {
 							<option value="">{t.people.both}</option>
 							<option value="ban">{t.people.onlyBans}</option>
 							<option value="mute">{t.people.onlyMutes}</option>
+							<option value="shadow">{t.people.onlyShadows}</option>
 						</SelectField>
 					</div>
 				}
@@ -375,23 +393,27 @@ export function Roles() {
 }
 
 /** What a line of the log says besides who and where, in the words of the settings. */
-function detail(v: object | null): string {
+function detail(v: object | null, action = ''): string {
+	// What a guard goes back to is not the board's but the configuration's.
+	const unset = action === 'set_guard' ? t.guard.byDefault : t.who.asBoard;
 	const value = (k: string, x: unknown): string => {
 		if (typeof x === 'boolean') return x ? t.log.yes : t.log.no;
-		if (typeof x === 'number') return count(x);
-		if (k.endsWith('At')) return when(new Date(String(x)));
+		if (k !== 'slowMode' && typeof x === 'number') return count(x);
+		if (k.endsWith('At') || k === 'since') return when(new Date(String(x)));
 		if ((k === 'write' || k === 'react') && (x === 'anyone' || x === 'users' || x === 'writers')) return t.who[x];
 		if (k === 'access') return x === 'members' ? t.members.only : t.members.open;
 		if (k === 'history') return x === 'since_join' ? t.members.historyJoined : t.members.historyAll;
 		if (k === 'role' && (x === 'member' || x === 'owner')) return t.members[x];
 		if (k === 'moderation') return t.modes[x as Moderation] ?? String(x);
+		if (k === 'onFailure') return x === 'hold' ? t.guard.hold : t.guard.publishUnchecked;
+		if (k === 'slowMode') return slowText(Number(x));
 		if (k === 'action') return t.blocklist.actions[x as FilterAction] ?? String(x);
 		if (Array.isArray(x)) return x.join(', ');
-		return typeof x === 'object' ? JSON.stringify(x) : String(x);
+		return typeof x === 'object' && x ? `(${detail(x, k)})` : String(x);
 	};
 	return Object.entries(v ?? {})
-		.filter(([k, x]) => x !== '' && (x !== null || ['write', 'react', 'moderation', 'access'].includes(k)))
-		.map(([k, x]) => `${t.log.fields[k] ?? k.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)}: ${x === null ? t.who.asBoard : value(k, x)}`)
+		.filter(([k, x]) => x !== '' && (x !== null || (action === 'set_guard' || ['write', 'react', 'moderation', 'access', 'slowMode'].includes(k))))
+		.map(([k, x]) => `${t.log.fields[k] ?? k.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)}: ${x === null ? unset : value(k, x)}`)
 		.join(', ');
 }
 
@@ -418,7 +440,7 @@ export function StaffLog() {
 								<td className="num">{t.log.actions[l.action] ?? l.action}</td>
 								<td className="name">{l.board ? <Where board={l.board} room={l.room} /> : <span className="faint">{t.people.allBoards}</span>}</td>
 								<td className="num">{l.participant ? <Link to={`${base}/participants/${l.participant}`}>{l.participant.slice(0, 12)}…</Link> : l.event ? <code title={l.event}>{l.event.slice(0, 13)}…</code> : ''}</td>
-								<td className="name">{detail(l.detail)}</td>
+								<td className="name">{detail(l.detail, l.action)}</td>
 							</tr>
 						))}
 					</Table>

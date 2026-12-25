@@ -21,6 +21,7 @@ export function useStaff(): (by: string, name?: string | null) => string {
 	});
 	const names = new Map([[uuid(me.holder), me.holderName || me.holderAlias], ...(people.data ?? []).map((h): [string, string] => [uuid(h.id), h.name || h.alias])]);
 	return (by, then) => {
+		if (by === 'flux') return by; // the server itself, of a check that does not answer
 		const [kind, who = ''] = by.split(/\/(.*)/s);
 		// The log has what they were called when they did it.
 		const name = then ?? names.get(who);

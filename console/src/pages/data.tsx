@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { keep, save } from '../api/export.ts';
+import { Failure } from '../api/failure.ts';
+import { uuid } from '../api/ids.ts';
 import { useAdmin, useArea } from '../context.tsx';
 import { count, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction } from '../load.ts';
-import { Button, Card, Confirm, Link, Note, Problem, say, Title } from '../ui/index.tsx';
+import { Button, Card, Choices, Confirm, Link, Note, Problem, say, SelectField, TextField, Title } from '../ui/index.tsx';
+import { badEnd, endOf, HowLong, noEnd } from './moderate.tsx';
 
 export function ExportCard({ title, hint, name, act }: { title: string; hint: string; name: string; act: (signal: AbortSignal) => AsyncIterable<Uint8Array<ArrayBuffer>> }) {
 	const [got, setGot] = useState<number>();
@@ -105,6 +108,97 @@ export function EraseDialog({ participant, name, banned, onClose, onDone }: { pa
 			{events !== undefined && (
 				<p role="status">
 					<strong>{t.data.erasing(count(events))}</strong> {t.data.stop}
+				</p>
+			)}
+		</Confirm>
+	);
+}
+
+const spans = ['', '3600', '86400', '604800'] as const;
+
+/** What one participant sent, gone; they themselves stay, and may be banned with it. */
+export function RemoveAllDialog({ participant, name, onClose, onDone }: { participant: string; name: string; onClose: () => void; onDone: () => void }) {
+	const admin = useAdmin();
+	const { id, boards } = useArea();
+	const [board, setBoard] = useState('');
+	const [span, setSpan] = useState<(typeof spans)[number]>('');
+	const [also, setAlso] = useState<'' | 'ban' | 'mute'>('');
+	const [ending, setEnding] = useState(noEnd);
+	const [reason, setReason] = useState('');
+	const [events, setEvents] = useState<number>();
+	const banned = useRef(false);
+	const since = useRef<Date>(undefined);
+	const leaving = useLeaving();
+	const words = { '': t.removeAll.everything, '3600': t.removeAll.hour, '86400': t.removeAll.day, '604800': t.removeAll.week };
+	const going = events !== undefined;
+	return (
+		<Confirm
+			title={t.removeAll.titleOf(name)}
+			act={t.removeAll.act}
+			word={plain(name)}
+			onClose={onClose}
+			does={async () => {
+				const bad = also && !banned.current ? badEnd(ending) : undefined;
+				if (bad) throw new Failure('invalid', bad);
+				const before = events ?? 0;
+				setEvents(before);
+				since.current ??= span ? new Date(Date.now() - Number(span) * 1000) : undefined;
+				const signal = leaving();
+				const at = { board: board || undefined, reason: reason.trim() || undefined };
+				try {
+					const v = await admin.tenant(id).purgeParticipant(participant, {
+						...at,
+						since: since.current,
+						// Once is enough when it is gone on with.
+						ban: also && !banned.current ? { ...at, kind: also, expiresAt: endOf(ending) } : undefined,
+						signal,
+						onProgress: (v) => {
+							banned.current = true;
+							setEvents(before + v.events);
+						},
+					});
+					say(t.removeAll.done(count(before + v.events)));
+				} catch (e) {
+					if (!signal.aborted) throw e;
+				} finally {
+					onDone();
+				}
+			}}
+		>
+			<p>{t.removeAll.what}</p>
+			<fieldset className="plain" disabled={going}>
+				<SelectField label={t.common.where} value={board} onChange={(e) => setBoard(e.target.value)}>
+					<option value="">{t.people.allBoards}</option>
+					{boards.data?.items.map((b) => (
+						<option key={uuid(b.id)} value={uuid(b.id)}>
+							{b.name || b.alias}
+						</option>
+					))}
+				</SelectField>
+				<SelectField label={t.removeAll.span} value={span} onChange={(e) => setSpan(e.target.value as typeof span)}>
+					{spans.map((v) => (
+						<option key={v} value={v}>
+							{words[v]}
+						</option>
+					))}
+				</SelectField>
+				<Choices
+					legend={t.removeAll.also}
+					options={[
+						{ value: '' as const, label: t.removeAll.alsoNothing, hint: t.removeAll.alsoNothingHint },
+						{ value: 'mute' as const, label: t.moderate.mute, hint: t.moderate.muteHint },
+						{ value: 'ban' as const, label: t.moderate.ban, hint: t.moderate.banHint },
+					]}
+					value={also}
+					onChange={setAlso}
+				/>
+				{also && <HowLong value={ending} onChange={setEnding} />}
+				<TextField label={t.common.reason} hint={t.moderate.removeReasonHint} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+			</fieldset>
+			<Note>{t.removeAll.stays}</Note>
+			{going && (
+				<p role="status">
+					<strong>{t.removeAll.removing(count(events))}</strong> {t.data.stop}
 				</p>
 			)}
 		</Confirm>

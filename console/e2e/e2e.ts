@@ -48,6 +48,19 @@ async function shot(page: Page, name: string, fullPage = false) {
 	await page.screenshot({ path: `${shots}/${name}.png`, fullPage });
 }
 
+/** What anybody reads in a room, without a session. */
+async function anybody(board: string, room: string): Promise<string[]> {
+	const { events = [] } = (await (await fetch(`${messages}/v1/boards/${board}/rooms/${encodeURIComponent(room)}/events`)).json()) as { events?: { body: string | null }[] };
+	return events.map((e) => e.body ?? '');
+}
+
+/** The browser says of a request that it was refused, which was wanted. */
+function excuse(who: string, status: string) {
+	const said = complaints.findIndex((c) => c.startsWith(who) && c.includes(status));
+	assert.ok(said >= 0, `${who} was never refused with ${status}`);
+	complaints.splice(said, 1);
+}
+
 async function visitor(board: string, seed: string, name: string) {
 	const post = async (path: string, body: unknown, token?: string) => {
 		const res = await fetch(messages + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
@@ -111,6 +124,7 @@ try {
 	await alice.getByRole('heading', { name: /The journal/ }).waitFor();
 	const board = alice.url().split('/').at(-1) ?? '';
 	assert.match(board, /^[0-9a-f-]{36}$/);
+	const at = `${new URL(alice.url()).origin}/boards/${board}`;
 	await shot(alice, 'board', true);
 	await alice.getByRole('navigation').getByRole('link', { name: 'Boards' }).first().click();
 	await alice.getByRole('row', { name: /The journal/ }).waitFor();
@@ -141,6 +155,34 @@ try {
 	await shot(alice, 'start', true);
 	console.log('ok: she writes in <flux-comments> as a visitor and sees the message arrive');
 
+	// Slow mode, as a visitor meets it in the tag.
+	const walk = alice.url();
+	await alice.goto(`${at}/guard`);
+	await alice.getByLabel('Slow mode', { exact: true }).selectOption({ label: 'One message every 5 minutes' });
+	await alice.getByRole('button', { name: 'Save slow mode' }).click();
+	await alice.getByText('Set here', { exact: true }).waitFor();
+	await alice.getByLabel('New for, in minutes').fill('60');
+	await alice.getByRole('button', { name: 'Save newcomers' }).click();
+	await alice.getByText('Set here', { exact: true }).nth(1).waitFor();
+	await alice.getByLabel('Proof of work').check();
+	await shot(alice, 'guard', true);
+	await alice.goto(walk);
+	for (const said of ['The first is fine', 'The second is too soon']) {
+		await tag.getByLabel('Write a comment').fill(said);
+		await tag.getByRole('button', { name: 'Post', exact: true }).click();
+		if (said.startsWith('The first')) await tag.getByRole('listitem').getByText(said).waitFor();
+	}
+	await tag.getByText(/too fast|slow mode/i).first().waitFor();
+	await shot(alice, 'slow-refused', true);
+	assert.ok(!(await anybody(board, 'try-it')).some((b) => b.includes('too soon')));
+	excuse('alice', '429');
+	await alice.goto(`${at}/guard`);
+	for (const what of ['Slow mode', 'Newcomers']) await alice.getByRole('button', { name: `Back to the default: ${what}` }).click();
+	await alice.waitForFunction(() => [...document.querySelectorAll('.badge')].every((b) => b.textContent !== 'Set here'));
+	await alice.goto(walk);
+	console.log('ok: she turns slow mode on, a visitor who writes twice is told to wait, and she turns it off');
+
+	const mia = await person(browser, 'acme', 'mia');
 	// The snippet as it is, on somebody else's site.
 	const snippet = await alice.locator('pre', { hasText: '<flux-comments room=' }).innerText();
 	const site = createServer((_, res) => res.setHeader('content-type', 'text/html; charset=utf-8').end(`<!doctype html><html lang="en"><title>a site</title><h1>A post</h1>${snippet}`));
@@ -156,7 +198,57 @@ try {
 		await page.getByText('Posted.').waitFor();
 		await page.reload();
 		await page.getByRole('listitem').getByText('From the site').waitFor();
+
+		// Mia shadow bans them: they go on, and nobody else reads it.
+		const place = /<flux-comments room="([^"]+)"/.exec(snippet)?.[1] ?? '';
+		const other = await (await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US' })).newPage();
+		other.setDefaultTimeout(15_000);
+		await mia.goto(`${at}/room?name=${place}`);
+		const theirs = mia.getByRole('listitem').filter({ hasText: 'From the site' });
+		await theirs.getByRole('button', { name: 'Ban' }).click();
+		await mia.getByRole('dialog').getByLabel('Shadow ban').check();
+		await shot(mia, 'shadow', true);
+		await mia.getByRole('dialog').getByRole('button', { name: 'Shadow ban' }).click();
+		await mia.getByText('Shadow banned.').waitFor();
+		await page.getByLabel('Write a comment').fill('Does anybody hear me?');
+		await page.getByRole('button', { name: 'Post', exact: true }).click();
+		for (let i = 0; i < 2; i++) {
+			await page.getByRole('listitem').getByText('Does anybody hear me?').waitFor();
+			if (!i) await page.reload();
+		}
+		await other.goto(page.url());
+		await other.getByRole('listitem').getByText('From the site').waitFor();
+		assert.equal(await other.getByText('Does anybody hear me?').count(), 0);
+		await mia.getByRole('link', { name: /Waiting messages/ }).click();
+		await mia.getByLabel('Why').selectOption({ label: 'From a shadow ban' });
+		const psst = mia.getByRole('listitem').filter({ hasText: 'Does anybody hear me?' });
+		await psst.waitFor();
+		await shot(mia, 'held-shadow');
+
+		// And then everything of theirs goes.
+		await mia.goto(`${at}/room?name=${place}`);
+		await theirs.locator(`a[href*="/participants/"]`).first().click();
+		await mia.getByText('Shadow banned', { exact: true }).waitFor();
+		await mia.getByRole('button', { name: 'Remove everything…' }).click();
+		const all = mia.getByRole('dialog');
+		await all.getByLabel('Ban', { exact: true }).check();
+		await all.getByLabel(/^Type/).fill(await all.locator('label code').innerText());
+		await shot(mia, 'remove-all', true);
+		await all.getByRole('button', { name: 'Remove everything' }).click();
+		await mia.getByText(/^Removed\. Events in all, .*: 1\.$/).waitFor();
+		await mia.getByText('Banned', { exact: true }).first().waitFor();
+		await mia.getByText('Nothing that is still kept').waitFor();
+		await mia.goto(`${at.replace(/\/boards\/.*/, '')}/held?cause=shadow&board=${board}`);
+		await mia.getByText('Nothing by shadow-banned participants').waitFor();
+		await other.waitForTimeout(2000); // for as long as a page of a public room may be given out
+		await other.reload();
+		await other.getByLabel('Write a comment').waitFor();
+		await other.waitForTimeout(1000);
+		assert.equal(await other.getByText('From the site').count(), 0);
+		assert.ok(!(await anybody(board, place)).includes('From the site'));
+		await other.context().close();
 		await context.close();
+		console.log('ok: only a shadow-banned visitor sees what they send, and mia removes all of it and bans them');
 	} finally {
 		site.close();
 	}
@@ -247,7 +339,6 @@ try {
 	assert.equal(shown.status, 200, JSON.stringify(shown.body));
 
 	// An announcement room, set up before anybody writes: a visitor may not write in it.
-	const at = `${new URL(alice.url()).origin}/boards/${board}`;
 	await alice.goto(`${at}/rooms`);
 	await alice.getByRole('link', { name: 'post-1' }).waitFor();
 	await alice.getByRole('button', { name: 'Set up a room' }).click();
@@ -334,6 +425,16 @@ try {
 	await alice.goto(`${at}/analytics`);
 	await alice.getByRole('link', { name: 'post-1' }).first().waitFor();
 	assert.equal(await alice.getByText('~dm-').count(), 0);
+	// Staff find the conversation that the two have, from the page of one.
+	await alice.goto(`${new URL(at).origin}/participants/${jo.id}`);
+	await alice.getByRole('button', { name: 'Start a conversation…' }).click();
+	const talking = alice.getByRole('dialog');
+	await talking.getByLabel('Board').selectOption({ label: 'The journal' });
+	await talking.getByLabel('With whom').fill(spam.id);
+	await shot(alice, 'talk');
+	await talking.getByRole('button', { name: 'Start the conversation' }).click();
+	await alice.getByText('They have this one already.').waitFor();
+	assert.equal(new URL(alice.url()).searchParams.get('name'), talk.body.room);
 	console.log('ok: she lets a visitor in to a room and out again, and reads of a conversation what was reported');
 	await alice.goto(`${at}/rooms`);
 
@@ -365,7 +466,6 @@ try {
 	console.log('ok: she gives a role and issues a key');
 
 	// The moderator removes, mutes and bans, and has no more than that.
-	const mia = await person(browser, 'acme', 'mia');
 	assert.equal(await mia.getByRole('link', { name: 'Keys', exact: true }).count(), 0);
 	assert.equal(await mia.getByRole('link', { name: 'New board' }).count(), 0);
 	assert.equal(await mia.getByRole('link', { name: 'Staff log' }).count(), 0);
@@ -677,9 +777,7 @@ try {
 	await corners.getByRole('button', { name: 'Post', exact: true }).click();
 	await alice.getByRole('alert').getByText('Read-only for now', { exact: true }).waitFor();
 	// The browser says as well that the post was refused, which is what was wanted.
-	const said = complaints.findIndex((c) => c.startsWith('alice') && c.includes('403'));
-	assert.ok(said >= 0);
-	complaints.splice(said, 1);
+	excuse('alice', '403');
 	await shot(alice, 'billing-refused', true);
 	await alice.reload();
 	await corners.getByText(/^Writing is paused on this site/).first().waitFor();
@@ -713,7 +811,7 @@ try {
 	const korean = await person(browser, 'acme', 'alice', 'ko-KR');
 	assert.equal(await korean.evaluate(() => document.documentElement.lang), 'ko');
 	await jo.send('post-3', { body: '좋은 글 잘 읽었습니다. 다음 편은 언제 올라오나요?' });
-	const pages: [string, string][] = [['ko-boards', '/boards'], ['ko-board', `/boards/${board}`], ['ko-board-settings', `/boards/${board}/settings`], ['ko-rooms', `/boards/${board}/rooms`], ['ko-blocklist', `/boards/${board}/blocklist`], ['ko-room', `/boards/${board}/room?name=post-1`], ['ko-import', `/boards/${board}/import?name=post-1`], ['ko-emoji', `/boards/${board}/emoji`], ['ko-lunch', `/boards/${board}/room?name=lunch`], ['ko-keys', '/keys'], ['ko-held', '/held'], ['ko-reports', '/reports'], ['ko-participants', '/participants'], ['ko-bans', '/bans'], ['ko-roles', '/roles'], ['ko-analytics', '/analytics'], ['ko-board-analytics', `/boards/${board}/analytics`], ['ko-usage', '/usage'], ['ko-log', '/log'], ['ko-changes', '/changes'], ['ko-staff', '/staff'], ['ko-webhooks', '/webhooks'], ['ko-search', '/search?q=의자'], ['ko-data', '/data'], ['ko-start', `/start?board=${board}`], ['ko-participant', `/participants/${jo.id}`]];
+	const pages: [string, string][] = [['ko-boards', '/boards'], ['ko-board', `/boards/${board}`], ['ko-board-settings', `/boards/${board}/settings`], ['ko-rooms', `/boards/${board}/rooms`], ['ko-guard', `/boards/${board}/guard`], ['ko-blocklist', `/boards/${board}/blocklist`], ['ko-room', `/boards/${board}/room?name=post-1`], ['ko-import', `/boards/${board}/import?name=post-1`], ['ko-emoji', `/boards/${board}/emoji`], ['ko-lunch', `/boards/${board}/room?name=lunch`], ['ko-keys', '/keys'], ['ko-held', '/held'], ['ko-reports', '/reports'], ['ko-participants', '/participants'], ['ko-bans', '/bans'], ['ko-roles', '/roles'], ['ko-analytics', '/analytics'], ['ko-board-analytics', `/boards/${board}/analytics`], ['ko-usage', '/usage'], ['ko-log', '/log'], ['ko-changes', '/changes'], ['ko-staff', '/staff'], ['ko-webhooks', '/webhooks'], ['ko-search', '/search?q=의자'], ['ko-data', '/data'], ['ko-start', `/start?board=${board}`], ['ko-participant', `/participants/${jo.id}`]];
 	for (const width of [1280, 390]) {
 		await korean.setViewportSize({ width, height: 860 });
 		for (const [name, path] of pages) {

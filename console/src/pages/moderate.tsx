@@ -18,6 +18,32 @@ export interface Place {
 const lasting = () => ({ '': t.moderate.untilLifted, '3600': t.moderate.hour, '86400': t.moderate.day, '604800': t.moderate.week, '2592000': t.moderate.month, custom: t.moderate.custom });
 type Lasting = keyof ReturnType<typeof lasting>;
 
+/** When a ban ends: what was chosen, and nothing for never. */
+export interface Ending {
+	lasts: Lasting;
+	until: string;
+}
+export const noEnd: Ending = { lasts: '', until: '' };
+export const endOf = ({ lasts, until }: Ending) => (lasts === 'custom' ? new Date(until) : lasts ? new Date(Date.now() + Number(lasts) * 1000) : undefined);
+export const badEnd = ({ lasts, until }: Ending) => (lasts === 'custom' && !(new Date(until).getTime() > Date.now()) ? t.moderate.future : undefined);
+
+export function HowLong({ value, onChange, error }: { value: Ending; onChange: (v: Ending) => void; error?: string }) {
+	return (
+		<>
+			<SelectField label={t.moderate.howLong} value={value.lasts} onChange={(e) => onChange({ ...value, lasts: e.target.value as Lasting })}>
+				{(Object.entries(lasting()) as [Lasting, string][])
+					.sort(([a], [b]) => (Number(a) || Number.MAX_VALUE) - (Number(b) || Number.MAX_VALUE))
+					.map(([v, label]) => (
+						<option key={v} value={v}>
+							{label}
+						</option>
+					))}
+			</SelectField>
+			{value.lasts === 'custom' && <TextField type="datetime-local" label={t.moderate.until} value={value.until} error={error} onChange={(e) => onChange({ ...value, until: e.target.value })} />}
+		</>
+	);
+}
+
 function Who({ value, onChange, error }: { value: { by: 'participant' | 'user'; id: string }; onChange: (v: { by: 'participant' | 'user'; id: string }) => void; error?: string }) {
 	return (
 		<>
@@ -48,22 +74,21 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 	const [kind, setKind] = useState<Ban['kind']>(first);
 	const [scope, setScope] = useState<'room' | 'board' | 'tenant'>(at.room ? 'room' : at.board ? 'board' : 'tenant');
 	const [board, setBoard] = useState(at.board ?? '');
-	const [lasts, setLasts] = useState<Lasting>('');
-	const [until, setUntil] = useState('');
+	const [ending, setEnding] = useState(noEnd);
 	const [reason, setReason] = useState('');
 	const [wrong, setWrong] = useState<{ who?: string; board?: string; until?: string }>({});
 	const sessions = (boards.data?.items ?? []).filter((b) => b.anonymity === Anonymity.SESSION).map((b) => uuid(b.id));
 	const eachSession = scope === 'tenant' ? sessions.length > 0 : sessions.includes(board);
 	const act = useAction(async () => {
-		const expires = lasts === 'custom' ? new Date(until) : lasts ? new Date(Date.now() + Number(lasts) * 1000) : undefined;
-		const b = await admin.tenant(id)[kind]({
+		const expires = endOf(ending);
+		const input = {
 			...subject(who),
 			...(scope === 'tenant' ? {} : { board }),
-			...(scope === 'room' ? { room: at.room } : {}),
 			...(reason ? { reason } : {}),
 			...(expires ? { expiresAt: expires } : {}),
-		});
-		say(kind === 'ban' ? t.moderate.banned : t.moderate.muted);
+		};
+		const b = await (kind === 'shadow' ? admin.tenant(id).shadow(input) : admin.tenant(id)[kind]({ ...input, ...(scope === 'room' ? { room: at.room } : {}) }));
+		say(t.moderate.did[kind]);
 		onDone?.(b);
 		onClose();
 	});
@@ -76,7 +101,7 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 					const w = {
 						who: unnamed(who),
 						board: scope !== 'tenant' && !board ? t.moderate.chooseBoard : undefined,
-						until: lasts === 'custom' && !(new Date(until).getTime() > Date.now()) ? t.moderate.future : undefined,
+						until: badEnd(ending),
 					};
 					setWrong(w);
 					if (!w.who && !w.board && !w.until) act.run();
@@ -88,14 +113,18 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 					options={[
 						{ value: 'mute' as const, label: t.moderate.mute, hint: t.moderate.muteHint },
 						{ value: 'ban' as const, label: t.moderate.ban, hint: t.moderate.banHint },
+						{ value: 'shadow' as const, label: t.moderate.shadow, hint: t.moderate.shadowHint },
 					]}
 					value={kind}
-					onChange={setKind}
+					onChange={(v) => {
+						setKind(v);
+						if (v === 'shadow' && scope === 'room') setScope('board'); // there is none of a room
+					}}
 				/>
 				<Choices
 					legend={t.common.where}
 					options={[
-						...(at.room ? [{ value: 'room' as const, label: t.moderate.thisRoom(at.room) }] : []),
+						...(at.room && kind !== 'shadow' ? [{ value: 'room' as const, label: t.moderate.thisRoom(at.room) }] : []),
 						{ value: 'board' as const, label: at.board ? t.moderate.thisBoard(boardName(at.board)) : t.moderate.oneBoard },
 						{ value: 'tenant' as const, label: t.moderate.allBoards },
 					]}
@@ -112,31 +141,31 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 						))}
 					</SelectField>
 				)}
-				<SelectField label={t.moderate.howLong} value={lasts} onChange={(e) => setLasts(e.target.value as Lasting)}>
-					{(Object.entries(lasting()) as [Lasting, string][])
-						.sort(([a], [b]) => (Number(a) || Number.MAX_VALUE) - (Number(b) || Number.MAX_VALUE))
-						.map(([v, label]) => (
-							<option key={v} value={v}>
-								{label}
-							</option>
-						))}
-				</SelectField>
-				{lasts === 'custom' && <TextField type="datetime-local" label={t.moderate.until} value={until} error={wrong.until} onChange={(e) => setUntil(e.target.value)} />}
+				<HowLong value={ending} onChange={setEnding} error={wrong.until} />
 				<TextField label={t.common.reason} hint={t.moderate.reasonHint} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
 				{eachSession && (
 					<Note tone="warn" title={scope === 'tenant' ? t.moderate.sessionSome : t.moderate.sessionTitle}>
 						{t.moderate.sessionHint}
 					</Note>
 				)}
+				{kind === 'shadow' && (
+					<Note tone="warn" title={t.moderate.shadowTitle}>
+						<ul>
+							{t.moderate.shadowLimits.map((v) => (
+								<li key={v}>{v}</li>
+							))}
+						</ul>
+					</Note>
+				)}
 				<Note>
-					<p>{t.moderate.reading}</p>
+					{kind !== 'shadow' && <p>{t.moderate.reading}</p>}
 					{(!eachSession || scope === 'tenant') && <p>{t.moderate.anonymous}</p>}
 				</Note>
 				<Problem error={act.error} />
 				<div className="buttons">
 					<Button onClick={onClose}>{t.common.cancel}</Button>
 					<Button type="submit" look="danger" busy={act.busy}>
-						{kind === 'ban' ? t.moderate.ban : t.moderate.mute}
+						{t.moderate[kind]}
 					</Button>
 				</div>
 			</form>
@@ -238,6 +267,7 @@ export function LiftDialog({ ban, onClose, onDone }: { ban: Ban; onClose: () => 
 			}}
 		>
 			<p>{t.moderate.liftHint(ban.name ?? ban.participant)}</p>
+			{ban.kind === 'shadow' && <p>{t.moderate.liftShadow}</p>}
 		</Confirm>
 	);
 }
