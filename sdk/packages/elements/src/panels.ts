@@ -97,9 +97,7 @@ export class Finder {
 
 	view(): Child {
 		const list = this.#list;
-		const { results, status, error, hasMore, loadingMore, complete, query } = list.getSnapshot();
-		// Nothing to look for yet, such as a quote that was just opened.
-		const wrong = status === 'error' && error?.code === 'invalid' ? null : error;
+		const { results, status, error: wrong, hasMore, loadingMore, complete, query } = list.getSnapshot();
 		return [
 			h(
 				'div',

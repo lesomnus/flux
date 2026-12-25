@@ -86,6 +86,9 @@ describe('search', () => {
 		expect(list.getSnapshot().results).toHaveLength(3); // until the answer is there
 		await ready();
 		expect(list.getSnapshot().results.map((r) => r.event.body)).toEqual(['noodle']);
+		list.search('"'); // nothing to look for yet, and no failure
+		await until(() => list.getSnapshot().status === 'idle');
+		expect(list.getSnapshot()).toMatchObject({ query: '"', error: null, results: [], hasMore: false });
 		list.search('y'.repeat(101));
 		await until(() => list.getSnapshot().status === 'error');
 		expect(list.getSnapshot()).toMatchObject({ error: { code: 'too_large' }, results: [] });
