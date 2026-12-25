@@ -30,11 +30,11 @@ page has how much more, for each. Read it before relying on one.
 
 ## Try it
 
-**[docs/quickstart.md](docs/quickstart.md) goes from nothing to comments and a chat on a page
-
 To run it for real: [docs/deploy.md](docs/deploy.md) (Kubernetes chart, sizing, proxies),
 [docs/operations.md](docs/operations.md) (backups, rotating secrets, upgrades, outages) and
 [docs/security.md](docs/security.md) (what to change before going live).
+
+**[docs/quickstart.md](docs/quickstart.md) goes from nothing to comments and a chat on a page
 of your own in about ten minutes.** The short of it:
 
 The message server alone, with three boards from
