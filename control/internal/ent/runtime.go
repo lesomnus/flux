@@ -45,4 +45,7 @@ func init() {
 	// boardDescModeration is the schema descriptor for moderation field.
 	boardDescModeration := boardFields[13].Descriptor()
 	entboard.ValueScanner.Moderation = boardDescModeration.ValueScanner.(field.TypeValueScanner[*control.Moderation])
+	// boardDescFiles is the schema descriptor for files field.
+	boardDescFiles := boardFields[14].Descriptor()
+	entboard.ValueScanner.Files = boardDescFiles.ValueScanner.(field.TypeValueScanner[*control.Files])
 }

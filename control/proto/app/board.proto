@@ -64,6 +64,10 @@ message Board {
   // Update that names it.
   Moderation moderation = 20;
 
+  // What messages may carry, where `features.files` is on. Replaced whole by an
+  // Update that names it.
+  Files files = 21;
+
   google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
   google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
   google.protobuf.Timestamp date_created = 15 [(orm.field) = {
@@ -166,6 +170,9 @@ message Features {
   // Whether whoever reads the board may list all of its rooms. Off when nobody
   // said, whichever the preset.
   bool room_list = 3;
+  // Whether messages may carry files, which takes a message server that has a
+  // place for them (docs/files.md). Off when nobody said.
+  bool files = 4;
 }
 
 // Limits are rates, written `120/m:20` (120 a minute, 20 of them at once), with
@@ -211,4 +218,18 @@ message Moderation {
   // How often one participant may send the same text: a rate as in `Limits`.
   // Empty is stored as `off`.
   string repeat = 5;
+}
+
+// Files are what a message may carry. What is left out of it is filled in.
+message Files {
+  // Of one file, 5 GiB at most. 0 is stored as 10 MiB.
+  int64 max_bytes = 1;
+  // In one message, 20 at most. 0 is stored as 10.
+  uint32 max_count = 2;
+  // Media types, `image/*` or `*/*`, by what the sender says a file is. Empty is
+  // stored as images, audio, video, PDF and plain text.
+  repeated string types = 3;
+  // Who may upload, of those who may write. Unsaid is stored as `WHO_USERS`: with
+  // `WHO_ANYONE` whoever makes up a visitor can fill the store.
+  Who upload = 4;
 }

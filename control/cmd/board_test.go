@@ -79,6 +79,11 @@ func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
 		"no reporters": {Alias: "a", Moderation: app.Moderation_builder{Reports: 99}.Build()},
 		"a repeat":     {Alias: "a", Moderation: app.Moderation_builder{Repeat: "twice"}.Build()},
 		"many links":   {Alias: "a", Moderation: app.Moderation_builder{MaxLinks: 1 << 31}.Build()},
+		"a big file":   {Alias: "a", Files: app.Files_builder{MaxBytes: 5<<30 + 1}.Build()},
+		"many files":   {Alias: "a", Files: app.Files_builder{MaxCount: 21}.Build()},
+		"no uploader":  {Alias: "a", Files: app.Files_builder{Upload: 99}.Build()},
+		"no such type": {Alias: "a", Files: app.Files_builder{Types: []string{"*/png"}}.Build()},
+		"two types":    {Alias: "a", Files: app.Files_builder{Types: []string{"image/png, image/gif"}}.Build()},
 		"negative max": {Alias: "a", Retention: app.Retention_builder{MaxBytes: -1}.Build()},
 	} {
 		t.Run(name, func(t *testing.T) {

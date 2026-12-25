@@ -42,6 +42,9 @@ func (e *Board) Proto() *control.Board {
 	if e.Moderation != nil {
 		x.SetModeration(e.Moderation)
 	}
+	if e.Files != nil {
+		x.SetFiles(e.Files)
+	}
 	x.SetDateUpdated(timestamppb.New(e.DateUpdated))
 	if e.DateErased != nil {
 		x.SetDateErased(timestamppb.New(*e.DateErased))

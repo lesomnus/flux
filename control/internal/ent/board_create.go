@@ -103,6 +103,12 @@ func (_c *BoardCreate) SetModeration(v *control.Moderation) *BoardCreate {
 	return _c
 }
 
+// SetFiles sets the "files" field.
+func (_c *BoardCreate) SetFiles(v *control.Files) *BoardCreate {
+	_c.mutation.SetFiles(v)
+	return _c
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_c *BoardCreate) SetDateUpdated(v time.Time) *BoardCreate {
 	_c.mutation.SetDateUpdated(v)
@@ -364,6 +370,17 @@ func (_c *BoardCreate) createSpec() (*Board, *sqlgraph.CreateSpec, error) {
 		}
 		_spec.SetField(entboard.FieldModeration, field.TypeJson, vv)
 		_node.Moderation = value
+	}
+	if value, ok := _c.mutation.Files(); ok {
+		vv, err := entboard.ValueScanner.Files.Value(value)
+		if err != nil {
+			return nil, nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, nil, err
+		}
+		_spec.SetField(entboard.FieldFiles, field.TypeJson, vv)
+		_node.Files = value
 	}
 	if value, ok := _c.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

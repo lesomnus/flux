@@ -171,12 +171,14 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 			Typing:   b.Features.GetTyping(),
 			Presence: b.Features.GetPresence(),
 			RoomList: b.Features.GetRoomList(),
+			Files:    b.Features.GetFiles(),
 		}.Build(),
 		Limits: app.DirectoryLimits_builder{
 			Participant: b.Limits.GetParticipant(),
 			Room:        b.Limits.GetRoom(),
 		}.Build(),
 		Moderation:      moderation(b.Moderation),
+		Files:           files(b.Files),
 		AnonymousSecret: secret,
 		DateUpdated:     timestamppb.New(b.DateUpdated),
 	}.Build(), nil
@@ -197,6 +199,17 @@ func moderation(v *app.Moderation) *app.DirectoryModeration {
 	}
 	if r := v.GetRepeat(); r != "" {
 		o.SetRepeat(r)
+	}
+
+	return o
+}
+
+// files are nothing for a board of before there were any, which is the message
+// server's defaults.
+func files(v *app.Files) *app.DirectoryFiles {
+	o := app.DirectoryFiles_builder{MaxBytes: v.GetMaxBytes(), MaxCount: v.GetMaxCount(), Types: v.GetTypes()}.Build()
+	if u := v.GetUpload(); u != app.Who_WHO_UNSPECIFIED {
+		o.SetUpload(word(u.String()))
 	}
 
 	return o

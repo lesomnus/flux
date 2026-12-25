@@ -16,6 +16,12 @@ const (
 	maxDesc    = 2000
 	maxRate    = 1_000_000
 	maxCount   = 1_000_000
+
+	// As the message server has them (msg/directory/files.go): it takes no board
+	// that is past them.
+	maxFileBytes = 5 << 30
+	maxFileCount = 20
+	maxFileTypes = 100
 )
 
 var aliasPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -62,6 +68,9 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if req.GetModeration() == nil {
 		req.SetModeration(&app.Moderation{})
 	}
+	if req.GetFiles() == nil {
+		req.SetFiles(&app.Files{})
+	}
 
 	if err := alias(req.GetAlias()); err != nil {
 		return nil, err
@@ -79,6 +88,9 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 		return nil, err
 	}
 	if err := moderation(req.GetModeration()); err != nil {
+		return nil, err
+	}
+	if err := files(req.GetFiles()); err != nil {
 		return nil, err
 	}
 
@@ -154,6 +166,12 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 		}
 		p.SetModeration(v)
 	}
+	if v := req.GetFiles(); v != nil {
+		if err := files(v); err != nil {
+			return nil, err
+		}
+		p.SetFiles(v)
+	}
 	if v := req.GetFeatures(); v != nil {
 		if !v.HasTyping() || !v.HasPresence() {
 			// What is left out follows the board's preset, as in Add.
@@ -174,7 +192,7 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 
 func features(v *app.Features, preset app.Preset) *app.Features {
 	chat := preset == app.Preset_PRESET_CHAT
-	o := app.Features_builder{Typing: &chat, Presence: new(chat), RoomList: v.GetRoomList()}.Build()
+	o := app.Features_builder{Typing: &chat, Presence: new(chat), RoomList: v.GetRoomList(), Files: v.GetFiles()}.Build()
 	if v.HasTyping() {
 		o.SetTyping(v.GetTyping())
 	}
@@ -302,6 +320,45 @@ func moderation(v *app.Moderation) error {
 	}
 
 	return rate("moderation.repeat", v.GetRepeat())
+}
+
+var fileTypePattern = regexp.MustCompile(`^(\*/\*|[a-z0-9][a-z0-9!#$&^_.+-]*/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*))$`)
+
+// files checks and fills in what was left out, as moderation does.
+func files(v *app.Files) error {
+	if v.GetMaxBytes() == 0 {
+		v.SetMaxBytes(10 << 20)
+	}
+	if v.GetMaxCount() == 0 {
+		v.SetMaxCount(10)
+	}
+	if v.GetUpload() == app.Who_WHO_UNSPECIFIED {
+		v.SetUpload(app.Who_WHO_USERS)
+	}
+	if len(v.GetTypes()) == 0 {
+		v.SetTypes([]string{"image/*", "audio/*", "video/*", "application/pdf", "text/plain"})
+	}
+	switch {
+	case v.GetMaxBytes() < 0 || v.GetMaxBytes() > maxFileBytes:
+		return invalid("files.max_bytes: 5 GiB at most")
+	case v.GetMaxCount() > maxFileCount:
+		return invalid("files.max_count: %d at most", maxFileCount)
+	case len(v.GetTypes()) > maxFileTypes:
+		return invalid("files.types: more than %d", maxFileTypes)
+	case !named(app.Who_name, int32(v.GetUpload())):
+		return invalid("files.upload: nobody such")
+	}
+
+	vs := make([]string, len(v.GetTypes()))
+	for i, t := range v.GetTypes() {
+		vs[i] = strings.ToLower(t)
+		if !fileTypePattern.MatchString(vs[i]) {
+			return invalid("files.types[%d]: not a media type, a kind such as image/*, or */*", i)
+		}
+	}
+	v.SetTypes(vs)
+
+	return nil
 }
 
 func tooMany(digits string) bool {

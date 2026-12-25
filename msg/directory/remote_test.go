@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -160,6 +161,31 @@ func TestRemoteReadsRates(t *testing.T) {
 	c.board["limits"] = obj{"participant": "often"}
 	if _, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("a rate that is none: %v", err)
+	}
+}
+
+// The answers are written as the control plane writes them, control/cmd/directory_test.go.
+func TestRemoteReadsFiles(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files any
+		want  Files
+	}{
+		"a control plane of before":   {nil, DefaultFiles},
+		"a board that says nothing":   {obj{"maxBytes": "0", "maxCount": 0, "types": []string{}, "upload": ""}, DefaultFiles},
+		"a board that says all of it": {obj{"maxBytes": "5368709120", "maxCount": 1, "types": []string{"image/*"}, "upload": "anyone"}, Files{MaxBytes: 5 << 30, MaxCount: 1, Types: []string{"image/*"}, Upload: AccessAnyone}},
+	} {
+		c := serveControl(t)
+		if tc.files != nil {
+			c.board["files"] = tc.files
+			c.board["features"] = obj{"files": true}
+		}
+		b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if !reflect.DeepEqual(b.Files, tc.want) || b.Features.Files != (tc.files != nil) {
+			t.Errorf("%s: %+v %+v", name, b.Files, b.Features)
+		}
 	}
 }
 

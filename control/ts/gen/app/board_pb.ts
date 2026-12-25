@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app/board.proto.
  */
 export const file_app_board: GenFile = /*@__PURE__*/
-  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgiowYKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSJAoKbW9kZXJhdGlvbhgUIAEoCzIQLmZsdXguTW9kZXJhdGlvbhI5CgxkYXRlX3VwZGF0ZWQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgfqghYDigEAEjgKC2RhdGVfZXJhc2VkGA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA5IBABI7CgxkYXRlX2NyZWF0ZWQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgnqghYFQAGCAQA6yAHK/BWGARIMggEAigEAkgEAmgEAGjMSC3RlbmFudF9wYWdlGgoKBnRlbmFudBACGhAKDGRhdGVfY3JlYXRlZBAPGgYKAmlkEAEaIBIEcGFnZRoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABGh8SBHNsdWcaCQoFYWxpYXMQBBoKCgZ0ZW5hbnQQAjABirsWOQgHMjMKEgoQCgxkYXRlX2NyZWF0ZWQQDwoICgYKAmlkEAEaBQoDcmVmGggKBnRlbmFudCAUKGQ6ACIYCgdPcmlnaW5zEg0KBWl0ZW1zGAEgAygJIksKCVJldGVudGlvbhIXCg9tYXhfYWdlX3NlY29uZHMYASABKA0SEgoKbWF4X2V2ZW50cxgCIAEoDRIRCgltYXhfYnl0ZXMYAyABKAMiTQoIRmVhdHVyZXMSFQoGdHlwaW5nGAEgASgIQgWqAQIIARIXCghwcmVzZW5jZRgCIAEoCEIFqgECCAESEQoJcm9vbV9saXN0GAMgASgIIisKBkxpbWl0cxITCgtwYXJ0aWNpcGFudBgBIAEoCRIMCgRyb29tGAIgASgJIokBCgpNb2RlcmF0aW9uEiIKBG1vZGUYASABKA4yFC5mbHV4Lk1vZGVyYXRpb25Nb2RlEiAKB3JlcG9ydHMYAiABKA4yDy5mbHV4LlJlcG9ydGVycxISCgpoaWRlX2FmdGVyGAMgASgNEhEKCW1heF9saW5rcxgEIAEoDRIOCgZyZXBlYXQYBSABKAkqRgoGUHJlc2V0EhYKElBSRVNFVF9VTlNQRUNJRklFRBAAEhMKD1BSRVNFVF9DT01NRU5UUxABEg8KC1BSRVNFVF9DSEFUEAIqewoJQW5vbnltaXR5EhkKFUFOT05ZTUlUWV9VTlNQRUNJRklFRBAAEhQKEEFOT05ZTUlUWV9URU5BTlQQARITCg9BTk9OWU1JVFlfQk9BUkQQAhIVChFBTk9OWU1JVFlfU0VTU0lPThADEhEKDUFOT05ZTUlUWV9PRkYQBCpKCgNXaG8SEwoPV0hPX1VOU1BFQ0lGSUVEEAASDgoKV0hPX0FOWU9ORRABEg0KCVdIT19VU0VSUxACEg8KC1dIT19XUklURVJTEAMqrQEKDk1vZGVyYXRpb25Nb2RlEh8KG01PREVSQVRJT05fTU9ERV9VTlNQRUNJRklFRBAAEhgKFE1PREVSQVRJT05fTU9ERV9OT05FEAESIgoeTU9ERVJBVElPTl9NT0RFX0hPTERfQU5PTllNT1VTEAISHAoYTU9ERVJBVElPTl9NT0RFX0hPTERfQUxMEAMSHgoaTU9ERVJBVElPTl9NT0RFX0hPTERfTElOS1MQBCpkCglSZXBvcnRlcnMSGQoVUkVQT1JURVJTX1VOU1BFQ0lGSUVEEAASFAoQUkVQT1JURVJTX0FOWU9ORRABEhMKD1JFUE9SVEVSU19VU0VSUxACEhEKDVJFUE9SVEVSU19PRkYQA0InWiBnaXRodWIuY29tL2xlc29tbnVzL2ZsdXgvY29udHJvbJIDAggCYghlZGl0aW9uc3DoBw", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
+  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgivwYKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSJAoKbW9kZXJhdGlvbhgUIAEoCzIQLmZsdXguTW9kZXJhdGlvbhIaCgVmaWxlcxgVIAEoCzILLmZsdXguRmlsZXMSOQoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA4oBABI4CgtkYXRlX2VyYXNlZBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCB+qCFgOSAQASOwoMZGF0ZV9jcmVhdGVkGA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIJ6oIWBUABggEAOsgByvwVhgESDIIBAIoBAJIBAJoBABozEgt0ZW5hbnRfcGFnZRoKCgZ0ZW5hbnQQAhoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABGiASBHBhZ2UaEAoMZGF0ZV9jcmVhdGVkEA8aBgoCaWQQARofEgRzbHVnGgkKBWFsaWFzEAQaCgoGdGVuYW50EAIwAYq7FjkIBzIzChIKEAoMZGF0ZV9jcmVhdGVkEA8KCAoGCgJpZBABGgUKA3JlZhoICgZ0ZW5hbnQgFChkOgAiGAoHT3JpZ2lucxINCgVpdGVtcxgBIAMoCSJLCglSZXRlbnRpb24SFwoPbWF4X2FnZV9zZWNvbmRzGAEgASgNEhIKCm1heF9ldmVudHMYAiABKA0SEQoJbWF4X2J5dGVzGAMgASgDIlwKCEZlYXR1cmVzEhUKBnR5cGluZxgBIAEoCEIFqgECCAESFwoIcHJlc2VuY2UYAiABKAhCBaoBAggBEhEKCXJvb21fbGlzdBgDIAEoCBINCgVmaWxlcxgEIAEoCCIrCgZMaW1pdHMSEwoLcGFydGljaXBhbnQYASABKAkSDAoEcm9vbRgCIAEoCSKJAQoKTW9kZXJhdGlvbhIiCgRtb2RlGAEgASgOMhQuZmx1eC5Nb2RlcmF0aW9uTW9kZRIgCgdyZXBvcnRzGAIgASgOMg8uZmx1eC5SZXBvcnRlcnMSEgoKaGlkZV9hZnRlchgDIAEoDRIRCgltYXhfbGlua3MYBCABKA0SDgoGcmVwZWF0GAUgASgJIlcKBUZpbGVzEhEKCW1heF9ieXRlcxgBIAEoAxIRCgltYXhfY291bnQYAiABKA0SDQoFdHlwZXMYAyADKAkSGQoGdXBsb2FkGAQgASgOMgkuZmx1eC5XaG8qRgoGUHJlc2V0EhYKElBSRVNFVF9VTlNQRUNJRklFRBAAEhMKD1BSRVNFVF9DT01NRU5UUxABEg8KC1BSRVNFVF9DSEFUEAIqewoJQW5vbnltaXR5EhkKFUFOT05ZTUlUWV9VTlNQRUNJRklFRBAAEhQKEEFOT05ZTUlUWV9URU5BTlQQARITCg9BTk9OWU1JVFlfQk9BUkQQAhIVChFBTk9OWU1JVFlfU0VTU0lPThADEhEKDUFOT05ZTUlUWV9PRkYQBCpKCgNXaG8SEwoPV0hPX1VOU1BFQ0lGSUVEEAASDgoKV0hPX0FOWU9ORRABEg0KCVdIT19VU0VSUxACEg8KC1dIT19XUklURVJTEAMqrQEKDk1vZGVyYXRpb25Nb2RlEh8KG01PREVSQVRJT05fTU9ERV9VTlNQRUNJRklFRBAAEhgKFE1PREVSQVRJT05fTU9ERV9OT05FEAESIgoeTU9ERVJBVElPTl9NT0RFX0hPTERfQU5PTllNT1VTEAISHAoYTU9ERVJBVElPTl9NT0RFX0hPTERfQUxMEAMSHgoaTU9ERVJBVElPTl9NT0RFX0hPTERfTElOS1MQBCpkCglSZXBvcnRlcnMSGQoVUkVQT1JURVJTX1VOU1BFQ0lGSUVEEAASFAoQUkVQT1JURVJTX0FOWU9ORRABEhMKD1JFUE9SVEVSU19VU0VSUxACEhEKDVJFUE9SVEVSU19PRkYQA0InWiBnaXRodWIuY29tL2xlc29tbnVzL2ZsdXgvY29udHJvbJIDAggCYghlZGl0aW9uc3DoBw", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
 
 /**
  * Board is one place a customer embeds: a comment section, a chat. Its `id`,
@@ -132,6 +132,14 @@ export type Board = Message<"flux.Board"> & {
   moderation?: Moderation | undefined;
 
   /**
+   * What messages may carry, where `features.files` is on. Replaced whole by an
+   * Update that names it.
+   *
+   * @generated from field: flux.Files files = 21;
+   */
+  files?: Files | undefined;
+
+  /**
    * @generated from field: google.protobuf.Timestamp date_updated = 13;
    */
   dateUpdated?: Timestamp | undefined;
@@ -222,6 +230,14 @@ export type Features = Message<"flux.Features"> & {
    * @generated from field: bool room_list = 3;
    */
   roomList: boolean;
+
+  /**
+   * Whether messages may carry files, which takes a message server that has a
+   * place for them (docs/files.md). Off when nobody said.
+   *
+   * @generated from field: bool files = 4;
+   */
+  files: boolean;
 };
 
 /**
@@ -310,6 +326,50 @@ export type Moderation = Message<"flux.Moderation"> & {
  */
 export const ModerationSchema: GenMessage<Moderation> = /*@__PURE__*/
   messageDesc(file_app_board, 5);
+
+/**
+ * Files are what a message may carry. What is left out of it is filled in.
+ *
+ * @generated from message flux.Files
+ */
+export type Files = Message<"flux.Files"> & {
+  /**
+   * Of one file, 5 GiB at most. 0 is stored as 10 MiB.
+   *
+   * @generated from field: int64 max_bytes = 1;
+   */
+  maxBytes: bigint;
+
+  /**
+   * In one message, 20 at most. 0 is stored as 10.
+   *
+   * @generated from field: uint32 max_count = 2;
+   */
+  maxCount: number;
+
+  /**
+   * Media types, `image/*` or `*\/*`, by what the sender says a file is. Empty is
+   * stored as images, audio, video, PDF and plain text.
+   *
+   * @generated from field: repeated string types = 3;
+   */
+  types: string[];
+
+  /**
+   * Who may upload, of those who may write. Unsaid is stored as `WHO_USERS`: with
+   * `WHO_ANYONE` whoever makes up a visitor can fill the store.
+   *
+   * @generated from field: flux.Who upload = 4;
+   */
+  upload: Who;
+};
+
+/**
+ * Describes the message flux.Files.
+ * Use `create(FilesSchema)` to create a new message.
+ */
+export const FilesSchema: GenMessage<Files> = /*@__PURE__*/
+  messageDesc(file_app_board, 6);
 
 /**
  * @generated from enum flux.Preset

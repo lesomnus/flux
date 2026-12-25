@@ -291,6 +291,7 @@ type Board struct {
 	xxx_hidden_Features    *Features              `protobuf:"bytes,18,opt,name=features"`
 	xxx_hidden_Limits      *Limits                `protobuf:"bytes,19,opt,name=limits"`
 	xxx_hidden_Moderation  *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
+	xxx_hidden_Files       *Files                 `protobuf:"bytes,21,opt,name=files"`
 	xxx_hidden_DateUpdated *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=date_updated,json=dateUpdated"`
 	xxx_hidden_DateErased  *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=date_erased,json=dateErased"`
 	xxx_hidden_DateCreated *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
@@ -428,6 +429,13 @@ func (x *Board) GetModeration() *Moderation {
 	return nil
 }
 
+func (x *Board) GetFiles() *Files {
+	if x != nil {
+		return x.xxx_hidden_Files
+	}
+	return nil
+}
+
 func (x *Board) GetDateUpdated() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_DateUpdated
@@ -512,6 +520,10 @@ func (x *Board) SetModeration(v *Moderation) {
 	x.xxx_hidden_Moderation = v
 }
 
+func (x *Board) SetFiles(v *Files) {
+	x.xxx_hidden_Files = v
+}
+
 func (x *Board) SetDateUpdated(v *timestamppb.Timestamp) {
 	x.xxx_hidden_DateUpdated = v
 }
@@ -566,6 +578,13 @@ func (x *Board) HasModeration() bool {
 	return x.xxx_hidden_Moderation != nil
 }
 
+func (x *Board) HasFiles() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Files != nil
+}
+
 func (x *Board) HasDateUpdated() bool {
 	if x == nil {
 		return false
@@ -609,6 +628,10 @@ func (x *Board) ClearLimits() {
 
 func (x *Board) ClearModeration() {
 	x.xxx_hidden_Moderation = nil
+}
+
+func (x *Board) ClearFiles() {
+	x.xxx_hidden_Files = nil
 }
 
 func (x *Board) ClearDateUpdated() {
@@ -658,7 +681,10 @@ type Board_builder struct {
 	Limits *Limits
 	// What is done about messages that staff might not want. Replaced whole by an
 	// Update that names it.
-	Moderation  *Moderation
+	Moderation *Moderation
+	// What messages may carry, where `features.files` is on. Replaced whole by an
+	// Update that names it.
+	Files       *Files
 	DateUpdated *timestamppb.Timestamp
 	DateErased  *timestamppb.Timestamp
 	DateCreated *timestamppb.Timestamp
@@ -683,6 +709,7 @@ func (b0 Board_builder) Build() *Board {
 	x.xxx_hidden_Features = b.Features
 	x.xxx_hidden_Limits = b.Limits
 	x.xxx_hidden_Moderation = b.Moderation
+	x.xxx_hidden_Files = b.Files
 	x.xxx_hidden_DateUpdated = b.DateUpdated
 	x.xxx_hidden_DateErased = b.DateErased
 	x.xxx_hidden_DateCreated = b.DateCreated
@@ -838,6 +865,7 @@ type Features struct {
 	xxx_hidden_Typing      bool                   `protobuf:"varint,1,opt,name=typing"`
 	xxx_hidden_Presence    bool                   `protobuf:"varint,2,opt,name=presence"`
 	xxx_hidden_RoomList    bool                   `protobuf:"varint,3,opt,name=room_list,json=roomList"`
+	xxx_hidden_Files       bool                   `protobuf:"varint,4,opt,name=files"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -890,18 +918,29 @@ func (x *Features) GetRoomList() bool {
 	return false
 }
 
+func (x *Features) GetFiles() bool {
+	if x != nil {
+		return x.xxx_hidden_Files
+	}
+	return false
+}
+
 func (x *Features) SetTyping(v bool) {
 	x.xxx_hidden_Typing = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *Features) SetPresence(v bool) {
 	x.xxx_hidden_Presence = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *Features) SetRoomList(v bool) {
 	x.xxx_hidden_RoomList = v
+}
+
+func (x *Features) SetFiles(v bool) {
+	x.xxx_hidden_Files = v
 }
 
 func (x *Features) HasTyping() bool {
@@ -936,6 +975,9 @@ type Features_builder struct {
 	// Whether whoever reads the board may list all of its rooms. Off when nobody
 	// said, whichever the preset.
 	RoomList bool
+	// Whether messages may carry files, which takes a message server that has a
+	// place for them (docs/files.md). Off when nobody said.
+	Files bool
 }
 
 func (b0 Features_builder) Build() *Features {
@@ -943,14 +985,15 @@ func (b0 Features_builder) Build() *Features {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Typing != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_Typing = *b.Typing
 	}
 	if b.Presence != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_Presence = *b.Presence
 	}
 	x.xxx_hidden_RoomList = b.RoomList
+	x.xxx_hidden_Files = b.Files
 	return m0
 }
 
@@ -1152,11 +1195,117 @@ func (b0 Moderation_builder) Build() *Moderation {
 	return m0
 }
 
+// Files are what a message may carry. What is left out of it is filled in.
+type Files struct {
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_MaxBytes int64                  `protobuf:"varint,1,opt,name=max_bytes,json=maxBytes"`
+	xxx_hidden_MaxCount uint32                 `protobuf:"varint,2,opt,name=max_count,json=maxCount"`
+	xxx_hidden_Types    []string               `protobuf:"bytes,3,rep,name=types"`
+	xxx_hidden_Upload   Who                    `protobuf:"varint,4,opt,name=upload,enum=flux.Who"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *Files) Reset() {
+	*x = Files{}
+	mi := &file_app_board_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Files) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Files) ProtoMessage() {}
+
+func (x *Files) ProtoReflect() protoreflect.Message {
+	mi := &file_app_board_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Files) GetMaxBytes() int64 {
+	if x != nil {
+		return x.xxx_hidden_MaxBytes
+	}
+	return 0
+}
+
+func (x *Files) GetMaxCount() uint32 {
+	if x != nil {
+		return x.xxx_hidden_MaxCount
+	}
+	return 0
+}
+
+func (x *Files) GetTypes() []string {
+	if x != nil {
+		return x.xxx_hidden_Types
+	}
+	return nil
+}
+
+func (x *Files) GetUpload() Who {
+	if x != nil {
+		return x.xxx_hidden_Upload
+	}
+	return Who_WHO_UNSPECIFIED
+}
+
+func (x *Files) SetMaxBytes(v int64) {
+	x.xxx_hidden_MaxBytes = v
+}
+
+func (x *Files) SetMaxCount(v uint32) {
+	x.xxx_hidden_MaxCount = v
+}
+
+func (x *Files) SetTypes(v []string) {
+	x.xxx_hidden_Types = v
+}
+
+func (x *Files) SetUpload(v Who) {
+	x.xxx_hidden_Upload = v
+}
+
+type Files_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Of one file, 5 GiB at most. 0 is stored as 10 MiB.
+	MaxBytes int64
+	// In one message, 20 at most. 0 is stored as 10.
+	MaxCount uint32
+	// Media types, `image/*` or `*/*`, by what the sender says a file is. Empty is
+	// stored as images, audio, video, PDF and plain text.
+	Types []string
+	// Who may upload, of those who may write. Unsaid is stored as `WHO_USERS`: with
+	// `WHO_ANYONE` whoever makes up a visitor can fill the store.
+	Upload Who
+}
+
+func (b0 Files_builder) Build() *Files {
+	m0 := &Files{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_MaxBytes = b.MaxBytes
+	x.xxx_hidden_MaxCount = b.MaxCount
+	x.xxx_hidden_Types = b.Types
+	x.xxx_hidden_Upload = b.Upload
+	return m0
+}
+
 var File_app_board_proto protoreflect.FileDescriptor
 
 const file_app_board_proto_rawDesc = "" +
 	"\n" +
-	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xc7\a\n" +
+	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xea\a\n" +
 	"\x05Board\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\fB\v\xea\x82\x16\a\x10@(\x01\x82\x01\x00R\x02id\x12,\n" +
 	"\x06tenant\x18\x02 \x01(\v2\f.flux.TenantB\x06\xf2\x82\x16\x02@\x01R\x06tenant\x12\x14\n" +
@@ -1176,7 +1325,8 @@ const file_app_board_proto_rawDesc = "" +
 	"\x06limits\x18\x13 \x01(\v2\f.flux.LimitsR\x06limits\x120\n" +
 	"\n" +
 	"moderation\x18\x14 \x01(\v2\x10.flux.ModerationR\n" +
-	"moderation\x12F\n" +
+	"moderation\x12!\n" +
+	"\x05files\x18\x15 \x01(\v2\v.flux.FilesR\x05files\x12F\n" +
 	"\fdate_updated\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x8a\x01\x00R\vdateUpdated\x12D\n" +
 	"\vdate_erased\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x92\x01\x00R\n" +
 	"dateErased\x12H\n" +
@@ -1204,11 +1354,12 @@ const file_app_board_proto_rawDesc = "" +
 	"\x0fmax_age_seconds\x18\x01 \x01(\rR\rmaxAgeSeconds\x12\x1d\n" +
 	"\n" +
 	"max_events\x18\x02 \x01(\rR\tmaxEvents\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"i\n" +
+	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"\x7f\n" +
 	"\bFeatures\x12\x1d\n" +
 	"\x06typing\x18\x01 \x01(\bB\x05\xaa\x01\x02\b\x01R\x06typing\x12!\n" +
 	"\bpresence\x18\x02 \x01(\bB\x05\xaa\x01\x02\b\x01R\bpresence\x12\x1b\n" +
-	"\troom_list\x18\x03 \x01(\bR\broomList\">\n" +
+	"\troom_list\x18\x03 \x01(\bR\broomList\x12\x14\n" +
+	"\x05files\x18\x04 \x01(\bR\x05files\">\n" +
 	"\x06Limits\x12 \n" +
 	"\vparticipant\x18\x01 \x01(\tR\vparticipant\x12\x12\n" +
 	"\x04room\x18\x02 \x01(\tR\x04room\"\xb5\x01\n" +
@@ -1219,7 +1370,12 @@ const file_app_board_proto_rawDesc = "" +
 	"\n" +
 	"hide_after\x18\x03 \x01(\rR\thideAfter\x12\x1b\n" +
 	"\tmax_links\x18\x04 \x01(\rR\bmaxLinks\x12\x16\n" +
-	"\x06repeat\x18\x05 \x01(\tR\x06repeat*F\n" +
+	"\x06repeat\x18\x05 \x01(\tR\x06repeat\"z\n" +
+	"\x05Files\x12\x1b\n" +
+	"\tmax_bytes\x18\x01 \x01(\x03R\bmaxBytes\x12\x1b\n" +
+	"\tmax_count\x18\x02 \x01(\rR\bmaxCount\x12\x14\n" +
+	"\x05types\x18\x03 \x03(\tR\x05types\x12!\n" +
+	"\x06upload\x18\x04 \x01(\x0e2\t.flux.WhoR\x06upload*F\n" +
 	"\x06Preset\x12\x16\n" +
 	"\x12PRESET_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fPRESET_COMMENTS\x10\x01\x12\x0f\n" +
@@ -1249,7 +1405,7 @@ const file_app_board_proto_rawDesc = "" +
 	"\rREPORTERS_OFF\x10\x03B'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
 var file_app_board_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_app_board_proto_goTypes = []any{
 	(Preset)(0),                   // 0: flux.Preset
 	(Anonymity)(0),                // 1: flux.Anonymity
@@ -1262,11 +1418,12 @@ var file_app_board_proto_goTypes = []any{
 	(*Features)(nil),              // 8: flux.Features
 	(*Limits)(nil),                // 9: flux.Limits
 	(*Moderation)(nil),            // 10: flux.Moderation
-	(*Tenant)(nil),                // 11: flux.Tenant
-	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
+	(*Files)(nil),                 // 11: flux.Files
+	(*Tenant)(nil),                // 12: flux.Tenant
+	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
 }
 var file_app_board_proto_depIdxs = []int32{
-	11, // 0: flux.Board.tenant:type_name -> flux.Tenant
+	12, // 0: flux.Board.tenant:type_name -> flux.Tenant
 	0,  // 1: flux.Board.preset:type_name -> flux.Preset
 	1,  // 2: flux.Board.anonymity:type_name -> flux.Anonymity
 	2,  // 3: flux.Board.write:type_name -> flux.Who
@@ -1276,16 +1433,18 @@ var file_app_board_proto_depIdxs = []int32{
 	8,  // 7: flux.Board.features:type_name -> flux.Features
 	9,  // 8: flux.Board.limits:type_name -> flux.Limits
 	10, // 9: flux.Board.moderation:type_name -> flux.Moderation
-	12, // 10: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
-	12, // 11: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
-	12, // 12: flux.Board.date_created:type_name -> google.protobuf.Timestamp
-	3,  // 13: flux.Moderation.mode:type_name -> flux.ModerationMode
-	4,  // 14: flux.Moderation.reports:type_name -> flux.Reporters
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	11, // 10: flux.Board.files:type_name -> flux.Files
+	13, // 11: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
+	13, // 12: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
+	13, // 13: flux.Board.date_created:type_name -> google.protobuf.Timestamp
+	3,  // 14: flux.Moderation.mode:type_name -> flux.ModerationMode
+	4,  // 15: flux.Moderation.reports:type_name -> flux.Reporters
+	2,  // 16: flux.Files.upload:type_name -> flux.Who
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_app_board_proto_init() }
@@ -1300,7 +1459,7 @@ func file_app_board_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_app_board_proto_rawDesc), len(file_app_board_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
