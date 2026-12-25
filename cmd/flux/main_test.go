@@ -59,3 +59,31 @@ func TestSoftConfig(t *testing.T) {
 		env[name] = old
 	}
 }
+
+func TestDirectoryConfig(t *testing.T) {
+	env := map[string]string{"FLUX_DATABASE_URL": "postgres://x"}
+	getenv := func(k string) string { return env[k] }
+	with := func(kv ...string) (*config, error) {
+		clear(env)
+		env["FLUX_DATABASE_URL"] = "postgres://x"
+		for i := 0; i < len(kv); i += 2 {
+			env[kv[i]] = kv[i+1]
+		}
+		return parseConfig(nil, getenv)
+	}
+	c, err := with("FLUX_DIRECTORY", "remote", "FLUX_DIRECTORY_URL", "http://x", "FLUX_DIRECTORY_TOKEN", "t", "FLUX_DIRECTORY_STALE", "1h")
+	if err != nil || c.directory.token != "t" || c.directory.stale != time.Hour || c.directory.every != 5*time.Second {
+		t.Errorf("%+v %v", c, err)
+	}
+	for _, kv := range [][]string{
+		{"FLUX_DIRECTORY", "remote", "FLUX_DIRECTORY_URL", "http://x"},
+		{"FLUX_DIRECTORY", "remote", "FLUX_DIRECTORY_TOKEN", "t"},
+		{"FLUX_DIRECTORY", "ldap", "FLUX_DIRECTORY_FILE", "d.yaml"},
+		{"FLUX_DIRECTORY_FILE", "d.yaml", "FLUX_DIRECTORY_INTERVAL", "0s"},
+		{"FLUX_DIRECTORY_FILE", "d.yaml", "FLUX_DIRECTORY_STALE", "soon"},
+	} {
+		if _, err := with(kv...); err == nil {
+			t.Errorf("%v is accepted", kv)
+		}
+	}
+}

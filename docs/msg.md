@@ -22,6 +22,8 @@ curl -s $U/v1/boards/demo/rooms/post-1/events -H "Authorization: Bearer $T" \
 curl -s $U/v1/boards/demo/rooms/post-1/events
 ```
 
+With the control plane, and NATS, see [the whole product](#the-whole-product) below.
+
 Without Docker, give `go run ./cmd/flux serve` a database, a directory file and a
 secret. The schema is created and updated at start.
 
@@ -33,11 +35,15 @@ variable, since flags show in the process list.
 | variable | flag | default | |
 | --- | --- | --- | --- |
 | `FLUX_DATABASE_URL` | `-database-url` | required | PostgreSQL URL. `pool_max_conns` in it sizes the pool; pgx's default is the number of CPUs, at least 4 |
-| `FLUX_DIRECTORY_FILE` | `-directory-file` | required | tenants, keys and boards, below |
+| `FLUX_DIRECTORY` | `-directory` | `file` | or `remote`, for a control plane, below |
+| `FLUX_DIRECTORY_FILE` | `-directory-file` | with `file` | tenants, keys and boards, below |
+| `FLUX_DIRECTORY_URL` | `-directory-url` | with `remote` | the control plane's directory listener, `http://control:18081` |
+| `FLUX_DIRECTORY_TOKEN` | `-directory-token` | with `remote` | one of its `directory.tokens` |
+| `FLUX_DIRECTORY_STALE` | `-directory-stale` | `24h` | how long to go on with what is known while the control plane is away |
 | `FLUX_SESSION_SECRETS` | `-session-secrets` | required | `kid:secret[,kid:secret...]`, 32 bytes or more each. Every server of a deployment has the same |
 | `FLUX_LISTEN` | `-listen` | `:8080` | |
 | `FLUX_SESSION_TTL` | `-session-ttl` | `1h` | |
-| `FLUX_DIRECTORY_INTERVAL` | `-directory-interval` | `5s` | how often the file is read again |
+| `FLUX_DIRECTORY_INTERVAL` | `-directory-interval` | `5s` | how often the file is read again, or the control plane asked what changed |
 | `FLUX_PRESENCE_INTERVAL` | `-presence-interval` | `10s` | |
 | `FLUX_SHUTDOWN_GRACE` | `-shutdown-grace` | `10s` | what open sockets and requests get after SIGTERM |
 | `FLUX_SWEEP` | `-sweep` | `true` | apply the retention of boards, below |
@@ -58,7 +64,9 @@ To replace a session secret: put the new one last on every server, then first, a
 drop the old one after a session's life.
 
 `GET /healthz` answers 200 while the database does, so it is a readiness check:
-restarting flux does not bring a database back.
+restarting flux does not bring a database back. `GET /livez` answers 200 while the
+process does, and asks nobody: use that one for restarts. Neither looks at NATS or
+the control plane.
 
 ## Several servers
 
@@ -80,7 +88,7 @@ NATS must be there when flux starts. Later flux goes on without it: events are
 stored, listed, and delivered to the sockets of the server that took them in. A server
 that gets its connection back says so on `flux.gap`, and every server then tells its
 sockets where their rooms are (the `sub` without a `ref` in the protocol), so that
-clients read what they missed. `/healthz` does not look at NATS.
+clients read what they missed.
 
 To try it, two servers behind a proxy that takes turns:
 
@@ -133,11 +141,50 @@ What is shown for `boards` are the defaults, except for retention, which is
 unbounded by default. An unknown field or a bad value is an
 error: at start flux refuses to run, and later it keeps what it had and logs it.
 
+## The control plane
+
+With `FLUX_DIRECTORY=remote` tenants, boards and keys are those of the control plane
+([control.md](control.md#the-directory)):
+
+```sh
+FLUX_DIRECTORY=remote FLUX_DIRECTORY_URL=http://control:18081 FLUX_DIRECTORY_TOKEN=... flux serve
+```
+
+A board's id is the UUID that the control plane shows. Each server remembers what it
+used and asks every `FLUX_DIRECTORY_INTERVAL` what changed, so requests do not wait for
+the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` without it.
+[limits.md](limits.md) has the details, in the rows that begin with "control plane".
+
+- A token that the control plane refuses keeps flux from starting. One that is away does
+  not: flux starts, answers `unavailable`, and picks up when it is there.
+- The answers have secrets in them. Use a private network or an `https` URL.
+- `/v1/admin` takes the passes of `StaffService/Pass`. For a credential that works
+  without the control plane, give a `FLUX_DIRECTORY_FILE` as well: of that only
+  `operators` and `staff` count, and its boards and keys do not exist. An operator there
+  sees every tenant.
+- The control plane has no rates for boards yet, so all have the defaults.
+
+### The whole product
+
+```sh
+docker compose -f deploy/compose.full.yaml up --build -d
+```
+
+runs PostgreSQL, NATS, roster with Hydra, the control plane and a message server that
+asks it, all of it with secrets for development. The first build takes some minutes.
+[control.md](control.md#running-it) says who may sign in at
+`https://acme.flux.localhost:18443`; the message server is `http://localhost:8080`, or
+`FLUX_PORT`. It takes the ports of `compose.control.yaml`, so run one of the two.
+
+`deploy/check-full.sh` puts all of it up under a name of its own, makes a board as a
+customer would, talks on it, moderates it with a pass, stops the control plane, and
+takes everything down again.
+
 ## Administration
 
 `/v1/admin` is section 9 of the protocol. It has no settings of its own: the
-credentials are the `staff` and `operators` of the directory file, and without any
-nobody gets in. They are read again with the file, so one that is taken out stops
+credentials are the passes of the control plane, if there is one, and the `staff` and
+`operators` of the directory file. Without any nobody gets in. Those of the file are read again with it, so one that is taken out stops
 working within `FLUX_DIRECTORY_INTERVAL`. To make the digest of a token:
 
 ```sh
@@ -192,7 +239,7 @@ Each server has a circle of its own.
 - PostgreSQL reuses the space but does not give it back to the disk.
 
 ```sh
-flux sweep    # -database-url, -directory-file and -sweep-batch, or their variables
+flux sweep    # -database-url, -directory... and -sweep-batch, or their variables
 ```
 
 does one round now, waiting for its turn, and prints what it removed by board. It
@@ -204,8 +251,8 @@ the servers it can be run by cron instead. It brings the schema up to date like
 
 | package | |
 | --- | --- |
-| `msg/directory` | what the control plane decides, behind an interface. "Not found" and "unavailable" are different errors: the first is a 404, the second a 503 |
-| `msg/admin` | whose a credential of the administration API is, behind an interface; the directory file implements it |
+| `msg/directory` | what the control plane decides, behind an interface. "Not found" and "unavailable" are different errors: the first is a 404, the second a 503. `file.go` is the file, `remote.go` the calls to the control plane and `lookup.go` what is remembered of them |
+| `msg/admin` | whose a credential of the administration API is, behind an interface; both directories implement it, and `admin.Any` asks one after the other |
 | `msg/session` | seeds and user tokens in, session tokens (HS256 JWT) out |
 | `msg/store` | rooms and logs. A send is one statement that moves the room's head and inserts under the row's lock; what it does to a target's summary goes in the same pipelined batch, which is one transaction |
 | `msg/retention` | goes around the rooms; what a sweep removes is decided in `Store.SweepRoom`, under the room's lock |

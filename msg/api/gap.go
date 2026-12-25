@@ -123,7 +123,8 @@ func (h *hub) stopped() bool {
 
 func (r *room) tellHead(at store.Room) {
 	frame := encode(subFrame{
-		Op: "sub", Board: r.key.Board, Room: r.key.Room, HeadSeq: at.HeadSeq, FloorSeq: at.FloorSeq,
+		Op: "sub", Board: r.key.Board, Room: r.key.Room,
+		HeadSeq: at.HeadSeq, FloorSeq: at.FloorSeq, Generation: at.Generation(),
 	})
 	r.mu.RLock()
 	defer r.mu.RUnlock()

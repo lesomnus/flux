@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -56,16 +57,25 @@ type MessagesQuery struct {
 	Reader string
 }
 
-// Messages reads a page of messages with their summaries, and the cursor of the
-// next page, which is empty at the end.
-func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) ([]*Event, string, error) {
+// MessagesPage is a page of messages with their summaries.
+type MessagesPage struct {
+	Events []*Event
+	// Next is the cursor of the next page, empty at the end.
+	Next string
+	// HeadSeq is where the log was at the moment of the page: the summaries count
+	// all events up to it and none after.
+	HeadSeq int64
+}
+
+func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) (*MessagesPage, error) {
 	args := []any{k.Tenant, k.Board, k.Room}
 	arg := func(v any) string {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
 	}
 
-	sql := `SELECT ` + eventColumns + ` FROM events WHERE room_id = ` + roomID + ` AND type = 'm.message'`
+	// The head is read by the same statement, and so of the same moment.
+	sql := `SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3), ` + eventColumns + ` FROM events WHERE room_id = ` + roomID + ` AND type = 'm.message'`
 	if q.Thread != nil {
 		sql += ` AND thread = ` + arg(*q.Thread)
 	} else {
@@ -73,7 +83,7 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) ([]*Ev
 	}
 	score, seq, err := parseCursor(q.Order, q.Cursor)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	switch q.Order {
 	case OrderNew:
@@ -92,27 +102,40 @@ func (s *Store) Messages(ctx context.Context, k RoomKey, q MessagesQuery) ([]*Ev
 		}
 		sql += ` ORDER BY score DESC, seq DESC`
 	default:
-		return nil, "", refuse("invalid", "unknown order %q", q.Order)
+		return nil, refuse("invalid", "unknown order %q", q.Order)
 	}
 	sql += ` LIMIT ` + arg(q.Limit+1)
 
-	rows, err := s.pool.Query(ctx, sql, args...)
-	if err != nil {
-		return nil, "", explain(err)
+	page := &MessagesPage{}
+	b := &pgx.Batch{}
+	// An empty page has no row to tell the head. The head before it will do then: what
+	// came since is on no page and is taken for new.
+	b.Queue(`SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`, k.Tenant, k.Board, k.Room).
+		QueryRow(func(row pgx.Row) error {
+			if err := row.Scan(&page.HeadSeq); !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			return nil
+		})
+	b.Queue(sql, args...).Query(func(rows pgx.Rows) (err error) {
+		page.Events, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (*Event, error) {
+			return scanEventAfter(row, &page.HeadSeq)
+		})
+		return err
+	})
+	if err := s.pool.SendBatch(ctx, b).Close(); err != nil {
+		return nil, explain(err)
 	}
-	events, err := pgx.CollectRows(rows, scanEvent)
-	if err != nil {
-		return nil, "", explain(err)
-	}
-	next := ""
-	if len(events) > q.Limit {
-		events = events[:q.Limit]
-		next = makeCursor(q.Order, events[q.Limit-1])
+	if len(page.Events) > q.Limit {
+		page.Events = page.Events[:q.Limit]
+		page.Next = makeCursor(q.Order, page.Events[q.Limit-1])
 	}
 	if q.Reader != "" {
-		err = s.addMyReactions(ctx, k, q.Reader, events)
+		if err := s.addMyReactions(ctx, k, q.Reader, page.Events); err != nil {
+			return nil, err
+		}
 	}
-	return events, next, err
+	return page, nil
 }
 
 func (s *Store) addMyReactions(ctx context.Context, k RoomKey, reader string, events []*Event) error {

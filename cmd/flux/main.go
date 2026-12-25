@@ -17,7 +17,6 @@ import (
 	"github.com/lesomnus/flux/msg/api"
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/bus/natsbus"
-	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 )
@@ -48,8 +47,7 @@ func main() {
 type config struct {
 	databaseURL    string
 	listen         string
-	directoryFile  string
-	directoryEvery time.Duration
+	directory      directoryConfig
 	sessionSecrets string
 	sessionTTL     time.Duration
 	presenceEvery  time.Duration
@@ -92,8 +90,7 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	fs.StringVar(&c.databaseURL, "database-url", "", "PostgreSQL URL ($FLUX_DATABASE_URL)")
 	fs.StringVar(&c.sessionSecrets, "session-secrets", "", "kid:secret[,kid:secret...]; the first signs, all verify ($FLUX_SESSION_SECRETS)")
 	fs.StringVar(&c.listen, "listen", env("FLUX_LISTEN", ":8080"), "address to serve on ($FLUX_LISTEN)")
-	fs.StringVar(&c.directoryFile, "directory-file", env("FLUX_DIRECTORY_FILE", ""), "YAML file of tenants and boards ($FLUX_DIRECTORY_FILE)")
-	duration(&c.directoryEvery, "directory-interval", "FLUX_DIRECTORY_INTERVAL", 5*time.Second, "how often the directory file is read again")
+	errs = append(errs, c.directory.flags(fs, getenv))
 	duration(&c.sessionTTL, "session-ttl", "FLUX_SESSION_TTL", session.DefaultTTL, "life of a session")
 	duration(&c.presenceEvery, "presence-interval", "FLUX_PRESENCE_INTERVAL", 10*time.Second, "how often presence counts are sent")
 	duration(&c.shutdownGrace, "shutdown-grace", "FLUX_SHUTDOWN_GRACE", 10*time.Second, "how long open requests and sockets get at the end")
@@ -124,16 +121,10 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	if c.databaseURL == "" {
 		errs = append(errs, errors.New("no database: set FLUX_DATABASE_URL"))
 	}
-	if c.directoryFile == "" {
-		errs = append(errs, errors.New("no directory: set FLUX_DIRECTORY_FILE"))
-	}
-	if c.directoryEvery <= 0 {
-		errs = append(errs, errors.New("the directory interval must be positive"))
-	}
 	if c.logFormat != "text" && c.logFormat != "json" {
 		errs = append(errs, fmt.Errorf("unknown log format %q", c.logFormat))
 	}
-	errs = append(errs, c.soft.check())
+	errs = append(errs, c.soft.check(), c.directory.check(getenv))
 	return c, errors.Join(errs...)
 }
 
@@ -156,11 +147,10 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("FLUX_SESSION_SECRETS: %w", err)
 	}
-	dir, err := directory.OpenFile(c.directoryFile)
+	dir, staff, err := c.directory.open(ctx, log)
 	if err != nil {
 		return fmt.Errorf("directory: %w", err)
 	}
-	go dir.Watch(ctx, c.directoryEvery, log)
 	issuer, err := session.NewIssuer(dir, secrets, c.sessionTTL)
 	if err != nil {
 		return err
@@ -180,7 +170,7 @@ func serve(ctx context.Context, args []string) error {
 	defer b.Close()
 
 	app := api.New(api.Config{
-		Directory: dir, Admin: dir, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
+		Directory: dir, Admin: staff, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
 		Limits: c.soft.limits,
 	})
 	if c.soft.sweep {

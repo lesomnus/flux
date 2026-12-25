@@ -97,11 +97,11 @@ func (t tester) page(q MessagesQuery) ([]*Event, string) {
 	if q.Limit == 0 {
 		q.Limit = 100
 	}
-	es, next, err := t.s.Messages(t.Context(), t.k, q)
+	page, err := t.s.Messages(t.Context(), t.k, q)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return es, next
+	return page.Events, page.Next
 }
 
 func bodies(es []*Event) string {
@@ -284,7 +284,7 @@ func TestMessages(t *testing.T) {
 
 	_, next := x.page(MessagesQuery{Order: OrderNew, Limit: 1})
 	for _, c := range []string{next, "???", "eA"} {
-		if _, _, err := x.s.Messages(t.Context(), x.k, MessagesQuery{Order: OrderOld, Cursor: c, Limit: 1}); err == nil {
+		if _, err := x.s.Messages(t.Context(), x.k, MessagesQuery{Order: OrderOld, Cursor: c, Limit: 1}); err == nil {
 			t.Errorf("cursor %q accepted", c)
 		}
 	}
