@@ -179,6 +179,22 @@ export class MessageList implements Store<ListSnapshot> {
 		this.#store.invalidate();
 	}
 
+	/** @internal The room was deleted and is empty. */
+	emptied(): void {
+		if (this.#status === 'idle') return;
+		this.#seen.clear();
+		if (this.#first) return void this.refresh();
+		this.#gen++;
+		this.#pages = this.#tail = [];
+		this.#next = null;
+		this.#store.invalidate();
+	}
+
+	/** @internal The room was deleted and has been written again. */
+	restarted(): void {
+		if (this.#status !== 'idle') void this.refresh();
+	}
+
 	/** @internal The participant is known to have made this reaction. */
 	markMine(target: string, key: string): void {
 		this.#update(target, (m) =>

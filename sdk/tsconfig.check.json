@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "noEmit": true, "jsx": "react-jsx", "types": ["node"] },
-  "include": ["packages/testing/src", "packages/*/test", "vitest.config.ts"]
+  "include": ["packages/testing/src", "packages/*/test", "examples/user-token", "vitest.config.ts"]
 }

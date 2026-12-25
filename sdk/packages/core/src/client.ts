@@ -108,6 +108,7 @@ export class Flux {
 
 		let me = sessions.participant?.id;
 		sessions.state.subscribe(() => {
+			for (const room of this.#rooms.values()) room.sessionChanged();
 			if (me === sessions.participant?.id) return;
 			me = sessions.participant?.id;
 			for (const room of this.#rooms.values()) room.viewerChanged();

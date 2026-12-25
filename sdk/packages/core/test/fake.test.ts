@@ -223,13 +223,33 @@ it('goes on where retention removed what it missed', async () => {
 	expect(shown(c)).toEqual(['2', '3', '4', '5']);
 });
 
+it('reads on when what is gone was the head itself', async () => {
+	const name = freshRoom();
+	const a = client().room(name);
+	const b = client().room(name);
+	const m = await a.send('0');
+	const s = b.subscribe();
+	await s.ready;
+	s.close();
+	await a.send('1');
+	await a.react(m, '👍');
+	server.retain('chat', name, 2); // leaves 2 of 3
+	const before = server.requests.length;
+	await b.subscribe().ready;
+	expect(shown(b)).toEqual(['0', '1']);
+	expect(b.timeline.getSnapshot()).toMatchObject({ status: 'live', headSeq: 3 });
+	expect(server.requests.length).toBe(before + 1);
+	await a.send('2');
+	await until(() => shown(b).length === 3);
+});
+
 it('starts over when the room was deleted and written again', async () => {
 	const name = freshRoom();
 	const a = client().room(name);
 	const b = client().room(name);
 	for (let i = 0; i < 3; i++) await a.send(`old ${i}`);
 	await b.subscribe().ready;
-	server.deleteRoom('chat', name);
+	server.deleteRoom('chat', name, false); // and nobody hears of it
 	await a.send('new');
 	await until(() => shown(b).join() === 'new');
 });

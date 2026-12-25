@@ -231,24 +231,13 @@ describe('reconnecting', () => {
 		expect(net.requests.filter((r) => r.includes('/v1/session'))).toHaveLength(1);
 	});
 
-	it('comes back with a new session after bye: expired', async () => {
+	it.each(['expired', 'banned'])('comes back with a new session after bye: %s', async (code) => {
 		const { flux, net } = t.client();
 		const room = flux.room(freshRoom());
 		await live(room);
-		net.bye('expired');
+		net.bye(code);
 		await until(() => net.opened === 2 && flux.connection.getSnapshot().status === 'open');
 		expect(net.requests.filter((r) => r.includes('/v1/session'))).toHaveLength(2);
-	});
-
-	it('does not come back after bye: banned', async () => {
-		const { flux, net } = t.client();
-		const room = flux.room(freshRoom());
-		await live(room);
-		net.bye('banned');
-		await new Promise((r) => setTimeout(r, 300));
-		expect(net.opened).toBe(1);
-		expect(flux.connection.getSnapshot()).toMatchObject({ status: 'closed', error: { code: 'banned' } });
-		expect(room.timeline.getSnapshot()).toMatchObject({ status: 'error', error: { code: 'banned' } });
 	});
 
 	it('sends over HTTP while the socket is away, and does not send twice when it goes mid-send', async () => {

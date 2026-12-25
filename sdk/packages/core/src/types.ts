@@ -8,8 +8,11 @@ export type Policy = 'anyone' | 'users' | 'writers';
 export interface Participant {
 	/** `p_` and 26 characters. The same person has the same id wherever the board's anonymity says so. */
 	readonly id: string;
-	/** `user` when the site vouched for them, `anon` when they came with a seed. */
-	readonly kind: 'anon' | 'user';
+	/**
+	 * `user` when the site vouched for them, `anon` when they came with a seed.
+	 * `staff` is the sender of a redaction by staff, and never a session's own.
+	 */
+	readonly kind: 'anon' | 'user' | 'staff';
 	/** Display name; empty when they have none. */
 	readonly name: string;
 	/** `writer`, `moderator`. Only filled for the session's own participant. */
@@ -101,8 +104,23 @@ export interface RoomInfo {
 	readonly floorSeq: number;
 	readonly write: Policy;
 	readonly react: Policy;
+	/** Staff closed the room: it takes nothing but redactions. */
+	readonly closed: boolean;
+	/**
+	 * Whether this participant may write, with its roles, bans and mutes counted.
+	 * False when it was read without a session; `room.state` allows for that.
+	 */
+	readonly canWrite: boolean;
+	readonly canReact: boolean;
 	/** How far this participant has read; 0 when unknown. */
 	readonly readSeq: number;
+}
+
+/** What staff did to this participant. */
+export interface Restriction {
+	readonly code: 'muted' | 'banned';
+	/** When it ends, RFC 3339; null when it does not end by itself. */
+	readonly until: string | null;
 }
 
 /** What a message carries. At least one of `body` and `content` should be there. */
@@ -136,6 +154,14 @@ export type Order = 'new' | 'old' | 'top';
 export type Target = string | { readonly id: string; readonly seq?: number | null };
 
 // The wire.
+
+/** @internal What the server says when staff changed a room. */
+export interface RoomChange {
+	write: Policy;
+	react: Policy;
+	closed: boolean;
+	deleted: boolean;
+}
 
 /** @internal */
 export interface WireEvent {

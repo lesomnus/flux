@@ -1,7 +1,7 @@
-import { asFluxError, FluxError } from './errors.ts';
+import { asFluxError, FluxError, isFluxError } from './errors.ts';
 import type { Http } from './http.ts';
 import { Value } from './store.ts';
-import type { Board, Participant, WireSession } from './types.ts';
+import type { Board, Participant, Restriction, WireSession } from './types.ts';
 
 /** What `flux.session` holds. */
 export interface SessionSnapshot {
@@ -12,6 +12,8 @@ export interface SessionSnapshot {
 	/** Whether the board lets this participant write. A room may say otherwise: see `room.info()`. */
 	readonly canWrite: boolean;
 	readonly board: Board | null;
+	/** Set when the visitor is banned from the board; the session is a reader's then. */
+	readonly restriction: Restriction | null;
 	readonly error: FluxError | null;
 }
 
@@ -40,6 +42,7 @@ export class Sessions {
 		participant: null,
 		canWrite: false,
 		board: null,
+		restriction: null,
 		error: null,
 	});
 
@@ -57,6 +60,9 @@ export class Sessions {
 	#current: Session | null = null;
 	#opening: Promise<Session> | null = null;
 	#closed = false;
+	/** Local time before which the server will not open a session. */
+	#notBefore = 0;
+	#ban: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(http: Http, board: string, identity: Identity) {
 		this.#http = http;
@@ -108,6 +114,7 @@ export class Sessions {
 
 	close(): void {
 		this.#closed = true;
+		clearTimeout(this.#ban);
 		this.#current = null;
 	}
 
@@ -115,6 +122,9 @@ export class Sessions {
 		if (this.#closed) throw new FluxError('closed', 'the client is closed');
 		if (!this.#current) this.state.set({ ...this.state.getSnapshot(), status: 'opening', error: null });
 		try {
+			const wait = this.#notBefore - Date.now();
+			if (wait > 0) throw new FluxError('rate_limited', 'too many sessions were opened', { retryAfter: wait });
+
 			const body: Record<string, string> = { board: this.#board };
 			const user = await this.#userToken();
 			const seed = user ? null : this.#identity.seed();
@@ -122,7 +132,17 @@ export class Sessions {
 			else if (seed) body['seed'] = seed;
 			if (this.#identity.name) body['name'] = this.#identity.name;
 
-			const w = await this.#http.once<WireSession>({ method: 'POST', path: '/v1/session', body });
+			const open = (body: object) => this.#http.once<WireSession>({ method: 'POST', path: '/v1/session', body });
+			let restriction: Restriction | null = null;
+			const w = await open(body).catch(async (e: unknown) => {
+				if (!isFluxError(e, 'banned')) throw e;
+				// Whoever is banned may read as nobody. A board that makes somebody of
+				// nobody would let them write again.
+				const reader = await open({ board: this.#board });
+				if (reader.participant) throw e;
+				restriction = { code: 'banned', until: e.until ?? null };
+				return reader;
+			});
 			if (this.#closed) throw new FluxError('closed', 'the client is closed');
 
 			const now = Date.now();
@@ -133,6 +153,11 @@ export class Sessions {
 			if (!(ttl > 0)) ttl = HOUR;
 			ttl = Math.min(ttl, 24 * HOUR);
 			const s: Session = { token: w.token, expires: now + ttl, renew: now + ttl * 0.9 };
+			const until = Date.parse((restriction as Restriction | null)?.until ?? '');
+			if (until < s.renew) s.renew = Math.max(until, now + 1_000);
+			clearTimeout(this.#ban);
+			// Nothing else may ask for a session while the page shows no form.
+			if (until) this.#ban = setTimeout(() => void this.renew(s.token).catch(() => {}), s.renew - now);
 			this.#current = s;
 			if (user || seed !== this.#beenAs) this.#been.clear();
 			this.#beenAs = seed;
@@ -142,11 +167,13 @@ export class Sessions {
 				participant: w.participant ?? null,
 				canWrite: w.can_write,
 				board: w.board,
+				restriction,
 				error: null,
 			});
 			return s;
 		} catch (e) {
 			const error = asFluxError(e);
+			if (error.code === 'rate_limited') this.#notBefore = Date.now() + (error.retryAfter ?? 0);
 			this.state.set({ ...this.state.getSnapshot(), status: 'error', error });
 			throw error;
 		}

@@ -1,7 +1,7 @@
-import { asFluxError, FluxError, wireError } from './errors.ts';
+import { asFluxError, FluxError, type WireError, wireError } from './errors.ts';
 import type { Sessions } from './session.ts';
 import { Value } from './store.ts';
-import { decodeEvent, type FluxEvent, type Participant, type WireDraft, type WireEvent } from './types.ts';
+import { decodeEvent, type FluxEvent, type Participant, type RoomChange, type WireDraft, type WireEvent } from './types.ts';
 import { backoff } from './util.ts';
 
 /** The part of the `WebSocket` interface the SDK uses. */
@@ -53,6 +53,8 @@ export interface RoomSink {
 	onEvent(event: FluxEvent): void;
 	onTyping(participant: Participant, on: boolean): void;
 	onPresence(count: number): void;
+	/** Staff changed or deleted the room. */
+	onRoom(change: RoomChange): void;
 	/** The socket is gone; `onSub` comes again when it is back. */
 	onDown(): void;
 	/** The room will not be subscribed. */
@@ -268,13 +270,16 @@ export class Connection {
 			case 'presence':
 				this.#sink(f)?.onPresence(Number(f['count']) || 0);
 				return;
+			case 'room':
+				this.#sink(f)?.onRoom({
+					write: f['write'] as RoomChange['write'],
+					react: f['react'] as RoomChange['react'],
+					closed: f['closed'] === true,
+					deleted: f['deleted'] === true,
+				});
+				return;
 			case 'err':
-				this.#refused(
-					f['ref'],
-					wireError(f['code'], f['message'], {
-						...(typeof f['event_id'] === 'string' ? { eventId: f['event_id'] } : {}),
-					}),
-				);
+				this.#refused(f['ref'], wireError(f as WireError));
 				return;
 			case 'bye':
 				this.#bye(String(f['code']));
@@ -329,8 +334,8 @@ export class Connection {
 		const plan = (ms: number) => {
 			this.#renewal = setTimeout(() => {
 				// Success comes back through the session's store, to #hello.
-				this.#sessions.renew(s.token).catch(() => {
-					if (this.#ready) plan(5_000);
+				this.#sessions.renew(s.token).catch((e: unknown) => {
+					if (this.#ready) plan(Math.max(5_000, asFluxError(e).retryAfter ?? 0));
 				});
 			}, ms);
 		};
@@ -363,7 +368,7 @@ export class Connection {
 		if (p.reject) {
 			p.reject(error);
 		} else if (error.retryable) {
-			setTimeout(() => this.#sub(p.room), backoff(1, 1_000, 5_000));
+			setTimeout(() => this.#sub(p.room), Math.max(error.retryAfter ?? 0, backoff(1, 1_000, 5_000)));
 		} else {
 			this.#rooms.get(p.room)?.onError(error);
 		}
@@ -372,7 +377,9 @@ export class Connection {
 	#bye(code: string): void {
 		switch (code) {
 			case 'banned':
-				this.#stop('closed', new FluxError('banned', 'the participant is banned'));
+				// From the board, and the next session is a reader's; or from one room, and
+				// the others go on.
+				void this.#renewAndLose(new FluxError('banned', 'the participant is banned'));
 				return;
 			case 'expired':
 				void this.#renewAndLose(new FluxError('unauthenticated', 'the session expired'));
@@ -411,7 +418,10 @@ export class Connection {
 		}
 		this.state.set({ status: 'waiting', error });
 		clearTimeout(this.#retry);
-		const delay = backoff(this.#attempt++, this.#opts.minDelay, this.#opts.maxDelay);
+		const delay = Math.max(
+			error.retryAfter ?? 0,
+			backoff(this.#attempt++, this.#opts.minDelay, this.#opts.maxDelay),
+		);
 		this.#retry = setTimeout(() => {
 			this.#retry = undefined;
 			void this.#connect();

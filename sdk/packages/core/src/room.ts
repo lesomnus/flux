@@ -5,6 +5,7 @@ import type { Outgoing } from './outbox.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
 import { type Store, Value } from './store.ts';
+import { type RoomSnapshot, RoomState } from './room-state.ts';
 import { type LogPage, Timeline, type TimelineOptions } from './timeline.ts';
 import {
 	decodeEvent,
@@ -16,8 +17,9 @@ import {
 	type MessageDraft,
 	type Order,
 	type Participant,
-	type RoomInfo,
 	type Policy,
+	type RoomChange,
+	type RoomInfo,
 	type Target,
 	type WireEvent,
 } from './types.ts';
@@ -98,7 +100,15 @@ export class Room {
 	/** About how many sockets are on the room; null when unknown. Filled while the room is subscribed. */
 	readonly presence: Store<number | null>;
 
+	/**
+	 * What this visitor may do in the room. Filled by {@link Room.info}, and kept
+	 * up to date from then on: when staff change a room that is subscribed, when a
+	 * write is refused, and when the visitor becomes somebody else.
+	 */
+	readonly state: Store<RoomSnapshot>;
+
 	readonly #host: RoomHost;
+	readonly #state: RoomState;
 	readonly #path: string;
 	readonly #outbox = new Map<string, Outgoing>();
 	readonly #reactions = new Map<string, { target: string; key: string; sender: string | undefined }>();
@@ -114,6 +124,7 @@ export class Room {
 	#typingSent = 0;
 	#typingStop: ReturnType<typeof setTimeout> | undefined;
 	#read = 0;
+	#wasDown = false;
 
 	/** @internal */
 	constructor(name: string, host: RoomHost) {
@@ -122,6 +133,8 @@ export class Room {
 		this.#path = `/v1/boards/${encodeURIComponent(host.board)}/rooms/${encodeURIComponent(name)}`;
 		this.typing = this.#typing;
 		this.presence = this.#presence;
+		this.#state = new RoomState(host.sessions.state, () => this.info());
+		this.state = this.#state;
 		this.timeline = new Timeline(
 			{
 				read: async (q) => {
@@ -137,8 +150,8 @@ export class Room {
 					for (const fn of [...this.#listeners]) fn(e);
 				},
 				restarted: () => {
-					this.#read = 0;
-					this.#reactions.clear();
+					this.#forget();
+					for (const list of this.#lists) list.restarted();
 				},
 			},
 			host.timeline,
@@ -147,22 +160,35 @@ export class Room {
 
 	// Reading.
 
-	/** Reads where the room's log is and who may write. */
+	/** Reads where the room's log is and what this visitor may do. `state` shows it from then on. */
 	async info(options: { signal?: AbortSignal } = {}): Promise<RoomInfo> {
+		const done = this.#state.reading();
 		const w = await this.#get<{
 			head_seq: number;
 			floor_seq: number;
 			write: Policy;
 			react: Policy;
+			closed: boolean;
+			can_write: boolean;
+			can_react: boolean;
 			read_seq?: number | null;
-		}>('', {}, options.signal, { mine: true });
-		return {
+		}>('', {}, options.signal, { mine: true }).catch((e: unknown) => {
+			done(asFluxError(e));
+			throw e;
+		});
+		const info: RoomInfo = {
 			headSeq: w.head_seq,
 			floorSeq: w.floor_seq,
 			write: w.write,
 			react: w.react,
+			closed: w.closed,
+			canWrite: w.can_write,
+			canReact: w.can_react,
 			readSeq: w.read_seq ?? 0,
 		};
+		// There is no read position without a participant.
+		done(info, w.read_seq == null ? null : (this.#host.sessions.participant?.id ?? null));
+		return info;
 	}
 
 	/**
@@ -403,17 +429,29 @@ export class Room {
 	viewerChanged(): void {
 		this.timeline.viewerChanged();
 		for (const list of this.#lists) list.viewerChanged();
+		this.#state.viewerChanged();
+	}
+
+	/** @internal */
+	sessionChanged(): void {
+		this.#state.invalidate();
 	}
 
 	/** @internal */
 	dispose(): void {
 		clearTimeout(this.#typingStop);
 		this.#quiet();
+		this.#state.dispose();
 	}
 
 	readonly #sink: RoomSink = {
 		onAsk: () => this.timeline.asking(),
-		onSub: (head, floor) => this.timeline.subscribed(head, floor),
+		onSub: (head, floor) => {
+			// What staff did while the socket was away was not told.
+			if (this.#wasDown) this.#state.reread();
+			this.#wasDown = false;
+			this.timeline.subscribed(head, floor);
+		},
 		onHead: (head, floor) => this.timeline.told(head, floor),
 		onEvent: (e) => this.timeline.receive(e),
 		onTyping: (p, on) => {
@@ -433,16 +471,35 @@ export class Room {
 			}
 		},
 		onPresence: (n) => this.#presence.set(n),
+		onRoom: (change) => this.#staffChanged(change),
 		onDown: () => {
 			this.#quiet();
+			this.#wasDown = true;
 			this.timeline.down('reconnecting');
 		},
 		onError: (error) => {
 			this.#held = false;
 			this.#quiet();
+			this.#state.refused(error);
 			this.timeline.down('error', error);
 		},
 	};
+
+	#staffChanged(change: RoomChange): void {
+		if (change.deleted) {
+			this.#forget();
+			for (const list of this.#lists) list.emptied();
+			this.timeline.deleted();
+		}
+		this.#state.changed(change);
+	}
+
+	/** The seqs and ids known are of a room that is gone. */
+	#forget(): void {
+		this.#read = 0;
+		this.#reactions.clear();
+		for (const [id, o] of this.#outbox) if (o.event) this.#outbox.delete(id);
+	}
 
 	#stopped(id: string): void {
 		clearTimeout(this.#typists.get(id));
@@ -497,7 +554,11 @@ export class Room {
 	 */
 	#write(draft: EventDraft, id = uuidv7(), stored?: (e: FluxEvent) => void): Promise<FluxEvent> {
 		const run = async () => {
-			const event = await this.#deliver(encodeDraft(id, draft));
+			const event = await this.#deliver(encodeDraft(id, draft)).catch((e: unknown) => {
+				this.#state.refused(asFluxError(e));
+				throw e;
+			});
+			this.#state.wrote();
 			stored?.(event);
 			this.#spread(event);
 			this.timeline.receive(event);

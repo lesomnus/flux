@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { type WebSocket, WebSocketServer } from 'ws';
@@ -32,7 +32,7 @@ export interface FakeOptions {
 
 interface Participant {
 	id: string;
-	kind: 'anon' | 'user';
+	kind: 'anon' | 'user' | 'staff';
 	name: string;
 	roles: string[];
 }
@@ -63,6 +63,19 @@ interface Event {
 	score: number;
 }
 
+interface Overrides {
+	write?: Policy | null;
+	react?: Policy | null;
+	closed?: boolean;
+}
+
+interface Sanction {
+	code: 'muted' | 'banned';
+	/** Without it, on the whole board. */
+	room?: string;
+	until?: string;
+}
+
 interface Room {
 	board: string;
 	name: string;
@@ -83,12 +96,13 @@ interface Client {
 class Refusal extends Error {
 	readonly status: number;
 	readonly code: string;
-	readonly eventId: string | undefined;
-	constructor(status: number, code: string, message: string, eventId?: string) {
+	/** `event_id`, `retry_after`, `until` */
+	readonly more: Record<string, unknown>;
+	constructor(status: number, code: string, message: string, more: Record<string, unknown> = {}) {
 		super(message);
 		this.status = status;
 		this.code = code;
-		this.eventId = eventId;
+		this.more = more;
 	}
 }
 
@@ -114,6 +128,10 @@ export class FakeServer {
 	readonly #sessions = new Map<string, Session>();
 	readonly #rooms = new Map<string, Room>();
 	readonly #clients = new Set<Client>();
+	/** What staff set of a room, which need not have been written to. */
+	readonly #overrides = new Map<string, Overrides>();
+	/** By participant id. */
+	readonly #sanctions = new Map<string, Sanction>();
 	readonly #http: Server;
 	readonly #wss: WebSocketServer;
 	readonly #opts: FakeOptions;
@@ -123,7 +141,8 @@ export class FakeServer {
 	#held: (() => void)[] = [];
 	#lose = 0;
 	#cross = { left: 0, behind: 0 };
-	#fail = { left: 0, status: 503, code: 'unavailable' };
+	#fail = { left: 0, status: 503, code: 'unavailable', retryAfter: 0 };
+	#limit = { left: 0, retryAfter: 0 };
 	#down = false;
 
 	constructor(opts: FakeOptions) {
@@ -167,6 +186,12 @@ export class FakeServer {
 		this.#hold = n;
 	}
 
+	/** Makes the deliveries held so far, in reverse. */
+	releaseDeliveries(): void {
+		this.#hold = 0;
+		for (const f of this.#held.splice(0).reverse()) f();
+	}
+
 	/**
 	 * Says unasked to every socket subscribed to a room where its head is, as a
 	 * server does that may have missed events. `head` makes it say another one.
@@ -189,9 +214,14 @@ export class FakeServer {
 		this.#lose = n;
 	}
 
-	/** Refuses the next `n` HTTP requests. */
-	failRequests(n: number, status = 503, code = 'unavailable'): void {
-		this.#fail = { left: n, status, code };
+	/** Refuses the next `n` HTTP requests; `retryAfter` is in seconds. */
+	failRequests(n: number, status = 503, code = 'unavailable', retryAfter = 0): void {
+		this.#fail = { left: n, status, code, retryAfter };
+	}
+
+	/** Finds the next `n` writes, over HTTP or a socket, too many. */
+	limitWrites(n: number, retryAfter: number): void {
+		this.#limit = { left: n, retryAfter };
 	}
 
 	/** Cuts every socket, and until called with false refuses all connections. */
@@ -231,8 +261,60 @@ export class FakeServer {
 		r.byId = new Map(r.log.map((e) => [e.id, e]));
 	}
 
-	deleteRoom(board: string, room: string): void {
+	/** What staff do. With `tell` false the frame about it is lost. */
+	setRoom(board: string, room: string, change: Overrides, tell = true): void {
+		const key = keyOf(board, room);
+		this.#overrides.set(key, { ...this.#overrides.get(key), ...change });
+		if (tell) this.tellRoom(board, room, false);
+	}
+
+	deleteRoom(board: string, room: string, tell = true): void {
 		this.#rooms.delete(keyOf(board, room));
+		this.#overrides.delete(keyOf(board, room));
+		if (tell) this.tellRoom(board, room, true);
+	}
+
+	/** Bans or mutes a participant, or with null lets them be again. */
+	restrict(participant: string, sanction: Sanction | null): void {
+		if (!sanction) return void this.#sanctions.delete(participant);
+		this.#sanctions.set(participant, sanction);
+		if (sanction.code !== 'banned') return;
+		for (const c of this.#clients) {
+			const who = c.session;
+			if (who?.participant?.id !== participant) continue;
+			if (!sanction.room || c.subs.has(keyOf(who.board.id, sanction.room))) this.#bye(c, 'banned');
+		}
+	}
+
+	redactByStaff(board: string, room: string, target: string): void {
+		const staff: Participant = { id: 'staff', kind: 'staff', name: 'staff', roles: ['moderator'] };
+		const session = { board: this.#boards.get(board)!, participant: staff, expires: Infinity };
+		this.#write(session, room, { id: randomUUID(), type: 'm.redaction', target });
+	}
+
+	/** Tells the sockets on a room what became of it. */
+	tellRoom(board: string, room: string, deleted: boolean): void {
+		const { write, react, closed } = this.#policy(this.#boards.get(board)!, room);
+		for (const c of this.#clients) {
+			if (c.subs.has(keyOf(board, room))) say(c, { op: 'room', board, room, write, react, closed, deleted });
+		}
+	}
+
+	#policy(board: FakeBoard, room: string): { write: Policy; react: Policy; closed: boolean } {
+		const o = this.#overrides.get(keyOf(board.id, room)) ?? {};
+		return {
+			write: o.write ?? board.write ?? 'anyone',
+			react: o.react ?? board.react ?? 'anyone',
+			closed: o.closed ?? false,
+		};
+	}
+
+	/** Refuses who is banned, or with `mutes` muted, from the room or, without one, the board. */
+	#admit(who: Participant | null, room: string | null, mutes: boolean): void {
+		const s = who && this.#sanctions.get(who.id);
+		if (!s || (s.room !== undefined && s.room !== room) || (s.code === 'muted' && !mutes)) return;
+		if (s.until && Date.parse(s.until) <= Date.now()) return;
+		throw new Refusal(403, s.code, `you are ${s.code} here`, { until: s.until });
 	}
 
 	// HTTP.
@@ -249,7 +331,9 @@ export class FakeServer {
 		try {
 			if (this.#fail.left > 0) {
 				this.#fail.left--;
-				throw new Refusal(this.#fail.status, this.#fail.code, 'told to fail');
+				throw new Refusal(this.#fail.status, this.#fail.code, 'told to fail', {
+					retry_after: this.#fail.retryAfter || undefined,
+				});
 			}
 			const text = await readBody(req);
 			let body: Record<string, unknown> = {};
@@ -271,7 +355,7 @@ export class FakeServer {
 			const r = e instanceof Refusal ? e : new Refusal(503, 'unavailable', String(e));
 			res
 				.writeHead(r.status, { 'Content-Type': 'application/json' })
-				.end(JSON.stringify({ error: { code: r.code, message: r.message, event_id: r.eventId } }));
+				.end(JSON.stringify({ error: { code: r.code, message: r.message, ...r.more } }));
 		}
 	}
 
@@ -297,11 +381,22 @@ export class FakeServer {
 		switch (`${req.method} ${m[3] ?? ''}`) {
 			case 'GET ': {
 				const r = this.#rooms.get(keyOf(board.id, name));
+				const { write, react, closed } = this.#policy(board, name);
+				const who = session?.participant ?? null;
+				let may = !closed;
+				try {
+					this.#admit(who, name, true);
+				} catch {
+					may = false;
+				}
 				return {
 					head_seq: r?.head ?? 0,
 					floor_seq: r?.floor ?? 1,
-					write: board.write ?? 'anyone',
-					react: board.react ?? 'anyone',
+					write,
+					react,
+					closed,
+					can_write: may && allowed(write, who),
+					can_react: may && allowed(react, who),
 					read_seq: session?.participant ? (r?.read.get(session.participant.id) ?? 0) : null,
 				};
 			}
@@ -349,6 +444,7 @@ export class FakeServer {
 			participant = { id: this.#pid('anon', subject), kind: 'anon', name, roles: [] };
 		}
 
+		this.#admit(participant, null, false);
 		if (participant && !participant.name) participant.name = `anon-${participant.id.slice(2, 6)}`;
 
 		const token = randomBytes(24).toString('base64url');
@@ -413,8 +509,15 @@ export class FakeServer {
 			return { event: clone(old), duplicate: true };
 		}
 
-		const write = allowed(board.write ?? 'anyone', participant);
-		const react = allowed(board.react ?? 'anyone', participant);
+		if (this.#limit.left > 0) {
+			this.#limit.left--;
+			throw new Refusal(429, 'rate_limited', 'too fast', { retry_after: this.#limit.retryAfter });
+		}
+		this.#admit(participant, name, true);
+		const policy = this.#policy(board, name);
+		if (policy.closed && type !== 'm.redaction') throw forbidden('the room is closed');
+		const write = allowed(policy.write, participant);
+		const react = allowed(policy.react, participant);
 		if (!(type === 'm.redaction' ? write || react : type === 'm.reaction' ? react : write)) {
 			throw forbidden('the policy does not allow it');
 		}
@@ -460,7 +563,7 @@ export class FakeServer {
 				if (!e.key || Buffer.byteLength(e.key) > 64) throw invalid('key');
 				{
 					const mine = mineOn(room!.log, e.target!, participant.id)[e.key];
-					if (mine) throw new Refusal(409, 'already', 'this reaction is there already', mine);
+					if (mine) throw new Refusal(409, 'already', 'this reaction is there already', { event_id: mine });
 				}
 				break;
 			case 'm.edit':
@@ -545,7 +648,7 @@ export class FakeServer {
 			}
 			if (this.#hold > 0) {
 				this.#held.push(() => c.ws.send(text));
-				if (--this.#hold === 0) for (const f of this.#held.splice(0).reverse()) f();
+				if (--this.#hold === 0) this.releaseDeliveries();
 				continue;
 			}
 			c.ws.send(text);
@@ -573,7 +676,7 @@ export class FakeServer {
 				this.#frame(c, f);
 			} catch (e) {
 				const r = e instanceof Refusal ? e : new Refusal(503, 'unavailable', String(e));
-				say(c, { op: 'err', ref: f['ref'], code: r.code, message: r.message, event_id: r.eventId });
+				say(c, { op: 'err', ref: f['ref'], code: r.code, message: r.message, ...r.more });
 				if (!c.session) ws.close();
 			}
 		});
@@ -601,6 +704,7 @@ export class FakeServer {
 		const key = keyOf(board.id, name);
 		switch (f.op) {
 			case 'sub': {
+				this.#admit(participant, name, false);
 				if (!c.subs.has(key) && c.subs.size >= MAX_SUBS) throw invalid('too many subscriptions');
 				c.subs.add(key);
 				const frame = this.#subFrame(board.id, name);
@@ -622,7 +726,7 @@ export class FakeServer {
 			}
 			case 'typing': {
 				if (!participant || board.typing === false || !c.subs.has(key)) return;
-				if (!allowed(board.write ?? 'anyone', participant)) return;
+				if (!allowed(this.#policy(board, name).write, participant)) return;
 				const { roles: _, ...who } = participant;
 				for (const o of this.#clients) {
 					if (o.session?.participant?.id !== participant.id && o.subs.has(key)) {

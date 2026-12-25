@@ -25,7 +25,8 @@ services:
       retries: 60
 
   flux: &flux
-    build: ../..
+    # Another checkout can stand in, to try the SDK with a server not merged yet.
+    build: ${FLUX_SDK_TEST_CONTEXT:-../..}
     depends_on:
       postgres:
         condition: service_healthy
