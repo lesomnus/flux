@@ -25,6 +25,15 @@ func TestParseConfig(t *testing.T) {
 			t.Errorf("%v is taken", args)
 		}
 	}
+	env["FLUX_WEBHOOKS_ALLOW"] = "10.43.0.0/16"
+	if c, err := parseConfig(nil, func(k string) string { return env[k] }); err != nil || len(c.webhooksAllow) != 1 {
+		t.Errorf("%+v %v", c, err)
+	}
+	env["FLUX_WEBHOOKS_ALLOW"] = "example.com"
+	if _, err := parseConfig(nil, func(k string) string { return env[k] }); err == nil {
+		t.Error("a name is taken for a range")
+	}
+	delete(env, "FLUX_WEBHOOKS_ALLOW")
 	env["FLUX_BUS"], env["FLUX_NATS_URL"] = "nats", "nats://x"
 	if c, err := parseConfig(nil, func(k string) string { return env[k] }); err != nil || c.bus != "nats" || c.natsURL != "nats://x" {
 		t.Errorf("%+v %v", c, err)

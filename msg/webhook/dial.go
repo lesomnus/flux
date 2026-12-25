@@ -14,7 +14,7 @@ import (
 func Dial(timeout time.Duration, private bool) func(ctx context.Context, network, address string) (net.Conn, error) {
 	d := &net.Dialer{Timeout: timeout}
 	if !private {
-		d.Control = guard
+		d.Control = Allowed(nil).guard
 	}
 	return d.DialContext
 }

@@ -62,6 +62,58 @@ func TestGuard(t *testing.T) {
 	}
 }
 
+// What is let through is an address as well, whatever the name, and nothing beside it.
+func TestAllowed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	named := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
+	for _, c := range []struct {
+		allow, url string
+		ok         bool
+	}{
+		{"127.0.0.1/32", srv.URL, true},
+		{"10.0.0.0/8, 127.0.0.0/8,::1/128", named, true},
+		{"10.0.0.0/8", srv.URL, false},
+		{"127.0.0.2/32,10.0.0.0/8", named, false},
+	} {
+		allow, err := ParseAllowed(c.allow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := New(Config{Allow: allow})
+		if o := s.post(t.Context(), "t", &store.Webhook{URL: c.url}, &store.Delivery{Data: []byte(`{}`)}); o.OK != c.ok || !c.ok && o.Error != errInside.Error() {
+			t.Errorf("%s to %s: %+v", c.allow, c.url, o)
+		}
+		if _, err := s.PostForm(t.Context(), c.url, nil); (err == nil) != c.ok {
+			t.Errorf("%s to %s: %v", c.allow, c.url, err)
+		}
+	}
+
+	allow, _ := ParseAllowed("10.43.0.0/16,fd00:1::/32")
+	for a, ok := range map[string]bool{
+		"10.43.1.2": true, "::ffff:10.43.1.2": true, "fd00:1::7": true, "8.8.8.8": true,
+		"10.44.0.1": false, "169.254.169.254": false, "127.0.0.1": false, "fd00:2::7": false, "64:ff9b::a2b:102": false,
+	} {
+		if allow.takes(netip.MustParseAddr(a)) != ok {
+			t.Errorf("%s: %v", a, !ok)
+		}
+	}
+	s := New(Config{Allow: allow})
+	for u, ok := range map[string]bool{
+		"https://10.43.1.2/x": true, "https://10.44.1.2/x": false,
+		"http://10.43.1.2/x": false, // https all the same
+	} {
+		if err := s.CheckURL(u); (err == nil) != ok {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+	for _, bad := range []string{"10.0.0.1", "10.0.0.1/8", ".example.com", "10.0.0.0/33"} {
+		if _, err := ParseAllowed(bad); err == nil {
+			t.Errorf("%s is taken", bad)
+		}
+	}
+}
+
 func TestRedirectIsNotFollowed(t *testing.T) {
 	srv := httptest.NewServer(http.RedirectHandler("http://127.0.0.1:1/", http.StatusFound))
 	defer srv.Close()

@@ -99,6 +99,9 @@ spec:
             {{- with $v.clientIPHeader }}
             - { name: FLUX_CLIENT_IP_HEADER, value: {{ . | quote }} }
             {{- end }}
+            {{- with $v.webhooks.allow }}
+            - { name: FLUX_WEBHOOKS_ALLOW, value: {{ join "," . | quote }} }
+            {{- end }}
             {{- range $name, $value := $v.env }}
             - { name: {{ $name }}, value: {{ $value | quote }} }
             {{- end }}

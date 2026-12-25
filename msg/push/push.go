@@ -139,7 +139,7 @@ func New(c Config) *Service {
 		c.Hosts = DefaultHosts
 	}
 	s := &Service{
-		Config: c, withheld: directory.NoWebhooks(c.Directory), client: webhook.NewClient(c.Private, timeout, 8),
+		Config: c, withheld: directory.NoWebhooks(c.Directory), client: webhook.NewClient(c.Private, nil, timeout, 8),
 		rooms: map[store.RoomKey]span{}, wake: make(chan struct{}, 1),
 		notices: c.Metrics.Counter("flux_notices_total", "Notifications that were due, by what became of them: sent, nothing, present, capped, banned or off.", "result"),
 		pushes:  c.Metrics.Counter("flux_pushes_total", "Attempts to push to a browser, by outcome: delivered, retry, refused, gone or stale.", "outcome"),

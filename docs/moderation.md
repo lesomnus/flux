@@ -189,7 +189,9 @@ person with patience, can hide what they do not like for a while. Where that hap
 
 Your own server can be told of new messages, messages that wait, reports, mentions, bans
 and closed rooms. Register a URL and a secret, choose the kinds, and send a test.
-**Check the signature** ([how](protocol.md#webhooks)): anybody can find your URL.
+**Check the signature** ([how](protocol.md#webhooks)): anybody can find your URL. It has to be
+`https`, and on the internet, unless whoever runs flux allowed the address of your network
+([how](msg.md#moderation-and-webhooks)).
 
 Use them to alert your staff or to feed something of your own, not as the record of what
 was said: a delivery may come twice, late, out of order, or, when your server was away

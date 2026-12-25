@@ -65,6 +65,7 @@ variable, since flags show in the process list.
 | `FLUX_NATS_URL` | `-nats-url` | with `nats` | `nats://user:password@host:4222` or `tls://...`; several with commas between |
 | `FLUX_NATS_CREDS` | `-nats-creds` | none | path of a NATS credentials file |
 | `FLUX_WEBHOOKS_PRIVATE` | `-webhooks-private` | `false` | let webhooks go to `http` and to private addresses. For development only |
+| `FLUX_WEBHOOKS_ALLOW` | `-webhooks-allow` | none | `10.0.12.7/32,10.43.0.0/16`: ranges of private addresses that webhooks, hooks and captchas may go to as well, below |
 | `FLUX_PUSH_CONTACT` | `-push-contact` | none | `mailto:ops@example.com` or an `https:` URL that push services can complain to. Nothing is pushed without it |
 | `FLUX_PUSH_HOSTS` | `-push-hosts` | those of Chrome, Edge, Firefox and Safari | `push.example.com,*.example.net`: the push services that browsers may register, in place of the usual. `*` is any |
 | `FLUX_PUSH_PRIVATE` | `-push-private` | `false` | let push messages go to `http` and to private addresses. For development only |
@@ -379,6 +380,13 @@ No tenant, board or room is in a label: usage is in the [administration API](pro
 - Hooks and the services of captchas, which boards choose in their guard, are reached in the same way,
   while the sender waits. What a board does against abuse may be set in the directory and, over it, by
   staff, in the table `board_guards`.
+- **Apps on your own network** are reached with `FLUX_WEBHOOKS_ALLOW`, ranges of addresses with commas between
+  (`webhooks.allow` in the chart). What counts is the address that is connected to, so names are not taken: whoever
+  has a name could point it anywhere. It holds for every tenant, for all ports, and for everything else
+  at these addresses, so name single ones where you can: `10.0.12.7/32`, that of the ingress, lets
+  all names behind the ingress be reached, and the range of a cluster's services all of its services. Staff still
+  have to give `https` URLs; the `hook` of a board in the directory file may be `http`. A private CA is believed
+  when `SSL_CERT_DIR` or `SSL_CERT_FILE` names it.
 - `FLUX_WEBHOOKS_PRIVATE=true` takes all of that away, and lets customers reach whatever
   flux can.
 

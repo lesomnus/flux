@@ -78,6 +78,7 @@ type config struct {
 	natsURL        string
 	natsCreds      string
 	webhooksInside bool
+	webhooksAllow  webhook.Allowed
 	rollupEvery    time.Duration
 	files          filesConfig
 	previews       bool
@@ -136,6 +137,8 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	}
 	fs.BoolVar(&c.webhooksInside, "webhooks-private", c.webhooksInside,
 		"let webhooks go to http and to private addresses, for development ($FLUX_WEBHOOKS_PRIVATE)")
+	allow := fs.String("webhooks-allow", env("FLUX_WEBHOOKS_ALLOW", ""),
+		"ranges of private addresses that webhooks may go to, 10.0.12.7/32,10.43.0.0/16 ($FLUX_WEBHOOKS_ALLOW)")
 	c.previews = true
 	if v := getenv("FLUX_PREVIEWS"); v != "" {
 		var err error
@@ -149,6 +152,10 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 		return nil, err
 	}
 
+	var err error
+	if c.webhooksAllow, err = webhook.ParseAllowed(*allow); err != nil {
+		errs = append(errs, fmt.Errorf("FLUX_WEBHOOKS_ALLOW: %w", err))
+	}
 	if c.databaseURL == "" {
 		c.databaseURL = getenv("FLUX_DATABASE_URL")
 	}
@@ -259,7 +266,7 @@ func serve(ctx context.Context, args []string) error {
 		go files.NewCleaner(st, kept, 0, log, reg).Run(ctx)
 	}
 
-	hooks := webhook.New(webhook.Config{Store: st, Log: log, Private: c.webhooksInside, Metrics: reg, Withheld: directory.NoWebhooks(dir)})
+	hooks := webhook.New(webhook.Config{Store: st, Log: log, Private: c.webhooksInside, Allow: c.webhooksAllow, Metrics: reg, Withheld: directory.NoWebhooks(dir)})
 	go hooks.Run(ctx)
 	var previews *preview.Service
 	if c.previews {
