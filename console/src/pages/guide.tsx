@@ -127,7 +127,7 @@ function FirstBoard({ onMade }: { onMade: (id: string) => void }) {
 	const [publicRead, setPublicRead] = useState(true);
 	const add = useAction(async () => {
 		const chat = preset === Preset.CHAT;
-		const b = await control.board.add({ ...toAdd({ ...newDraft(), alias: aliasOf(name, preset), name: name.trim(), preset, publicRead, typing: chat, presence: chat }), tenant: byId(area.id) });
+		const b = await control.board.add({ ...toAdd({ ...newDraft(), alias: aliasOf(name, preset), name: name.trim(), preset, publicRead, typing: chat, presence: chat }), retention: undefined, tenant: byId(area.id) });
 		area.boards.reload();
 		onMade(uuid(b.id));
 	});
@@ -209,7 +209,11 @@ export function TryIt({ board }: { board: Board }) {
 			setTrouble(undefined);
 			setSent({ id: e.detail.event.id, held: e.detail.event.held });
 		};
-		const failed = (e: FluxElementEvents['flux-error']) => setTrouble(new Failure(e.detail.error.code, e.detail.error.message, true));
+		const failed = (e: FluxElementEvents['flux-error']) => {
+			const { code, message, reason } = e.detail.error;
+			// The tags know `restricted` as the `forbidden` that it is as well.
+			setTrouble(reason === 'quota' ? new Failure('restricted', t.guide.restricted) : new Failure(code, message, true));
+		};
 		el.addEventListener('flux-message', hear);
 		el.addEventListener('flux-error', failed);
 		place.replaceChildren(el);

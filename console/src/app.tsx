@@ -12,6 +12,7 @@ import { Guide } from './pages/guide.tsx';
 import { Search } from './pages/search.tsx';
 import { Keys } from './pages/keys.tsx';
 import { Deployment, TenantOverview, Tenants } from './pages/operator.tsx';
+import { EditPlan, NewPlan, PlanBanner, PlanPage, Plans } from './pages/plans.tsx';
 import { Bans, ParticipantPage, Participants, Roles, Staff, StaffLog } from './pages/people.tsx';
 import { RoomPage } from './pages/rooms.tsx';
 import { Held, Reports } from './pages/review.tsx';
@@ -36,9 +37,16 @@ export function Console() {
 	if (can.operate && first === 'tenants' && id) return <Opened key={id} id={id} parts={rest} />;
 	return (
 		<AreaProvider key={own.id} {...own} base="">
-			<Frame>{can.operate && first === 'tenants' ? <Tenants /> : can.operate && first === 'deployment' ? <Deployment /> : <Area parts={parts} />}</Frame>
+			<Frame>{(can.operate && operatorPage(first, id)) || <Area parts={parts} />}</Frame>
 		</AreaProvider>
 	);
+}
+
+function operatorPage(page?: string, id?: string): ReactNode {
+	if (page === 'tenants') return <Tenants />;
+	if (page === 'deployment') return <Deployment />;
+	if (page === 'plans') return id === 'new' ? <NewPlan /> : id ? <EditPlan key={id} id={id} /> : <Plans />;
+	return undefined;
 }
 
 function decode(v: string): string {
@@ -62,8 +70,17 @@ function Opened({ id, parts }: { id: string; parts: string[] }) {
 	);
 }
 
-/** The pages of one tenant, whichever it is. */
-function Area({ parts: [page, id, tab = ''] }: { parts: string[] }) {
+/** The pages of one tenant, whichever it is, below what all of them say of its plan. */
+function Area({ parts }: { parts: string[] }) {
+	return (
+		<>
+			<PlanBanner />
+			<Page parts={parts} />
+		</>
+	);
+}
+
+function Page({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 	const { can, admin } = useApp();
 	const [q] = useSearch();
 	if (page === 'boards') {
@@ -74,6 +91,7 @@ function Area({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 	if (page === 'start' && can.addBoard) return <Guide />;
 	if (page === 'keys' && can.seeKeys) return <Keys />;
 	if (page === 'staff' && can.seePeople) return <Staff />;
+	if (page === 'plan' && can.seePlan) return <PlanPage />;
 	if (page === 'changes' && can.seeChanges) return <Changes />;
 
 	// The rest is the message server's.
@@ -130,6 +148,7 @@ function Frame({ children, opened, bare }: { children: ReactNode; opened?: boole
 						<Nav to="/tenants" also={!opened}>
 							{t.nav.tenants}
 						</Nav>
+						<Nav to="/plans">{t.nav.plans}</Nav>
 						<Nav to="/deployment">{t.nav.servers}</Nav>
 					</nav>
 				)}
@@ -207,6 +226,7 @@ function TenantNav() {
 					{can.administer && <Nav to={`${base}/data`}>{t.nav.data}</Nav>}
 				</>
 			)}
+			{can.seePlan && <Nav to={`${base}/plan`}>{t.nav.plan}</Nav>}
 			{can.seeChanges && <Nav to={`${base}/changes`}>{t.nav.changes}</Nav>}
 			{can.seePeople && <Nav to={`${base}/staff`}>{t.nav.staff}</Nav>}
 		</nav>

@@ -86,9 +86,14 @@ export function newDraft(): Draft {
 	};
 }
 
+/** How much a room keeps, as the form has it. */
+export function keepsOf(r: Board['retention']): Pick<Draft, 'age' | 'ageUnit' | 'events' | 'bytes' | 'bytesUnit'> {
+	const [age, ageUnit] = inUnits(r?.maxAgeSeconds ?? 0, ageUnits, 'days');
+	const [bytes, bytesUnit] = inUnits(Number(r?.maxBytes ?? 0n), byteUnits, 'MiB');
+	return { age, ageUnit, events: r?.maxEvents ? String(r.maxEvents) : '', bytes, bytesUnit };
+}
+
 export function draftOf(b: Board): Draft {
-	const [age, ageUnit] = inUnits(b.retention?.maxAgeSeconds ?? 0, ageUnits, 'days');
-	const [bytes, bytesUnit] = inUnits(Number(b.retention?.maxBytes ?? 0n), byteUnits, 'MiB');
 	const [fileSize, fileSizeUnit] = inUnits(Number(b.files?.maxBytes || fileDefaults.size * byteUnits.MiB), byteUnits, 'MiB');
 	return {
 		alias: b.alias,
@@ -100,11 +105,7 @@ export function draftOf(b: Board): Draft {
 		write: b.write,
 		react: b.react,
 		origins: b.origins?.items.join('\n') ?? '',
-		age,
-		ageUnit,
-		events: b.retention?.maxEvents ? String(b.retention.maxEvents) : '',
-		bytes,
-		bytesUnit,
+		...keepsOf(b.retention),
 		typing: b.features?.typing ?? false,
 		presence: b.features?.presence ?? false,
 		roomList: b.features?.roomList ?? false,
@@ -126,7 +127,7 @@ export function draftOf(b: Board): Draft {
 }
 
 /** The number in the largest unit that leaves nothing over. */
-function inUnits<U extends string>(n: number, units: Record<U, number>, none: U): [string, U] {
+export function inUnits<U extends string>(n: number, units: Record<U, number>, none: U): [string, U] {
 	if (!n) return ['', none];
 	for (const [unit, of] of Object.entries(units) as [U, number][]) if (n % of === 0) return [String(n / of), unit];
 	return [String(n), none];

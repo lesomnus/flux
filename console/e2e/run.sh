@@ -11,6 +11,8 @@ cd "$(dirname "$0")/../.."
 
 export FLUX_PORT=${FLUX_PORT:-18490}
 export FLUX_CONSOLE_MESSAGE_SERVER=http://localhost:$FLUX_PORT
+# What tenants use is read this often, for the plans.
+export FLUX_USAGE_INTERVAL=${FLUX_USAGE_INTERVAL:-3s}
 dc() { docker compose -p flux-console-e2e -f deploy/compose.full.yaml -f console/compose.yaml "$@"; }
 
 for port in 18443 18081 "$FLUX_PORT"; do

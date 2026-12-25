@@ -2,8 +2,11 @@ import { create } from '@bufbuild/protobuf';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PlanFeaturesSchema, PlanSchema, Standing } from '../gen/app/plan_pb.js';
+import { UsageExportResponseSchema, UsedOfSchema } from '../gen/app/usage_pb.js';
 import { Anonymity, FeaturesSchema, OriginsSchema, Who } from '../gen/app/board_pb.js';
-import { uuid } from '../src/api/ids.ts';
+import { bytes, uuid } from '../src/api/ids.ts';
+import { csvOf } from '../src/plan.ts';
 import { Start } from '../src/start.tsx';
 import { acme, ann, type As, blog, type Fakes, fakes, message } from './fakes.ts';
 
@@ -633,5 +636,90 @@ describe('the first steps', () => {
 		});
 		await screen.findByText(/only takes visitors from the sites in its settings/);
 		expect(document.querySelector('flux-comments')).toBeNull();
+	});
+});
+
+describe('plans', () => {
+	const small = () => create(PlanSchema, { id: bytes('00000000-0000-8000-800a-000000000001') as Uint8Array, alias: 'small', name: 'Small', gracePercent: 150, enforce: true, quotas: { monthEvents: 100n }, features: { files: false }, retentionDefault: {}, retentionMax: { maxAgeSeconds: 86_400 } });
+	const over = (f: Fakes, n: bigint, standing: Standing, restricted = false) =>
+		Object.assign(f.usage, { plan: small().id, planName: 'Small', enforce: true, gracePercent: 150, standing, restricted, monthEvents: create(UsedOfSchema, { used: n, quota: 100n, standing }) });
+
+	it('says nothing while all is well', async () => {
+		open('/boards');
+		await screen.findByRole('heading', { name: 'Boards' });
+		expect(screen.queryByText(/a limit of your plan/)).toBeNull();
+	});
+	it('tells administrators on every page how they stand, and moderators nothing', async () => {
+		open('/keys', 'admin', (f) => over(f, 120n, Standing.OVER));
+		await screen.findByText('You are over a limit of your plan');
+		expect(screen.getByText(/Events this month: 120%/).textContent).toContain('At 150% of the limit your boards become read-only');
+		expect(screen.getAllByRole('link', { name: 'Plan and usage' }).length).toBe(2);
+	});
+	it('a moderator has no page of it', async () => {
+		open('/plan', 'moderator', (f) => over(f, 120n, Standing.OVER));
+		await screen.findByText('There is no such page');
+		expect(screen.queryByText('You are over a limit of your plan')).toBeNull();
+	});
+	it('shows what is used of it', async () => {
+		open('/plan', 'admin', (f) => over(f, 200n, Standing.FAR_OVER, true));
+		await screen.findByText('Your boards are read-only');
+		expect(screen.getByRole('meter', { name: 'Events this month' }).getAttribute('aria-valuenow')).toBe('100');
+		expect(screen.getByText('200% of 100')).toBeTruthy();
+		expect(screen.getByRole('img', { name: /Events a day: 90 days/ })).toBeTruthy();
+	});
+	it('does not let a board turn on what the plan lacks, and lets it keep what is on', async () => {
+		const { user } = open(`/boards/${blog}/settings`, 'admin', (f) => {
+			f.usage.planName = 'Small';
+			f.usage.features = create(PlanFeaturesSchema, { files: false, search: false });
+			if (f.boards[0]) f.boards[0].features = create(FeaturesSchema, { search: true });
+		});
+		await waitFor(() => expect((screen.getByLabelText('Let messages carry files') as HTMLInputElement).disabled).toBe(true));
+		expect(screen.getAllByText('The plan Small does not include this.').length).toBe(3);
+		expect((screen.getByLabelText('Hold every message') as HTMLInputElement).disabled).toBe(true);
+		const search = screen.getByLabelText('Search') as HTMLInputElement;
+		await user.click(search);
+		expect([search.checked, search.disabled]).toEqual([false, false]);
+	});
+	it('begins a board with what the plan has it keep', async () => {
+		open('/boards/new', 'admin', (f) => Object.assign(f.usage, { retentionDefault: { $typeName: 'flux.Retention', maxAgeSeconds: 604_800, maxEvents: 0, maxBytes: 0n } }));
+		expect(((await screen.findByLabelText('Age')) as HTMLInputElement).value).toBe('7');
+	});
+	it('has no new webhook where the plan has none', async () => {
+		open('/webhooks', 'admin', (f) => {
+			f.usage.features = create(PlanFeaturesSchema, {});
+		});
+		await waitFor(() => expect((screen.getByRole('button', { name: 'New webhook' }) as HTMLButtonElement).disabled).toBe(true));
+	});
+	it('are made by the operator', async () => {
+		const { f, user } = open('/plans/new', 'operator');
+		await user.type(await screen.findByLabelText('Alias'), 'small');
+		await user.type(screen.getByLabelText('Events this month'), '1000');
+		await user.type(screen.getByLabelText('Stored messages'), '2');
+		await user.click(screen.getByLabelText('Webhooks'));
+		await user.clear(screen.getByLabelText(/^Far over, in percent/));
+		await user.click(screen.getByRole('button', { name: 'Create the plan' }));
+		expect(screen.getByText('A whole number from 100 to 10,000.')).toBeTruthy();
+		await user.type(screen.getByLabelText(/^Far over, in percent/), '200');
+		await user.click(screen.getByRole('button', { name: 'Create the plan' }));
+		await screen.findByRole('link', { name: 'small' });
+		expect(f.did[0]).toMatchObject(['plan', { alias: 'small', gracePercent: 200, quotas: { monthEvents: 1000n, storedBytes: 2n * 2n ** 30n, boards: 0n }, features: { files: true, webhooks: false } }]);
+	});
+	it('are assigned, after asking where messages would go', async () => {
+		const { f, user } = open(`/tenants/${acme}`, 'operator', (f) => f.plans.push(small()));
+		await user.selectOptions(await screen.findByLabelText('Plan'), 'Small');
+		await user.click(screen.getByText('Limits of this tenant alone'));
+		await user.type(screen.getByLabelText('Boards'), '0');
+		await user.click(screen.getByRole('button', { name: 'Assign the plan' }));
+		await user.type(dialog().getByRole('textbox'), 'Acme');
+		expect(f.did).toEqual([]);
+		await user.click(dialog().getByRole('button', { name: 'Assign the plan' }));
+		await screen.findByText('Saved.');
+		const [what, req] = f.did[0] as [string, { overrides: { boards?: bigint; monthEvents?: bigint } }];
+		expect([what, req.overrides.boards]).toEqual(['assign', 0n]);
+		expect(Object.hasOwn(req.overrides, 'monthEvents')).toBe(false);
+	});
+	it('go to a spreadsheet without becoming a formula', () => {
+		const v = create(UsageExportResponseSchema, { month: '2026-12', rows: [{ tenant: bytes(acme) as Uint8Array, tenantName: '=1+1, "Acme"', events: 7n }] });
+		expect(csvOf(v).split('\r\n')[1]).toBe(`2026-12,${acme},,"'=1+1, ""Acme""",,7,0,0,0,0,0`);
 	});
 });

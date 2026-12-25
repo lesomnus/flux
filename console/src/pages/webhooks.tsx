@@ -7,6 +7,7 @@ import { t } from '../i18n/index.ts';
 import { useAction, useEvery, useLoad, usePages } from '../load.ts';
 import { navigate } from '../router.tsx';
 import { useStaff } from '../staff.ts';
+import { useLacks } from './plans.tsx';
 import { Badge, Button, Card, Check, Confirm, Copy, Dialog, Empty, Facts, Link, Loading, More, Note, Problem, Read, say, SelectField, Snippet, Table, TextField, Time, Title } from '../ui/index.tsx';
 
 const webhookKinds: readonly WebhookKind[] = ['message.created', 'message.held', 'report.opened', 'mention.created', 'ban.created', 'room.closed', 'room.deleted'];
@@ -23,18 +24,20 @@ export function Webhooks() {
 	const { id, base, boardName } = useArea();
 	const hooks = useLoad(`webhooks ${id}`, () => admin.tenant(id).webhooks());
 	const [adding, setAdding] = useState(false);
+	const lacks = useLacks()('webhooks');
 	return (
 		<>
 			<Title
 				sub={t.webhooks.sub}
 				actions={
-					<Button look="primary" onClick={() => setAdding(true)}>
+					<Button look="primary" disabled={!!lacks} onClick={() => setAdding(true)}>
 						{t.webhooks.add}
 					</Button>
 				}
 			>
 				{t.webhooks.title}
 			</Title>
+			{lacks && <Note tone="warn">{lacks} {t.plans.noWebhooks}</Note>}
 			<Card flush>
 				<Read of={hooks}>
 					{(items) =>

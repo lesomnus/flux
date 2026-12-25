@@ -11,6 +11,9 @@ import { OperatorKeyService } from '../gen/app/operator_key_svc_pb.js';
 import { StaffMeResponseSchema, StaffPassResponseSchema, StaffService } from '../gen/app/staff_pb.js';
 import { TenantSecretSchema } from '../gen/app/tenant_secret_pb.js';
 import { TenantSecretService } from '../gen/app/tenant_secret_svc_pb.js';
+import { type Plan, PlanSchema, Standing, type TenantPlan, TenantPlanSchema } from '../gen/app/plan_pb.js';
+import { PlanService, TenantPlanService } from '../gen/app/plan_svc_pb.js';
+import { type TenantUsage, TenantUsageSchema, UsageExportResponseSchema, UsageService } from '../gen/app/usage_pb.js';
 import { AuditSchema } from '../gen/flux/payday/audit_pb.js';
 import { AuditService } from '../gen/flux/payday/audit_svc_pb.js';
 import { HolderSchema } from '../gen/flux/payday/holder_pb.js';
@@ -38,6 +41,10 @@ export interface Fakes {
 	boards: Board[];
 	keys: OperatorKey[];
 	tenants: Tenant[];
+	plans: Plan[];
+	/** The row of the only tenant, and what it uses. */
+	planned?: TenantPlan;
+	usage: TenantUsage;
 	rooms: Room[];
 	events: Event[];
 	bans: Ban[];
@@ -112,6 +119,8 @@ export function fakes(as: As = 'admin'): Fakes {
 		boards: [create(BoardSchema, { id: id(blog), tenant, alias: 'blog', name: 'The blog', preset: Preset.COMMENTS, anonymity: Anonymity.BOARD, write: Who.ANYONE, react: Who.ANYONE, publicRead: true, origins: {}, retention: {}, features: { typing: false, presence: false }, dateUpdated: now(), dateCreated: now() })],
 		keys: [],
 		tenants: [tenant],
+		plans: [],
+		usage: create(TenantUsageSchema, { tenant: id(acme), tenantAlias: 'acme', tenantName: 'Acme', features: { files: true, search: true, webhooks: true, holds: true }, standing: Standing.OK, intervalSeconds: 300, month: '2026-12' }),
 		rooms: [room('post-1'), room('news/2027', { write: 'writers', react: 'anyone' })],
 		events: [message(1, 'First!'), message(2, 'Buy my pills', { sender: { id: ann, kind: 'anon', name: 'spammer' } })],
 		bans: [],
@@ -192,6 +201,39 @@ export function fakes(as: As = 'admin'): Fakes {
 			},
 		});
 		service(AuditService, { list: (r) => ({ items: f.audits.filter((a) => !r.filters.length || r.filters.some((v) => v.domain === a.domain)).map((a) => create(AuditSchema, { ...a, id: fresh(), dateCreated: now() })) }) });
+		service(PlanService, {
+			list: () => ({ items: f.plans }),
+			get: (r) => f.plans.find((p) => uuid(p.id) === idOf(r.ref)) as Plan,
+			add: (r) => {
+				f.did.push(['plan', r]);
+				const p = create(PlanSchema, { ...r, $typeName: undefined, id: fresh(), dateUpdated: now(), dateCreated: now() } as never);
+				f.plans.push(p);
+				return p;
+			},
+			patch: (r) => {
+				f.did.push(['patch', r]);
+				return f.plans.find((p) => uuid(p.id) === idOf(r.ref)) as Plan;
+			},
+			erase: () => {
+				throw new ConnectError('1 tenants have this plan', Code.FailedPrecondition);
+			},
+		});
+		service(TenantPlanService, {
+			get: () => {
+				if (!f.planned) throw new ConnectError('no such row', Code.NotFound);
+				return f.planned;
+			},
+			assign: (r) => {
+				f.did.push(['assign', r]);
+				f.planned = create(TenantPlanSchema, { id: fresh(), plan: f.plans.find((p) => uuid(p.id) === idOf(r.plan)), overrides: r.overrides, exempt: r.exempt });
+				return f.planned;
+			},
+		});
+		service(UsageService, {
+			get: () => f.usage,
+			list: () => ({ items: [f.usage], total: 1 }),
+			export: (r) => create(UsageExportResponseSchema, { month: r.month, rows: [{ tenant: id(acme), tenantAlias: 'acme', tenantName: '=1+1, "Acme"', planAlias: 'small', events: 7n }] }),
+		});
 		service(HolderService, { list: () => ({ items: [create(HolderSchema, { id: id(alice), alias: 'alice', name: 'Alice', dateCreated: now() })] }) });
 		service(TenantService, {
 			list: () => ({ items: f.tenants }),

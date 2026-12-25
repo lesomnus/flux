@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { compact, dayName } from '../format.ts';
 import { t } from '../i18n/index.ts';
 
@@ -6,6 +6,8 @@ export interface Bar {
 	/** `YYYY-MM-DD` */
 	day: string;
 	value: number;
+	/** Nothing is known of the day. */
+	missing?: boolean;
 }
 
 // About as wide as it is shown, so that its text is about as large as said.
@@ -58,7 +60,7 @@ export function Days({ title, bars, format = compact }: { title: string; bars: B
 							{bars.map((b) => (
 								<tr key={b.day}>
 									<td>{b.day}</td>
-									<td>{format(b.value)}</td>
+									<td>{b.missing ? t.common.unknown : format(b.value)}</td>
 								</tr>
 							))}
 						</tbody>
@@ -100,7 +102,7 @@ export function Days({ title, bars, format = compact }: { title: string; bars: B
 					{total === 0 && <p className="none">{t.usage.nothing}</p>}
 					{pointed && at !== undefined && (
 						<div className="tip" style={{ left: `${((left + (at + 0.5) * slot) / W) * 100}%`, transform: `translateX(${at > bars.length / 2 ? '-100%' : '0'})` }}>
-							<strong>{format(pointed.value)}</strong> {dayName(pointed.day)}
+							<strong>{pointed.missing ? t.common.unknown : format(pointed.value)}</strong> {dayName(pointed.day)}
 						</div>
 					)}
 				</div>
@@ -121,6 +123,24 @@ export function Stat({ label, value, note }: { label: string; value: string; not
 			<span className="label">{label}</span>
 			<span className="value">{value}</span>
 			{note && <span className="hint">{note}</span>}
+		</div>
+	);
+}
+
+/** A number against the most it should be, `share` of it; without one it is the number alone. */
+export function Meter({ label, value, note, share, tone, badge }: { label: string; value: string; note: string; share?: number; tone: string; badge?: ReactNode }) {
+	return (
+		<div className="stat">
+			<span className="label">
+				{label} {badge}
+			</span>
+			<span className="value">{value}</span>
+			{share !== undefined && (
+				<div className={`meter ${tone}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.floor(share * 100))} aria-valuetext={`${value}, ${note}`}>
+					<div style={{ width: `${Math.min(100, share * 100)}%` }} />
+				</div>
+			)}
+			<span className="hint">{note}</span>
 		</div>
 	);
 }

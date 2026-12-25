@@ -71,11 +71,8 @@ func TestARestrictedBoardIsReadOnly(t *testing.T) {
 		t.Fatalf("%d events", n)
 	}
 	room := e.want(200, "GET", roomPath("open", "r"), ann, nil)
-	if r, _ := room["refused"].(obj); room["can_write"] != false || room["can_react"] != false || r["code"] != "restricted" || r["until"] != nil {
+	if room["can_write"] != false || room["can_react"] != false || room["can_pin"] != false || room["refused"] != nil {
 		t.Fatalf("the room says %v", room)
-	}
-	if room = e.want(200, "GET", roomPath("open", "r"), "", nil); room["refused"] != nil {
-		t.Fatalf("a reader is refused nothing: %v", room)
 	}
 	e.want(200, "PUT", roomPath("open", "r")+"/read", ann, obj{"seq": 2})
 
@@ -91,7 +88,7 @@ func TestARestrictedBoardIsReadOnly(t *testing.T) {
 
 	d.over.Store(false)
 	e.post("open", "r", ann, "again")
-	if room = e.want(200, "GET", roomPath("open", "r"), ann, nil); room["can_write"] != true || room["refused"] != nil {
+	if room = e.want(200, "GET", roomPath("open", "r"), ann, nil); room["can_write"] != true {
 		t.Fatalf("the room says %v", room)
 	}
 }

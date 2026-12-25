@@ -36,6 +36,9 @@ export const OutboxDomain = 4
 /** The domain identifiers of flux.Owed carry. */
 export const OwedDomain = 254
 
+/** The domain identifiers of flux.Plan carry. */
+export const PlanDomain = 10
+
 /** The domain identifiers of flux.RowSeal carry. */
 export const RowSealDomain = 255
 
@@ -45,8 +48,14 @@ export const StoreMarkDomain = 253
 /** The domain identifiers of flux.Tenant carry. */
 export const TenantDomain = 1
 
+/** The domain identifiers of flux.TenantPlan carry. */
+export const TenantPlanDomain = 11
+
 /** The domain identifiers of flux.TenantSecret carry. */
 export const TenantSecretDomain = 9
+
+/** The domain identifiers of flux.UsageDay carry. */
+export const UsageDayDomain = 12
 
 // Registered as this module is loaded, which is why importing it is the
 // whole of what an app does with it.
@@ -58,8 +67,11 @@ pdid.register("flux.Holder", HolderDomain, "holder")
 pdid.register("flux.OperatorKey", OperatorKeyDomain, "operator-key")
 pdid.register("flux.Outbox", OutboxDomain, "outbox")
 pdid.register("flux.Owed", OwedDomain, "owed")
+pdid.register("flux.Plan", PlanDomain, "plan")
 pdid.register("flux.RowSeal", RowSealDomain, "row-seal")
 pdid.register("flux.StoreMark", StoreMarkDomain, "store-mark")
 pdid.register("flux.Tenant", TenantDomain, "tenant")
+pdid.register("flux.TenantPlan", TenantPlanDomain, "tenant-plan")
 pdid.register("flux.TenantSecret", TenantSecretDomain, "tenant-secret")
+pdid.register("flux.UsageDay", UsageDayDomain, "usage-day")
 

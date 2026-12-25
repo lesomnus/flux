@@ -12,8 +12,8 @@ import { useStaff } from '../staff.ts';
 import { Card, Empty, Link, Loading, More, Problem, SelectField, Table, Time, Title } from '../ui/index.tsx';
 
 // The domains of control/ts/gen/domains.ts, which cannot be imported without payday.
-const domains = { tenant: 1, boards: 7, keys: 8, secret: 9 };
-const shown = { '': Object.values(domains), boards: [domains.boards], keys: [domains.keys], tenant: [domains.tenant, domains.secret] };
+const domains = { tenant: 1, boards: 7, keys: 8, secret: 9, plan: 11 };
+const shown = { '': Object.values(domains), boards: [domains.boards], keys: [domains.keys], tenant: [domains.tenant, domains.secret, domains.plan] };
 type Shown = keyof typeof shown;
 
 const nobody = '00000000-0000-0000-0000-000000000000';
