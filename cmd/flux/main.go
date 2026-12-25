@@ -16,6 +16,7 @@ import (
 
 	"github.com/lesomnus/flux/msg/api"
 	"github.com/lesomnus/flux/msg/bus"
+	"github.com/lesomnus/flux/msg/bus/natsbus"
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
@@ -56,6 +57,9 @@ type config struct {
 	logLevel       slog.Level
 	logFormat      string
 	soft           softConfig
+	bus            string
+	natsURL        string
+	natsCreds      string
 }
 
 // parseConfig reads the flags, whose defaults come from the environment.
@@ -83,7 +87,8 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 		errs = append(errs, fmt.Errorf("FLUX_LOG_LEVEL: %w", err))
 	}
 
-	// Secrets are shown by -h when they are defaults, so these two are filled in after.
+	// Secrets are shown by -h when they are defaults, so these are filled in after.
+	fs.StringVar(&c.natsURL, "nats-url", "", "NATS servers, separated by commas ($FLUX_NATS_URL)")
 	fs.StringVar(&c.databaseURL, "database-url", "", "PostgreSQL URL ($FLUX_DATABASE_URL)")
 	fs.StringVar(&c.sessionSecrets, "session-secrets", "", "kid:secret[,kid:secret...]; the first signs, all verify ($FLUX_SESSION_SECRETS)")
 	fs.StringVar(&c.listen, "listen", env("FLUX_LISTEN", ":8080"), "address to serve on ($FLUX_LISTEN)")
@@ -95,6 +100,8 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	fs.TextVar(&c.logLevel, "log-level", c.logLevel, "debug, info, warn or error ($FLUX_LOG_LEVEL)")
 	fs.StringVar(&c.logFormat, "log-format", env("FLUX_LOG_FORMAT", "text"), "text or json ($FLUX_LOG_FORMAT)")
 	errs = append(errs, c.soft.flags(fs, getenv))
+	fs.StringVar(&c.bus, "bus", env("FLUX_BUS", "local"), "what joins the servers of a deployment: local for a single one, or nats ($FLUX_BUS)")
+	fs.StringVar(&c.natsCreds, "nats-creds", env("FLUX_NATS_CREDS", ""), "NATS credentials file ($FLUX_NATS_CREDS)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -104,6 +111,15 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	}
 	if c.sessionSecrets == "" {
 		c.sessionSecrets = getenv("FLUX_SESSION_SECRETS")
+	}
+	if c.natsURL == "" {
+		c.natsURL = getenv("FLUX_NATS_URL")
+	}
+	switch {
+	case c.bus != "local" && c.bus != "nats":
+		errs = append(errs, fmt.Errorf("unknown bus %q", c.bus))
+	case c.bus == "nats" && c.natsURL == "":
+		errs = append(errs, errors.New("no NATS: set FLUX_NATS_URL"))
 	}
 	if c.databaseURL == "" {
 		errs = append(errs, errors.New("no database: set FLUX_DATABASE_URL"))
@@ -154,7 +170,13 @@ func serve(ctx context.Context, args []string) error {
 		return fmt.Errorf("store: %w", err)
 	}
 	defer st.Close()
-	b := bus.NewLocal()
+	var b bus.Bus = bus.NewLocal()
+	if c.bus == "nats" {
+		b, err = natsbus.Connect(natsbus.Options{URL: c.natsURL, CredsFile: c.natsCreds, Log: log})
+		if err != nil {
+			return fmt.Errorf("bus: %w", err)
+		}
+	}
 	defer b.Close()
 
 	app := api.New(api.Config{

@@ -215,6 +215,10 @@ that is behind reads `(its seq, head_seq]` over HTTP, and does the same when an
 `event` arrives whose seq is not the next one. Reconnecting is the same thing.
 Events may arrive before the `sub` that answers the subscription, and the sender's
 own sockets hear its events like any other.
+The server also sends a `sub` without a `ref`, unasked, when it may have missed
+events of a room that the connection is subscribed to: it says where the head is
+now, and a client that is behind fills the gap as above. One that is not behind
+ignores it.
 An `event` for a message's summary changing is not sent: the reaction, edit or
 redaction that changed it is.
 

@@ -1,0 +1,449 @@
+import { asFluxError, FluxError, wireError } from './errors.ts';
+import type { Sessions } from './session.ts';
+import { Value } from './store.ts';
+import { decodeEvent, type FluxEvent, type Participant, type WireDraft, type WireEvent } from './types.ts';
+import { backoff } from './util.ts';
+
+/** The part of the `WebSocket` interface the SDK uses. */
+export interface WebSocketLike {
+	readonly readyState: number;
+	onopen: ((ev: any) => unknown) | null;
+	onmessage: ((ev: any) => unknown) | null;
+	onclose: ((ev: any) => unknown) | null;
+	onerror: ((ev: any) => unknown) | null;
+	send(data: string): void;
+	close(code?: number, reason?: string): void;
+}
+
+/** A constructor of {@link WebSocketLike}: the global `WebSocket`, or that of the `ws` package. */
+export type WebSocketConstructor = new (url: string) => WebSocketLike;
+
+/** What `flux.connection` holds. */
+export interface ConnectionSnapshot {
+	/**
+	 * `idle`: nothing needs a socket. `waiting`: it dropped and is tried again
+	 * after a delay. `closed`: it will not be tried again, `error` says why;
+	 * subscribing a room again starts over.
+	 */
+	readonly status: 'idle' | 'connecting' | 'open' | 'waiting' | 'closed';
+	/** Why the last connection ended, or null when it ended normally or is up. */
+	readonly error: FluxError | null;
+}
+
+/** How the socket is kept. */
+export interface SocketOptions {
+	/** The first delay before reconnecting, in ms; it doubles after that. 500 by default. */
+	minDelay?: number;
+	/** The longest delay before reconnecting, in ms. 30000 by default. */
+	maxDelay?: number;
+	/** How often to ask an idle server whether it is there, in ms. 25000 by default. */
+	pingInterval?: number;
+	/** How long to keep a socket no room uses, in ms. 5000 by default. */
+	linger?: number;
+}
+
+/** @internal What a subscribed room hears. */
+export interface RoomSink {
+	/** The subscription is being asked for. */
+	onAsk(): void;
+	/** It was granted; the room's head was at `head`. */
+	onSub(head: number, floor: number): void;
+	onEvent(event: FluxEvent): void;
+	onTyping(participant: Participant, on: boolean): void;
+	onPresence(count: number): void;
+	/** The socket is gone; `onSub` comes again when it is back. */
+	onDown(): void;
+	/** The room will not be subscribed. */
+	onError(error: FluxError): void;
+}
+
+type Frame = { op: string; [key: string]: unknown };
+
+interface Pending {
+	room: string;
+	timer: ReturnType<typeof setTimeout>;
+	/** Set for a send; a pending without it is a `sub`. */
+	resolve?: (e: FluxEvent) => void;
+	reject?: (e: FluxError) => void;
+}
+
+const ANSWER_MS = 10_000;
+/** A connection that lived this long was a good one: start the backoff over. */
+const STABLE_MS = 5_000;
+
+/**
+ * @internal The client's one socket: keeps it up while a room is subscribed. A
+ * connection is for one board, as a client is.
+ */
+export class Connection {
+	readonly state = new Value<ConnectionSnapshot>({ status: 'idle', error: null });
+
+	readonly #url: string;
+	readonly #board: string;
+	readonly #sessions: Sessions;
+	readonly #WebSocket: WebSocketConstructor | undefined;
+	readonly #opts: Required<SocketOptions>;
+
+	readonly #rooms = new Map<string, RoomSink>();
+	readonly #pending = new Map<string, Pending>();
+	#ws: WebSocketLike | null = null;
+	/** The token the server was last told. */
+	#told = '';
+	#ready = false;
+	#attempt = 0;
+	#refs = 0;
+	#readyAt = 0;
+	#heardAt = 0;
+	/** Bumped to make a connection attempt that is under way give up. */
+	#gen = 0;
+	#retry: ReturnType<typeof setTimeout> | undefined;
+	#pinger: ReturnType<typeof setInterval> | undefined;
+	#answer: ReturnType<typeof setTimeout> | undefined;
+	#renewal: ReturnType<typeof setTimeout> | undefined;
+	#lingering: ReturnType<typeof setTimeout> | undefined;
+	#disposed = false;
+
+	constructor(
+		url: string,
+		board: string,
+		sessions: Sessions,
+		ctor: WebSocketConstructor | undefined,
+		opts: SocketOptions,
+	) {
+		this.#url = url;
+		this.#board = board;
+		this.#sessions = sessions;
+		this.#WebSocket = ctor;
+		this.#opts = { minDelay: 500, maxDelay: 30_000, pingInterval: 25_000, linger: 5_000, ...opts };
+		// A session renewed for any reason is told to the open socket as well.
+		sessions.state.subscribe(() => this.#hello());
+		globalThis.addEventListener?.('online', this.#online);
+	}
+
+	get ready(): boolean {
+		return this.#ready;
+	}
+
+	acquire(room: string, sink: RoomSink): void {
+		if (this.#disposed) {
+			sink.onError(new FluxError('closed', 'the client is closed'));
+			return;
+		}
+		clearTimeout(this.#lingering);
+		this.#rooms.set(room, sink);
+		if (this.#ready) this.#sub(room);
+		else if (!this.#ws && this.#retry === undefined && this.state.getSnapshot().status !== 'connecting') {
+			this.#attempt = 0;
+			void this.#connect();
+		}
+	}
+
+	release(room: string): void {
+		if (!this.#rooms.delete(room)) return;
+		this.fire({ op: 'unsub', board: this.#board, room });
+		if (this.#rooms.size > 0) return;
+		clearTimeout(this.#lingering);
+		this.#lingering = setTimeout(() => {
+			if (this.#rooms.size === 0) this.#stop('idle', null);
+		}, this.#opts.linger);
+	}
+
+	/** Sends an event. Rejects with `network` when the socket goes before the answer. */
+	send(room: string, event: WireDraft): Promise<FluxEvent> {
+		return new Promise((resolve, reject) => {
+			if (!this.#ready) return reject(new FluxError('network', 'the socket is not open'));
+			const ref = this.#ref();
+			const timer = setTimeout(() => {
+				this.#pending.delete(ref);
+				reject(new FluxError('network', 'the server did not answer'));
+			}, ANSWER_MS);
+			this.#pending.set(ref, { room, timer, resolve, reject });
+			this.fire({ op: 'send', ref, board: this.#board, room, event });
+		});
+	}
+
+	/** Sends a frame nobody answers. False when there is no socket to send it on. */
+	fire(frame: Frame): boolean {
+		if (!this.#ready || !this.#ws) return false;
+		this.#raw(frame);
+		return true;
+	}
+
+	dispose(): void {
+		this.#disposed = true;
+		clearTimeout(this.#lingering);
+		globalThis.removeEventListener?.('online', this.#online);
+		this.#stop('closed', new FluxError('closed', 'the client is closed'));
+	}
+
+	readonly #online = (): void => {
+		if (this.#retry === undefined) return;
+		clearTimeout(this.#retry);
+		this.#retry = undefined;
+		void this.#connect();
+	};
+
+	#ref(): string {
+		return (++this.#refs).toString(36);
+	}
+
+	#raw(frame: Frame): void {
+		try {
+			this.#ws?.send(JSON.stringify(frame));
+		} catch {
+			// It is closing; onclose follows.
+		}
+	}
+
+	async #connect(): Promise<void> {
+		const gen = ++this.#gen;
+		this.state.set({ status: 'connecting', error: this.state.getSnapshot().error });
+		try {
+			if (!this.#WebSocket) {
+				throw new FluxError('invalid', 'there is no global WebSocket here: pass one to createFlux');
+			}
+			const session = await this.#sessions.get();
+			if (gen !== this.#gen) return;
+
+			const ws = new this.#WebSocket(this.#url);
+			this.#ws = ws;
+			this.#told = session.token;
+			this.#answer = setTimeout(
+				() => this.#lost(new FluxError('network', 'the server did not answer')),
+				ANSWER_MS,
+			);
+			ws.onopen = () => {
+				if (this.#ws === ws) this.#raw({ op: 'hello', token: this.#told });
+			};
+			ws.onmessage = (ev) => {
+				if (this.#ws === ws) this.#receive(ev.data);
+			};
+			ws.onerror = () => {};
+			ws.onclose = () => {
+				if (this.#ws === ws) this.#lost(new FluxError('network', 'the socket closed'));
+			};
+		} catch (e) {
+			if (gen === this.#gen) this.#lost(asFluxError(e));
+		}
+	}
+
+	#receive(data: unknown): void {
+		this.#heardAt = Date.now();
+		let f: Frame;
+		try {
+			f = JSON.parse(String(data)) as Frame;
+		} catch {
+			return;
+		}
+		switch (f.op) {
+			case 'ready':
+				if (!this.#ready) this.#opened();
+				return;
+			case 'sub': {
+				const p = this.#take(f['ref']);
+				if (p) this.#rooms.get(p.room)?.onSub(Number(f['head_seq']) || 0, Number(f['floor_seq']) || 0);
+				return;
+			}
+			case 'ack':
+				this.#take(f['ref'])?.resolve?.(decodeEvent(f['event'] as WireEvent));
+				return;
+			case 'event':
+				this.#sink(f)?.onEvent(decodeEvent(f['event'] as WireEvent));
+				return;
+			case 'typing': {
+				const who = f['participant'] as Participant | string | null;
+				if (!who) return;
+				const p: Participant = typeof who === 'string' ? { id: who, kind: 'anon', name: '' } : who;
+				this.#sink(f)?.onTyping(p, f['on'] === true);
+				return;
+			}
+			case 'presence':
+				this.#sink(f)?.onPresence(Number(f['count']) || 0);
+				return;
+			case 'err':
+				this.#refused(
+					f['ref'],
+					wireError(f['code'], f['message'], {
+						...(typeof f['event_id'] === 'string' ? { eventId: f['event_id'] } : {}),
+					}),
+				);
+				return;
+			case 'bye':
+				this.#bye(String(f['code']));
+				return;
+		}
+	}
+
+	#sink(f: Frame): RoomSink | undefined {
+		return f['board'] === this.#board ? this.#rooms.get(String(f['room'])) : undefined;
+	}
+
+	#take(ref: unknown): Pending | undefined {
+		if (typeof ref !== 'string') return undefined;
+		const p = this.#pending.get(ref);
+		if (!p) return undefined;
+		this.#pending.delete(ref);
+		clearTimeout(p.timer);
+		return p;
+	}
+
+	#opened(): void {
+		clearTimeout(this.#answer);
+		this.#ready = true;
+		this.#readyAt = Date.now();
+		this.state.set({ status: 'open', error: null });
+		this.#pinger = setInterval(() => {
+			// Two silent intervals: the other end is gone and TCP has not noticed.
+			if (Date.now() - this.#heardAt > this.#opts.pingInterval * 2) {
+				this.#lost(new FluxError('network', 'the server went silent'));
+			} else {
+				this.#raw({ op: 'ping' });
+			}
+		}, this.#opts.pingInterval);
+		this.#hello();
+		this.#scheduleRenewal();
+		for (const room of this.#rooms.keys()) this.#sub(room);
+	}
+
+	/** Tells an open socket about a session newer than the one it was opened with. */
+	#hello(): void {
+		const s = this.#sessions.current;
+		if (!this.#ready || !s || s.token === this.#told) return;
+		this.#told = s.token;
+		this.#raw({ op: 'hello', token: s.token });
+		this.#scheduleRenewal();
+	}
+
+	#scheduleRenewal(): void {
+		clearTimeout(this.#renewal);
+		const s = this.#sessions.current;
+		if (!s) return;
+		const plan = (ms: number) => {
+			this.#renewal = setTimeout(() => {
+				// Success comes back through the session's store, to #hello.
+				this.#sessions.renew(s.token).catch(() => {
+					if (this.#ready) plan(5_000);
+				});
+			}, ms);
+		};
+		plan(Math.max(0, s.renew - Date.now()));
+	}
+
+	#sub(room: string): void {
+		const sink = this.#rooms.get(room);
+		if (!sink || !this.#ready) return;
+		const ref = this.#ref();
+		const timer = setTimeout(() => {
+			if (this.#take(ref)) this.#lost(new FluxError('network', 'the server did not answer'));
+		}, ANSWER_MS);
+		this.#pending.set(ref, { room, timer });
+		sink.onAsk();
+		this.#raw({ op: 'sub', ref, board: this.#board, room });
+	}
+
+	#refused(ref: unknown, error: FluxError): void {
+		const p = this.#take(ref);
+		if (error.code === 'unauthenticated' && (!p || !p.reject)) {
+			// The hello or a sub was refused: come back with a new session.
+			void this.#renewAndLose(error);
+			return;
+		}
+		if (!p) {
+			if (!this.#ready) this.#lost(error);
+			return;
+		}
+		if (p.reject) {
+			p.reject(error);
+		} else if (error.retryable) {
+			setTimeout(() => this.#sub(p.room), backoff(1, 1_000, 5_000));
+		} else {
+			this.#rooms.get(p.room)?.onError(error);
+		}
+	}
+
+	#bye(code: string): void {
+		switch (code) {
+			case 'banned':
+				this.#stop('closed', new FluxError('banned', 'the participant is banned'));
+				return;
+			case 'expired':
+				void this.#renewAndLose(new FluxError('unauthenticated', 'the session expired'));
+				return;
+			default:
+				this.#lost(new FluxError('unavailable', `the server said bye: ${code}`));
+		}
+	}
+
+	/** Drops the connection and the token it was opened with. */
+	async #renewAndLose(error: FluxError): Promise<void> {
+		const told = this.#told;
+		this.#drop();
+		const gen = ++this.#gen;
+		this.state.set({ status: 'waiting', error });
+		try {
+			await this.#sessions.renew(told);
+			if (gen === this.#gen) this.#again(error);
+		} catch (e) {
+			if (gen === this.#gen) this.#lost(asFluxError(e));
+		}
+	}
+
+	#lost(error: FluxError): void {
+		this.#gen++;
+		this.#drop();
+		const refused = !error.retryable && error.code !== 'unauthenticated';
+		if (refused) this.#stop('closed', error);
+		else this.#again(error);
+	}
+
+	#again(error: FluxError): void {
+		if (this.#rooms.size === 0) {
+			this.#stop('idle', null);
+			return;
+		}
+		this.state.set({ status: 'waiting', error });
+		clearTimeout(this.#retry);
+		const delay = backoff(this.#attempt++, this.#opts.minDelay, this.#opts.maxDelay);
+		this.#retry = setTimeout(() => {
+			this.#retry = undefined;
+			void this.#connect();
+		}, delay);
+	}
+
+	/** Ends for good, until a room is subscribed again. */
+	#stop(status: 'idle' | 'closed', error: FluxError | null): void {
+		this.#gen++;
+		clearTimeout(this.#retry);
+		this.#retry = undefined;
+		this.#drop();
+		this.state.set({ status, error });
+		if (!error) return;
+		const sinks = [...this.#rooms.values()];
+		this.#rooms.clear();
+		for (const sink of sinks) sink.onError(error);
+	}
+
+	/** Lets go of the socket and fails what waited on it. */
+	#drop(): void {
+		clearTimeout(this.#answer);
+		clearTimeout(this.#renewal);
+		clearInterval(this.#pinger);
+		const ws = this.#ws;
+		const was = this.#ready;
+		this.#ws = null;
+		this.#ready = false;
+		if (was && Date.now() - this.#readyAt >= STABLE_MS) this.#attempt = 0;
+		if (ws) {
+			ws.onopen = ws.onmessage = ws.onclose = null;
+			try {
+				ws.close();
+			} catch {
+				// Already closed.
+			}
+		}
+		for (const ref of [...this.#pending.keys()]) {
+			this.#take(ref)?.reject?.(new FluxError('network', 'the socket closed'));
+		}
+		if (was) for (const sink of [...this.#rooms.values()]) sink.onDown();
+	}
+}

@@ -1,0 +1,173 @@
+// @vitest-environment jsdom
+import { createFlux, type Flux, type FluxOptions } from '@lesomnus/flux';
+import {
+	FluxProvider,
+	useMessages,
+	usePresence,
+	useRoom,
+	useSend,
+	useSession,
+	useTimeline,
+	useTyping,
+} from '@lesomnus/flux-react';
+import { FaultyNet, freshRoom, startTarget, type TestTarget } from '@lesomnus/flux-testing';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { type ReactNode, StrictMode } from 'react';
+import { renderToString } from 'react-dom/server';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+
+let target: TestTarget;
+const open: Flux[] = [];
+beforeAll(async () => {
+	target = await startTarget();
+});
+afterEach(() => {
+	cleanup();
+	for (const f of open.splice(0)) f.close();
+});
+afterAll(() => target?.stop());
+
+function client(o: Partial<FluxOptions> = {}) {
+	const net = new FaultyNet();
+	const flux = createFlux({
+		url: target.url,
+		board: target.chat,
+		seed: crypto.randomUUID(),
+		fetch: net.fetch,
+		// jsdom brings a WebSocket of its own; the one of `ws` shows that any does.
+		WebSocket,
+		retryDelay: 10,
+		sendAttempts: 2,
+		...o,
+	});
+	open.push(flux);
+	const wrapper = ({ children }: { children: ReactNode }) => (
+		<StrictMode>
+			<FluxProvider flux={flux}>{children}</FluxProvider>
+		</StrictMode>
+	);
+	return { flux, net, wrapper };
+}
+const text = (ms: readonly { body: string }[]) => ms.map((m) => m.body);
+
+it('useMessages reads, pages, and shows what useSend wrote, without a socket', async () => {
+	const name = freshRoom();
+	const other = client().flux.room(name);
+	for (let i = 0; i < 3; i++) await other.send(`${i}`);
+
+	const { flux, wrapper } = client();
+	const { result } = renderHook(() => ({ list: useMessages(name, { limit: 2 }), out: useSend(name) }), { wrapper });
+	expect(result.current.list.loading).toBe(true);
+	await waitFor(() => expect(text(result.current.list.messages)).toEqual(['2', '1']));
+	await act(() => result.current.list.loadMore());
+	expect(text(result.current.list.messages)).toEqual(['2', '1', '0']);
+	expect(result.current.list.hasMore).toBe(false);
+
+	await act(() => result.current.out.send('mine'));
+	expect(text(result.current.list.messages)).toEqual(['mine', '2', '1', '0']);
+	await act(() => result.current.out.toggleReaction(result.current.list.messages[1]!, '👍'));
+	expect(result.current.list.messages[1]).toMatchObject({ reactions: { '👍': 1 }, myReactions: ['👍'] });
+	expect(flux.connection.getSnapshot().status).toBe('idle');
+});
+
+it('useMessages reads anew when the order or the room changes', async () => {
+	const [one, two] = [freshRoom(), freshRoom()];
+	const { flux, wrapper } = client();
+	await flux.room(one).send('a');
+	await flux.room(one).send('b');
+	await flux.room(two).send('c');
+	const { result, rerender } = renderHook(
+		(p: { name: string; order: 'new' | 'old' }) => useMessages(p.name, { order: p.order }),
+		{ wrapper, initialProps: { name: one, order: 'new' } },
+	);
+	await waitFor(() => expect(text(result.current.messages)).toEqual(['b', 'a']));
+	rerender({ name: one, order: 'old' });
+	await waitFor(() => expect(text(result.current.messages)).toEqual(['a', 'b']));
+	rerender({ name: two, order: 'old' });
+	await waitFor(() => expect(text(result.current.messages)).toEqual(['c']));
+});
+
+it('useTimeline follows the room while mounted, and filters threads', async () => {
+	const name = freshRoom();
+	const other = client().flux.room(name);
+	const root = await other.send('root');
+	const { flux, wrapper } = client({ socket: { linger: 20 } });
+	const { result, unmount } = renderHook(
+		() => ({ all: useTimeline(name), top: useTimeline(name, { thread: null }), sub: useTimeline(name, { thread: root.id }) }),
+		{ wrapper },
+	);
+	await waitFor(() => expect(result.current.all.status).toBe('live'));
+	await act(async () => void (await other.send({ body: 'reply', thread: root.id })));
+	await waitFor(() => expect(text(result.current.all.messages)).toEqual(['root', 'reply']));
+	expect(text(result.current.top.messages)).toEqual(['root']);
+	expect(result.current.top.messages[0]!.replyCount).toBe(1);
+	expect(text(result.current.sub.messages)).toEqual(['reply']);
+	unmount();
+	await waitFor(() => expect(flux.connection.getSnapshot().status).toBe('idle'));
+});
+
+it('useSend reports a failure instead of rejecting, and retries', async () => {
+	const name = freshRoom();
+	const { net, wrapper } = client();
+	const { result } = renderHook(() => ({ list: useMessages(name), out: useSend(name) }), { wrapper });
+	await waitFor(() => expect(result.current.list.status).toBe('ready'));
+	net.onRequest = (m) => (m === 'POST' ? 'before' : 'pass');
+	await act(async () => expect(await result.current.out.send('x')).toBeUndefined());
+	expect(result.current.out).toMatchObject({ sending: false, error: { code: 'network' } });
+	const failed = result.current.list.messages[0]!;
+	expect(failed.status).toBe('failed');
+	net.onRequest = null;
+	await act(() => result.current.out.retry(failed.id));
+	expect(result.current.out.error).toBeNull();
+	expect(result.current.list.messages).toMatchObject([{ body: 'x', status: 'sent' }]);
+});
+
+it('useRoom knows what the policy allows', async () => {
+	const name = freshRoom();
+	const reader = client({ board: target.news });
+	const a = renderHook(() => useRoom(name), { wrapper: reader.wrapper });
+	await waitFor(() => expect(a.result.current.info).not.toBeNull());
+	expect(a.result.current).toMatchObject({ canWrite: false, canReact: true, error: null });
+
+	const writer = client({ board: target.news, userToken: target.userToken('w', { roles: ['writer'] }) });
+	const b = renderHook(() => useRoom(name), { wrapper: writer.wrapper });
+	await waitFor(() => expect(b.result.current.canWrite).toBe(true));
+});
+
+it('useTyping and usePresence tell of the others', async () => {
+	const name = freshRoom();
+	const a = client();
+	const b = client();
+	const hook = () => ({ ...useTyping(name), count: usePresence(name) });
+	const one = renderHook(hook, { wrapper: a.wrapper });
+	const two = renderHook(hook, { wrapper: b.wrapper });
+	await waitFor(() => expect(one.result.current.count).toBe(2));
+	act(() => one.result.current.setTyping(true));
+	await waitFor(() => expect(two.result.current.typing).toHaveLength(1));
+	expect(one.result.current.typing).toHaveLength(0);
+	act(() => one.result.current.setTyping(false));
+	await waitFor(() => expect(two.result.current.typing).toHaveLength(0));
+});
+
+it('useSession opens a session and follows a sign-in', async () => {
+	let token: string | null = null;
+	const { wrapper } = client({ userToken: () => token });
+	const { result } = renderHook(() => useSession(), { wrapper });
+	await waitFor(() => expect(result.current.status).toBe('open'));
+	expect(result.current.participant!.kind).toBe('anon');
+	token = target.userToken('grace', { name: 'Grace' });
+	await act(() => result.current.renew());
+	expect(result.current.participant).toMatchObject({ kind: 'user', name: 'Grace' });
+});
+
+it('renders on a server without calling anybody', () => {
+	const { net, wrapper: Wrapper } = client();
+	const View = () => <p>{useMessages('r').loading ? 'loading' : useTimeline('r').status}</p>;
+	expect(renderToString(<Wrapper><View /></Wrapper>)).toBe('<p>loading</p>');
+	expect(net.requests).toHaveLength(0);
+});
+
+it('says so when there is no provider', () => {
+	expect(() => renderHook(() => useTimeline('r'))).toThrow(/FluxProvider/);
+});

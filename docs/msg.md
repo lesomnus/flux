@@ -48,6 +48,9 @@ variable, since flags show in the process list.
 | `FLUX_RATE_SOCKETS` | `-rate-sockets` | `300/m:100` | sockets opened per client address |
 | `FLUX_RATE_TYPING` | `-rate-typing` | `2/s:10` | typing signals per socket |
 | `FLUX_CLIENT_IP_HEADER` | `-client-ip-header` | none | where the proxy in front tells the client's address, below |
+| `FLUX_BUS` | `-bus` | `local` | `nats` when there is more than one server, below |
+| `FLUX_NATS_URL` | `-nats-url` | with `nats` | `nats://user:password@host:4222` or `tls://...`; several with commas between |
+| `FLUX_NATS_CREDS` | `-nats-creds` | none | path of a NATS credentials file |
 | `FLUX_LOG_LEVEL` | `-log-level` | `info` | `debug` logs every request |
 | `FLUX_LOG_FORMAT` | `-log-format` | `text` | or `json` |
 
@@ -57,9 +60,36 @@ drop the old one after a session's life.
 `GET /healthz` answers 200 while the database does, so it is a readiness check:
 restarting flux does not bring a database back.
 
-Run one process for now. The bus that joins several is within the process; a second
-one would store and list everything right, but its sockets would hear nothing of
-what the first one takes in until they fill the gap.
+## Several servers
+
+Servers that share a database, a directory and session secrets are one deployment,
+and a client may be connected to any of them; no stickiness is needed. For the
+sockets of one to hear what another takes in, give all of them `FLUX_BUS=nats` and
+the same `FLUX_NATS_URL`. With the default, `local`, a second server stores and lists
+everything right, but its sockets hear nothing of the first one's events until they
+fill the gap.
+
+NATS Core is enough: flux keeps nothing in it and does not use JetStream. A server
+subscribes to `flux.<tenant>.<board>.<room>` for the rooms it has sockets for, and to
+`flux.gap`. Whoever may publish on those subjects can put anything before the readers,
+and names are not told apart by deployment, so give each deployment a NATS account or
+server of its own.
+
+NATS must be there when flux starts. Later flux goes on without it: events are
+stored, listed, and delivered to the sockets of the server that took them in. A server
+that gets its connection back says so on `flux.gap`, and every server then tells its
+sockets where their rooms are (the `sub` without a `ref` in the protocol), so that
+clients read what they missed. `/healthz` does not look at NATS.
+
+To try it, two servers behind a proxy that takes turns:
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/compose.nats.yaml up --build
+```
+
+`http://localhost:8080` is the proxy, and `:8081` and `:8082` are the servers
+themselves. `docker compose -f deploy/compose.yaml -f deploy/compose.nats.yaml restart nats`
+shows the rest.
 
 ## The directory file
 
@@ -144,8 +174,8 @@ the servers it can be run by cron instead. It brings the schema up to date like
 | `msg/store` | rooms and logs. A send is one statement that moves the room's head and inserts under the row's lock; what it does to a target's summary goes in the same pipelined batch, which is one transaction |
 | `msg/retention` | goes around the rooms; what a sweep removes is decided in `Store.SweepRoom`, under the room's lock |
 | `msg/ratelimit` | token buckets in memory |
-| `msg/bus` | one subject per room, at most once |
-| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room |
+| `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
+| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind |
 
 An original text stays in its row when the message is edited, and nobody can read
 it over the protocol. A redaction erases it, and its edits.
@@ -154,4 +184,4 @@ it over the protocol. A redaction erases it, and its edits.
 
 `scripts/test.sh` starts a PostgreSQL in Docker (`flux-msg-test-pg`, port 55471; set
 `FLUX_TEST_PG_NAME` and `FLUX_TEST_PG_PORT` to change them), runs everything with the
-race detector and removes it. Plain `go test ./...` skips what needs a database.
+race detector and removes it. NATS runs within the tests. Plain `go test ./...` skips what needs a database.

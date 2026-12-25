@@ -1,0 +1,426 @@
+import type { Message, Room } from '@lesomnus/flux';
+import { freshRoom, until } from '@lesomnus/flux-testing';
+import { describe, expect, it, vi } from 'vitest';
+import { setup } from './harness.ts';
+
+const t = setup();
+const shown = (r: Room) => r.timeline.getSnapshot().messages.map((m) => m.body);
+const live = async (r: Room) => {
+	const s = r.subscribe();
+	await s.ready;
+	return s;
+};
+
+describe('a live room', () => {
+	it('starts from the newest page and follows', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		for (let i = 0; i < 5; i++) await a.send(`${i}`);
+		const b = t.client({ timeline: { pageSize: 3 } }).flux.room(name);
+		await live(b);
+		expect(shown(b)).toEqual(['2', '3', '4']);
+		await a.send('5');
+		await until(() => shown(b).includes('5'));
+
+		expect(b.timeline.getSnapshot()).toMatchObject({ hasMore: true, status: 'live', headSeq: 6 });
+		await b.timeline.loadMore();
+		expect(shown(b)).toEqual(['0', '1', '2', '3', '4', '5']);
+		expect(b.timeline.getSnapshot().hasMore).toBe(false);
+	});
+
+	it('uses one socket for all rooms, and lets go of it', async () => {
+		const { flux, net } = t.client({ socket: { linger: 20 } });
+		const [a, b] = [flux.room(freshRoom()), flux.room(freshRoom())];
+		const s = [await live(a), await live(a), await live(b)];
+		expect(net.opened).toBe(1);
+		expect(flux.connection.getSnapshot().status).toBe('open');
+		s[0]!.close();
+		await a.send('still live');
+		expect(a.timeline.getSnapshot().status).toBe('live');
+		for (const x of s) x.close();
+		await until(() => flux.connection.getSnapshot().status === 'idle');
+		await until(() => net.sockets.size === 0);
+	});
+
+	it('survives being subscribed, dropped and subscribed at once', async () => {
+		const name = freshRoom();
+		const { flux } = t.client();
+		const room = flux.room(name);
+		await room.send('one');
+		room.subscribe().close();
+		await live(room);
+		room.subscribe().close();
+		await room.send('two');
+		expect(shown(room)).toEqual(['one', 'two']);
+	});
+
+	it('shows a message at once and once', async () => {
+		const { flux, net } = t.client();
+		const room = flux.room(freshRoom());
+		await live(room);
+		const seen: Message[][] = [];
+		room.timeline.subscribe(() => seen.push([...room.timeline.getSnapshot().messages]));
+		const sending = room.send('hi');
+		expect(room.timeline.getSnapshot().messages).toMatchObject([{ body: 'hi', status: 'pending', seq: null }]);
+		const e = await sending;
+		await until(() => room.timeline.getSnapshot().messages[0]?.status === 'sent');
+		expect(room.timeline.getSnapshot().messages).toMatchObject([{ id: e.id, seq: 1, mine: true }]);
+		expect(seen.every((ms) => ms.length === 1)).toBe(true);
+		expect(net.sent.filter((f) => f.op === 'send')).toHaveLength(1);
+		expect(net.requests.filter((r) => r.startsWith('POST') && r.endsWith('/events'))).toHaveLength(0);
+	});
+
+	it('keeps an acknowledged message in sight while an earlier event is missing', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const { flux, net } = t.client({ timeline: { gapDelay: 200 } });
+		const b = flux.room(name);
+		await live(b);
+		net.onDelivery = () => 'drop';
+		await a.send('lost');
+		await b.send('mine');
+		expect(b.timeline.getSnapshot().messages).toMatchObject([{ body: 'mine', status: 'sent' }]);
+		await until(() => shown(b).length === 2);
+		expect(shown(b)).toEqual(['lost', 'mine']);
+	});
+
+	it('gives the same snapshot while nothing changes', async () => {
+		const room = t.client().flux.room(freshRoom());
+		await live(room);
+		await room.send('a');
+		await new Promise((r) => setTimeout(r, 50));
+		const s = room.timeline.getSnapshot();
+		expect(room.timeline.getSnapshot()).toBe(s);
+		await room.send('b');
+		await until(() => shown(room).length === 2);
+		expect(room.timeline.getSnapshot()).not.toBe(s);
+		expect(room.timeline.getSnapshot().messages[0]).toBe(s.messages[0]);
+	});
+
+	it('puts live messages of others in a list that is on screen', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const b = t.client().flux.room(name);
+		const list = b.list({ order: 'new' });
+		list.subscribe(() => {});
+		await list.load();
+		await live(b);
+		const m = await a.send('hello');
+		await a.react(m, '👍');
+		await until(() => list.getSnapshot().messages[0]?.score === 1);
+		expect(list.getSnapshot().messages).toMatchObject([{ body: 'hello', mine: false, myReactions: [] }]);
+
+		// A reaction this client never saw being made is still taken off the count.
+		const c = t.client().flux.room(name);
+		const late = c.list();
+		late.subscribe(() => {});
+		await late.load();
+		await live(c);
+		expect(late.getSnapshot().messages[0]!.reactions).toEqual({ '👍': 1 });
+		await a.unreact(m, '👍');
+		await until(() => late.getSnapshot().messages[0]!.score === 0);
+	});
+});
+
+describe('gaps', () => {
+	it('fills in what the socket lost', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const { flux, net } = t.client();
+		const b = flux.room(name);
+		await live(b);
+		let n = 0;
+		net.onDelivery = () => (n++ < 3 ? 'drop' : 'pass');
+		for (let i = 0; i < 4; i++) await a.send(`${i}`);
+		await until(() => shown(b).length === 4);
+		expect(shown(b)).toEqual(['0', '1', '2', '3']);
+		expect(net.requests.some((r) => r.includes('after=0'))).toBe(true);
+	});
+
+	it('puts in order what came out of it, without asking', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const { flux, net } = t.client({ timeline: { gapDelay: 5_000 } });
+		const b = flux.room(name);
+		await live(b);
+		const heard: number[] = [];
+		b.onEvent((e) => heard.push(e.seq));
+		let n = 0;
+		net.onDelivery = () => {
+			n++;
+			return 'hold';
+		};
+		for (let i = 0; i < 4; i++) await a.send(`${i}`);
+		await until(() => n === 4);
+		const before = net.requests.length;
+		net.releaseReversed();
+		expect(shown(b)).toEqual(['0', '1', '2', '3']);
+		expect(heard).toEqual([1, 2, 3, 4]);
+		expect(net.requests.length).toBe(before);
+	});
+
+	it('asks again when a cache answers with an old page', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const { flux, net } = t.client();
+		const b = flux.room(name);
+		await live(b);
+		let n = 0;
+		net.onDelivery = () => (n++ === 0 ? 'drop' : 'pass');
+		let stale = 2;
+		net.onRequest = (_, url) => (url.includes('after=') && stale-- > 0 ? Response.json({ events: [] }) : 'pass');
+		await a.send('0');
+		await a.send('1');
+		await until(() => shown(b).length === 2);
+		expect(shown(b)).toEqual(['0', '1']);
+	});
+});
+
+describe('reconnecting', () => {
+	it('catches up with what it missed', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const { flux, net } = t.client();
+		const b = flux.room(name);
+		await live(b);
+		await a.send('before');
+		await until(() => shown(b).length === 1);
+
+		net.refuseSockets = true;
+		net.cut();
+		await until(() => b.timeline.getSnapshot().status === 'reconnecting');
+		for (let i = 0; i < 3; i++) await a.send(`missed ${i}`);
+		net.refuseSockets = false;
+		await until(() => b.timeline.getSnapshot().status === 'live');
+		expect(shown(b)).toEqual(['before', 'missed 0', 'missed 1', 'missed 2']);
+		await a.send('after');
+		await until(() => shown(b).at(-1) === 'after');
+	});
+
+	it('starts over when it missed too much', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const { flux, net } = t.client({ timeline: { maxCatchUp: 5, pageSize: 3 } });
+		const b = flux.room(name);
+		await a.send('old');
+		await live(b);
+		net.refuseSockets = true;
+		net.cut();
+		await until(() => b.timeline.getSnapshot().status === 'reconnecting');
+		for (let i = 0; i < 10; i++) await a.send(`${i}`);
+		net.refuseSockets = false;
+		await until(() => b.timeline.getSnapshot().status === 'live');
+		expect(shown(b)).toEqual(['7', '8', '9']);
+		expect(b.timeline.getSnapshot().hasMore).toBe(true);
+	});
+
+	it('comes back after bye: slow and bye: shutdown', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const { flux, net } = t.client();
+		const b = flux.room(name);
+		await live(b);
+		for (const code of ['slow', 'shutdown']) {
+			const opened = net.opened;
+			net.bye(code);
+			expect(flux.connection.getSnapshot()).toMatchObject({ status: 'waiting', error: { code: 'unavailable' } });
+			await a.send(code);
+			await until(() => shown(b).at(-1) === code);
+			expect(net.opened).toBe(opened + 1);
+		}
+		expect(net.requests.filter((r) => r.includes('/v1/session'))).toHaveLength(1);
+	});
+
+	it('comes back with a new session after bye: expired', async () => {
+		const { flux, net } = t.client();
+		const room = flux.room(freshRoom());
+		await live(room);
+		net.bye('expired');
+		await until(() => net.opened === 2 && flux.connection.getSnapshot().status === 'open');
+		expect(net.requests.filter((r) => r.includes('/v1/session'))).toHaveLength(2);
+	});
+
+	it('does not come back after bye: banned', async () => {
+		const { flux, net } = t.client();
+		const room = flux.room(freshRoom());
+		await live(room);
+		net.bye('banned');
+		await new Promise((r) => setTimeout(r, 300));
+		expect(net.opened).toBe(1);
+		expect(flux.connection.getSnapshot()).toMatchObject({ status: 'closed', error: { code: 'banned' } });
+		expect(room.timeline.getSnapshot()).toMatchObject({ status: 'error', error: { code: 'banned' } });
+	});
+
+	it('sends over HTTP while the socket is away, and does not send twice when it goes mid-send', async () => {
+		const { flux, net } = t.client();
+		const room = flux.room(freshRoom());
+		await live(room);
+		const sending = [room.send('1'), room.send('2')];
+		await until(() => net.sent.some((f) => f.op === 'send'));
+		net.refuseSockets = true;
+		net.cut();
+		await Promise.all(sending);
+		await room.send('3');
+		net.refuseSockets = false;
+		await until(() => room.timeline.getSnapshot().status === 'live' && shown(room).length === 3);
+		expect(shown(room)).toEqual(['1', '2', '3']);
+		expect(await room.log()).toHaveLength(3);
+	});
+
+	it('tells the open socket about a renewed session', async () => {
+		const { flux, net } = t.client();
+		const room = flux.room(freshRoom());
+		await live(room);
+		// A token made in the same second may be the same token.
+		await new Promise((r) => setTimeout(r, 1_100));
+		await flux.renew();
+		expect(net.sent.filter((f) => f.op === 'hello')).toHaveLength(2);
+		await room.send('still here');
+		expect(net.opened).toBe(1);
+	});
+
+	it('stops everything on close', async () => {
+		const { flux, net } = t.client();
+		const room = flux.room(freshRoom());
+		await live(room);
+		flux.close();
+		await expect(room.send('x')).rejects.toMatchObject({ code: 'closed' });
+		await expect(room.subscribe().ready).rejects.toMatchObject({ code: 'closed' });
+		await until(() => net.sockets.size === 0);
+	});
+});
+
+describe('typing and presence', () => {
+	it('shows who else types, until they stop or send', async () => {
+		const name = freshRoom();
+		const { flux, net } = t.client({ name: 'Ann' });
+		const a = flux.room(name);
+		const b = t.client().flux.room(name);
+		await Promise.all([live(a), live(b)]);
+		for (let i = 0; i < 5; i++) a.setTyping(true);
+		expect(net.sent.filter((f) => f.op === 'typing')).toHaveLength(1);
+		const [who] = await until(() => b.typing.getSnapshot().length > 0 && b.typing.getSnapshot());
+		expect(who!.id).toBe(flux.session.getSnapshot().participant!.id);
+		expect(a.typing.getSnapshot()).toEqual([]);
+		a.setTyping(false);
+		await until(() => b.typing.getSnapshot().length === 0);
+
+		a.setTyping(true);
+		await until(() => b.typing.getSnapshot().length === 1);
+		await a.send('done');
+		await until(() => b.typing.getSnapshot().length === 0);
+	});
+
+	it('forgets a typist who went silent', async () => {
+		const name = freshRoom();
+		const { flux, net } = t.client();
+		const a = flux.room(name);
+		const b = t.client().flux.room(name);
+		await Promise.all([live(a), live(b)]);
+		a.setTyping(true);
+		await until(() => b.typing.getSnapshot().length === 1);
+		net.refuseSockets = true;
+		net.cut();
+		await until(() => b.typing.getSnapshot().length === 0, 'typing to expire', 9_000);
+	});
+
+	it('counts who is there', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		expect(a.presence.getSnapshot()).toBeNull();
+		const s = await live(a);
+		await until(() => a.presence.getSnapshot() === 1);
+		await live(t.client().flux.room(name));
+		await until(() => a.presence.getSnapshot() === 2);
+		s.close();
+		expect(a.presence.getSnapshot()).toBeNull();
+	});
+});
+
+describe('agreement with the server', () => {
+	it('ends with the summaries the server has, after random writes over a bad network', async () => {
+		const name = freshRoom();
+		const clients = Array.from({ length: 3 }, () => t.client({ timeline: { pageSize: 20, gapDelay: 10 } }));
+		const rooms = clients.map((c) => c.flux.room(name));
+		await Promise.all(rooms.map(live));
+
+		const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]!;
+		for (const { net } of clients) {
+			net.onDelivery = () => (Math.random() < 0.2 ? 'drop' : Math.random() < 0.1 ? 'hold' : 'pass');
+			net.onRequest = (method, url) =>
+				method === 'POST' && url.endsWith('/events') && Math.random() < 0.2 ? 'after' : 'pass';
+		}
+		const step = async (i: number, k: number) => {
+			const room = rooms[k]!;
+			const { net } = clients[k]!;
+			if (i % 40 === 20 + k) net.cut();
+			if (i % 10 === 0) net.releaseReversed();
+			const ms = room.timeline.getSnapshot().messages.filter((m) => m.status === 'sent' && !m.redacted);
+			const mine = ms.filter((m) => m.mine);
+			const roots = ms.filter((m) => !m.thread);
+			const dice = Math.random();
+			if (ms.length < 3 || dice < 0.35) await room.send(`${k}.${i}`);
+			else if (dice < 0.5 && roots.length > 0) await room.send({ body: `${k}.${i} reply`, thread: pick(roots).id });
+			else if (dice < 0.8) await room.toggleReaction(pick(ms), pick(['👍', '🎉', '😢']));
+			else if (dice < 0.93 && mine.length > 0) await room.edit(pick(mine), { body: `${k}.${i} edited` });
+			else if (mine.length > 0) await room.redact(pick(mine));
+		};
+		await Promise.all(
+			rooms.map(async (_, k) => {
+				for (let i = 0; i < 80; i++) {
+					// Someone may have redacted the target first.
+					await step(i, k).catch((e: { code?: string }) => {
+						if (!['not_found', 'invalid', 'already'].includes(e.code ?? '')) throw e;
+					});
+				}
+			}),
+		);
+		for (const { net } of clients) {
+			net.onDelivery = net.onRequest = null;
+			net.releaseReversed();
+		}
+
+		const head = (await rooms[0]!.send('the end')).seq;
+		const reader = t.client().flux.room(name);
+		const want: Message[] = [];
+		const walk = async (thread?: string) => {
+			let cursor: string | undefined;
+			do {
+				const page = await reader.messages({
+					order: 'old',
+					limit: 50,
+					...(thread ? { thread } : {}),
+					...(cursor ? { cursor } : {}),
+				});
+				for (const m of page.messages) {
+					want.push(m);
+					if (!thread && m.replyCount > 0) await walk(m.id);
+				}
+				cursor = page.next ?? undefined;
+			} while (cursor);
+		};
+		await walk();
+		want.sort((a, b) => a.seq! - b.seq!);
+
+		const plain = (ms: readonly Message[]) => ms.map(({ mine: _, myReactions: __, sender, ...m }) => ({ ...m, by: sender?.id }));
+		for (const room of rooms) {
+			await until(() => room.timeline.getSnapshot().headSeq >= head, 'the timeline to catch up');
+			while (room.timeline.getSnapshot().hasMore) await room.timeline.loadMore();
+			expect(plain(room.timeline.getSnapshot().messages)).toEqual(plain(want));
+		}
+		expect(want.length).toBeGreaterThan(50);
+	});
+
+	it('hears custom events in order', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const b = t.client().flux.room(name);
+		await live(b);
+		const heard = vi.fn();
+		b.onEvent(heard);
+		await a.sendEvent({ type: 'com.example.poke', content: { n: 1 } });
+		await until(() => heard.mock.calls.length === 1);
+		expect(heard.mock.calls[0]![0]).toMatchObject({ type: 'com.example.poke', content: { n: 1 }, seq: 1 });
+		expect(b.timeline.getSnapshot().messages).toEqual([]);
+	});
+});

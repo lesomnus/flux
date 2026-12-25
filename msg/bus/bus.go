@@ -22,6 +22,12 @@ type Bus interface {
 	// Calls may come from any goroutine, the publisher's included, so h must not
 	// block, and must not call the bus. h must not modify the payload.
 	Subscribe(subject string, h func(payload []byte)) (Subscription, error)
+	// Flush waits until the subscriptions made before it are in effect. It returns at
+	// once when the bus is down, since the OnGap handler is called when it is back.
+	Flush(ctx context.Context) error
+	// OnGap sets what is called when payloads may have been lost, once they would be
+	// heard again. The subject is empty when it may be any. h must not block.
+	OnGap(h func(subject string))
 	Close() error
 }
 
@@ -77,6 +83,11 @@ func (b *Local) Subscribe(subject string, h func([]byte)) (Subscription, error) 
 	b.subs[subject][s] = struct{}{}
 	return s, nil
 }
+
+func (b *Local) Flush(context.Context) error { return nil }
+
+// OnGap does nothing, since nothing is lost within a process.
+func (b *Local) OnGap(func(string)) {}
 
 func (b *Local) Close() error { return nil }
 
