@@ -33,6 +33,7 @@ export interface Page {
 export interface ListHost {
 	read(o: { order: Order; thread?: string; cursor?: string; limit: number }): Promise<Page>;
 	me(): Participant | null;
+	isMe(id: string | undefined): boolean;
 	outbox: Map<string, Outgoing>;
 	reactionOf(id: string): { target: string; key: string; sender: string | undefined } | undefined;
 	attach(list: MessageList): () => void;
@@ -169,9 +170,8 @@ export class MessageList implements Store<ListSnapshot> {
 
 	/** @internal The viewer is somebody else now. */
 	viewerChanged(): void {
-		const me = this.#host.me()?.id;
 		const look = (m: Message): Message => {
-			const mine = me !== undefined && m.sender?.id === me;
+			const mine = this.#host.isMe(m.sender?.id);
 			return m.mine === mine ? m : { ...m, mine };
 		};
 		this.#pages = this.#pages.map(look);
@@ -215,6 +215,8 @@ export class MessageList implements Store<ListSnapshot> {
 				if (!e.target) return;
 				const r = this.#host.reactionOf(e.target);
 				if (r) this.#react(r.target, r.key, -1, r.sender);
+				// A reaction this page never saw: the server says what it was on.
+				else if (e.relatesTo && e.key !== null) this.#react(e.relatesTo, e.key, -1, undefined);
 				else {
 					this.#update(e.target, (m) => ({
 						...m,

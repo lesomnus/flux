@@ -71,7 +71,10 @@ const ANSWER_MS = 10_000;
 /** A connection that lived this long was a good one: start the backoff over. */
 const STABLE_MS = 5_000;
 
-/** @internal The client's one socket: keeps it up while a room is subscribed. */
+/**
+ * @internal The client's one socket: keeps it up while a room is subscribed. A
+ * connection is for one board, as a client is.
+ */
 export class Connection {
 	readonly state = new Value<ConnectionSnapshot>({ status: 'idle', error: null });
 
@@ -258,7 +261,12 @@ export class Connection {
 				this.#sink(f)?.onPresence(Number(f['count']) || 0);
 				return;
 			case 'err':
-				this.#refused(f['ref'], wireError(f['code'], f['message']));
+				this.#refused(
+					f['ref'],
+					wireError(f['code'], f['message'], {
+						...(typeof f['event_id'] === 'string' ? { eventId: f['event_id'] } : {}),
+					}),
+				);
 				return;
 			case 'bye':
 				this.#bye(String(f['code']));

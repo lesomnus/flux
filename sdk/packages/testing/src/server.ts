@@ -55,6 +55,7 @@ interface Event {
 	thread: string | null;
 	reply_to: string | null;
 	key: string | null;
+	relates_to: string | null;
 	edited_seq: number | null;
 	redacted: boolean;
 	reactions: Record<string, number>;
@@ -82,10 +83,12 @@ interface Client {
 class Refusal extends Error {
 	readonly status: number;
 	readonly code: string;
-	constructor(status: number, code: string, message: string) {
+	readonly eventId: string | undefined;
+	constructor(status: number, code: string, message: string, eventId?: string) {
 		super(message);
 		this.status = status;
 		this.code = code;
+		this.eventId = eventId;
 	}
 }
 
@@ -94,6 +97,7 @@ const unauthenticated = (m: string) => new Refusal(401, 'unauthenticated', m);
 const forbidden = (m: string) => new Refusal(403, 'forbidden', m);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_SUBS = 50;
+const relations = new Set(['m.reaction', 'm.edit', 'm.redaction']);
 
 export class FakeServer {
 	/** Where it listens, `http://127.0.0.1:port`. Set by `start()`. */
@@ -249,7 +253,7 @@ export class FakeServer {
 			const r = e instanceof Refusal ? e : new Refusal(503, 'unavailable', String(e));
 			res
 				.writeHead(r.status, { 'Content-Type': 'application/json' })
-				.end(JSON.stringify({ error: { code: r.code, message: r.message } }));
+				.end(JSON.stringify({ error: { code: r.code, message: r.message, event_id: r.eventId } }));
 		}
 	}
 
@@ -277,24 +281,26 @@ export class FakeServer {
 				const r = this.#rooms.get(keyOf(board.id, name));
 				return {
 					head_seq: r?.head ?? 0,
-					floor_seq: r?.floor ?? 0,
+					floor_seq: r?.floor ?? 1,
 					write: board.write ?? 'anyone',
 					react: board.react ?? 'anyone',
-					read_seq: (session?.participant && r?.read.get(session.participant.id)) || 0,
+					read_seq: session?.participant ? (r?.read.get(session.participant.id) ?? 0) : null,
 				};
 			}
 			case 'GET /events': {
 				const limit = Math.min(200, intOf(q, 'limit') ?? 50);
 				if (limit < 1) throw invalid('limit');
-				const log = this.#rooms.get(keyOf(board.id, name))?.log ?? [];
-				if ((q.get('view') ?? 'messages') === 'log') return readLog(log, q, limit);
-				return readMessages(log, q, limit);
+				const r = this.#rooms.get(keyOf(board.id, name));
+				const log = r?.log ?? [];
+				if ((q.get('view') ?? 'messages') === 'log') {
+					return { ...readLog(log, q, limit), head_seq: r?.head ?? 0, floor_seq: r?.floor ?? 1 };
+				}
+				return readMessages(log, q, limit, session?.participant?.id);
 			}
 			case 'POST /events':
 				return this.#write(session!, name, body);
 			case 'PUT /read': {
-				this.#markRead(session!, name, Number(body['seq']));
-				return undefined;
+				return { read_seq: this.#markRead(session!, name, Number(body['seq'])) };
 			}
 		}
 		throw new Refusal(404, 'not_found', 'no such path');
@@ -314,7 +320,7 @@ export class FakeServer {
 			participant = {
 				id: this.#pid('user', c.sub),
 				kind: 'user',
-				name: c.name ?? name,
+				name: c.name ?? `user-${c.sub.slice(0, 4)}`,
 				roles: (c.roles ?? []).filter((r) => r === 'writer' || r === 'moderator'),
 			};
 		} else if (anonymity === 'session') {
@@ -324,6 +330,8 @@ export class FakeServer {
 			const subject = createHmac('sha256', this.#secret).update(`${scope}\0${body['seed']}`).digest('hex');
 			participant = { id: this.#pid('anon', subject), kind: 'anon', name, roles: [] };
 		}
+
+		if (participant && !participant.name) participant.name = `anon-${participant.id.slice(2, 6)}`;
 
 		const token = randomBytes(24).toString('base64url');
 		const expires = Date.now() + this.sessionTtl;
@@ -374,7 +382,7 @@ export class FakeServer {
 	#write(session: Session, name: string, d: Record<string, unknown>): { event: Event; duplicate: boolean } {
 		const { board, participant } = session;
 		if (!participant) throw forbidden('a reader cannot write');
-		if (Buffer.byteLength(name) > 200 || name === '') throw invalid('room');
+		if (Buffer.byteLength(name) > 200 || ['', '.', '..'].includes(name)) throw invalid('room');
 		const id = d['id'];
 		const type = d['type'];
 		if (typeof id !== 'string' || !UUID.test(id)) throw invalid('id must be a lowercase UUID');
@@ -387,8 +395,11 @@ export class FakeServer {
 			return { event: clone(old), duplicate: true };
 		}
 
-		const policy = type === 'm.reaction' ? board.react : board.write;
-		if (!allowed(policy ?? 'anyone', participant)) throw forbidden('the policy does not allow it');
+		const write = allowed(board.write ?? 'anyone', participant);
+		const react = allowed(board.react ?? 'anyone', participant);
+		if (!(type === 'm.redaction' ? write || react : type === 'm.reaction' ? react : write)) {
+			throw forbidden('the policy does not allow it');
+		}
 
 		const str = (k: string): string | null => (typeof d[k] === 'string' ? (d[k] as string) : null);
 		const body = str('body') ?? '';
@@ -412,6 +423,7 @@ export class FakeServer {
 			thread: str('thread'),
 			reply_to: str('reply_to'),
 			key: str('key'),
+			relates_to: null,
 			edited_seq: null,
 			redacted: false,
 			reactions: {},
@@ -425,29 +437,24 @@ export class FakeServer {
 				if (e.thread && (thread?.type !== 'm.message' || thread.thread)) throw invalid('thread is not a top-level message');
 				break;
 			case 'm.reaction':
-				if (target?.type !== 'm.message' || target.redacted) throw new Refusal(404, 'not_found', 'target');
+				if (!target) throw new Refusal(404, 'not_found', 'target');
+				if (relations.has(target.type) || target.redacted) throw invalid('target');
 				if (!e.key || Buffer.byteLength(e.key) > 64) throw invalid('key');
-				if (
-					room!.log.some(
-						(x) =>
-							x.type === 'm.reaction' &&
-							!x.redacted &&
-							x.target === e.target &&
-							x.key === e.key &&
-							x.sender.id === participant.id,
-					)
-				) {
-					throw new Refusal(409, 'already', 'this reaction is there already');
+				{
+					const mine = mineOn(room!.log, e.target!, participant.id)[e.key];
+					if (mine) throw new Refusal(409, 'already', 'this reaction is there already', mine);
 				}
 				break;
 			case 'm.edit':
-				if (target?.type !== 'm.message' || target.redacted) throw new Refusal(404, 'not_found', 'target');
+				if (!target) throw new Refusal(404, 'not_found', 'target');
+				if (target.type !== 'm.message' || target.redacted) throw invalid('target');
 				if (target.sender.id !== participant.id) throw forbidden('only the sender edits a message');
 				break;
 			case 'm.redaction':
 				if (!target) throw new Refusal(404, 'not_found', 'target');
 				if (target.type === 'm.edit' || target.type === 'm.redaction') throw invalid('target cannot be redacted');
 				if (target.sender.id !== participant.id && !moderator) throw forbidden('not yours');
+				if (target.redacted) throw new Refusal(409, 'already', 'it is redacted already');
 				break;
 		}
 
@@ -467,10 +474,12 @@ export class FakeServer {
 			target!.content = e.content;
 			target!.edited_seq = e.seq;
 		}
-		if (type === 'm.redaction' && !target!.redacted) {
+		if (type === 'm.redaction') {
 			const t = target!;
 			t.redacted = true;
 			if (t.type === 'm.reaction') {
+				e.relates_to = t.target;
+				e.key = t.key;
 				const on = room.byId.get(t.target!);
 				if (on && !on.redacted) {
 					on.reactions[t.key!]!--;
@@ -482,6 +491,9 @@ export class FakeServer {
 				t.content = null;
 				t.reactions = {};
 				t.score = 0;
+				for (const x of room.log) {
+					if (x.type === 'm.edit' && x.target === t.id) Object.assign(x, { body: '', content: null });
+				}
 			}
 		}
 
@@ -492,13 +504,15 @@ export class FakeServer {
 		return { event: sent, duplicate: false };
 	}
 
-	#markRead(session: Session, name: string, seq: number): void {
+	#markRead(session: Session, name: string, seq: number): number {
 		if (!session.participant) throw forbidden('a reader has no read position');
 		if (!Number.isInteger(seq) || seq < 0) throw invalid('seq');
 		const r = this.#rooms.get(keyOf(session.board.id, name));
-		if (!r) return;
+		if (!r) return 0;
 		const id = session.participant.id;
-		r.read.set(id, Math.max(r.read.get(id) ?? 0, Math.min(seq, r.head)));
+		const at = Math.max(r.read.get(id) ?? 0, Math.min(seq, r.head));
+		r.read.set(id, at);
+		return at;
 	}
 
 	// The socket.
@@ -541,7 +555,8 @@ export class FakeServer {
 				this.#frame(c, f);
 			} catch (e) {
 				const r = e instanceof Refusal ? e : new Refusal(503, 'unavailable', String(e));
-				say(c, { op: 'err', ref: f['ref'], code: r.code, message: r.message });
+				say(c, { op: 'err', ref: f['ref'], code: r.code, message: r.message, event_id: r.eventId });
+				if (!c.session) ws.close();
 			}
 		});
 	}
@@ -549,6 +564,7 @@ export class FakeServer {
 	#frame(c: Client, f: { op: string; [key: string]: unknown }): void {
 		if (f.op === 'hello') {
 			const s = this.#session(String(f['token']));
+			if (c.session && c.session.board !== s.board) throw forbidden('the connection is for another board');
 			c.session = s;
 			clearTimeout(c.timer);
 			c.timer = setTimeout(() => this.#bye(c, 'expired'), s.expires - Date.now());
@@ -570,7 +586,7 @@ export class FakeServer {
 				if (!c.subs.has(key) && c.subs.size >= MAX_SUBS) throw invalid('too many subscriptions');
 				c.subs.add(key);
 				const r = this.#rooms.get(key);
-				say(c, { op: 'sub', ref: f['ref'], head_seq: r?.head ?? 0, floor_seq: r?.floor ?? 0 });
+				say(c, { op: 'sub', ref: f['ref'], board: board.id, room: name, head_seq: r?.head ?? 0, floor_seq: r?.floor ?? 1 });
 				this.#presence(key);
 				return;
 			}
@@ -578,21 +594,23 @@ export class FakeServer {
 				if (c.subs.delete(key)) this.#presence(key);
 				return;
 			case 'send': {
-				const { event } = this.#write(c.session, name, f['event'] as Record<string, unknown>);
-				return say(c, { op: 'ack', ref: f['ref'], event });
+				const answer = this.#write(c.session, name, f['event'] as Record<string, unknown>);
+				return say(c, { op: 'ack', ref: f['ref'], ...answer });
 			}
 			case 'typing': {
-				if (!participant || board.typing === false) return;
+				if (!participant || board.typing === false || !c.subs.has(key)) return;
+				if (!allowed(board.write ?? 'anyone', participant)) return;
 				const { roles: _, ...who } = participant;
 				for (const o of this.#clients) {
-					if (o !== c && o.subs.has(key)) {
+					if (o.session?.participant?.id !== participant.id && o.subs.has(key)) {
 						say(o, { op: 'typing', board: board.id, room: name, participant: who, on: f['on'] === true });
 					}
 				}
 				return;
 			}
 			case 'read':
-				return this.#markRead(c.session, name, Number(f['seq']));
+				this.#markRead(c.session, name, Number(f['seq']));
+				return;
 			default:
 				throw invalid(`unknown op ${f.op}`);
 		}
@@ -638,12 +656,20 @@ function intOf(q: URLSearchParams, k: string): number | undefined {
 	return n;
 }
 
-function readLog(log: Event[], q: URLSearchParams, limit: number): unknown {
-	const after = intOf(q, 'after');
-	const before = intOf(q, 'before') ?? Infinity;
-	if (after !== undefined) {
-		return { events: log.filter((e) => e.seq > after && e.seq < before).slice(0, limit) };
+/** key -> id of the reactions `who` has on `target` */
+function mineOn(log: Event[], target: string, who: string): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const e of log) {
+		if (e.type === 'm.reaction' && !e.redacted && e.target === target && e.sender.id === who) out[e.key!] = e.id;
 	}
+	return out;
+}
+
+function readLog(log: Event[], q: URLSearchParams, limit: number): { events: Event[] } {
+	const after = intOf(q, 'after');
+	const before = intOf(q, 'before');
+	if (after !== undefined && before !== undefined) throw invalid('after or before, not both');
+	if (before === undefined) return { events: log.filter((e) => e.seq > (after ?? 0)).slice(0, limit) };
 	return {
 		events: log
 			.filter((e) => e.seq < before)
@@ -652,7 +678,7 @@ function readLog(log: Event[], q: URLSearchParams, limit: number): unknown {
 	};
 }
 
-function readMessages(log: Event[], q: URLSearchParams, limit: number): unknown {
+function readMessages(log: Event[], q: URLSearchParams, limit: number, me: string | undefined): unknown {
 	const thread = q.get('thread') || null;
 	const order = q.get('order') ?? 'new';
 	const by: Record<string, (a: Event, b: Event) => number> = {
@@ -668,7 +694,10 @@ function readMessages(log: Event[], q: URLSearchParams, limit: number): unknown 
 		const [score, seq] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as [number, number];
 		all = all.filter((e) => cmp({ score, seq } as Event, e) < 0);
 	}
-	const events = all.slice(0, limit);
+	const events = all.slice(0, limit).map((e) => {
+		const mine = me ? mineOn(log, e.id, me) : {};
+		return Object.keys(mine).length > 0 ? { ...e, my_reactions: mine } : e;
+	});
 	const last = events.at(-1);
 	return {
 		events,

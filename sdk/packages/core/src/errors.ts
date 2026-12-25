@@ -30,15 +30,19 @@ export class FluxError extends Error {
 	/** How long the server asked to wait, in milliseconds, when it said so. */
 	readonly retryAfter: number | undefined;
 
+	/** With `already`, the id of the reaction that is there. */
+	readonly eventId: string | undefined;
+
 	constructor(
 		code: FluxErrorCode,
 		message: string,
-		options: { status?: number; retryAfter?: number; cause?: unknown } = {},
+		options: { status?: number; retryAfter?: number; eventId?: string; cause?: unknown } = {},
 	) {
 		super(message, options.cause === undefined ? undefined : { cause: options.cause });
 		this.code = code;
 		this.status = options.status;
 		this.retryAfter = options.retryAfter;
+		this.eventId = options.eventId;
 	}
 
 	/** Whether the same call may succeed later without anything being changed. */
@@ -67,7 +71,7 @@ const wireCodes = new Set<string>([
 export function wireError(
 	code: unknown,
 	message: unknown,
-	options: { status?: number; retryAfter?: number } = {},
+	options: { status?: number; retryAfter?: number; eventId?: string } = {},
 ): FluxError {
 	const known =
 		typeof code === 'string' && wireCodes.has(code)

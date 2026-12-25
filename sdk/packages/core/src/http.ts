@@ -59,10 +59,11 @@ export class Http {
 				json = undefined;
 			}
 			if (!res.ok) {
-				const e = (json as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
+				const e = (json as { error?: { code?: unknown; message?: unknown; event_id?: unknown } } | undefined)?.error;
 				const after = Number(res.headers.get('Retry-After'));
 				throw wireError(e?.code, e?.message, {
 					status: res.status,
+					...(typeof e?.event_id === 'string' ? { eventId: e.event_id } : {}),
 					...(after > 0 ? { retryAfter: after * 1000 } : {}),
 				});
 			}

@@ -14,6 +14,7 @@
     "build:examples": "npm run build -w flux-example-comments -w flux-example-chat",
     "typecheck": "tsc -b packages/core packages/react && tsc -p tsconfig.check.json",
     "test": "vitest run",
+    "test:real": "scripts/test-real.sh",
     "fake": "node packages/testing/src/cli.ts",
     "clean": "rm -rf packages/*/dist examples/*/dist"
   },

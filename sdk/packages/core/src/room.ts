@@ -5,7 +5,7 @@ import type { Outgoing } from './outbox.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
 import { type Store, Value } from './store.ts';
-import { Timeline, type TimelineOptions } from './timeline.ts';
+import { type LogPage, Timeline, type TimelineOptions } from './timeline.ts';
 import {
 	decodeEvent,
 	encodeDraft,
@@ -43,11 +43,11 @@ export interface MessagePage {
 	readonly next: string | null;
 }
 
-/** What a room's `log()` takes. Both bounds are exclusive. */
+/** What a room's `log()` takes: `after` or `before`, not both. Either is exclusive. */
 export interface LogQuery {
 	/** Read upwards from here. */
 	after?: number;
-	/** Read downwards from here, when `after` is not given. */
+	/** Read downwards from here. */
 	before?: number;
 	/** 50 by default, 200 at most. */
 	limit?: number;
@@ -124,8 +124,13 @@ export class Room {
 		this.presence = this.#presence;
 		this.timeline = new Timeline(
 			{
-				read: async (q) => (await this.#log(q, true)).sort((a, b) => a.seq - b.seq),
+				read: async (q) => {
+					const page = await this.#log(q, true);
+					page.events.sort((a, b) => a.seq - b.seq);
+					return page;
+				},
 				me: () => host.sessions.participant,
+				isMe: (id) => host.sessions.isMe(id),
 				outbox: this.#outbox,
 				applied: (e) => {
 					this.#spread(e);
@@ -172,12 +177,19 @@ export class Room {
 			{ view: 'messages', order: 'new', ...q },
 			signal,
 		);
-		return { messages: w.events.map((e) => this.#message(decodeEvent(e))), next: w.next || null };
+		const messages = w.events.map((e) => {
+			for (const [key, id] of Object.entries(e.my_reactions ?? {})) this.#noteMine(id, e.id, key);
+			return this.#message(decodeEvent(e));
+		});
+		return { messages, next: w.next || null };
 	}
 
-	/** Reads the raw log, relations included: ascending after `after`, or descending before `before`. */
-	log(query: LogQuery = {}): Promise<FluxEvent[]> {
-		return this.#log(query, false);
+	/**
+	 * Reads the raw log, relations included: ascending after `after`, or
+	 * descending before `before`; from the oldest event with neither.
+	 */
+	async log(query: LogQuery = {}): Promise<FluxEvent[]> {
+		return (await this.#log(query, false)).events;
 	}
 
 	/** Makes a self-paging list for the comments path. Nothing is read before its `load()`. */
@@ -185,6 +197,7 @@ export class Room {
 		const host: ListHost = {
 			read: (o) => this.messages(o) as Promise<Page>,
 			me: () => this.#host.sessions.participant,
+			isMe: (id) => this.#host.sessions.isMe(id),
 			outbox: this.#outbox,
 			reactionOf: (id) => this.#reactions.get(id),
 			attach: (list) => {
@@ -248,14 +261,15 @@ export class Room {
 			return await this.#write({ type: 'm.reaction', target: id, key });
 		} catch (e) {
 			if (!isFluxError(e, 'already')) throw e;
+			if (e.eventId) this.#noteMine(e.eventId, id, key);
 			for (const list of this.#lists) list.markMine(id, key);
 			return null;
 		}
 	}
 
 	/**
-	 * Takes a reaction back. Resolves to null when none is found. A reaction made
-	 * before this page loaded is looked for in the last 2000 events of the log.
+	 * Takes a reaction back. Resolves to null when none is found. One the SDK has
+	 * not seen is looked for in the last 2000 events of the log.
 	 */
 	async unreact(target: Target, key: string): Promise<FluxEvent | null> {
 		const reaction = await this.#findMine(target, key);
@@ -267,7 +281,10 @@ export class Room {
 		return message.myReactions.includes(key) ? this.unreact(message, key) : this.react(message, key);
 	}
 
-	/** Replaces what one of this participant's own messages shows. */
+	/**
+	 * Replaces what one of this participant's own messages shows: `body` and
+	 * `content` together, so the one left out is gone.
+	 */
 	edit(target: Target, change: { body?: string; content?: Json }): Promise<FluxEvent> {
 		return this.#write({ type: 'm.edit', target: idOf(target), ...change });
 	}
@@ -399,7 +416,7 @@ export class Room {
 		onSub: (head, floor) => this.timeline.subscribed(head, floor),
 		onEvent: (e) => this.timeline.receive(e),
 		onTyping: (p, on) => {
-			if (p.id === this.#host.sessions.participant?.id) return;
+			if (this.#host.sessions.isMe(p.id)) return;
 			clearTimeout(this.#typists.get(p.id));
 			this.#typists.delete(p.id);
 			if (on) {
@@ -493,9 +510,9 @@ export class Room {
 
 	#deliver(event: ReturnType<typeof encodeDraft>): Promise<FluxEvent> {
 		const { http, sessions, socket, sendAttempts, retryDelay } = this.#host;
-		return retrying(sendAttempts, retryDelay, undefined, async (attempt) => {
+		const attempt = async (n: number): Promise<FluxEvent> => {
 			// A socket that just failed may look open for a while: retry over HTTP.
-			if (attempt === 0 && socket.ready) {
+			if (n === 0 && socket.ready) {
 				try {
 					return await socket.send(this.name, event);
 				} catch (e) {
@@ -512,6 +529,19 @@ export class Room {
 				}),
 			);
 			return decodeEvent(w.event);
+		};
+		return retrying(sendAttempts, retryDelay, undefined, async (n) => {
+			try {
+				return await attempt(n);
+			} catch (e) {
+				// The first try may have been stored under the session before this one,
+				// as another participant: the id is taken then, by us.
+				if (!isFluxError(e, 'already') || e.eventId || n === 0) throw e;
+				const { events } = await this.#log({ before: (await this.info()).headSeq + 1, limit: 200 }, true);
+				const stored = events.find((x) => x.id === event.id && sessions.isMe(x.sender?.id));
+				if (!stored) throw e;
+				return stored;
+			}
 		});
 	}
 
@@ -555,12 +585,21 @@ export class Room {
 		});
 	}
 
-	async #log(query: LogQuery, fresh: boolean): Promise<FluxEvent[]> {
+	async #log(query: LogQuery, fresh: boolean): Promise<LogPage> {
 		const { signal, ...q } = query;
-		const w = await this.#get<{ events: WireEvent[] }>('/events', { view: 'log', ...q }, signal, { fresh });
+		const w = await this.#get<{ events: WireEvent[]; head_seq?: number }>(
+			'/events',
+			{ view: 'log', ...q },
+			signal,
+			{ fresh },
+		);
 		const events = w.events.map(decodeEvent);
 		for (const e of events) this.#note(e);
-		return events;
+		return { events, head: w.head_seq ?? null };
+	}
+
+	#noteMine(id: string, target: string, key: string): void {
+		this.#reactions.set(id, { target, key, sender: this.#host.sessions.participant?.id });
 	}
 
 	/** Remembers what a reaction was about: a redaction names only its id. */
@@ -590,7 +629,7 @@ export class Room {
 			seq: e.seq,
 			ts: e.ts,
 			sender: e.sender,
-			mine: me !== null && e.sender?.id === me.id,
+			mine: this.#host.sessions.isMe(e.sender?.id),
 			body: e.body,
 			content: e.content,
 			thread: e.thread,
@@ -620,7 +659,7 @@ export class Room {
 		// A reaction comes after what it is about.
 		const until = typeof target === 'string' ? 0 : (target.seq ?? 0);
 		for (let i = 0; !found && i < SCAN_PAGES && before > until + 1; i++) {
-			const page = await this.#log({ before, limit: 200 }, true);
+			const page = (await this.#log({ before, limit: 200 }, true)).events;
 			if (page.length === 0) break;
 			before = Math.min(...page.map((e) => e.seq));
 			found = known();

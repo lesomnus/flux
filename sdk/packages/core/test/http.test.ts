@@ -209,6 +209,42 @@ describe('writing', () => {
 		const again = t.client({ seed }).flux.room(name);
 		expect(await again.unreact(m.id, '👍')).toMatchObject({ type: 'm.redaction' });
 		expect((await again.messages()).messages[0]!.reactions).toEqual({});
+
+		// Reading the messages tells of it too, and so does being refused a second one.
+		const second = await first.react(m, '👍');
+		const third = t.client({ seed }).flux.room(name);
+		expect((await third.messages()).messages[0]).toMatchObject({ myReactions: ['👍'], mine: true });
+		const fourth = t.client({ seed });
+		expect(await fourth.flux.room(name).react(m, '👍')).toBeNull();
+		expect(await fourth.flux.room(name).unreact(m, '👍')).toMatchObject({ target: second!.id });
+		expect(fourth.net.requests.some((r) => r.includes('view=log'))).toBe(false);
+	});
+
+	it('takes a reaction back where only staff writes', async () => {
+		const board = t.target.news;
+		const name = freshRoom();
+		const staff = t.client({ board, userToken: t.target.userToken('staff', { roles: ['writer'] }) }).flux;
+		const news = await staff.room(name).send('news');
+		const room = t.client({ board }).flux.room(name);
+		await room.react(news, '👍');
+		expect(await room.unreact(news, '👍')).toMatchObject({ relatesTo: news.id, key: '👍' });
+	});
+
+	it('does not take the message of a guest for that of who signed in', async () => {
+		let token: string | null = null;
+		const { flux } = t.client({ userToken: () => token });
+		const room = flux.room(freshRoom());
+		const m = await room.send('as a guest');
+		token = t.target.userToken('late');
+		await flux.renew();
+		const { messages } = await room.messages();
+		expect(messages[0]!.mine).toBe(false); // signing in is a change of person
+		await expect(room.redact(m)).rejects.toMatchObject({ code: 'forbidden' });
+	});
+
+	it('refuses names that are no names', () => {
+		const { flux } = t.client();
+		for (const name of ['', '.', '..']) expect(() => flux.room(name)).toThrow(/name of a room/);
 	});
 
 	it('refuses what the policy forbids', async () => {

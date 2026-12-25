@@ -42,10 +42,18 @@ export interface TimelineOptions {
 	gapDelay?: number;
 }
 
+/** @internal A page of the log, ascending. */
+export interface LogPage {
+	events: FluxEvent[];
+	/** Where the room's head was when the page was read. */
+	head: number | null;
+}
+
 /** @internal What a timeline needs of its room. */
 export interface TimelineHost {
-	read(q: { after?: number; before?: number; limit: number }): Promise<FluxEvent[]>;
+	read(q: { after?: number; before?: number; limit: number }): Promise<LogPage>;
 	me(): Participant | null;
+	isMe(id: string | undefined): boolean;
 	outbox: Map<string, Outgoing>;
 	/** An event was applied; they come in seq order and once. */
 	applied(e: FluxEvent): void;
@@ -116,7 +124,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 			// to show, within reason.
 			for (let i = 0; i < 5 && this.#hasMore(); i++) {
 				const lo = this.#lo;
-				const page = await this.#host.read({ before: lo + 1, limit: this.#opts.pageSize });
+				const { events: page } = await this.#host.read({ before: lo + 1, limit: this.#opts.pageSize });
 				if (gen !== this.#gen || lo !== this.#lo) return;
 				const older = page.filter((e) => e.seq <= lo);
 				if (older.length === 0) {
@@ -224,7 +232,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 
 	#compute(): TimelineSnapshot {
 		const me = this.#host.me();
-		const messages = this.#state.messages(me);
+		const messages = this.#state.messages(me, this.#host.isMe);
 		for (const o of this.#host.outbox.values()) {
 			if (!this.#state.has(o.id)) messages.push(outgoingView(o, me));
 		}
@@ -275,10 +283,15 @@ export class Timeline implements Store<TimelineSnapshot> {
 		const gen = ++this.#gen;
 		for (let attempt = 0; ; attempt++) {
 			try {
-				const page = head > 0 ? await this.#host.read({ before: head + 1, limit: this.#opts.pageSize }) : [];
+				const { events: page, head: at } =
+					head > 0
+						? await this.#host.read({ before: head + 1, limit: this.#opts.pageSize })
+						: { events: [], head: 0 };
 				if (gen !== this.#gen) return;
 				this.#lo = page.length > 0 ? page[0]!.seq - 1 : head;
-				this.#hi = page.length > 0 ? page[page.length - 1]!.seq : head;
+				// What the page lacks below the head is gone, if the page is not an old one.
+				const whole = page.length === 0 || (at !== null && at >= head);
+				this.#hi = whole ? head : page[page.length - 1]!.seq;
 				if (page.length === 0) this.#floor = head + 1;
 				this.#state.add(page, 'end');
 				this.#target = Math.max(head, this.#hi, ...this.#ahead.keys());
@@ -304,8 +317,9 @@ export class Timeline implements Store<TimelineSnapshot> {
 		while (this.#hi < this.#target) {
 			const from: number = this.#hi;
 			let page: FluxEvent[];
+			let at: number | null;
 			try {
-				page = await this.#host.read({ after: from, limit: FILL_PAGE });
+				({ events: page, head: at } = await this.#host.read({ after: from, limit: FILL_PAGE }));
 				attempt = 0;
 			} catch (e) {
 				if (gen !== this.#gen || !(await this.#wait(e, attempt++, gen))) return;
@@ -313,7 +327,8 @@ export class Timeline implements Store<TimelineSnapshot> {
 			}
 			if (gen !== this.#gen) return;
 			for (const e of page) if (e.seq > this.#hi) this.#ahead.set(e.seq, e);
-			const last = page.at(-1)?.seq ?? 0;
+			// The page has everything up to its last event, and a short one up to the head.
+			const last = Math.max(page.at(-1)?.seq ?? 0, (page.length < FILL_PAGE && at) || 0);
 			if (last > from) {
 				stale = 0;
 				// A seq the page skips was written once, so it has been removed.

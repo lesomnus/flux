@@ -150,12 +150,27 @@ it('says nothing of typing where the board has it off', async () => {
 	expect(server.frames.some((f) => f.op === 'typing')).toBe(false);
 });
 
-it('knows its messages are no longer its own when a session makes it somebody else', async () => {
+it('stays the visitor on a board where every session is a new participant', async () => {
 	const flux = client({ board: 'fickle' });
 	const room = flux.room(freshRoom());
 	await room.subscribe().ready;
-	await room.send('x');
-	await until(() => room.timeline.getSnapshot().messages[0]?.mine);
+	const m = await room.send('x');
+	const was = flux.session.getSnapshot().participant!.id;
 	await flux.renew();
-	expect(room.timeline.getSnapshot().messages[0]!.mine).toBe(false);
+	expect(flux.session.getSnapshot().participant!.id).not.toBe(was);
+	await room.send('y');
+	expect(room.timeline.getSnapshot().messages.map((m) => m.mine)).toEqual([true, true]);
+	await expect(room.redact(m)).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+it('does not fail a message stored under the session before', async () => {
+	const flux = client({ board: 'fickle', retryDelay: 100 });
+	const room = flux.room(freshRoom());
+	await flux.open();
+	server.loseAnswers(1);
+	const sending = room.send('x');
+	await until(() => server.requests.some((r) => r.endsWith('/events')));
+	await flux.renew();
+	expect(await sending).toMatchObject({ body: 'x', seq: 1 });
+	expect(await room.log()).toHaveLength(1);
 });

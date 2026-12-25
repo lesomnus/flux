@@ -114,8 +114,15 @@ export class Flux {
 		});
 	}
 
-	/** The room of this name. It need not exist: the first write makes it. */
+	/**
+	 * The room of this name: 1 to 200 bytes, and not `.` or `..`. It need not
+	 * exist: the first write makes it.
+	 */
 	room(name: string): Room {
+		// These would name another path once in a URL.
+		if (name === '' || name === '.' || name === '..') {
+			throw new FluxError('invalid', `${JSON.stringify(name)} cannot be the name of a room`);
+		}
 		let room = this.#rooms.get(name);
 		if (!room) this.#rooms.set(name, (room = this.#make(name)));
 		return room;

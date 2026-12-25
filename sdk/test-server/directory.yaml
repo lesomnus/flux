@@ -1,0 +1,25 @@
+# What the SDK's suite needs of a server; packages/testing/src/target.ts says why.
+tenants:
+  - id: sdk
+    secret: only-for-tests-tenant-secret
+    keys:
+      - kid: test
+        alg: HS256
+        secret: a secret for tests, 32 bytes long
+
+boards:
+  - id: chat
+    tenant: sdk
+    preset: chat
+    anonymity: tenant
+  - id: comments
+    tenant: sdk
+    preset: comments
+    anonymity: tenant
+    public_read: true
+  - id: news
+    tenant: sdk
+    preset: comments
+    anonymity: tenant
+    write: writers
+    react: anyone

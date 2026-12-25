@@ -24,7 +24,7 @@ import { createFlux } from '@lesomnus/flux';
 const flux = createFlux({ url: 'https://flux.example.com', board: 'blog' });
 ```
 
-Make one client per page. It calls nobody until something is read, written or
+A client is for one board, and has one socket. Make one per board and page. It calls nobody until something is read, written or
 subscribed. A room needs no setup: its name is whatever the site calls the thing,
 such as a post's id.
 
@@ -121,11 +121,17 @@ do not reject: they resolve to undefined and leave the reason in `error`.
   server has answered.
 - A list from `room.list()` or `useMessages` is a page that was read, brought up
   to date with the writes this page hears of. A reaction that was stored while the
-  page was being read may count twice until `refresh()`. `myReactions` holds only
-  what was learned since the page loaded; pressing a reaction made earlier finds
-  out.
-- `unreact` looks back 2000 events for a reaction made on an earlier visit.
-- With `publicRead`, a reload within a few seconds of a write may not show it yet.
+  page was being read may count twice until `refresh()`.
+- With `publicRead`, a reload within a few seconds of a write may not show it yet,
+  and `myReactions` does not know the reactions made before the page loaded.
+  Pressing one of them finds out.
+- `unreact` with only a message's id looks back 2000 events for a reaction the SDK
+  has not seen.
+- On a board whose anonymity is `session` every session is a new participant, and
+  a session is renewed about once an hour. The SDK keeps showing the visitor's
+  earlier messages as `mine` until the page is reloaded, but the server refuses to
+  edit or redact them (`forbidden`), and a reaction made before the renewal is
+  somebody else's: it cannot be taken back, and the visitor can react again.
 - Typing and presence are hints. Somebody who goes silent stops typing after 6
   seconds; presence is an estimate.
 - A client holds 50 live rooms. The one after that gets an error in its timeline.
@@ -142,10 +148,11 @@ npm run build && npm run build:examples
 ```
 
 The tests run over real HTTP and WebSocket against a fake server
-(`packages/testing`). To run them against another one, set `FLUX_TEST_URL`;
-[`startTarget`](packages/testing/src/target.ts) says which boards and key it
-needs. `test/fake.test.ts` always uses the fake, since it needs a server that
-misbehaves when told.
+(`packages/testing`). `npm run test:real` builds the message server of this
+checkout, runs it in Docker and points the same tests at it. For any other server
+set `FLUX_TEST_URL`; it needs the boards and the key of
+[`test-server/directory.yaml`](test-server/directory.yaml). `test/fake.test.ts`
+uses the fake in either case, since it needs a server that misbehaves when told.
 
 To see the examples, `npm run build`, start `npm run fake`, and then
 `npm run dev -w flux-example-comments` or `npm run dev -w flux-example-chat`.

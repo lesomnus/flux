@@ -43,6 +43,14 @@ export class Sessions {
 		error: null,
 	});
 
+	/**
+	 * Every participant this visitor has been without signing in or out: more than
+	 * one on a board that makes a new one for each session.
+	 */
+	readonly #been = new Set<string>();
+	/** The seed `#been` is for; null while the site vouches for the visitor. */
+	#beenAs: string | null = null;
+
 	readonly #http: Http;
 	readonly #board: string;
 	readonly #identity: Identity;
@@ -62,6 +70,11 @@ export class Sessions {
 
 	get participant(): Participant | null {
 		return this.state.getSnapshot().participant;
+	}
+
+	/** Whether `id` is this visitor, now or in an earlier session. */
+	isMe(id: string | undefined): boolean {
+		return id !== undefined && this.#been.has(id);
 	}
 
 	/** A session that is good to use, opened or renewed when needed. */
@@ -104,12 +117,9 @@ export class Sessions {
 		try {
 			const body: Record<string, string> = { board: this.#board };
 			const user = await this.#userToken();
-			if (user) {
-				body['user_token'] = user;
-			} else {
-				const seed = this.#identity.seed();
-				if (seed) body['seed'] = seed;
-			}
+			const seed = user ? null : this.#identity.seed();
+			if (user) body['user_token'] = user;
+			else if (seed) body['seed'] = seed;
 			if (this.#identity.name) body['name'] = this.#identity.name;
 
 			const w = await this.#http.once<WireSession>({ method: 'POST', path: '/v1/session', body });
@@ -124,6 +134,9 @@ export class Sessions {
 			ttl = Math.min(ttl, 24 * HOUR);
 			const s: Session = { token: w.token, expires: now + ttl, renew: now + ttl * 0.9 };
 			this.#current = s;
+			if (user || seed !== this.#beenAs) this.#been.clear();
+			this.#beenAs = seed;
+			if (w.participant) this.#been.add(w.participant.id);
 			this.state.set({
 				status: 'open',
 				participant: w.participant ?? null,

@@ -45,6 +45,8 @@ export interface FluxEvent {
 	readonly replyTo: string | null;
 	/** What a reaction says, usually an emoji. */
 	readonly key: string | null;
+	/** On the redaction of a reaction: the event the reaction was on; `key` is the reaction's then. */
+	readonly relatesTo: string | null;
 	/** The seq of the latest edit, or null. */
 	readonly editedSeq: number | null;
 	readonly redacted: boolean;
@@ -63,7 +65,11 @@ export interface Message {
 	readonly ts: string;
 	/** Null while a message is being sent before the session opened. */
 	readonly sender: Participant | null;
-	/** Whether this session's participant wrote it. */
+	/**
+	 * Whether this visitor wrote it. On a board that makes a new participant for
+	 * every session that includes what they wrote as an earlier one, which the
+	 * server will no longer let them edit or redact.
+	 */
 	readonly mine: boolean;
 	/** The text to show. Empty when redacted. */
 	readonly body: string;
@@ -75,10 +81,8 @@ export interface Message {
 	/** How many of each reaction it has. */
 	readonly reactions: Readonly<Record<string, number>>;
 	/**
-	 * The reactions this session's participant is known to have made. In a
-	 * timeline this is complete. In a comment list it holds what was learned
-	 * since the page loaded, because the server's summary does not say whose the
-	 * reactions are.
+	 * The reactions this session's participant has on it. A page read without a
+	 * session (`publicRead`) does not know of those made before it loaded.
 	 */
 	readonly myReactions: readonly string[];
 	readonly replyCount: number;
@@ -146,11 +150,14 @@ export interface WireEvent {
 	thread?: string | null;
 	reply_to?: string | null;
 	key?: string | null;
+	relates_to?: string | null;
 	edited_seq?: number | null;
 	redacted?: boolean;
 	reactions?: Record<string, number> | null;
 	reply_count?: number;
 	score?: number;
+	/** key -> id of the caller's reaction */
+	my_reactions?: Record<string, string> | null;
 }
 
 /** @internal */
@@ -188,6 +195,7 @@ export function decodeEvent(w: WireEvent): FluxEvent {
 		thread: w.thread ?? null,
 		replyTo: w.reply_to ?? null,
 		key: w.key ?? null,
+		relatesTo: w.relates_to ?? null,
 		editedSeq: w.edited_seq ?? null,
 		redacted: w.redacted ?? false,
 		reactions: w.reactions ?? {},

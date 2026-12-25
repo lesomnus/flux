@@ -109,6 +109,16 @@ describe('a live room', () => {
 		await a.react(m, '👍');
 		await until(() => list.getSnapshot().messages[0]?.score === 1);
 		expect(list.getSnapshot().messages).toMatchObject([{ body: 'hello', mine: false, myReactions: [] }]);
+
+		// A reaction this client never saw being made is still taken off the count.
+		const c = t.client().flux.room(name);
+		const late = c.list();
+		late.subscribe(() => {});
+		await late.load();
+		await live(c);
+		expect(late.getSnapshot().messages[0]!.reactions).toEqual({ '👍': 1 });
+		await a.unreact(m, '👍');
+		await until(() => late.getSnapshot().messages[0]!.score === 0);
 	});
 });
 
@@ -261,6 +271,8 @@ describe('reconnecting', () => {
 		const { flux, net } = t.client();
 		const room = flux.room(freshRoom());
 		await live(room);
+		// A token made in the same second may be the same token.
+		await new Promise((r) => setTimeout(r, 1_100));
 		await flux.renew();
 		expect(net.sent.filter((f) => f.op === 'hello')).toHaveLength(2);
 		await room.send('still here');

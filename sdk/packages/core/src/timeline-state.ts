@@ -110,21 +110,21 @@ export class TimelineState {
 	}
 
 	/** The messages in seq order. One that did not change is the same object as before. */
-	messages(me: Participant | null): Message[] {
-		return this.#nodes.map((n) => (n.view ??= this.#view(n.event, me)));
+	messages(me: Participant | null, isMe: (id: string | undefined) => boolean = (id) => id === me?.id): Message[] {
+		return this.#nodes.map((n) => (n.view ??= this.#view(n.event, me, isMe(n.event.sender?.id))));
 	}
 
-	#view(e: FluxEvent, me: Participant | null): Message {
+	#view(e: FluxEvent, me: Participant | null, mine: boolean): Message {
 		const redacted = this.#redacted.has(e.id);
 		const reactions: Record<string, number> = {};
-		const mine: string[] = [];
+		const keys: string[] = [];
 		let score = 0;
 		if (!redacted) {
 			for (const id of this.#reactionsOf.get(e.id) ?? []) {
 				const r = this.#reactions.get(id)!;
 				reactions[r.key] = (reactions[r.key] ?? 0) + 1;
 				score++;
-				if (me && r.sender === me.id && !mine.includes(r.key)) mine.push(r.key);
+				if (me && r.sender === me.id && !keys.includes(r.key)) keys.push(r.key);
 			}
 		}
 		// The server may have applied the edit to the target already, and may know
@@ -136,7 +136,7 @@ export class TimelineState {
 			seq: e.seq,
 			ts: e.ts,
 			sender: e.sender,
-			mine: me !== null && e.sender?.id === me.id,
+			mine: me !== null && mine,
 			body: redacted ? '' : (edit ?? e).body,
 			content: redacted ? null : (edit ?? e).content,
 			thread: e.thread,
@@ -144,7 +144,7 @@ export class TimelineState {
 			edited: edit !== undefined || e.editedSeq !== null,
 			redacted,
 			reactions,
-			myReactions: mine,
+			myReactions: keys,
 			replyCount: this.#replies.get(e.id) ?? 0,
 			score,
 			status: 'sent',
