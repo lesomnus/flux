@@ -323,7 +323,7 @@ func TestEraseMany(t *testing.T) {
 	begun := time.Now()
 	total, calls, done := 0, 0, false
 	for ; !done && calls < 1000; calls++ {
-		n, ok, err := e.api.Store.Erase(t.Context(), e.a, who, time.Now().Add(100*time.Millisecond), func(store.RoomKey, *store.Event) {})
+		n, ok, err := e.api.Store.Erase(t.Context(), e.a, who, time.Now().Add(100*time.Millisecond))
 		if err != nil {
 			t.Fatal(err)
 		}

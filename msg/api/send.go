@@ -156,7 +156,7 @@ func policy(b *directory.Board, r *store.Room) (write, react directory.Access) {
 	return write, react
 }
 
-// send stores an event and publishes it. It is the one way in, whether the event
+// send stores an event, which is published after that. It is the one way in, whether the event
 // came over HTTP or a socket.
 func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.Event, bool, error) {
 	if q.participant() == nil {
@@ -227,18 +227,14 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if dup {
 		return e, true, nil
 	}
-	s.publish(ctx, q.key, e)
+	s.notify(ctx, q.key, e)
 	return e, false, nil
 }
 
-// publish tells everybody of an event that was just stored.
-func (s *Server) publish(ctx context.Context, k store.RoomKey, e *store.Event) {
-	if err := s.hub.publishEvent(ctx, k, e); err != nil {
-		// It is stored, so it was sent. Subscribers find it by the gap.
-		s.Log.Warn("event not published", "error", err)
-	}
+// notify queues what webhooks are told of an event that was just stored. The sockets
+// hear of it by [Server.publishStored].
+func (s *Server) notify(ctx context.Context, k store.RoomKey, e *store.Event) {
 	if len(e.Mentions) > 0 {
-		s.hub.tellPeople(ctx, k, e.Mentions, mentionFrame{Op: "mention", Board: k.Board, Room: k.Room, Event: e})
 		s.Webhooks.Notify(ctx, k.Tenant, k.Board, k.Room, webhook.MentionCreated, map[string]any{"event": e})
 	}
 	if e.Type == store.TypeMessage {

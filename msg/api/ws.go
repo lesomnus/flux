@@ -103,8 +103,9 @@ type (
 type conn struct {
 	srv    *Server
 	ws     *websocket.Conn
+	wire   *wire
 	origin string
-	out    chan []byte
+	out    queue
 
 	sess  atomic.Pointer[session.Session]
 	timer *time.Timer      // of the hello, then of the session
@@ -113,6 +114,7 @@ type conn struct {
 	// person is who the socket is filed under in the hub; the reader's own.
 	person participantKey
 
+	taking  sync.Mutex // the reader's while it does what a frame asks for
 	once    sync.Once
 	code    string // of the bye; empty closes without one
 	scope   *banScope
@@ -124,7 +126,8 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+	under := &wired{ResponseWriter: w}
+	ws, err := websocket.Accept(under, r, &websocket.AcceptOptions{
 		// The board says which origins are good, and it is not known before the hello.
 		InsecureSkipVerify: true,
 	})
@@ -135,8 +138,8 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(maxEventRequest)
 
 	c := &conn{
-		srv: s, ws: ws, origin: r.Header.Get("Origin"),
-		out: make(chan []byte, maxWaiting), rooms: map[string]*room{}, leaving: make(chan struct{}),
+		srv: s, ws: ws, wire: under.wire, origin: r.Header.Get("Origin"),
+		out: queue{more: make(chan struct{}, 1)}, rooms: map[string]*room{}, leaving: make(chan struct{}),
 	}
 	if !s.hub.add(c) {
 		ws.Close(websocket.StatusGoingAway, "shutdown")
@@ -164,20 +167,10 @@ func (c *conn) run(ctx context.Context) {
 
 	for {
 		typ, raw, err := c.ws.Read(ctx)
-		if err != nil || c.left() {
+		if err != nil || !c.take(ctx, typ, raw) {
 			break
 		}
-		if typ != websocket.MessageText {
-			c.fail(nil, refuse("invalid", "frames are text"))
-			continue
-		}
-		var f clientFrame
-		if err := unmarshal(raw, &f); err != nil {
-			c.fail(nil, err)
-		} else {
-			c.handle(ctx, &f)
-		}
-		if c.sess.Load() == nil {
+		if c.sess.Load() == nil && typ == websocket.MessageText {
 			c.bye("") // the first frame was not a good hello
 			break
 		}
@@ -187,6 +180,24 @@ func (c *conn) run(ctx context.Context) {
 	for _, r := range c.rooms {
 		c.srv.hub.leave(c, r)
 	}
+}
+
+// take does what a frame asks for, unless a goodbye is on its way.
+func (c *conn) take(ctx context.Context, typ websocket.MessageType, raw []byte) bool {
+	c.taking.Lock()
+	defer c.taking.Unlock()
+	if c.left() {
+		return false
+	}
+	var f clientFrame
+	if typ != websocket.MessageText {
+		c.fail(nil, refuse("invalid", "frames are text"))
+	} else if err := unmarshal(raw, &f); err != nil {
+		c.fail(nil, err)
+	} else {
+		c.handle(ctx, &f)
+	}
+	return true
 }
 
 // keepAlive notices a peer that went away without a word. A timer takes no
@@ -221,35 +232,103 @@ func (c *conn) keepAlive(ctx context.Context) (stop func()) {
 }
 
 func (c *conn) writeAll(ctx context.Context) {
-	send := func(ctx context.Context, frame []byte) bool {
-		return c.ws.Write(ctx, websocket.MessageText, frame) == nil
-	}
-	for {
-		select {
-		case frame := <-c.out:
-			wctx, cancel := context.WithTimeout(ctx, writeTimeout)
-			ok := send(wctx, frame)
-			cancel()
-			if !ok {
-				return
+	var frames [][]byte // taken and not written yet
+	for !c.left() {
+		if len(frames) == 0 {
+			select {
+			case <-c.out.more:
+				frames = c.out.take()
+			case <-c.leaving:
 			}
 			continue
-		case <-c.leaving:
 		}
+		n, size := 1, len(frames[0])
+		for n < len(frames) && size+len(frames[n]) <= maxFlush {
+			size += len(frames[n])
+			n++
+		}
+		if c.write(frames[:n]) != nil {
+			return
+		}
+		c.out.written(n)
+		frames = frames[n:]
+	}
 
-		wctx, cancel := context.WithTimeout(ctx, byeTimeout)
-		defer cancel()
-		for c.code != "slow" && len(c.out) > 0 {
-			if !send(wctx, <-c.out) {
+	if c.code == "shutdown" {
+		// Who sent something that is being stored hears of it before the goodbye. It ends
+		// by itself, as all that a frame asks for has a time limit.
+		c.taking.Lock()
+		c.taking.Unlock() //nolint:staticcheck // only to wait
+	}
+	ctx, cancel := context.WithTimeout(ctx, byeTimeout)
+	defer cancel()
+	if c.code != "slow" {
+		for _, frame := range append(frames, c.out.take()...) {
+			if c.ws.Write(ctx, websocket.MessageText, frame) != nil {
 				return
 			}
 		}
-		if c.code != "" {
-			send(wctx, encode(byeFrame{"bye", c.code, c.scope}))
-		}
-		c.ws.Close(websocket.StatusNormalClosure, c.code)
-		return
 	}
+	if c.code != "" {
+		_ = c.ws.Write(ctx, websocket.MessageText, encode(byeFrame{"bye", c.code, c.scope}))
+	}
+	c.ws.Close(websocket.StatusNormalClosure, c.code)
+}
+
+// write has no context, since the wire has a deadline. A connection that ends otherwise
+// is closed under the write.
+func (c *conn) write(frames [][]byte) error {
+	all := func() error {
+		for _, frame := range frames {
+			if err := c.ws.Write(context.Background(), websocket.MessageText, frame); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if len(frames) == 1 {
+		return all()
+	}
+	return c.wire.together(all)
+}
+
+// queue is the frames that wait for a client.
+type queue struct {
+	more chan struct{} // told when there are some
+
+	mu      sync.Mutex
+	frames  [][]byte
+	writing int // how many the writer has taken and not written yet
+}
+
+// add reports whether there was room.
+func (q *queue) add(frame []byte) bool {
+	q.mu.Lock()
+	full := len(q.frames)+q.writing >= maxWaiting
+	if !full {
+		q.frames = append(q.frames, frame)
+	}
+	q.mu.Unlock()
+	select {
+	case q.more <- struct{}{}:
+	default:
+	}
+	return !full
+}
+
+func (q *queue) take() [][]byte {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	frames := q.frames
+	q.frames = nil
+	q.writing += len(frames)
+	return frames
+}
+
+func (q *queue) written(n int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.writing -= n
 }
 
 // bye makes the writer say goodbye and close. Only the first one counts.
@@ -282,9 +361,7 @@ func (c *conn) leave(code string, scope *banScope) {
 // enqueue never blocks: a client that does not keep up is let go, and catches up
 // over HTTP when it is back.
 func (c *conn) enqueue(frame []byte) {
-	select {
-	case c.out <- frame:
-	default:
+	if !c.out.add(frame) {
 		c.bye("slow")
 	}
 }

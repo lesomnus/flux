@@ -269,5 +269,5 @@ func serve(ctx context.Context, args []string) error {
 
 	log.Info("shutting down", "delay", c.shutdownDelay, "grace", c.shutdownGrace)
 	// Sockets are not the http.Server's any more, so they are closed on their own.
-	return front.end(c.shutdownDelay, c.shutdownGrace, app.Shutdown, srv.Shutdown)
+	return front.end(c.shutdownDelay, c.shutdownGrace, app.Flush, app.Shutdown, srv.Shutdown)
 }

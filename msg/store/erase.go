@@ -38,9 +38,8 @@ func (s *Store) LogStaff(ctx context.Context, tenant string, a StaffAction) erro
 
 // Erase redacts everything that a participant wrote, takes its name off it, and
 // deletes what else is stored about it, but for bans and grants. It stops when the
-// time is up, and goes on where it was when it is called again. Each redaction is
-// handed to told once it is stored.
-func (s *Store) Erase(ctx context.Context, tenant, participant string, until time.Time, told func(RoomKey, *Event)) (events int, done bool, err error) {
+// time is up, and goes on where it was when it is called again.
+func (s *Store) Erase(ctx context.Context, tenant, participant string, until time.Time) (events int, done bool, err error) {
 	// What waits goes first, or staff might approve it meanwhile.
 	if done, err := s.deleteAll(ctx, until, eraseBatch, `held`, `tenant = $1 AND sender_id = $2`, tenant, participant); err != nil || !done {
 		return 0, false, err
@@ -57,7 +56,7 @@ func (s *Store) Erase(ctx context.Context, tenant, participant string, until tim
 			if len(batch) == 0 {
 				break
 			}
-			n, err := s.eraseEvents(ctx, tenant, participant, until, batch, told)
+			n, err := s.eraseEvents(ctx, tenant, participant, until, batch)
 			events += n
 			if err != nil {
 				return events, false, err
@@ -96,7 +95,7 @@ func (s *Store) Erase(ctx context.Context, tenant, participant string, until tim
 
 // eraseEvents redacts events of a participant one by one, as anybody's redaction is,
 // and then takes the sender off those it got to.
-func (s *Store) eraseEvents(ctx context.Context, tenant, participant string, until time.Time, batch []storedEvent, told func(RoomKey, *Event)) (int, error) {
+func (s *Store) eraseEvents(ctx context.Context, tenant, participant string, until time.Time, batch []storedEvent) (int, error) {
 	seqs := map[int64][]int64{} // by room
 	n := 0
 	for i := range batch {
@@ -110,11 +109,10 @@ func (s *Store) eraseEvents(ctx context.Context, tenant, participant string, unt
 				return 0, err
 			}
 			k := RoomKey{Tenant: tenant, Board: v.Board, Room: v.Room}
-			r, _, err := s.Append(ctx, k, &staff, Draft{ID: id.String(), Type: TypeRedaction, Target: &e.ID, Content: erasedContent})
+			_, _, err = s.Append(ctx, k, &staff, Draft{ID: id.String(), Type: TypeRedaction, Target: &e.ID, Content: erasedContent})
 			var refusal *Refusal
 			switch {
 			case err == nil:
-				told(k, r)
 			case errors.As(err, &refusal) && (refusal.Code == "already" || refusal.Code == "not_found"):
 				// Somebody was faster, or retention was.
 			default:

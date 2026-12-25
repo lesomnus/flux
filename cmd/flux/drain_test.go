@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -13,10 +14,12 @@ import (
 // is under way when it ends gets its answer.
 func TestDrain(t *testing.T) {
 	under, finish := make(chan struct{}), make(chan struct{})
+	var served atomic.Bool
 	d := &drain{next: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/slow" {
 			close(under)
 			<-finish
+			served.Store(true)
 		}
 		_, _ = io.WriteString(w, "served")
 	})}
@@ -41,11 +44,13 @@ func TestDrain(t *testing.T) {
 		t.Errorf("before: %d, closed %v", code, closed)
 	}
 	slow, ended := make(chan string, 1), make(chan error, 1)
+	inOrder := false
+	last := func(context.Context) error { inOrder = served.Load(); return nil }
 	go func() { _, _, b := get("/slow"); slow <- b }()
 	<-under
 	started := time.Now()
 	sockets := func(ctx context.Context) error { <-ctx.Done(); return nil } // as slow as may be
-	go func() { ended <- d.end(300*time.Millisecond, 2*time.Second, srv.Shutdown, sockets) }()
+	go func() { ended <- d.end(300*time.Millisecond, 2*time.Second, last, srv.Shutdown, sockets) }()
 	for !d.on.Load() {
 		time.Sleep(time.Millisecond)
 	}
@@ -66,5 +71,8 @@ func TestDrain(t *testing.T) {
 	}
 	if err := <-ended; err != nil {
 		t.Error(err)
+	}
+	if !inOrder {
+		t.Error("the last step came before the request under way was answered")
 	}
 }

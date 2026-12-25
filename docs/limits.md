@@ -27,7 +27,10 @@ checked, by whom, and how far the real number can be from the stated one.
 | `GET /v1/admin/tenants` | | | only tenants with rooms. The control plane lists all |
 | room policy | remembered 10 s | each server, on sends and typing | an override made elsewhere is noticed up to 10 s later. A deleted room is noticed at the next send |
 | participant row | remembered 1 h | each server, on sends | `last_seen` is up to 1 h behind and more for who only reads, who has no row at all |
+| session tokens whose signature was checked | 10,000 remembered | each server, on each call | until they expire, to the second. Past it all are forgotten at once, and each is checked once more. Bans, mutes and roles are not in it and are looked at as above |
 | what a server remembers | 100,000 rooms and as many participants | on insertion | past it everything is forgotten at once, and the next sends each cost a lookup or two more |
+| sends to one room at the same moment | committed together, 64 or 256 KiB at a time | by each server, in memory | whoever comes while a commit is under way waits for the next one, and nobody waits for company. What the database refuses of one (a resent id, a reaction that is there already) makes the transaction run again in halves: the others are stored all the same, a few ms later. Somebody who resends all the time takes some of the room's speed, not its order |
+| sends waiting for a room | 1024 on each server | on arrival | one more is `unavailable` and stores nothing. Each waits as long as it would for the database, 10 s, and leaves without being stored after that. One that is being committed is seen to the end, 10 s more at most, whoever left |
 | what a name shows | control characters, those that turn the direction, and names with nothing to see are taken out | when the session is made | look-alike letters and the names of others are not looked for: `kind` and `id` tell people apart |
 | sender's name | as written | at the send | events keep the name of their time |
 | body, content, key, type, room | 16 KiB, 64 KiB, 64 B, 64 B, 200 B | each call | exact, in bytes of UTF-8. `content` is measured as sent, spaces included |
@@ -37,14 +40,16 @@ checked, by whom, and how far the real number can be from the stated one.
 | page | 50, at most 200 | each call | more is taken for 200. Pages are not bounded in bytes: 200 events of the largest size are 16 MiB |
 | reaction keys on an event | 50 different | before the insert, without a lock | senders at the same moment can each add one more |
 | `order=top` | | | scores move between pages, so a message may come twice or not at all. In a thread every reply is read to sort them |
-| public reads | cached 2 s | by browsers and CDNs | a redacted message may be served for that much longer |
+| public reads | cached 2 s | by browsers and CDNs, and for up to 1 s of it by the server | a redacted, hidden or edited message may be served for that much longer, and a new one be missing. The server that takes the redaction in does not do so itself. The server keeps the first page of a room as it was made for somebody without a session, 64 MiB of them at most, and tells caches `max-age=1` with it, so that it is 2 s in all. A proxy that puts its own time in place of `max-age` adds that second |
 | CORS preflight | cached 10 min | by browsers | says yes to any origin; the request itself is refused |
 | subscriptions | 50 per connection | by the connection | exact. How many connections there are is not limited, only how fast an address opens them |
-| frames waiting for a client | 256 | on delivery | those in the kernel's and the network's buffers are not counted. The `bye: slow` itself is lost when the client does not read within 10 s |
+| frames waiting for a client | 256 | on delivery | those being written count, those in the kernel's and the network's buffers do not. The `bye: slow` itself is lost when the client does not read within 10 s |
 | time to say `hello` | 10 s | by a timer | |
 | a socket whose peer vanished | ping every 30 s, 10 s to answer | by a timer | counted in `presence` until then, 40 s at most |
 | presence | every 10 s | each server counts its own and adds what it heard from others | sockets, not people. 10 s behind, twice that across servers; a server that died, or is cut off from NATS, is counted for 30 s, and a cut off one counts only its own after that |
+| stored events waiting to be sent to sockets | about 2000 a room | by each server, in memory | sends to the room wait for them past that. It takes a NATS that does not read, or a server without CPU. A server that is killed loses them, as in the row below; one that is stopped sends them first |
 | delivery to sockets | at most once | not checked | an event stored right before a crash of the server that took it in is heard of when the next one shows the gap |
+| telling a room that events may have been missed | over 2 s when it has more than 100 sockets | by each server, after the bus was away | sockets are told in 40 parts, and those that are behind read at once, so 10,000 sockets on a server are some 5,000 reads a second for that long. Smaller rooms are told in one go, as fast as 4 heads at a time are read |
 | delivery across servers, NATS lost | tried again every 1 to 1.5 s | each server, by its connection | meanwhile a socket hears only what its own server takes in. About 1 s after a server is back, every server reads the heads of all rooms it has sockets for, 4 at a time, and tells the sockets; a room with thousands of others before it waits some seconds more. Until then a quiet room does not show that it is behind |
 | noticing that NATS is gone | ping every 10 s, 2 unanswered | each server | at once when the connection is closed, up to 30 s when it just goes silent. Up to 2 s of that a send may hang on a full buffer |
 | events waiting within a server | 8192 or 16 MiB a room | on arrival from NATS | more are dropped, and the sockets of the room are told its head about 1 s later. NATS and the publishers do not wait |
@@ -69,7 +74,6 @@ checked, by whom, and how far the real number can be from the stated one.
 | `ref` of a frame | 256 B | each frame | exact |
 | `retry_after` of `unavailable` | 1 to 3 s | | a guess, by chance. Nothing is known of when it is over |
 | typing | repeat 3 s, idle 5 s, gone after 6 s | by the clients | somebody who vanished is shown as typing for 6 s, and so is a lost `on: false` |
-| `my_reactions` of a page | | | read a moment after the page: it may have a reaction that the counts and `head_seq` do not |
 | generation of a room | when it was created, in microseconds | | a room deleted and written again has the same only if the database's clock was set back to that very microsecond. A client that subscribed before the room existed does not know it until it asks |
 | events of a participant | 120 a minute, 20 at once, by board | each server, on sends, in memory | N servers allow N times as much. Counted per board, and somebody with a new seed, or any new session where anonymity is `session`, is a new participant: only the rates of the room and of the address hold them back. Resending the same id and sends refused later count too |
 | events of a room | 6000 a minute, 1000 at once, by board | the same | N times with N servers. Redactions are not counted. One flooder can use up a room's rate for everybody |
@@ -95,7 +99,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | pins of a room | 10 | before the pin, without a lock | those who pin at the same moment can each add one more. `GET R` has all of them in full, so 10 of the largest are 800 KB |
 | mentions of a message | 20 | each send | exact, as sent. Nobody looks whether they exist, or may read the room |
 | `mention` and `read` frames | at most once | not checked | as delivery to sockets above. Every server hears those of all participants and drops what is not for its sockets, so they do not get cheaper with more servers. What was missed is in `mentions` and `unread`; no `sub` tells of it |
-| the end of a server | 10 s (`FLUX_SHUTDOWN_GRACE`), after `FLUX_SHUTDOWN_DELAY` | by itself | sockets are told 2000 a second, and what is left when the time is up is cut off without a `bye`. An `ack` of a send under way may be lost, not the event. Webhooks under way are sent again by another server |
+| the end of a server | 10 s (`FLUX_SHUTDOWN_GRACE`), after `FLUX_SHUTDOWN_DELAY` | by itself | sockets are told 2000 a second, and what is left when the time is up is cut off without a `bye`, and then an `ack` of a send under way may be lost, not the event. Webhooks under way are sent again by another server |
 | waiting for a lock, in an update of the database | 10 s for each lock | at the start of a server | while it waits, whatever else wants the table waits as well. It fails then, and is tried again when the server is started again. How long the update itself takes once it has the lock is not limited |
 | metrics | since the start of the process | each server | of the one that is asked. A socket is in `flux_http_requests_total` only once it is closed |
 | update of the database to 0003 | | at the start of the first new server | counts what is there, about a minute for a million events, while nothing can be read or written |

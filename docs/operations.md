@@ -289,8 +289,9 @@ Many sessions or sockets from few addresses are held back by `FLUX_RATE_SESSIONS
 
 ### A hot room
 
-One room takes one write at a time, some hundreds a second, and those that wait hold connections that
-everybody needs: pages of other tenants go from 3 to 50 ms ([bench.md](bench.md#where-the-time-goes)).
+One room takes one commit at a time, with all that waited for it: some 2,600 sends a second. It holds one
+connection on each server, so other tenants notice it by the CPU and the disk that it takes, not by waiting
+for its row ([bench.md](bench.md)).
 
 Which one: in the database, twice, some seconds apart,
 

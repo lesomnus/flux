@@ -39,7 +39,7 @@ func newServerMetrics(r *metrics.Registry) *serverMetrics {
 	return &serverMetrics{
 		requests:   r.Counter("flux_http_requests_total", "Requests answered, by route and status. A socket counts when it closes.", "route", "code"),
 		sends:      r.Counter("flux_sends_total", "Events sent, by what became of them: stored, held, duplicate or an error code.", "result"),
-		latency:    r.Histogram("flux_send_seconds", "Time to store and publish an event, of those stored.", metrics.Latencies),
+		latency:    r.Histogram("flux_send_seconds", "Time to store an event, of those stored.", metrics.Latencies),
 		pages:      r.Histogram("flux_page_seconds", "Time to answer a GET of the events of a room.", metrics.Latencies),
 		refused:    r.Counter("flux_rate_limited_total", "Refusals for a rate, by whose it was, and of writes to a restricted board.", "limit"),
 		held:       r.Counter("flux_held_total", "Messages kept back for staff or hidden until they look, by cause.", "cause"),

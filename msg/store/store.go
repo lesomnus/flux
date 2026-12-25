@@ -46,11 +46,18 @@ type Store struct {
 	// searchTimeout is of each statement of a search.
 	searchTimeout time.Duration
 	searchRecent  int
+
+	writers writers
+	stored  func(RoomKey, []*Event) // see OnStored
 }
 
 // Open connects to the database and brings its schema up to date.
 func Open(ctx context.Context, url string) (*Store, error) {
-	pool, err := pgxpool.New(ctx, url)
+	c, err := poolConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, c)
 	if err != nil {
 		return nil, err
 	}
@@ -72,10 +79,25 @@ func Open(ctx context.Context, url string) (*Store, error) {
 
 		searchTimeout: SearchTimeout,
 		searchRecent:  defaultSearchRecent,
+
+		writers: writers{waiting: map[int64][]*write{}},
 	}
 	go s.countUsage()
 	go s.keepTidy()
 	return s, nil
+}
+
+// poolSize is of a pool whose URL does not say. That of pgx goes by the CPUs of this
+// machine, which say nothing of the database's.
+const poolSize = 20
+
+func poolConfig(url string) (*pgxpool.Config, error) {
+	c, err := pgxpool.ParseConfig(url)
+	// ParseConfig takes the setting out of what it leaves, so only the text tells.
+	if err == nil && !strings.Contains(url, "pool_max_conns") {
+		c.MaxConns = poolSize
+	}
+	return c, err
 }
 
 // Close writes down the usage counted since the last time and disconnects.

@@ -35,7 +35,7 @@ variable, since flags show in the process list.
 
 | variable | flag | default | |
 | --- | --- | --- | --- |
-| `FLUX_DATABASE_URL` | `-database-url` | required | PostgreSQL URL. `pool_max_conns` in it sizes the pool; pgx's default is the number of CPUs, at least 4 |
+| `FLUX_DATABASE_URL` | `-database-url` | required | PostgreSQL URL. `pool_max_conns` in it sizes the pool, 20 when it does not say. A busy room takes one connection, however many send there |
 | `FLUX_DIRECTORY` | `-directory` | `file` | or `remote`, for a control plane, below |
 | `FLUX_DIRECTORY_FILE` | `-directory-file` | with `file` | tenants, keys and boards, below |
 | `FLUX_DIRECTORY_URL` | `-directory-url` | with `remote` | the control plane's directory listener, `http://control:18081` |
@@ -78,8 +78,9 @@ the control plane.
 On SIGTERM a server first goes on for `FLUX_SHUTDOWN_DELAY`, saying 503 on `/healthz` alone.
 Then it takes nothing new, finishes the requests under way, tells each socket
 `bye: shutdown`, and is gone within `FLUX_SHUTDOWN_GRACE`. A send that was under way on a
-socket is stored, but its `ack` may not get out: a client sends the same `id` again, as
-after any lost connection. A second signal does not hurry it; SIGKILL does.
+socket is stored and gets its `ack` before the `bye`; what comes after is not taken. Past the
+grace an `ack` may not get out, and a client sends the same `id` again, as after any lost
+connection. A second signal does not hurry it; SIGKILL does.
 
 ## Several servers
 
@@ -267,7 +268,7 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | metric | |
 | --- | --- |
 | `flux_http_requests_total{route,code}` | the route is the pattern, `GET /v1/boards/{board}/counts`, or `none` |
-| `flux_send_seconds` | histogram: from a checked session to the event stored and published, HTTP and sockets alike |
+| `flux_send_seconds` | histogram: from a checked session to the event stored, HTTP and sockets alike |
 | `flux_page_seconds` | histogram: to answer a `GET` of the events of a room |
 | `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
 | `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search`, `restricted` (a board that takes no writes for now, not a rate) |

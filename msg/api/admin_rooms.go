@@ -193,7 +193,6 @@ func (s *Server) adminRedact(ctx context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.publish(ctx, k, e)
 	return map[string]any{"event": e}, nil
 }
 
@@ -211,7 +210,6 @@ func (s *Server) adminPin(typ string) staffFunc {
 		if err != nil {
 			return nil, err
 		}
-		s.publish(ctx, k, e)
 		return map[string]any{"event": e}, nil
 	}
 }

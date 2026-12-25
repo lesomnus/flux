@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -100,7 +101,13 @@ type Issuer struct {
 	dir     directory.Directory
 	secrets []Secret
 	ttl     time.Duration
+
+	mu       sync.RWMutex
+	verified map[string]*Session // by token
 }
+
+// maxVerified is how many tokens are remembered. Past it all are forgotten at once.
+const maxVerified = 10_000
 
 // NewIssuer returns an [Issuer] that signs with the first secret and accepts all
 // of them.
@@ -111,7 +118,7 @@ func NewIssuer(dir directory.Directory, secrets []Secret, ttl time.Duration) (*I
 	if ttl <= 0 {
 		ttl = DefaultTTL
 	}
-	return &Issuer{dir: dir, secrets: secrets, ttl: ttl}, nil
+	return &Issuer{dir: dir, secrets: secrets, ttl: ttl, verified: map[string]*Session{}}, nil
 }
 
 type OpenRequest struct {
@@ -250,8 +257,36 @@ func (i *Issuer) sign(s *Session) (string, error) {
 	return t.SignedString(i.secrets[0].Key)
 }
 
-// Verify reads a session token. Every failure matches [ErrUnauthenticated].
+// Verify reads a session token. Every failure matches [ErrUnauthenticated]. The session
+// is shared by all who ask with the token, and not to be changed.
+//
+// A good token stays good until it expires, so its signature is checked once. What
+// somebody may do is not in it: bans and the settings of the board are looked at on
+// every call, by who asks.
 func (i *Issuer) Verify(token string) (*Session, error) {
+	i.mu.RLock()
+	s := i.verified[token]
+	i.mu.RUnlock()
+	if s != nil {
+		if !time.Now().Before(s.ExpiresAt) {
+			return nil, fmt.Errorf("%w: session token: it is expired", ErrUnauthenticated)
+		}
+		return s, nil
+	}
+	s, err := i.verify(token)
+	if err != nil {
+		return nil, err
+	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if len(i.verified) >= maxVerified {
+		clear(i.verified)
+	}
+	i.verified[strings.Clone(token)] = s // it may be a part of a request
+	return s, nil
+}
+
+func (i *Issuer) verify(token string) (*Session, error) {
 	var c sessionClaims
 	_, err := jwt.NewParser(
 		jwt.WithExpirationRequired(),

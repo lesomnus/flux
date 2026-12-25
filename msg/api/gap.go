@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -16,6 +18,10 @@ const (
 	// gapReaders is how many heads are read at once, so that a sweep over all rooms
 	// leaves the database to the others.
 	gapReaders = 4
+	// gapSpread is over how long the sockets of a large room are told, since each that is
+	// behind reads at once. Up to gapAtOnce are told together.
+	gapSpread = 2 * time.Second
+	gapAtOnce = 100
 )
 
 // gaps is the rooms whose events the bus may have lost.
@@ -102,7 +108,7 @@ func (h *hub) fillGaps(head func(context.Context, store.RoomKey) (store.Room, er
 					h.gaps.add(r.subject)
 					return
 				}
-				r.tellHead(at)
+				r.tellHead(at, h.stop)
 			})
 		}
 		wg.Wait()
@@ -121,14 +127,37 @@ func (h *hub) stopped() bool {
 	}
 }
 
-func (r *room) tellHead(at store.Room) {
+// tellHead does not wait for the sockets of a large room, so that other rooms do not.
+func (r *room) tellHead(at store.Room, stop <-chan struct{}) {
 	frame := encode(subFrame{
 		Op: "sub", Board: r.key.Board, Room: r.key.Room,
 		HeadSeq: at.HeadSeq, FloorSeq: at.FloorSeq, Generation: at.Generation(),
 	})
 	r.mu.RLock()
-	defer r.mu.RUnlock()
-	for c := range r.conns {
-		c.enqueue(frame)
+	conns := slices.Collect(maps.Keys(r.conns))
+	r.mu.RUnlock()
+	tell := func(conns []*conn) {
+		r.mu.RLock()
+		defer r.mu.RUnlock()
+		for _, c := range conns {
+			if _, in := r.conns[c]; in { // it may have left meanwhile
+				c.enqueue(frame)
+			}
+		}
 	}
+	if len(conns) <= gapAtOnce {
+		tell(conns)
+		return
+	}
+	const steps = 40
+	go func() {
+		for some := range slices.Chunk(conns, (len(conns)+steps-1)/steps) {
+			tell(some)
+			select {
+			case <-stop:
+				return
+			case <-time.After(gapSpread / steps):
+			}
+		}
+	}()
 }

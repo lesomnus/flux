@@ -259,12 +259,10 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request) error {
 	}
 	if rules.HideAfter > 0 && got.Count >= rules.HideAfter && !got.Event.Held {
 		// The report is made whatever becomes of this. The next one tries again.
-		e, err := s.Store.HideReported(ctx, q.key, target)
-		if err != nil {
+		if _, err := s.Store.HideReported(ctx, q.key, target); err != nil {
 			s.Log.Warn("reported event not hidden", "error", err)
 			return nil
 		}
-		s.publish(ctx, q.key, e)
 		got.Event.Held = true
 		s.tellHeld(ctx, q.key, got.Event, causeReports)
 	}

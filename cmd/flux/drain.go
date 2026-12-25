@@ -29,8 +29,9 @@ func (d *drain) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // end serves as before for the delay, but for /healthz, and then has the requests and the
-// sockets end within the grace, both at once so that neither waits for the other's.
-func (d *drain) end(delay, grace time.Duration, shutdown ...func(context.Context) error) error {
+// sockets end within the grace, both at once so that neither waits for the other's. What
+// they stored is told to the other servers by last, within the same grace.
+func (d *drain) end(delay, grace time.Duration, last func(context.Context) error, shutdown ...func(context.Context) error) error {
 	d.on.Store(true)
 	time.Sleep(delay)
 	ctx, cancel := context.WithTimeout(context.Background(), grace)
@@ -43,5 +44,5 @@ func (d *drain) end(delay, grace time.Duration, shutdown ...func(context.Context
 	for range shutdown {
 		errs = append(errs, <-ended)
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, last(ctx))...)
 }

@@ -110,9 +110,7 @@ func (s *Server) adminErase(ctx context.Context, c *staffCall) (any, error) {
 	// Longer than other calls, by as much as one more batch may take.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eraseTime+opTimeout)
 	defer cancel()
-	events, done, err := s.Store.Erase(ctx, c.tenant, who, time.Now().Add(eraseTime), func(k store.RoomKey, e *store.Event) {
-		s.publish(ctx, k, e)
-	})
+	events, done, err := s.Store.Erase(ctx, c.tenant, who, time.Now().Add(eraseTime))
 	if err != nil {
 		return nil, err
 	}
