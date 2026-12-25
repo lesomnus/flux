@@ -22,12 +22,12 @@ more than for load.
 
 ## Kubernetes
 
-There is no published image: build one and push it where the cluster gets it.
+Each push to main becomes `ghcr.io/lesomnus/flux:sha-<commit>` for amd64 and arm64, and `:main`,
+which moves; a tag `v1.2.3` would become `:1.2.3`, and there is none yet. The digest is in the summary of
+the run of the workflow `image`. The control plane is `ghcr.io/lesomnus/flux-control`, for amd64
+alone and without the console.
 
 ```sh
-docker build --build-arg VERSION=$(git rev-parse --short HEAD) -t registry.example.com/flux:$(git rev-parse --short HEAD) .
-docker push registry.example.com/flux:$(git rev-parse --short HEAD)
-
 kubectl create namespace flux
 kubectl -n flux create secret generic flux-directory --from-file=directory.yaml
 kubectl -n flux create secret generic flux \
@@ -39,7 +39,7 @@ helm -n flux upgrade --install flux deploy/helm/flux -f values.yaml --wait
 
 ```yaml
 # values.yaml
-image: { repository: registry.example.com/flux, tag: 4cf898a }
+image: { tag: sha-4cf898a } # and digest: sha256:..., which then is what counts
 existingSecret: flux
 directory: { file: { existingSecret: flux-directory } }
 clientIPHeader: X-Forwarded-For # see "The address of the client" below
@@ -56,6 +56,8 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
   `directory-token` in the secret. `directory.keep: true` lets servers start
   while it is away ([operations.md](operations.md#the-control-plane-is-away)).
 - **Secrets are by reference.** The chart takes the names of Secrets and no secret.
+- **An image of your own**: `docker buildx build --platform linux/amd64 --build-arg VERSION=... -t <repository>:<tag> --push .`,
+  and `image.repository`. No emulation is needed for another platform.
 - **On the first install servers may restart a few times**, until the database answers. They do not wait for NATS.
 - **The schema is updated by the servers**, at start, one at a time by an advisory lock, so
   replicas may start together. There is no job to run.

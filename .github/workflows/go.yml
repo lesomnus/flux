@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:${{ matrix.postgres }}-alpine
         env:
           POSTGRES_USER: flux
           POSTGRES_PASSWORD: flux
@@ -51,6 +51,7 @@ jobs:
           FLUX_TEST_DATABASE_URL: postgres://flux:flux@localhost:5432/flux?sslmode=disable&pool_max_conns=20
           FLUX_TEST_S3_URL: http://127.0.0.1:9000/flux
 
+  # The image itself is built by image.yml.
   deploy:
     runs-on: ubuntu-latest
     steps:
@@ -67,8 +68,6 @@ jobs:
         run: |
           for f in scripts/*.sh deploy/*.sh; do bash -n "$f"; done
           for f in deploy/control/*.sh; do sh -n "$f"; done
-      - name: image
-        run: docker build .
 
   # The whole product, control plane and all. It builds roster, so it runs only when
   # somebody asks for it.

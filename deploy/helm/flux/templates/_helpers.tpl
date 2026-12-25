@@ -17,7 +17,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{/* Mistakes that would otherwise show as pods that do not start, or as events that nobody hears. */}}
 {{- define "flux.check" -}}
 {{- $v := .Values }}
-{{- if not $v.image.repository }}{{ fail "image.repository is needed: no image of flux is published" }}{{ end }}
+{{- if not $v.image.repository }}{{ fail "image.repository is needed" }}{{ end }}
 {{- if not $v.existingSecret }}{{ fail "existingSecret is needed: values.yaml lists its keys" }}{{ end }}
 {{- if and $v.nats.enabled $v.nats.external }}{{ fail "nats.enabled and nats.external exclude each other" }}{{ end }}
 {{- $most := int $v.replicaCount }}

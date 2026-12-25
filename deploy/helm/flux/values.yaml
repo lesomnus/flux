@@ -2,8 +2,8 @@
 # large to make it, and what to set for each kind of ingress controller.
 
 image:
-  # Required. Nothing is published, so build and push your own: `docker build -t <repository>:<tag> .`
-  repository: ""
+  # Published from each push to main as `main` and `sha-<commit>`, for amd64 and arm64.
+  repository: ghcr.io/lesomnus/flux
   tag: "" # the chart's appVersion when empty
   pullPolicy: IfNotPresent
 imagePullSecrets: []
