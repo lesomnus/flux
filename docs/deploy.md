@@ -106,10 +106,10 @@ magnitude, not for a promise, and measure yours with [`bench/`](../bench/README.
 | --- | --- | --- |
 | sends in many rooms | 4,200 to 4,700 a second; PostgreSQL took 3.2 cores, flux 1.5 | the database is what ends first. Give it the cores and the fast disk |
 | sends in one room | about 800 a second from one sender, 2,600 from 32 | what waits is committed together. More servers do not add to it; the default rate of a room is 100 a second |
-| messages reaching sockets | 100,000 a second for 2.5 cores | a room with 1,000 readers and 10 messages a second is a quarter of a core |
-| idle sockets | 51 to 52 KiB each | 1 GiB for 10,000, with room to spare |
+| messages reaching sockets | 100,000 a second for 1.7 cores | a room with 1,000 readers and 10 messages a second is a sixth of a core |
+| idle sockets | 43 to 45 KiB each | 1 GiB for 10,000, with room to spare |
 | opening sockets | 2,500 a second | when a server with 10,000 ends, the others need seconds for them |
-| pages of 50 messages | 3,000 to 3,800 a second | 0.8 ms of flux and 0.7 ms of PostgreSQL each. A CDN takes the public ones |
+| pages of 50 messages | 2,400 a second with a session, 16,000 of the first page without | 0.9 ms of flux and 1.7 ms of PostgreSQL each with a session. A CDN takes the public ones |
 
 - **Small**: a few sites, hundreds of readers at once. Two servers of 0.25 CPU and 256 MiB, a
   database of 2 cores and 4 GiB.
@@ -136,7 +136,7 @@ first without an error.
 **WAL.** Each send is a commit, and waits for the disk: a disk with slow `fsync` is slow
 sends. `max_wal_size = 8GB` was used for the measurements; with the default of 1GB there are
 more checkpoints, and more WAL after each. `synchronous_commit = off` doubles a busy room
-([bench.md](bench.md#what-to-do-by-gain-for-the-effort)) and breaks a promise: after a crash
+([bench.md](bench.md#what-to-do-as-it-was-seen-then)) and breaks a promise: after a crash
 the last half second of acknowledged messages is gone and their seqs are given to others. If
 that ever happens, do as [after a restore](operations.md#restore).
 
