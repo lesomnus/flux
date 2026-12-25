@@ -449,6 +449,15 @@ export class FakeServer {
 		}
 	}
 
+	/** Has people write messages, without the way over the network. Whoever is there hears them. */
+	say(board: string, room: string, messages: { name: string; body: string }[]): void {
+		for (const { name, body } of messages) {
+			const participant: Participant = { id: this.#pid('user', name), kind: 'user', name, roles: [] };
+			const session = { board: this.#boards.get(board)!, participant, expires: Infinity };
+			this.#write(session, room, { id: randomUUID(), type: 'm.message', body }, true);
+		}
+	}
+
 	redactByStaff(board: string, room: string, target: string): void {
 		this.#byStaff(board, room, 'm.redaction', target);
 	}

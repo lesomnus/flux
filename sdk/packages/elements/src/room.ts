@@ -32,6 +32,9 @@ const REASONS: Record<string, keyof Strings> = {
 };
 const LINK = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}]/g;
 const PICTURE_PX = 300;
+/** A screen reader is told no more often what came in, and of so many at once each by itself. */
+const SPEAK_MS = 5_000;
+const SPEAK = 3;
 
 /** A room on a page: what comments and chat have in common. */
 export abstract class RoomElement extends FluxElement {
@@ -53,6 +56,9 @@ export abstract class RoomElement extends FluxElement {
 	#sure: string | null = null;
 	#problem: FluxError | null = null;
 	#said = { n: 0, text: '' };
+	#had: { row: HTMLElement | null } | null = null;
+	#came: string[] = [];
+	#hush: ReturnType<typeof setTimeout> | undefined;
 	#in = '';
 	readonly #reported = new Set<string>();
 	/** Files whose links did not load: what is there instead. */
@@ -77,6 +83,11 @@ export abstract class RoomElement extends FluxElement {
 		this.#links.clear();
 		this.main.uploads = room.uploadList();
 		this.onStop(() => (this.main.uploads = null));
+		this.onStop(() => {
+			clearTimeout(this.#hush);
+			this.#hush = undefined;
+			this.#came = [];
+		});
 		this.watch(room.state);
 		this.watch(flux.session);
 		room.info().catch(() => {}); // the state has the error
@@ -84,6 +95,8 @@ export abstract class RoomElement extends FluxElement {
 
 	/** @internal */
 	protected override beforeDraw(): void {
+		const had = this.shadowRoot!.activeElement;
+		this.#had = had && { row: had.closest<HTMLElement>('.message') };
 		if (!this.inRoom) return;
 		this.state = this.inRoom.state.getSnapshot();
 		this.session = this.flux?.session.getSnapshot() ?? this.session;
@@ -91,8 +104,15 @@ export abstract class RoomElement extends FluxElement {
 
 	/** @internal */
 	protected override drawn(): void {
+		// What had the focus is gone, such as a button that was pressed: the keyboard goes on near it.
+		if (this.#had && !this.shadowRoot!.activeElement) (this.#had.row?.isConnected ? this.#had.row : this.resting())?.focus({ preventScroll: true });
 		this.main?.fit();
 		this.editing?.form.fit();
+	}
+
+	/** @internal Where the focus goes when what had it is gone, and its message too. */
+	protected resting(): HTMLElement | null {
+		return null;
 	}
 
 	/** @internal What may be attached here. */
@@ -135,6 +155,20 @@ export abstract class RoomElement extends FluxElement {
 	protected say(text: string): void {
 		this.#said = { n: this.#said.n + 1, text };
 		this.update();
+	}
+
+	/** @internal Has a screen reader say what others wrote, or in a busy room how much it was: `many` with `{n}`. */
+	protected arrived(text: string, many: keyof Strings): void {
+		this.#came.push(text.slice(0, 300));
+		if (this.#hush !== undefined) return;
+		const speak = () => {
+			this.#hush = undefined;
+			const came = this.#came.splice(0);
+			if (came.length === 0) return;
+			this.say(came.length <= SPEAK ? came.join('\n') : this.t(many, { n: this.number(came.length) }));
+			this.#hush = setTimeout(speak, SPEAK_MS);
+		};
+		speak();
 	}
 
 	/** @internal In words for the visitor. */
@@ -248,7 +282,7 @@ export abstract class RoomElement extends FluxElement {
 		if (!picture.test(f.type)) {
 			return h(
 				'a',
-				{ key: f.id, class: 'file', part: 'file', href: url, download: f.name, 'aria-label': this.t('download', { name: f.name }) },
+				{ key: f.id, class: 'file', part: 'file', href: url, download: f.name, title: this.t('download', { name: f.name }) },
 				h('span', { class: 'name' }, f.name),
 				h('span', { class: 'muted small' }, this.#size(f.size)),
 			);

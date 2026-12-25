@@ -105,6 +105,45 @@ describe('<flux-comments>', () => {
 		expect(el.flux!.connection.getSnapshot().status).toBe('idle');
 	});
 
+	it('with live says how many new ones there are, and changes the others in place', async () => {
+		const room = freshRoom();
+		const ann = other('blog', { userToken: token('ann', 'Ann') }).room(room);
+		const heard = hear('flux-message');
+		const { el, ui } = comments('blog', room, 'live');
+		await until(() => el.flux?.room(room).timeline.getSnapshot().status === 'live');
+		const root = await ann.send('first');
+		await ui.findByText('first'); // nothing was there that could move
+		const bodies = () => [...el.shadowRoot!.querySelectorAll('ol > li .body')].map((b) => b.textContent);
+		await ann.send('second');
+		await ann.react(root, '👍');
+		await ann.edit(root, { body: 'first, better' });
+		await ui.findByText('1 new comment');
+		await ui.findByText('first, better');
+		await ui.findByRole('button', { name: '👍, 1' });
+		await ui.findByText('2 comments');
+		expect(bodies()).toEqual(['first, better']);
+		await write(ui, 'Write a comment', 'mine');
+		await until(() => bodies().join() === 'mine,first, better');
+		const third = await ann.send('third');
+		fireEvent.click(await ui.findByText('2 new comments'));
+		await until(() => bodies().join() === 'third,mine,second,first, better');
+		await until(() => ui.queryByText(/new comment/) === null);
+		expect(heard.filter((d) => !d.mine).map((d) => d.event.body)).toEqual(['first', 'second', 'third']);
+
+		await ann.send({ body: 'a reply', thread: root.id });
+		fireEvent.click(await ui.findByRole('button', { name: '1 reply' }));
+		await ui.findByText('a reply');
+		await ann.send({ body: 'another', thread: root.id });
+		fireEvent.click(await ui.findByRole('button', { name: '1 new reply' }));
+		await ui.findByText('another');
+		await ann.redact(third);
+		await ui.findByText('This was deleted.');
+
+		el.live = false;
+		expect(el.hasAttribute('live')).toBe(false);
+		await until(() => el.flux?.connection.getSnapshot().status === 'idle', 'the socket to close', 15_000);
+	});
+
 	it('shows markup as the text that it is, and links as links', async () => {
 		const room = freshRoom();
 		const text = '<img src=x onerror=alert(1)> see https://example.com/a?b=1. or javascript:alert(1)';

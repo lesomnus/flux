@@ -1,3 +1,20 @@
+/** In the light, and in the dark. */
+const palette = {
+	bg: ['#ffffff', '#16181d'],
+	fg: ['#1c1e21', '#e6e8eb'],
+	muted: ['#5f6670', '#9ba3af'],
+	surface: ['#f3f4f6', '#23262d'],
+	border: ['#d9dce1', '#353a43'],
+	accent: ['#2459d3', '#7fa6ff'],
+	'on-accent': ['#ffffff', '#10131a'],
+	danger: ['#b3261e', '#ff9a92'],
+	mark: ['#fff5d6', '#3a3320'],
+};
+const colours = (pick: (light: string, dark: string) => string) =>
+	Object.entries(palette)
+		.map(([name, [light, dark]]) => `--_${name}: var(--flux-${name}, ${pick(light!, dark!)});`)
+		.join('\n\t');
+
 /**
  * What a page can set is the `--flux-…` properties here and the parts. Only logical
  * directions are used, so the page's `dir` turns everything around.
@@ -5,15 +22,7 @@
 export const css = /* css */ `
 :host {
 	color-scheme: light dark;
-	--_bg: var(--flux-bg, light-dark(#ffffff, #16181d));
-	--_fg: var(--flux-fg, light-dark(#1c1e21, #e6e8eb));
-	--_muted: var(--flux-muted, light-dark(#5f6670, #9ba3af));
-	--_surface: var(--flux-surface, light-dark(#f3f4f6, #23262d));
-	--_border: var(--flux-border, light-dark(#d9dce1, #353a43));
-	--_accent: var(--flux-accent, light-dark(#2459d3, #7fa6ff));
-	--_on-accent: var(--flux-on-accent, light-dark(#ffffff, #10131a));
-	--_danger: var(--flux-danger, light-dark(#b3261e, #ff9a92));
-	--_mark: var(--flux-mark, light-dark(#fff5d6, #3a3320));
+	${colours((light, dark) => `light-dark(${light}, ${dark})`)}
 	--_radius: var(--flux-radius, 8px);
 	--_gap: var(--flux-gap, 12px);
 	display: block;
@@ -84,6 +93,10 @@ time { color: var(--_muted); font-size: .867em; }
 .comments { display: grid; gap: calc(var(--_gap) * 1.4); padding: var(--flux-padding, 4px); }
 .comments h2 { font-size: 1.15em; margin: 0; }
 .comments select { background: var(--_bg); border: 1px solid var(--_border); border-radius: calc(var(--_radius) / 2); padding: 4px 6px; }
+/* It takes no room, so that nothing moves when it comes. */
+.fresh { position: sticky; inset-block-start: var(--flux-top, 8px); block-size: 0; z-index: 1; text-align: center; }
+.fresh button { background: var(--_accent); color: var(--_on-accent); border-radius: 99px; padding: 4px 14px; font-weight: 600; font-size: .867em; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
+.comments .link.more { color: var(--_accent); }
 .comments ol { display: grid; gap: calc(var(--_gap) * 1.4); }
 .comments .replies { margin-block-start: var(--_gap); display: grid; gap: var(--_gap); }
 .message > :not(.avatar) { min-inline-size: 0; }
@@ -135,6 +148,13 @@ mark { background: var(--_mark); color: inherit; box-shadow: inset 0 -2px var(--
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-block: 4px; }
 .flash { outline: 2px solid var(--_accent); outline-offset: -2px; }
 
+/* Browsers from before 2024. */
+@supports not (color: light-dark(#000, #fff)) {
+	:host { ${colours((light) => light)} }
+	:host([theme='dark']) { ${colours((_, dark) => dark)} }
+	@media (prefers-color-scheme: dark) { :host(:not([theme='light'])) { ${colours((_, dark) => dark)} } }
+	.avatar { color: #ffffff; background: hsl(var(--hue), 45%, 42%); }
+}
 @media (prefers-reduced-motion: no-preference) {
 	button, .dots { transition: opacity .12s, background-color .12s; }
 }

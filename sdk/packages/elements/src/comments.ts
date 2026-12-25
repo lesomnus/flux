@@ -1,4 +1,5 @@
 import type { CountList, Flux, Message, MessageList, Order } from '@lesomnus/flux';
+import { isOn } from './base.ts';
 import { Composer } from './composer.ts';
 import { type Child, h, type VNode } from './dom.ts';
 import { RoomElement } from './room.ts';
@@ -17,17 +18,33 @@ interface Thread {
 
 /**
  * `<flux-comments url board room>`: the comments of a page, sorted, with replies and
- * reactions. It opens no socket: what others write shows when it is loaded again.
+ * reactions. It opens no socket: what others write shows when it is loaded again. With
+ * `live` it does, and says how many new comments there are.
  */
 export class FluxComments extends RoomElement {
 	/** @internal */
-	static override readonly sources: readonly string[] = [...RoomElement.sources, 'sort'];
+	static override readonly sources: readonly string[] = [...RoomElement.sources, 'sort', 'live'];
+	/** @internal */
+	static override readonly settable: readonly string[] = [...RoomElement.settable, 'live'];
 
 	#order: Order = 'new';
 	#list: MessageList | null = null;
 	#counts: CountList | null = null;
 	#told: number | null = null;
 	readonly #threads = new Map<string, Thread>();
+
+	/** Whether it follows what others write. It is the attribute, a property for frameworks that set one. */
+	get live(): boolean {
+		return this.hasAttribute('live') && this.getAttribute('live') !== 'false';
+	}
+	set live(v: boolean) {
+		this.toggleAttribute('live', isOn(v));
+	}
+
+	/** @internal */
+	protected override get follows(): boolean {
+		return this.live;
+	}
 
 	/** Reads the comments again. */
 	async refresh(): Promise<void> {
@@ -43,6 +60,7 @@ export class FluxComments extends RoomElement {
 		this.#told = null;
 		void this.#counts.refresh();
 		this.#read();
+		if (this.live) this.#follow();
 		const tick = setInterval(() => this.update(), 60_000); // "5 minutes ago"
 		this.onStop(() => {
 			clearInterval(tick);
@@ -51,12 +69,36 @@ export class FluxComments extends RoomElement {
 		});
 	}
 
+	#follow(): void {
+		const room = this.inRoom!;
+		const sub = room.subscribe();
+		sub.ready.catch((error) => this.failed(error));
+		this.onStop(() => sub.close());
+		this.onStop(
+			room.onEvent((event) => {
+				if (event.type !== 'm.message' || event.sender?.id === this.session.participant?.id) return;
+				this.tell('flux-message', { event, mine: false });
+				this.arrived(`${this.nameOf(event.sender)}: ${event.body}`, 'newComments');
+			}),
+		);
+	}
+
+	/** Puts what others wrote in, and goes to the first of it. */
+	#showNew(list: MessageList): void {
+		const [first] = list.showNew();
+		if (first) this.focusOn(`m-${first.id}`);
+	}
+
 	#stopList: (() => void) | undefined;
 	#read(): void {
 		this.#stopList?.();
-		this.#list = this.inRoom!.list({ order: this.#order, limit: PAGE });
-		this.#stopList = this.#list.subscribe(() => this.update());
+		this.#list = this.inRoom!.list({ order: this.#order, limit: PAGE, hold: true });
 		const list = this.#list;
+		this.#stopList = list.subscribe(() => {
+			// Where there is nothing to read, nothing can move.
+			if (list.getSnapshot().waiting > 0 && list.getSnapshot().messages.length === 0) list.showNew();
+			this.update();
+		});
 		void list.load().then(() => {
 			const { error } = list.getSnapshot();
 			if (error) this.failed(error);
@@ -90,7 +132,7 @@ export class FluxComments extends RoomElement {
 	#open(root: string): Thread {
 		let thread = this.#threads.get(root);
 		if (!thread) {
-			const list = this.inRoom!.list({ order: 'old', thread: root, limit: PAGE });
+			const list = this.inRoom!.list({ order: 'old', thread: root, limit: PAGE, hold: true });
 			const made: Thread = {
 				list,
 				stop: list.subscribe(() => this.update()),
@@ -172,11 +214,25 @@ export class FluxComments extends RoomElement {
 				h('div', { key: 'notes' }, this.notes()),
 				list.error && this.#failure(() => void this.refresh()),
 				first && list.status === 'loading' && h('p', { key: 'loading', class: 'muted center', role: 'status' }, this.t('loading')),
-				first && list.status === 'ready' && h('p', { key: 'none', class: 'muted center' }, this.t('noComments')),
+				first && list.status === 'ready' && list.waiting === 0 && h('p', { key: 'none', class: 'muted center' }, this.t('noComments')),
 				h(
-					'ol',
-					{ key: 'list', part: 'list', 'aria-busy': String(list.status === 'loading') },
-					list.messages.map((m) => this.#comment(m, m.id)),
+					'div',
+					{ key: 'stream' },
+					h(
+						'div',
+						{ key: 'fresh', class: 'fresh' },
+						list.waiting > 0 &&
+							h(
+								'button',
+								{ key: 'fresh', type: 'button', part: 'fresh', onclick: () => this.#showNew(this.#list!) },
+								this.many('newCommentsOne', 'newComments', list.waiting),
+							),
+					),
+					h(
+						'ol',
+						{ key: 'list', part: 'list', 'aria-busy': String(list.status === 'loading') },
+						list.messages.map((m) => this.#comment(m, m.id)),
+					),
 				),
 				list.hasMore && this.#more(this.#list!, list.loadingMore),
 			),
@@ -197,9 +253,10 @@ export class FluxComments extends RoomElement {
 		const open = this.opened === m.id;
 		const sent = m.status === 'sent' && !m.redacted;
 		const editing = this.editing?.id === m.id;
+		const waiting = thread?.list.getSnapshot().waiting ?? 0;
 		return h(
 			'li',
-			{ key: m.id, class: `message${m.status === 'pending' ? ' pending' : ''}`, part: m.mine ? 'message mine' : 'message' },
+			{ key: m.id, id: `m-${m.id}`, tabindex: -1, class: `message${m.status === 'pending' ? ' pending' : ''}`, part: m.mine ? 'message mine' : 'message' },
 			this.avatar(m),
 			h(
 				'div',
@@ -210,7 +267,7 @@ export class FluxComments extends RoomElement {
 					m.status === 'sent' &&
 					h(
 						'div',
-						{ key: 'foot', class: 'row foot' },
+						{ key: 'foot', id: `acts-${m.id}`, class: 'row foot' },
 						this.chips(m, open),
 						sent &&
 							this.state.canReact &&
@@ -225,7 +282,7 @@ export class FluxComments extends RoomElement {
 									'aria-expanded': 'false',
 									onclick: () => {
 										this.opened = m.id;
-										this.update();
+										this.focusOn(`acts-${m.id}`);
 									},
 								},
 								this.t('react'),
@@ -249,6 +306,12 @@ export class FluxComments extends RoomElement {
 									},
 								},
 								thread ? this.t('hideReplies') : this.many('repliesOne', 'replies', m.replyCount),
+							),
+						waiting > 0 &&
+							h(
+								'button',
+								{ key: 'fresh', type: 'button', class: 'link more', part: 'button', onclick: () => this.#showNew(thread!.list) },
+								this.many('newRepliesOne', 'newReplies', waiting),
 							),
 					),
 				thread && this.#replies(root, thread),
