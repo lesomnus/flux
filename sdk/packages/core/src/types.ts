@@ -70,6 +70,8 @@ export interface Board {
 	readonly preset: 'comments' | 'chat';
 	readonly write: Policy;
 	readonly react: Policy;
+	/** Who may pin, of those who may write. A server that does not say has `writers`, moderators included. */
+	readonly pin?: 'writers' | 'moderators';
 	readonly features: {
 		readonly typing: boolean;
 		readonly presence: boolean;
@@ -304,7 +306,7 @@ export interface RoomInfo extends RoomFacts {
 	 */
 	readonly canWrite: boolean;
 	readonly canReact: boolean;
-	/** Whether it may pin: for writers and moderators who may write here. */
+	/** Whether it may pin: for writers and moderators who may write here, or moderators alone, as the board has it. */
 	readonly canPin: boolean;
 	/** How many messages it has, replies included and redacted ones not. */
 	readonly messages: number;
@@ -658,7 +660,7 @@ export function encodeDraft(id: string, d: Omit<EventDraft, 'files'> & { files?:
  * Whether `participant` may do what `policy` guards. It mirrors the server's
  * rule so a form can be hidden; the server decides.
  */
-export function allows(policy: Policy, participant: Participant | null): boolean {
+export function allows(policy: Policy | 'moderators', participant: Participant | null): boolean {
 	if (!participant) return false;
 	switch (policy) {
 		case 'anyone':
@@ -667,6 +669,8 @@ export function allows(policy: Policy, participant: Participant | null): boolean
 			return participant.kind === 'user';
 		case 'writers':
 			return participant.roles?.some((r) => r === 'writer' || r === 'moderator') ?? false;
+		case 'moderators':
+			return participant.roles?.includes('moderator') ?? false;
 		default:
 			return false;
 	}

@@ -400,7 +400,7 @@ that pages itself with `loadMore()` and follows what the page hears.
 await room.send({ body: '@anna look', mentions: [anna.id] }); // or mentionUsers: ['anna'], the site's ids
 const stop = flux.onMention(({ room, event }) => notify(room, event.body)); // keeps the socket open
 await room.markRead(); // in every tab
-await room.pin(message); // for writers and moderators; useRoom(name).pins
+await room.pin(message); // for whom useRoom(name).canPin says: writers and moderators, or moderators alone; .pins has them
 ```
 
 - **`unread` may be too high, never too low.** It counts reactions, edits, redactions and

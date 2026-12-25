@@ -26,6 +26,7 @@ beforeAll(async () => {
 			{ id: 'members', publicRead: true, write: 'users' },
 			{ id: 'chat', preset: 'chat', files: { upload: 'anyone' }, search: true },
 			{ id: 'plain', preset: 'chat' },
+			{ id: 'pinned', preset: 'chat', pin: 'moderators' },
 			{ id: 'told', publicRead: true, notifications: true },
 			{ id: 'quiet', preset: 'chat', notifications: { level: 'mentions', autoFollow: true } },
 			{ id: 'fleeting', preset: 'chat', anonymity: 'session', notifications: true },
@@ -301,6 +302,23 @@ describe('<flux-chat>', () => {
 		await ui.findByText('Replying to Bob: hello Ann');
 		await write(ui, 'Write a message', 'yes?', { key: 'Enter' });
 		await until(() => bob.room(room).timeline.getSnapshot().messages[2]?.replyTo === hello.id);
+	});
+
+	it('offers a pin to moderators alone, where the board has it so', async () => {
+		const room = freshRoom();
+		await other('pinned').room(room).send('look');
+		const { el, ui } = chat('pinned', room, `user-token="${token(crypto.randomUUID(), 'Ann')}"`);
+		const open = async () => fireEvent.click(await ui.findByRole('button', { name: 'Actions' }));
+		await open();
+		await ui.findByRole('button', { name: 'Report' });
+		expect(ui.queryByRole('button', { name: 'Pin' })).toBeNull();
+		server.setRoles(await me(el), ['writer']);
+		await el.flux!.room(room).info();
+		expect(ui.queryByRole('button', { name: 'Pin' })).toBeNull();
+		server.setRoles(await me(el), ['moderator']);
+		await el.flux!.room(room).info();
+		fireEvent.click(await ui.findByRole('button', { name: 'Pin' }));
+		await ui.findByText('📌 Pinned (1)');
 	});
 
 	it('draws a line where the visitor stopped reading', async () => {

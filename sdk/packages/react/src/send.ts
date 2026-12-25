@@ -24,7 +24,7 @@ export interface Writer {
 	toggleReaction: (message: Message, key: string) => Promise<FluxEvent | null | undefined>;
 	edit: (target: Target, change: { body?: string; content?: Json }) => Promise<FluxEvent | undefined>;
 	redact: (target: Target) => Promise<FluxEvent | undefined>;
-	/** Pins a message, for writers and moderators; `useRoom` has the pins. Null when it was pinned already. */
+	/** Pins a message, for writers and moderators, or moderators alone, as the board has it; `useRoom` has the pins and `canPin`. Null when it was pinned already. */
 	pin: (target: Target) => Promise<FluxEvent | null | undefined>;
 	unpin: (target: Target) => Promise<FluxEvent | null | undefined>;
 	/** Whether any of this hook's writes is under way. */

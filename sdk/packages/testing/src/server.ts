@@ -16,6 +16,8 @@ export interface FakeBoard {
 	preset?: 'comments' | 'chat';
 	write?: Policy;
 	react?: Policy;
+	/** Who pins, of those who may write: `writers` by default, moderators included. */
+	pin?: 'writers' | 'moderators';
 	anonymity?: 'tenant' | 'board' | 'session' | 'off';
 	publicRead?: boolean;
 	/** Whether readers get the site's own ids of its users. */
@@ -74,8 +76,8 @@ export interface FakeGuard {
 
 export interface FakeOptions {
 	boards: FakeBoard[];
-	/** `kid` -> HS256 secret */
-	keys?: Record<string, string>;
+	/** `kid` -> HS256 secret. With `boards` it signs users in to those alone: ids, or how they begin and a `*`. */
+	keys?: Record<string, string | { secret: string; boards?: string[] }>;
 	/** How long a session lives, in ms. */
 	sessionTtl?: number;
 	port?: number;
@@ -269,7 +271,7 @@ export class FakeServer {
 	clockAhead = 0;
 
 	readonly #boards = new Map<string, FakeBoard>();
-	readonly #keys: Record<string, string>;
+	readonly #keys: NonNullable<FakeOptions['keys']>;
 	readonly #secret = randomBytes(32);
 	readonly #sessions = new Map<string, Session>();
 	readonly #rooms = new Map<string, Room>();
@@ -1105,7 +1107,7 @@ export class FakeServer {
 					closed,
 					content: this.#contentOf(board, who, true),
 					...may,
-					can_pin: may.can_write && allowed('writers', who),
+					can_pin: may.can_write && allowed(board.pin ?? 'writers', who),
 					messages: r ? countOf(r) : 0,
 					last_activity: r?.log.at(-1)?.ts ?? null,
 					pins: (r?.pins ?? [])
@@ -1515,6 +1517,7 @@ export class FakeServer {
 				preset: board.preset ?? 'comments',
 				write: board.write ?? 'anyone',
 				react: board.react ?? 'anyone',
+				pin: board.pin ?? 'writers',
 				features: { typing: board.typing ?? true, presence: board.presence ?? true, room_list: board.roomList ?? false, files: board.files !== undefined, search: board.search ?? false, notifications: !!board.notifications },
 				files: this.#mayAttach(board, participant)
 					? { max_bytes: limitsOf(board).maxBytes, max_count: limitsOf(board).maxCount, types: limitsOf(board).types }
@@ -1538,13 +1541,15 @@ export class FakeServer {
 		const [h, p, s] = jwt.split('.');
 		if (!h || !p || !s) throw unauthenticated('user_token is not a JWT');
 		const header = JSON.parse(Buffer.from(h, 'base64url').toString()) as { kid?: string; alg?: string };
-		const secret = this.#keys[header.kid ?? ''];
+		const key = this.#keys[header.kid ?? ''];
+		const { secret, boards } = typeof key === 'string' ? { secret: key } : (key ?? {});
 		if (!secret || header.alg !== 'HS256') throw unauthenticated('user_token has an unknown key');
 		const want = createHmac('sha256', secret).update(`${h}.${p}`).digest();
 		const got = Buffer.from(s, 'base64url');
 		if (got.length !== want.length || !timingSafeEqual(got, want)) throw unauthenticated('user_token has a bad signature');
 		const c = JSON.parse(Buffer.from(p, 'base64url').toString());
 		if (!c.sub || !c.exp || c.exp * 1000 < Date.now()) throw unauthenticated('user_token has expired');
+		if (boards?.length && !boards.some((b) => (b.endsWith('*') ? board.startsWith(b.slice(0, -1)) : b === board))) throw unauthenticated('the key of user_token is not for this board');
 		if (c.board && c.board !== board) throw forbidden('user_token is for another board');
 		return c;
 	}
@@ -1658,7 +1663,7 @@ export class FakeServer {
 		const write = allowed(policy.write, participant);
 		const react = allowed(policy.react, participant);
 		const pins = type === 'm.pin' || type === 'm.unpin';
-		if (pins && participant.roles.length === 0) throw forbidden('only writers and moderators pin');
+		if (pins && !allowed(board.pin ?? 'writers', participant)) throw forbidden(`only ${board.pin ?? 'writers'} pin`);
 		if (!decided && !(type === 'm.redaction' ? write || react : type === 'm.reaction' || type === 'm.vote' ? react : write)) {
 			throw forbidden('the policy does not allow it');
 		}
@@ -2085,10 +2090,11 @@ function clone<T>(v: T): T {
 	return JSON.parse(JSON.stringify(v)) as T;
 }
 
-function allowed(p: Policy, who: Participant | null): boolean {
+function allowed(p: Policy | 'moderators', who: Participant | null): boolean {
 	if (!who) return false;
 	if (p === 'anyone') return true;
 	if (p === 'users') return who.kind === 'user';
+	if (p === 'moderators') return who.roles.includes('moderator');
 	return who.roles.length > 0;
 }
 

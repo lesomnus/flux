@@ -31,6 +31,8 @@ export interface TestTarget {
 	picky: string;
 	/** Anybody makes rooms for members, two of their own at most, and conversations of up to 3; staff read all of them. It has a list of rooms, and shows the site's ids of its users. */
 	circle: string;
+	/** Users write, and moderators alone pin. Reads need no token. */
+	pinned: string;
 	/** Rooms are for members unless they say otherwise. Users begin conversations with whom they share a room. */
 	closed: string;
 	/** Anonymous visitors do proof of work of 10 bits. They attach files. */
@@ -43,6 +45,8 @@ export interface TestTarget {
 	guarded: string;
 	/** Signs a user token the server accepts. */
 	userToken(sub: string, claims?: { name?: string; roles?: string[]; rooms?: string[] }): string;
+	/** The same, with a key that is for `pinned` and for boards that begin with `ne` alone. */
+	limitedToken(sub: string): string;
 	/** Credentials of the administration API; null for the fake, which has none. */
 	staff: { admin: string; moderator: string; operator: string; tenant: string } | null;
 	stop(): Promise<void>;
@@ -74,6 +78,7 @@ export async function startTarget(): Promise<TestTarget> {
 		rich: 'rich',
 		picky: 'picky',
 		circle: 'circle',
+		pinned: 'pinned',
 		closed: 'closed',
 		pow: 'pow',
 		captcha: 'captcha',
@@ -83,6 +88,9 @@ export async function startTarget(): Promise<TestTarget> {
 	const userToken: TestTarget['userToken'] = (sub, claims = {}) =>
 		signUserToken(kid, secret, { sub, exp: Math.floor(Date.now() / 1000) + 600, ...claims });
 
+	const limited = 'another secret for tests, 32 bytes';
+	const limitedToken: TestTarget['limitedToken'] = (sub) => signUserToken('test-limited', limited, { sub, exp: Math.floor(Date.now() / 1000) + 600 });
+
 	const url = env['FLUX_TEST_URL'];
 	const staff = {
 		admin: 'only-for-tests-staff-admin-token',
@@ -90,7 +98,7 @@ export async function startTarget(): Promise<TestTarget> {
 		operator: 'only-for-tests-operator-token-0123',
 		tenant: 'sdk',
 	};
-	if (url) return { url, fake: null, ...names, userToken, staff, stop: async () => {} };
+	if (url) return { url, fake: null, ...names, userToken, limitedToken, staff, stop: async () => {} };
 
 	const fake = await new FakeServer({
 		boards: [
@@ -102,6 +110,7 @@ export async function startTarget(): Promise<TestTarget> {
 			{ id: names.rich, preset: 'chat', publicRead: true, content: { format: 'markdown', images: true, previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
 			{ id: names.picky, preset: 'chat', content: { polls: { create: 'anyone', vote: 'users' }, reactions: ['👍', ':*:'] } },
 			{ id: names.circle, preset: 'chat', roomList: true, search: true, userIds: true, memberRooms: { create: 'anyone', max: 2 }, direct: { from: 'users', anonymous: true, maxPeople: 3, staff: 'all' } },
+			{ id: names.pinned, preset: 'chat', publicRead: true, write: 'users', pin: 'moderators' },
 			{ id: names.closed, preset: 'chat', publicRead: true, access: 'members', direct: { from: 'shared' } },
 			{ id: names.pow, preset: 'chat', files: { upload: 'anyone' }, guard: { challenge: { kind: 'pow', difficulty: 10 } } },
 			{ id: names.captcha, preset: 'chat', guard: { challenge: { kind: 'captcha', provider: 'turnstile', siteKey: 'site' } } },
@@ -115,9 +124,9 @@ export async function startTarget(): Promise<TestTarget> {
 				files: { maxBytes: 100_000, maxCount: 3, types: ['image/*', 'text/plain'], upload: 'anyone' },
 			},
 		],
-		keys: { [kid]: secret },
+		keys: { [kid]: secret, 'test-limited': { secret: limited, boards: [names.pinned, 'ne*'] } },
 	}).start();
-	return { url: fake.url, fake, ...names, userToken, staff: null, stop: () => fake.stop() };
+	return { url: fake.url, fake, ...names, userToken, limitedToken, staff: null, stop: () => fake.stop() };
 }
 
 export function signUserToken(kid: string, secret: string, claims: object): string {

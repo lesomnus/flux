@@ -702,8 +702,8 @@ export class Room {
 	}
 
 	/**
-	 * Pins a message, which takes the role `writer` or `moderator`. `state` has the
-	 * pins. Resolves to null when it is pinned already.
+	 * Pins a message, which takes the role `writer` or `moderator`, or `moderator` alone where the board
+	 * has it so: `state.canPin`. `state` has the pins. Resolves to null when it is pinned already.
 	 */
 	pin(target: Target): Promise<FluxEvent | null> {
 		return this.#pin('m.pin', target);

@@ -6,6 +6,10 @@ tenants:
       - kid: test
         alg: HS256
         secret: a secret for tests, 32 bytes long
+      - kid: test-limited
+        alg: HS256
+        secret: another secret for tests, 32 bytes
+        boards: [pinned, ne*]
       - kid: "test-eddsa"
         alg: EdDSA
         public_key: |
@@ -120,6 +124,14 @@ boards:
     user_ids: true
     member_rooms: { create: anyone, max: 2 }
     direct: { from: users, anonymous: true, max_people: 3, staff: all }
+  - id: pinned
+    tenant: sdk
+    preset: chat
+    limits: { participant: "off", room: "off" }
+    anonymity: tenant
+    public_read: true
+    write: users
+    pin: moderators
   - id: closed
     tenant: sdk
     preset: chat

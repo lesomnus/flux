@@ -266,3 +266,44 @@ it('pins follow pins, edits and redactions', async () => {
 	expect(mod.state.getSnapshot()).toMatchObject({ canPin: true, info: { messages: 2 } });
 	expect(await mod.unpin(a)).toBeNull();
 });
+
+it('moderators alone pin on a board that has it so', async () => {
+	const name = freshRoom();
+	const as = (sub: string, roles?: string[], publicRead = false) =>
+		t.client({ board: t.target.pinned, seed: undefined, publicRead, userToken: t.target.userToken(sub, roles && { roles }) }).flux;
+	const [user, writer, mod] = [as('ann'), as('wes', ['writer']), as('mod', ['moderator'])];
+	const m = await user.room(name).send('a');
+	expect(user.session.getSnapshot().board!.pin).toBe('moderators');
+	for (const [flux, canPin] of [[user, false], [writer, false], [mod, true]] as const) {
+		const room = flux.room(name);
+		await flux.open();
+		expect((await room.info()).canPin).toBe(canPin);
+		expect(room.state.getSnapshot()).toMatchObject({ canWrite: true, canPin });
+	}
+	await expect(user.room(name).pin(m)).rejects.toMatchObject({ code: 'forbidden' });
+	await expect(writer.room(name).pin(m)).rejects.toMatchObject({ code: 'forbidden' });
+	await mod.room(name).pin(m);
+	await expect(writer.room(name).unpin(m)).rejects.toMatchObject({ code: 'forbidden' });
+	expect((await user.room(name).info()).pins.map((p) => p.id)).toEqual([m.id]);
+
+	// The room was read before there was a session, so what the board says decides.
+	for (const [sub, role, canPin] of [['wes', 'writer', false], ['mod', 'moderator', true]] as const) {
+		const flux = as(sub, [role], true);
+		const room = flux.room(name);
+		expect((await room.info()).canPin).toBe(false);
+		await flux.open();
+		expect(room.state.getSnapshot()).toMatchObject({ info: { canPin: false }, canWrite: true, canPin });
+	}
+
+	const plain = t.client({ seed: undefined, userToken: t.target.userToken('wes', { roles: ['writer'] }) }).flux;
+	expect((await plain.open()).board!.pin).toBe('writers');
+	expect((await plain.room(freshRoom()).info()).canPin).toBe(true);
+});
+
+it('a key signs users in to the boards that it is for, and to no other', async () => {
+	const userToken = t.target.limitedToken('ann');
+	for (const board of [t.target.pinned, t.target.news]) {
+		expect((await t.client({ board, seed: undefined, userToken }).flux.open()).participant!.kind).toBe('user');
+	}
+	await expect(t.client({ seed: undefined, userToken }).flux.open()).rejects.toMatchObject({ code: 'unauthenticated' });
+});

@@ -356,7 +356,7 @@ export class RoomState implements Store<RoomSnapshot> {
 		const session = this.#session.getSnapshot();
 		const me = session.participant;
 		const restriction = this.#restriction ?? session.restriction;
-		const may = (policy: Policy | undefined, answer: boolean | undefined): boolean => {
+		const may = (policy: Policy | 'moderators' | undefined, answer: boolean | undefined): boolean => {
 			if (!policy || restriction || info?.closed) return false;
 			if (!session.board) return policy === 'anyone'; // no session was opened yet
 			return me !== null && me.id === this.#as ? answer === true : allows(policy, me);
@@ -373,7 +373,7 @@ export class RoomState implements Store<RoomSnapshot> {
 			canPoll: canWrite && (content?.polls?.create ?? false),
 			canVote: canReact && (content?.polls?.vote ?? false),
 			content,
-			canPin: canWrite && may('writers', info?.canPin),
+			canPin: canWrite && may(session.board?.pin ?? 'writers', info?.canPin),
 			pins: info ? this.#pins(info).map(this.#veil) : none,
 			restriction,
 			slowMode: this.#exempt ? 0 : (info?.slowMode ?? 0),
