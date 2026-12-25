@@ -1,0 +1,154 @@
+import { type FluxEvent, type Message, type Participant } from './types.ts';
+
+interface Node {
+	event: FluxEvent;
+	view: Message | null;
+}
+
+interface Reaction {
+	target: string;
+	key: string;
+	sender: string;
+}
+
+/**
+ * @internal A contiguous stretch of a room's log and the messages it amounts
+ * to. Everything that relates to a message has a larger seq than the message,
+ * so a stretch that reaches the head holds all there is to know about each
+ * message in it, and nothing here depends on the server's summaries. Relations
+ * are kept as sets by event id, so the order they are added in does not matter:
+ * pages of history go in at the front.
+ */
+export class TimelineState {
+	events: FluxEvent[] = [];
+	#nodes: Node[] = [];
+	readonly #byId = new Map<string, Node>();
+	readonly #idAt = new Map<number, string>();
+	readonly #reactions = new Map<string, Reaction>();
+	/** target -> ids of its reactions that stand */
+	readonly #reactionsOf = new Map<string, Set<string>>();
+	/** target -> its latest edit */
+	readonly #edits = new Map<string, FluxEvent>();
+	readonly #redacted = new Set<string>();
+	readonly #replies = new Map<string, number>();
+
+	idAt(seq: number): string | undefined {
+		return this.#idAt.get(seq);
+	}
+
+	has(id: string): boolean {
+		return this.#byId.has(id);
+	}
+
+	/** Adds events, ascending, that come right after the last one or right before the first. */
+	add(events: readonly FluxEvent[], where: 'end' | 'start'): void {
+		const nodes: Node[] = [];
+		for (const e of events) {
+			this.#idAt.set(e.seq, e.id);
+			if (e.redacted) this.#redact(e.id);
+			switch (e.type) {
+				case 'm.message': {
+					const node: Node = { event: e, view: null };
+					nodes.push(node);
+					this.#byId.set(e.id, node);
+					if (e.thread) {
+						this.#replies.set(e.thread, (this.#replies.get(e.thread) ?? 0) + 1);
+						this.#touch(e.thread);
+					}
+					break;
+				}
+				case 'm.reaction':
+					if (e.target && e.key !== null) {
+						this.#reactions.set(e.id, { target: e.target, key: e.key, sender: e.sender?.id ?? '' });
+						if (!this.#redacted.has(e.id)) {
+							let set = this.#reactionsOf.get(e.target);
+							if (!set) this.#reactionsOf.set(e.target, (set = new Set()));
+							set.add(e.id);
+							this.#touch(e.target);
+						}
+					}
+					break;
+				case 'm.edit':
+					if (e.target && e.seq > (this.#edits.get(e.target)?.seq ?? 0)) {
+						this.#edits.set(e.target, e);
+						this.#touch(e.target);
+					}
+					break;
+				case 'm.redaction':
+					if (e.target) this.#redact(e.target);
+					break;
+			}
+		}
+		if (where === 'end') {
+			for (const e of events) this.events.push(e);
+			for (const n of nodes) this.#nodes.push(n);
+		} else {
+			this.events = [...events, ...this.events];
+			this.#nodes = [...nodes, ...this.#nodes];
+		}
+	}
+
+	#redact(id: string): void {
+		if (this.#redacted.has(id)) return;
+		this.#redacted.add(id);
+		this.#touch(id);
+		const r = this.#reactions.get(id);
+		if (r) {
+			this.#reactionsOf.get(r.target)?.delete(id);
+			this.#touch(r.target);
+		}
+	}
+
+	#touch(id: string): void {
+		const node = this.#byId.get(id);
+		if (node) node.view = null;
+	}
+
+	/** Makes every message be computed again, for when the viewer changed. */
+	touchAll(): void {
+		for (const n of this.#nodes) n.view = null;
+	}
+
+	/** The messages in seq order. One that did not change is the same object as before. */
+	messages(me: Participant | null): Message[] {
+		return this.#nodes.map((n) => (n.view ??= this.#view(n.event, me)));
+	}
+
+	#view(e: FluxEvent, me: Participant | null): Message {
+		const redacted = this.#redacted.has(e.id);
+		const reactions: Record<string, number> = {};
+		const mine: string[] = [];
+		let score = 0;
+		if (!redacted) {
+			for (const id of this.#reactionsOf.get(e.id) ?? []) {
+				const r = this.#reactions.get(id)!;
+				reactions[r.key] = (reactions[r.key] ?? 0) + 1;
+				score++;
+				if (me && r.sender === me.id && !mine.includes(r.key)) mine.push(r.key);
+			}
+		}
+		// The server may have applied the edit to the target already, and may know
+		// of a later one than has arrived here.
+		let edit = this.#edits.get(e.id);
+		if (edit && edit.seq < (e.editedSeq ?? 0)) edit = undefined;
+		return {
+			id: e.id,
+			seq: e.seq,
+			ts: e.ts,
+			sender: e.sender,
+			mine: me !== null && e.sender?.id === me.id,
+			body: redacted ? '' : (edit ?? e).body,
+			content: redacted ? null : (edit ?? e).content,
+			thread: e.thread,
+			replyTo: e.replyTo,
+			edited: edit !== undefined || e.editedSeq !== null,
+			redacted,
+			reactions,
+			myReactions: mine,
+			replyCount: this.#replies.get(e.id) ?? 0,
+			score,
+			status: 'sent',
+			error: null,
+		};
+	}
+}

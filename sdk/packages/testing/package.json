@@ -1,0 +1,8 @@
+{
+  "name": "@lesomnus/flux-testing",
+  "version": "0.0.0",
+  "private": true,
+  "description": "An in-memory flux server and the harness the SDK's suite runs on",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" }
+}

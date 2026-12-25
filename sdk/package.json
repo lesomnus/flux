@@ -1,0 +1,36 @@
+{
+  "name": "flux-sdk",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -b packages/core packages/react",
+    "build:examples": "npm run build -w flux-example-comments -w flux-example-chat",
+    "typecheck": "tsc -b packages/core packages/react && tsc -p tsconfig.check.json",
+    "test": "vitest run",
+    "fake": "node packages/testing/src/cli.ts",
+    "clean": "rm -rf packages/*/dist packages/*/*.tsbuildinfo examples/*/dist"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
+  }
+}
