@@ -183,8 +183,13 @@ export class Sessions {
 					features: {
 						typing: w.board.features?.typing ?? false,
 						presence: w.board.features?.presence ?? false,
+						search: w.board.features?.search ?? false,
 						roomList: w.board.features?.room_list ?? false,
+						files: w.board.features?.files ?? false,
 					},
+					files: w.board.files
+						? { maxBytes: w.board.files.max_bytes, maxCount: w.board.files.max_count, types: w.board.files.types }
+						: null,
 				},
 				restriction,
 				error: null,

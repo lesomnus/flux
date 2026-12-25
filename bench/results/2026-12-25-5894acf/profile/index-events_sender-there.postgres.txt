@@ -1,0 +1,36 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |       wal_bytes       | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+-----------------------+-----+--------------------------------------------------------------------------------------------
+ 54395 |    34506 |   0.634 |   10.2 |  1.0 |  27 | 1025.1699420902656494 |  69 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, updated_at =
+   133 |       14 |   0.105 |    1.8 |  1.0 |   3 |    2.9473684210526316 |   0 | SELECT id, head_seq, floor_seq, coalesce(write_policy, $4), coalesce(react_policy, $5), cl
+(2 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 511048
+wal_fpi          | 120
+wal_bytes        | 59521909
+wal_buffers_full | 0
+wal_write        | 9440
+wal_sync         | 9440
+wal_write_time   | 539.126
+wal_sync_time    | 8470.709
+stats_reset      | 2026-12-25 03:42:57.401272+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+   1726 LWLock|WALWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    788 || WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    163 IO|WalSync| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    124 Client|ClientRead| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     84 LWLock|WALInsert| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     19 LWLock|BufferContent| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     10 Timeout|SpinDelay| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     10 IO|WalWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      7 LWLock|XactSLRU| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      6 LWLock|XidGen| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      3 LWLock|LockManager| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      3 IPC|XactGroupUpdate| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 Lock|extend| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 LWLock|ProcArray| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 IPC|ProcarrayGroupUpdate| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 IO|DataFileExtend| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by

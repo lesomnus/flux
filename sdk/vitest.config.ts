@@ -10,6 +10,7 @@ export default defineConfig({
 			{ find: /^@lesomnus\/flux-testing$/, replacement: src('testing') },
 			{ find: /^@lesomnus\/flux-admin$/, replacement: src('admin') },
 			{ find: /^@lesomnus\/flux-server$/, replacement: src('server') },
+			{ find: /^@lesomnus\/flux-elements$/, replacement: src('elements') },
 			{ find: /^@lesomnus\/flux$/, replacement: src('core') },
 		],
 	},

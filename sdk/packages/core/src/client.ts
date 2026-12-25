@@ -9,6 +9,7 @@ import { Room } from './room.ts';
 import type { RoomList, RoomListOptions } from './room-list.ts';
 import { Sessions, type SessionSnapshot } from './session.ts';
 import { Connection, type ConnectionSnapshot, type SocketOptions, type WebSocketConstructor } from './socket.ts';
+import type { SearchList, SearchOptions, SearchPage, SearchQuery } from './search.ts';
 import { defaultStorage, loadSeed, type SeedStorage } from './storage.ts';
 import type { Store } from './store.ts';
 import type { TimelineOptions } from './timeline.ts';
@@ -98,6 +99,10 @@ export class Flux {
 					reads.read(room, seq);
 				},
 				onMention: (room, event) => reads.heard(room, event),
+				onStanding: (room) => {
+					for (const r of room === null ? this.#rooms.values() : [this.#rooms.get(room)]) r?.standingChanged();
+					reads.reconnected();
+				},
 			},
 			options.WebSocket ?? (globalThis.WebSocket as WebSocketConstructor | undefined),
 			options.socket ?? {},
@@ -123,6 +128,7 @@ export class Flux {
 				read: (room, seq) => reads.read(room, seq),
 				changed: (room, change) => reads.changed(room, change),
 				replaced: (room) => reads.replaced(room),
+				search: (room, q, query) => reads.search(q, room, query),
 			});
 
 		let me = sessions.participant?.id;
@@ -211,6 +217,21 @@ export class Flux {
 	/** The same as a self-paging store. New ones come in while the socket is open: see {@link Flux.connect}. */
 	mentionList(options: MentionListOptions = {}): MentionList {
 		return this.#reads.mentionList(options);
+	}
+
+	/**
+	 * Reads one page of the messages that have all of the words, or parts of words, in
+	 * any order; those in `"double quotes"` follow each other. The newest come first.
+	 * `forbidden` where the board does not have the feature `search`. A page may be
+	 * empty and still have a `next`.
+	 */
+	search(q: string, { room, ...query }: SearchQuery & { room?: string } = {}): Promise<SearchPage> {
+		return this.#reads.search(q, room, query);
+	}
+
+	/** The same as a store for a search box, which waits for a pause in the typing and pages itself. */
+	searchList(options: SearchOptions = {}): SearchList {
+		return this.#reads.searchList(options);
 	}
 
 	/**

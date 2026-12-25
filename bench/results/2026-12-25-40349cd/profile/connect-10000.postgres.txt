@@ -1,0 +1,23 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |         wal_bytes          | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+----------------------------+-----+--------------------------------------------------------------------------------------------
+ 29338 |     2107 |   0.072 |    4.2 |  1.0 |   3 | 0.000000000000000000000000 |   0 | SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), co
+    14 |        1 |   0.074 |    0.2 |  0.0 |   0 |     0.00000000000000000000 |   0 | SELECT tenant, id, nullif(board, $3), url, kinds, created_by, created_at, failing_since, d
+(2 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 30245
+wal_fpi          | 407
+wal_bytes        | 5256491
+wal_buffers_full | 0
+wal_write        | 613
+wal_sync         | 613
+wal_write_time   | 37.481
+wal_sync_time    | 505.762
+stats_reset      | 2026-12-25 03:55:51.233385+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+     60 ||SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), 
+     44 Client|ClientRead|SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), 
+      3 || WITH fresh AS ( INSERT INTO usage_active (day, tenant, boar

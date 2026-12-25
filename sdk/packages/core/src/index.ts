@@ -2,12 +2,30 @@ export type { MentionPage, PageQuery, RoomPage, RoomsQuery } from './board.ts';
 export { createFlux, type Flux, type FluxOptions } from './client.ts';
 export type { CountList, CountListSnapshot } from './counts.ts';
 export { FluxError, type FluxErrorCode, isFluxError, type RefusalReason } from './errors.ts';
+export {
+	checkFile,
+	type Upload,
+	type UploadList,
+	type UploadListSnapshot,
+	type UploadOptions,
+	type UploadSnapshot,
+} from './files.ts';
 export type { ListOptions, ListSnapshot, MessageList } from './list.ts';
 export type { MentionList, MentionListOptions, MentionListSnapshot } from './mention-list.ts';
 export type { PagedOptions, PagedSnapshot } from './paged.ts';
 export type { LogQuery, MessagePage, MessagesQuery, Room, Subscription } from './room.ts';
 export type { RoomList, RoomListOptions, RoomListSnapshot } from './room-list.ts';
 export type { RoomSnapshot } from './room-state.ts';
+export {
+	highlight,
+	type SearchList,
+	type SearchOptions,
+	type SearchPage,
+	type SearchQuery,
+	type SearchResult,
+	type SearchSnapshot,
+	type Segment,
+} from './search.ts';
 export type { SessionSnapshot } from './session.ts';
 export type { ConnectionSnapshot, SocketOptions, WebSocketConstructor, WebSocketLike } from './socket.ts';
 export type { SeedStorage } from './storage.ts';
@@ -17,7 +35,10 @@ export {
 	allows,
 	type Board,
 	type EventDraft,
+	type FileInfo,
+	type FileLimits,
 	type FluxEvent,
+	isErased,
 	type Json,
 	type Mention,
 	type Message,

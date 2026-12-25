@@ -1,0 +1,53 @@
+{
+  "scenario": "send-ws",
+  "label": "nats-2-servers-send-ws-100",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "32",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "payload": "120",
+    "prefill": "200",
+    "rate": "0",
+    "rooms": "100",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18491,http://127.0.0.1:18492",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T03:13:27.8387443Z",
+  "seconds": 10,
+  "rate": 0,
+  "ops": 52295,
+  "ops_per_second": 5227.33,
+  "errors": {},
+  "latency_ms": {
+    "count": 52295,
+    "mean": 6.117,
+    "p50": 5.767,
+    "p90": 8.65,
+    "p99": 13.172,
+    "max": 38.098
+  },
+  "cpu_cores": {
+    "client": 0.58,
+    "server": 1.88,
+    "server_kernel": 0.67,
+    "postgres": 3.78,
+    "other": 1.06,
+    "idle": 0.64
+  },
+  "server_rss": 73900032,
+  "notes": [
+    "the machine had 0.6 of 8 cores idle: the load generator (0.6) and the server compete for it, so this is a floor of what the server can do",
+    "other processes used 1.1 cores meanwhile"
+  ]
+}

@@ -1,0 +1,226 @@
+# What the message server does, and where its time goes
+
+Measured on 2026-12-25 with [`bench/`](../bench/README.md). The raw results are in
+`bench/results/`. Two sets of numbers are here:
+
+- **suite**: all runs, three times each, medians, on `5894acf`. Before counts,
+  mentions, moderation, files and search.
+- **quick**: the core runs, once, on `40349cd`, which has them (search, files and
+  moderation off, as they are by default). A single run on a noisy machine: read a
+  difference to the suite of less than a third as none.
+
+## The setup
+
+8 cores of an arm64 board (Cortex-A78AE, 2.2 GHz), 61 GiB, NVMe, Linux 6.8. The load
+generator, one flux process and PostgreSQL 17 share it, **and so did other work**:
+builds and tests took 1.9 cores in
+the median run, 1.6 to 2.7 in the middle half, 0.2 to 4.4 at the ends. Where the table shows a
+maximum, the machine was full (0.2 to 1 core idle), so it is a floor of what the
+server can do, and runs vary by 20 % and more. Runs at a fixed rate had 3 to 7 cores idle.
+
+PostgreSQL: durable as by default (`fsync`, `full_page_writes`, `synchronous_commit`
+on), `shared_buffers=2GB`, `max_wal_size=8GB`, the rest default. flux:
+`pool_max_conns=20` as in the compose file, **all rate limits off**. Bodies are 120
+bytes. A closed loop has 32 workers unless it says otherwise. Runs with a rate count
+latency from when a send was due.
+
+## Baseline
+
+Latencies in ms.
+
+| run | suite: per second (min..max) | p50 | p99 | quick: per second | p50 | p99 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| sessions, a new seed each | 8522 (7467..8616) | 3.3 | 10.6 | | | |
+| sends, one room, 1 socket | 825 (684..830) | 1.2 | 2.3 | 814 | 1.1 | 2.1 |
+| sends, **one room, 32 sockets** | **963** (861..973) | 26.9 | 108.5 | **758** | 34.9 | 129 |
+| sends, one room, HTTP | 950 (770..968) | 27.1 | 111.7 | | | |
+| sends, 100 rooms, 32 sockets | 4710 (4641..4982) | 6.2 | 17.0 | 4249 | 6.8 | 21.9 |
+| sends, 100 rooms, 128 sockets | 3336 (2878..3962) | 34.1 | 91.2 | 3581 | 31.9 | 73.4 |
+| sends, 100 rooms, HTTP | 4044 (3437..4142) | 7.4 | 18.7 | | | |
+| sends at 200/s, 100 rooms | 200 | 2.4 | 6.3 | | | |
+| page of 50 messages, public | 3498 (2963..3607) | 8.1 | 26.6 | 3796 | 7.8 | 21.1 |
+| the same with a session | 2627 (2275..2931) | 11.0 | 28.6 | 2965 | 10.1 | 24.4 |
+| the same, `order=top` | 3717 (3559..4215) | 8.0 | 21.2 | | | |
+| `view=log`, 50 events | 3886 (3225..4410) | 7.6 | 20.8 | | | |
+| page reads at 200/s | 200 | 2.7 | 4.5 | 200 | 3.0 | 5.1 |
+| **the same beside one busy room** | 199 | **51.1** | 73.4 | 199 | **56.9** | 149.9 |
+| comments mix at 500/s | 500 | 2.6 | 6.8 | | | |
+| comments mix, 32 workers | 2743 (2521..3918) | 10.2 | 34.3 | | | |
+
+Delivery, from when the send was due until a subscriber has it:
+
+| run | deliveries/s | p50 | p99 | gaps seen | server CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 100 subscribers, 50 sends/s | 5,000 | 4.1 | 14.1 | 0 | 0.2 |
+| 300 subscribers, 50 sends/s (quick) | 15,000 | 9.6 | 103 | 161 | 0.6 |
+| 1000 subscribers, 20 sends/s | 20,000 | 10.5 | 20.8 | 0 | 0.6 |
+| 1000 subscribers, 100 sends/s | 100,000 | 13.7 | 55.8 | 30,028 of 1.2 M | 2.5 |
+| the same (quick) | 100,000 | 8.6 | 30.5 | 2,202 of 1.2 M | 2.5 |
+| 2000 sockets on 3 of 2000 rooms, 200 sends/s | 600 | 3.4 | 10.9 | 0 | 0.2 |
+| NATS, 1 server, 1000 subscribers, 20 sends/s | 20,000 | 10.4 | 21.9 | 0 | 0.6 |
+| NATS, from one server to another, 100 subscribers, 50 sends/s | 5,000 | 4.6 | 7.5 | 0 | 0.2 |
+| NATS, from one server to another, 1000 subscribers, 20 sends/s | 20,000 | 11.1 | 21.6 | 0 | 0.6 |
+| NATS, 2 servers, 1000 subscribers, 100 sends/s | 100,000 | 16.4 | 72.4 | 129,065 of 1.2 M | 2.5 |
+
+In these runs every subscriber got every event over its socket. A "gap" is an event that came before one
+with a smaller seq. The bench waits 200 ms for the missing one; a client that asks over
+HTTP at once would have made that many reads.
+
+Two servers over NATS took 3850 sends/s (3132..5227) in 100 rooms, against 4710 of
+one: they share the machine and the database, so this says that the bus is not in the
+way, not how servers add up. NATS itself is not in the CPU column.
+
+10,000 idle sockets with 3 rooms each: opened at 2,555 a second, none lost, **51 to
+52 KiB** of the server's memory each (539 MiB in all, without the kernel's part), and
+no CPU to speak of over 10 s.
+
+## Where the time goes
+
+**A busy room waits for its own row.** `insertEvent` updates `rooms.head_seq` and holds
+that lock through the commit, so a room does one commit at a time. With 32 senders the
+statement takes 27 ms of which about 1 is work: of the backends caught not idle, 89 %
+(3504 of 3847 samples) waited for the row, by `Lock:transactionid`, `Lock:tuple` or the lock
+manager's own lock. 32 sockets get no more through than one or two do.
+
+**And it takes the others along.** Each of those waiting sends holds one of the 20
+connections. A reader of another room then waits for a connection: 2.7 ms becomes 51.
+This is the one finding that a visitor of an ordinary site would feel, since any one
+busy room does it to every tenant of the server. In production the rate of a room,
+6000 a minute with bursts of 1000, softens it: 100 sends/s are a tenth of what
+saturates a room.
+
+**Sends in many rooms wait for the disk and for CPU.** Of samples, 68 % are
+`LWLock:WALWrite`, which is waiting for the flush of somebody else, and 6 % the flush
+itself (1.8 ms on average). PostgreSQL puts about 5 commits in one flush by itself. It takes 3.2
+cores to flux's 1.5, and the machine is full, so more sockets add latency only.
+In flux, a quarter of the CPU is system calls, the store's code a third,
+and encoding the event for the bus and again for the ack 8 %.
+
+**Fan-out is one system call per frame.** 100,000 deliveries/s cost 2.5 cores, 25 µs
+each, and half of the profile is `write(2)`. Another 13 % is `context.WithTimeout` for
+every frame, and 4 % the second timeout inside the WebSocket library.
+The encoding is done once per event and does not show.
+
+**Events leave in another order than they were stored.** `Server.send` publishes after
+`Append` returned, each sender on its own, so two sends to a room race. At 100 sends/s
+to 1000 subscribers 0.2 % to 9 % of the deliveries opened a gap with one server and 1 % to
+18 % with two, more when the machine was busier.
+Nothing is lost, but each is a gap to the client. In one extra pass, with a profiler
+attached, the server fell behind so far that late events passed the 200 ms: 6,443
+reads to fill gaps, 19 % of the server's CPU for them, and delivery at 1.6 s. The
+reads that repair a gap come when the server can afford them least.
+
+**The sender waits for the fan-out.** The local bus calls `room.deliver` within the
+send, so the ack comes after 1000 queues were filled and with their writers in line for
+the CPU: 8.9 ms, against 3.3 ms when the subscribers are on another server.
+
+**Pages are encoding and scanning.** A page (24 KB of JSON) costs 0.8 ms of CPU in
+flux and 0.7 ms in PostgreSQL. In flux 31 % is encoding JSON, 26 % reading the rows into
+events. With a session it is a quarter slower for the second round trip that looks up `my_reactions`,
+also when the page has few reactions.
+
+**Memory of a socket.** Half of the live heap is the two 4 KiB buffers of `net/http`
+that the WebSocket keeps, and the queue of 256 slices, 6 KiB, made in
+advance. The heap profile was of the last collection and shows 108 MB of the 533; the
+rest is stacks of two goroutines per socket and what the collector had not returned.
+
+## What to do, by gain for the effort
+
+Estimates come from `bench/batch.sh`, which runs the insert on PostgreSQL alone, twice:
+
+| | connections | events in a commit | events/s, two runs |
+| --- | ---: | ---: | ---: |
+| one room, as it is | 20 | 1 | 667, 667 |
+| one room, put together | 1 | 16 | 5524, 6458 |
+| one room, put together | 1 | 64 | 8871, 9418 |
+| 100 rooms, as it is | 20 | 1 | 4993, 4137 |
+| 100 rooms, put together | 8 | 16 | 27693, 20564 |
+
+1. **One writer per room that commits what is waiting together** (`msg/store/append.go`,
+   `append` and `insertEvent`; `msg/api/send.go`, `send`). The first send of a room
+   starts a commit; those that come meanwhile form the next one. No timer, so a lone
+   send waits no longer than now. Expected: a busy room from 800 to several thousand
+   a second; one connection per busy room instead of all 20, which ends the 51 ms of
+   the others; much less WAL per event. Effort: medium. To mind:
+   - `UPDATE rooms SET head_seq = head_seq + n`, and a multi-row insert from arrays.
+     `joined`, `mentions`, `files`, `held`, search and `effect` run in the same
+     transaction. The simplest cut is to batch plain `m.message` and `m.reaction`
+     without any of these, and let the rest go alone through the same queue.
+   - A duplicate id fails the whole batch: on `23505` do its members one by one, as now.
+     `ON CONFLICT DO NOTHING` would leave holes in the seqs.
+   - Several servers still meet at the row, one connection each. That is fine.
+   - Bound the batch at 64 or 256 KB, and the queue; past it answer `unavailable`.
+2. **Publish in the order of seq** (`msg/api/send.go` `publish`, `msg/api/hub.go`
+   `publishEvent`). With 1 the room's writer publishes its batch, in order, and gaps
+   within one server end. Do it after answering the senders, which takes the fan-out
+   out of the ack. Across servers order needs more; have the SDK wait 100 to 200 ms
+   before it fills a gap and say so in the protocol, which costs nothing. Effort: small after 1.
+3. **Until 1 is there: keep some connections from sends.** A semaphore of about half of the
+   pool around `SendBatch` in `append`. A few lines, and readers no longer wait for a busy
+   room; sends of other rooms still do. Not needed after 1.
+4. **Fewer system calls on sockets** (`msg/api/ws.go`, `writeAll`). Take all that waits
+   in `c.out` and write it with one flush. The library flushes after each message, so it
+   takes a buffering `net.Conn` under it, handed over through `Hijack` in `serveWS`. It
+   helps only when frames queue up, which is when it matters: rooms with much traffic, slow
+   clients. At 100 sends/s spread evenly there is mostly one frame, and no gain. Effort: medium.
+5. **No context per frame** (`msg/api/ws.go`, `writeAll`). Set a write deadline on that
+   same connection, or have the ping timer look at when the current write began. Up to
+   13 to 17 % of the CPU of fan-out. Effort: small.
+6. **Keep the first public page for a second** (`msg/api/http.go`, `listEvents`).
+   Only without a session, `order=new` or `top`, no cursor: the encoded bytes, by room and query, with
+   one reader at a time filling it. The answer says `max-age=2` already, so the limit is
+   stated; a redacted message is shown that much longer. A post that is in the news then costs
+   a request and no page. With a CDN in front it wins little. Effort: small.
+7. **`my_reactions` in the same round trip** (`msg/store/list.go`, `Messages` and
+   `addMyReactions`), as a lateral join or a third statement of the batch that repeats
+   the page's conditions. Up to a quarter of the cost of a page with a session. Effort: small.
+8. **Encode an event once** for the bus, the ack and the HTTP answer
+   (`hub.go` `publishEvent`, `ws.go` `encode(ackFrame)`), and keep verified session
+   tokens for HTTP: checking the JWT is 17 % of the CPU time of a `POST` outside the kernel (`msg/session`, `Verify`; a small map from
+   token to session until it expires.) Together 10 to 20 % of flux's CPU on sends, while
+   PostgreSQL is what limits them. Effort: small.
+9. **Smaller sockets** (`ws.go`, `serveWS`): grow the queue on demand instead of
+   256 slots at once. 6 of 51 KiB. Effort: small, and not urgent.
+
+`synchronous_commit = off`, for the operator to choose and not for flux: in a single run
+with the machine as noisy, a busy room did 1554 sends/s instead of 758, many rooms 6692 instead of
+4249, one socket 1262 instead of 814. The limit to state is that a crash of PostgreSQL loses what
+was acknowledged in about the last 0.6 s, and `head_seq` goes back with it, so that clients
+hold events whose seqs are then given to others. That breaks a promise of the protocol,
+and 1 gives more without it.
+
+**Prepared statements** are in use already (pgx caches them per connection). A
+**larger pool** was not measured. It would not help a busy room, which has one lock.
+
+### Is `events_sender` worth it
+
+Its cost could not be seen in throughput: 4594 sends/s with it and 4615 without (128
+senders, a database each, three runs from 3570 to 5795). A send writes 1025 bytes of WAL
+with it and 879 without, and the statement takes 0.63 ms instead of 0.57. With 100,000 writers and
+a million events, where it touches a page at random, it is a quarter of the WAL
+(2.5 to 2.6 KB instead of 2.0, pages after a checkpoint included), and PostgreSQL alone
+was no faster without it (4342 and 3835 against 4993 and 4137, which is noise). So: keep
+it while everything fits in memory. Not measured is a log larger than memory, where an
+index with random places costs reads.
+
+`events_top_score` looks dearer: without it as well, PostgreSQL alone did 23 to 33 % more, in both
+runs, put together or not (5596 and 4706 against 4342 and 3835 one by one). It serves `order=top` only, so boards without that pay for
+it too. Worth another look after 1.
+
+## Measuring again
+
+```sh
+PROFILE=1 bench/run.sh                                   # everything, about 50 minutes
+REPEAT=1 PROFILE=1 bench/run.sh send-ws fanout read-     # the core, in some 8
+SERVER_SRC=../other-checkout OUT=/tmp/other bench/run.sh # another version, to compare
+bench/batch.sh                                           # PostgreSQL alone
+```
+
+With `PROFILE=1` a further pass writes, for each run, the CPU profile, the metrics and
+what PostgreSQL ran and waited for into `profile/`. They come from `FLUX_DEBUG_LISTEN`, which the script
+sets. The profiles of the suite on `5894acf`, which had no such port, were taken with `perf` from
+outside and show no time in the kernel. By hand:
+`go tool pprof 'http://127.0.0.1:16491/debug/pprof/profile?seconds=30'`.
+
+To compare two versions, run both in the same hour and look at `other` in the CPU
+column of `summary.md` first.

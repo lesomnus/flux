@@ -1,4 +1,4 @@
-import type { FluxError, Message, Order } from '@lesomnus/flux';
+import { type FluxError, isErased, type Message, type Order } from '@lesomnus/flux';
 import { useMessages, useReport, useRoom, useSend, useSession, type Writer } from '@lesomnus/flux-react';
 import { type FormEvent, useState } from 'react';
 
@@ -81,7 +81,7 @@ function Comment({ room, message: m, writer, canWrite, canReact }: CommentProps)
 	return (
 		<article>
 			<header>
-				<b>{m.sender?.name || 'Anonymous'}</b> <time dateTime={m.ts}>{new Date(m.ts).toLocaleString()}</time>
+				<b>{isErased(m.sender) ? 'Somebody who left' : m.sender?.name || 'Anonymous'}</b> <time dateTime={m.ts}>{new Date(m.ts).toLocaleString()}</time>
 				{m.edited && ' (edited)'}
 			</header>
 			<p>{m.redacted ? <i>removed</i> : m.hidden && !m.mine ? <i>hidden until it is looked at</i> : m.body}</p>

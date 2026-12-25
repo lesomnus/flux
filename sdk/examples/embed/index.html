@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>flux: tags in a page</title>
+    <style>
+      body { font: 16px/1.6 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+      flux-chat { --flux-accent: #0a7d5a; --flux-height: 24rem; }
+      flux-comments::part(title) { font-size: 1.4rem; }
+      nav a { margin-inline-end: 1rem; }
+      :root { color-scheme: light dark; }
+    </style>
+
+    <!-- This is all of it: the script, once, with where the server is … -->
+    <script src="./flux-elements.iife.js" data-url="http://127.0.0.1:8080" data-board="demo" defer></script>
+  </head>
+  <body>
+    <nav>
+      <a href="#hello">Hello <small><flux-count room="hello"></flux-count></small></a>
+      <a href="#second">Second <small><flux-count room="second"></flux-count></small></a>
+    </nav>
+
+    <h1 id="hello">Hello</h1>
+    <p>A page of a site that knows nothing of flux.</p>
+
+    <!-- … and a tag where the comments go. -->
+    <flux-comments room="hello">Comments need JavaScript.</flux-comments>
+
+    <h1 id="second">The lobby</h1>
+    <flux-chat room="second" label="Lobby"></flux-chat>
+
+    <script>
+      // The page hears what happens in the elements.
+      addEventListener('flux-message', (e) => console.log('message', e.detail.event.body, e.detail.mine));
+      addEventListener('flux-error', (e) => console.warn('flux', e.detail.error.code));
+      // For signed-in visitors, a function that gets the token that the site's backend signs:
+      // addEventListener('DOMContentLoaded', () => FluxElements.configure({ userToken: () => fetch('/api/flux-token').then((r) => (r.status === 401 ? null : r.text())) }));
+    </script>
+  </body>
+</html>

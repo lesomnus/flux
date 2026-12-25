@@ -1,0 +1,54 @@
+{
+  "scenario": "read",
+  "label": "read-log",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "32",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "page_bytes": 23523,
+    "payload": "120",
+    "prefill": "2000",
+    "rate": "0",
+    "rooms": "1",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18491",
+    "view": "log",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T02:57:57.797923722Z",
+  "seconds": 10.01,
+  "rate": 0,
+  "ops": 32278,
+  "ops_per_second": 3225.13,
+  "errors": {},
+  "latency_ms": {
+    "count": 32278,
+    "mean": 9.907,
+    "p50": 8.716,
+    "p90": 17.563,
+    "p99": 28.18,
+    "max": 51.358
+  },
+  "cpu_cores": {
+    "client": 0.82,
+    "server": 2.21,
+    "server_kernel": 0.47,
+    "postgres": 1.93,
+    "other": 2.64,
+    "idle": 0.33
+  },
+  "server_rss": 75816960,
+  "notes": [
+    "the machine had 0.3 of 8 cores idle: the load generator (0.8) and the server compete for it, so this is a floor of what the server can do",
+    "other processes used 2.6 cores meanwhile"
+  ]
+}

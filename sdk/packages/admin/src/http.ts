@@ -16,6 +16,8 @@ export interface Call {
 
 const TIMEOUT_MS = 15_000;
 const RETRY_MS = 300;
+/** An export of which nothing came for this long is given up. */
+const STALL_MS = 60_000;
 
 /** @internal */
 export class Http {
@@ -52,6 +54,66 @@ export class Http {
 				const wait = RETRY_MS * 2 ** tried * (0.5 + Math.random() / 2);
 				await new Promise((r) => setTimeout(r, Math.max(e.retryAfter ?? 0, wait)));
 			}
+		}
+	}
+
+	/** Makes a call whose answer is lines of JSON, and gives each as it comes. It is not made again. */
+	async *lines<T>({ path, signal }: Pick<Call, 'path' | 'signal'>): AsyncGenerator<T, void, undefined> {
+		const abort = new AbortController();
+		const stop = () => abort.abort();
+		if (signal?.aborted) throw new FluxAdminError('aborted', 'aborted', { cause: signal.reason });
+		signal?.addEventListener('abort', stop, { once: true });
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const alive = () => {
+			clearTimeout(timer);
+			timer = setTimeout(stop, STALL_MS);
+		};
+		const open = async (token: string) => {
+			alive();
+			const res = await this.#fetch(`${this.#base}/v1/admin${path}`, {
+				method: 'POST',
+				headers: { Authorization: `Bearer ${token}` },
+				credentials: 'omit',
+				signal: abort.signal,
+			});
+			if (res.ok) return res;
+			const text = await res.text();
+			let json: unknown;
+			try {
+				json = JSON.parse(text);
+			} catch {}
+			throw answered(res.status, json);
+		};
+		try {
+			const token = await this.#token();
+			const res = await open(token).catch(async (e: unknown) => {
+				if (!(e instanceof FluxAdminError) || e.code !== 'unauthenticated') throw e;
+				const next = await this.#token(token);
+				if (next === token) throw e;
+				return open(next);
+			});
+			if (!res.body) throw new FluxAdminError('unavailable', 'the answer is empty');
+			const reader = res.body.getReader();
+			const text = new TextDecoder();
+			let rest = '';
+			for (;;) {
+				alive();
+				const { done, value } = await reader.read();
+				clearTimeout(timer); // whoever takes the lines may be slow
+				rest += done ? text.decode() : text.decode(value, { stream: true });
+				const lines = rest.split('\n');
+				rest = lines.pop()!;
+				for (const line of lines) if (line) yield camel(JSON.parse(line)) as T;
+				if (done) return;
+			}
+		} catch (e) {
+			if (e instanceof FluxAdminError) throw e;
+			if (signal?.aborted) throw new FluxAdminError('aborted', 'aborted', { cause: signal.reason });
+			throw new FluxAdminError('network', e instanceof Error ? e.message : String(e), { cause: e });
+		} finally {
+			clearTimeout(timer);
+			signal?.removeEventListener('abort', stop);
+			abort.abort(); // when it was not read to its end
 		}
 	}
 

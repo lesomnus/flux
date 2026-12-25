@@ -5,6 +5,7 @@ import type {
 	AdminEvent,
 	AdminParticipant,
 	AdminRoom,
+	AdminRoomDetails,
 	Ban,
 	BanInput,
 	BansQuery,
@@ -12,7 +13,9 @@ import type {
 	CallOptions,
 	Delivery,
 	EventsQuery,
+	ExportLine,
 	Filter,
+	FoundEvent,
 	FilterAction,
 	Grant,
 	GrantInput,
@@ -26,10 +29,12 @@ import type {
 	ParticipantDetails,
 	ParticipantsQuery,
 	PlacedEvent,
+	Purged,
 	ReportedEvent,
 	ReportsQuery,
 	RoomPatch,
 	RoomsQuery,
+	SearchQuery,
 	Stats,
 	SubjectQuery,
 	TenantTotals,
@@ -60,6 +65,8 @@ export interface AdminOptions {
 }
 
 const DELETE_TIMEOUT_MS = 65_000;
+/** One turn of an erasure takes 20 seconds, of a purge 40. */
+const LONG_MS = 90_000;
 
 function list<T>(
 	http: Http,
@@ -75,7 +82,14 @@ function list<T>(
 }
 
 /** What has been redacted comes as null. */
-const eventOf = (e: AdminEvent): AdminEvent => ({ ...e, body: e.body ?? '', content: e.content ?? null, held: e.held ?? false, reactions: e.reactions ?? {} });
+const eventOf = (e: AdminEvent): AdminEvent => ({
+	...e,
+	body: e.body ?? null,
+	content: e.content ?? null,
+	held: e.held ?? false,
+	files: e.files ?? [],
+	 reactions: e.reactions ?? {},
+});
 const placed = <T extends PlacedEvent>(p: T): T => ({ ...p, event: eventOf(p.event) });
 
 function days({ from, to }: UsageQuery): Query {
@@ -130,6 +144,11 @@ export class FluxAdmin {
 		return this.#http.call({ path: '/stats', signal });
 	}
 }
+
+/** A participant: its id, or the site's own id of a user. */
+export type ParticipantRef = string | { readonly user: string };
+
+const refOf = (who: ParticipantRef): string => segment(typeof who === 'string' ? who : `user:${who.user}`);
 
 /** Something that waits: its id, or the item itself. */
 export type HeldRef = number | { readonly id: number };
@@ -195,14 +214,82 @@ export class TenantAdmin {
 	}
 
 	/** What is known of one of them. */
-	async participant(id: string, { signal }: CallOptions = {}): Promise<ParticipantDetails> {
-		const p = await this.#http.call<ParticipantDetails>({ path: `${this.#path}/participants/${segment(id)}`, signal });
+	async participant(who: ParticipantRef, { signal }: CallOptions = {}): Promise<ParticipantDetails> {
+		const p = await this.#http.call<ParticipantDetails>({ path: `${this.#path}/participants/${refOf(who)}`, signal });
 		return { ...p, events: p.events.map(placed) };
 	}
 
 	/** What they wrote on every board, reactions aside, the latest first. */
-	participantEvents(id: string, query: ListQuery = {}): Pages<PlacedEvent> {
-		return list(this.#http, 'events', `${this.#path}/participants/${segment(id)}/events`, query, placed);
+	participantEvents(who: ParticipantRef, query: ListQuery = {}): Pages<PlacedEvent> {
+		return list(this.#http, 'events', `${this.#path}/participants/${refOf(who)}/events`, query, placed);
+	}
+
+	/**
+	 * Role `admin`. Everything there is about a participant, line by line, for one who
+	 * asks for it. It throws at the end when it is not whole: ask for it again then. The
+	 * files of messages have links that expire, so fetch them soon.
+	 */
+	exportParticipant(who: ParticipantRef, options: CallOptions = {}): AsyncGenerator<ExportLine, void, undefined> {
+		return this.#export(`${this.#path}/participants/${refOf(who)}/export`, options);
+	}
+
+	/** Role `admin`. The rooms, events, participants, bans and grants of the tenant, line by line, as {@link exportParticipant}. */
+	export(options: CallOptions = {}): AsyncGenerator<ExportLine, void, undefined> {
+		return this.#export(`${this.#path}/export`, options);
+	}
+
+	async *#export(path: string, { signal }: CallOptions): AsyncGenerator<ExportLine, void, undefined> {
+		let whole = false;
+		for await (const line of this.#http.lines<ExportLine>({ path, signal })) {
+			whole = line.kind === 'end';
+			yield line.kind === 'event' || line.kind === 'held' ? placed(line) : line;
+		}
+		if (!whole) throw new FluxAdminError('unavailable', 'the export broke off: ask for it again');
+	}
+
+	/**
+	 * Role `admin`. Erases all that a participant wrote and what is known of them, for
+	 * good, and resolves to how many events that were. It asks again until all is done, so
+	 * it goes on for as long as they write: ban them first if they are not to. Bans and
+	 * roles stay, and so does what others wrote about them. After a failure call it again.
+	 */
+	async eraseParticipant(who: ParticipantRef, { signal }: CallOptions = {}): Promise<{ events: number }> {
+		const path = `${this.#path}/participants/${refOf(who)}/erase`;
+		for (let events = 0; ; ) {
+			const w = await this.#http.call<{ done: boolean; events: number }>({ method: 'POST', path, signal, timeout: LONG_MS });
+			events += w.events;
+			if (w.done) return { events };
+		}
+	}
+
+	/**
+	 * Operator only. Removes EVERYTHING that is stored for the tenant, for good, and asks
+	 * again until all is done. `tenant` is its id once more. Close the tenant first, or its
+	 * visitors go on writing.
+	 */
+	async purge(tenant: string, { signal }: CallOptions = {}): Promise<Purged> {
+		if (tenant !== this.id) throw new FluxAdminError('invalid', 'the id is of another tenant');
+		for (let rooms = 0, events = 0; ; ) {
+			const w = await this.#http.call<Purged & { done: boolean }>({
+				method: 'DELETE',
+				path: `${this.#path}/data`,
+				body: { tenant },
+				signal,
+				timeout: LONG_MS,
+			});
+			rooms += w.rooms;
+			events += w.events;
+			if (w.done) return { rooms, events, files: w.files };
+		}
+	}
+
+	/**
+	 * Messages with certain words, the newest first, on the boards that have the feature
+	 * `search`. A page may have none and still have a `next`, which walking takes care of.
+	 * Common words over a large tenant may take too long (`unavailable`): name a board.
+	 */
+	search(query: SearchQuery): Pages<FoundEvent> {
+		return list(this.#http, 'results', `${this.#path}/search`, query, (r: FoundEvent) => ({ ...placed(r), matches: r.matches ?? [] }));
 	}
 
 	/** What waits for staff, the oldest first. */
@@ -357,9 +444,10 @@ export class RoomAdmin {
 		this.#path = `/boards/${segment(board)}/rooms/${segment(name)}`;
 	}
 
-	/** The room; `not_found` when nobody wrote to it or set it up. */
-	get({ signal }: CallOptions = {}): Promise<AdminRoom> {
-		return this.#http.call({ path: this.#path, signal });
+	/** The room with its pins; `not_found` when nobody wrote to it or set it up. */
+	async get({ signal }: CallOptions = {}): Promise<AdminRoomDetails> {
+		const room = await this.#http.call<AdminRoomDetails>({ path: this.#path, signal });
+		return { ...room, pins: (room.pins ?? []).map(eventOf) };
 	}
 
 	/**
@@ -426,6 +514,22 @@ export class RoomAdmin {
 			signal,
 		});
 		return eventOf(redaction);
+	}
+
+	/** Pins a message; the last pinned is the first. `already` when it is, and `too_large` when the room has 10. */
+	pin(message: string | { readonly id: string }, options: CallOptions = {}): Promise<AdminEvent> {
+		return this.#pin('pin', message, options);
+	}
+
+	/** Takes a pin away; `already` when there is none. */
+	unpin(message: string | { readonly id: string }, options: CallOptions = {}): Promise<AdminEvent> {
+		return this.#pin('unpin', message, options);
+	}
+
+	async #pin(what: 'pin' | 'unpin', message: string | { readonly id: string }, { signal }: CallOptions): Promise<AdminEvent> {
+		const id = typeof message === 'string' ? message : message.id;
+		const path = `${this.#path}/events/${segment(id)}/${what}`;
+		return eventOf((await this.#http.call<{ event: AdminEvent }>({ method: 'POST', path, signal })).event);
 	}
 
 	/**

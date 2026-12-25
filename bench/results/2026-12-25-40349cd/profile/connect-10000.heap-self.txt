@@ -1,0 +1,48 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: inuse_space
+Time: 2026-12-25 03:56:00 UTC
+Showing nodes accounting for 103.51MB, 95.79% of 108.06MB total
+Dropped 29 nodes (cum <= 0.54MB)
+Showing top 40 nodes out of 93
+      flat  flat%   sum%        cum   cum%
+   27.17MB 25.14% 25.14%    53.67MB 49.67%  github.com/lesomnus/flux/msg/api.(*Server).serveWS
+   17.57MB 16.26% 41.40%    17.57MB 16.26%  bufio.NewReaderSize (inline)
+   16.56MB 15.33% 56.73%    16.56MB 15.33%  bufio.NewWriterSize (inline)
+       6MB  5.55% 62.28%     6.50MB  6.02%  context.(*cancelCtx).propagateCancel
+    4.51MB  4.17% 66.45%     4.51MB  4.17%  runtime.mallocgc
+       3MB  2.78% 69.23%        6MB  5.55%  github.com/coder/websocket.newConn
+    2.50MB  2.31% 71.54%     2.50MB  2.31%  context.(*cancelCtx).Done
+    2.04MB  1.89% 73.43%     2.04MB  1.89%  github.com/jackc/pgx/v5/internal/stmtcache.NewLRUCache (inline)
+       2MB  1.85% 75.28%        2MB  1.85%  github.com/coder/websocket.newMsgReader (inline)
+       2MB  1.85% 77.13%        6MB  5.55%  context.withCancel (inline)
+    1.50MB  1.39% 78.52%     1.50MB  1.39%  net/textproto.MIMEHeader.Set (inline)
+    1.50MB  1.39% 79.91%     1.50MB  1.39%  net/http.Header.Clone (inline)
+    1.50MB  1.39% 81.30%     1.50MB  1.39%  net/textproto.readMIMEHeader
+    1.50MB  1.39% 82.69%     6.50MB  6.02%  net/http.(*conn).readRequest
+    1.50MB  1.39% 84.07%        4MB  3.70%  context.AfterFunc
+    1.50MB  1.39% 85.46%        2MB  1.85%  github.com/lesomnus/flux/msg/api.(*conn).keepAlive
+    1.16MB  1.07% 86.53%     1.16MB  1.07%  runtime/pprof.StartCPUProfile
+       1MB  0.93% 87.46%        1MB  0.93%  io.ReadAll
+       1MB  0.93% 88.38%        4MB  3.70%  github.com/lesomnus/flux/msg/api.(*conn).sub
+       1MB  0.93% 89.31%        1MB  0.93%  net/url.parse
+       1MB  0.93% 90.24%     1.50MB  1.39%  github.com/jackc/pgx/v5/pgconn/ctxwatch.(*ContextWatcher).Watch
+       1MB  0.93% 91.16%        1MB  0.93%  time.newTimer
+       1MB  0.93% 92.09%        1MB  0.93%  encoding/base64.(*Encoding).EncodeToString
+    0.50MB  0.46% 92.55%     3.04MB  2.81%  github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func3
+    0.50MB  0.46% 93.01%     2.54MB  2.35%  github.com/jackc/pgx/v5.connect
+    0.50MB  0.46% 93.48%     1.50MB  1.39%  github.com/lesomnus/flux/msg/api.(*conn).writeAll
+    0.50MB  0.46% 93.94%     4.50MB  4.16%  github.com/lesomnus/flux/msg/api.(*conn).onRoom
+    0.50MB  0.46% 94.40%    98.51MB 91.16%  net/http.(*conn).serve
+    0.50MB  0.46% 94.86%        1MB  0.93%  github.com/lesomnus/flux/msg/api.(*hub).join
+    0.50MB  0.46% 95.33%     1.04MB  0.96%  github.com/lesomnus/flux/msg/store.(*Store).Standing
+    0.50MB  0.46% 95.79%     6.50MB  6.02%  context.WithCancel
+         0     0% 95.79%    17.57MB 16.26%  bufio.NewReader (inline)
+         0     0% 95.79%        5MB  4.63%  github.com/coder/websocket.(*Conn).Read
+         0     0% 95.79%        4MB  3.70%  github.com/coder/websocket.(*Conn).Reader (inline)
+         0     0% 95.79%        1MB  0.93%  github.com/coder/websocket.(*Conn).Write
+         0     0% 95.79%     3.50MB  3.24%  github.com/coder/websocket.(*Conn).prepareRead
+         0     0% 95.79%     3.50MB  3.24%  github.com/coder/websocket.(*Conn).readFrameHeader
+         0     0% 95.79%     3.50MB  3.24%  github.com/coder/websocket.(*Conn).readLoop
+         0     0% 95.79%        4MB  3.70%  github.com/coder/websocket.(*Conn).reader
+         0     0% 95.79%     3.50MB  3.24%  github.com/coder/websocket.(*Conn).setupReadTimeout

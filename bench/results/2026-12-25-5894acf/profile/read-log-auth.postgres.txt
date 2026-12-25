@@ -1,0 +1,24 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |         wal_bytes          | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+----------------------------+-----+--------------------------------------------------------------------------------------------
+ 36114 |    12824 |   0.355 |    8.7 | 50.0 |  57 | 0.000000000000000000000000 |   0 | SELECT id::text, seq, type, ts, sender_id, sender_kind, sender_name, CASE WHEN edited_seq 
+ 36114 |     3225 |   0.089 |    6.0 |  1.0 |   4 | 0.000000000000000000000000 |   0 | SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), cl
+(2 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 6
+wal_fpi          | 0
+wal_bytes        | 338
+wal_buffers_full | 0
+wal_write        | 2
+wal_sync         | 2
+wal_write_time   | 0.08
+wal_sync_time    | 2.119
+stats_reset      | 2026-12-25 03:38:03.726078+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+    287 ||SELECT id::text, seq, type, ts, sender_id, sender_kind, send
+    106 ||SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), 
+     53 Client|ClientRead|SELECT id::text, seq, type, ts, sender_id, sender_kind, send
+      3 Client|ClientRead|SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), 

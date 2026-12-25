@@ -13,9 +13,11 @@ export {
 	type UseUnreadOptions,
 } from './board.ts';
 export { FluxProvider, type FluxProviderProps, useFlux } from './context.ts';
+export { type FileUrlState, type UploadState, useFileUrl, useUpload } from './files.ts';
 export { type MessagesState, useMessages, type UseMessagesOptions } from './messages.ts';
 export { type ReportState, useReport } from './report.ts';
 export { useRoom, type RoomState, type UseRoomOptions } from './room.ts';
+export { type SearchState, useSearch, type UseSearchOptions } from './search.ts';
 export { useSession, type SessionState } from './session.ts';
 export { usePresence, useTimeline, type TimelineView, useTyping, type TypingState, type UseTimelineOptions } from './live.ts';
 export { useSend, type Writer } from './send.ts';

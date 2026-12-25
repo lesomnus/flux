@@ -1,0 +1,67 @@
+{
+  "scenario": "connect",
+  "label": "connect-10000",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "64",
+    "connections": "10000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "payload": "120",
+    "prefill": "200",
+    "rate": "0",
+    "rooms": "1000",
+    "send-url": "",
+    "senders": "5",
+    "subs": "3",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18491",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T03:20:39.785888415Z",
+  "seconds": 3.91,
+  "rate": 0,
+  "ops": 10000,
+  "ops_per_second": 2554.65,
+  "errors": {},
+  "latency_ms": {
+    "count": 10000,
+    "mean": 24.876,
+    "p50": 23.199,
+    "p90": 36.175,
+    "p99": 57.671,
+    "max": 79.764
+  },
+  "connect": {
+    "opened": 10000,
+    "opened_per_second": 2554.65,
+    "held": 10000,
+    "server_rss_before": 32514048,
+    "server_rss_after": 575258624,
+    "server_bytes_per_socket": 54274,
+    "cpu_while_held": {
+      "client": 0,
+      "postgres": 0.01,
+      "other": 1.32,
+      "idle": 6.64
+    }
+  },
+  "cpu_cores": {
+    "client": 1.67,
+    "server": 2.41,
+    "server_kernel": 0.75,
+    "postgres": 1.5,
+    "other": 1.87,
+    "idle": 0.49
+  },
+  "server_rss": 582283264,
+  "notes": [
+    "the machine had 0.5 of 8 cores idle: the load generator (1.7) and the server compete for it, so this is a floor of what the server can do",
+    "other processes used 1.9 cores meanwhile"
+  ]
+}

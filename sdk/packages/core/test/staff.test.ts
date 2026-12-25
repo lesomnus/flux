@@ -1,6 +1,6 @@
 // What staff and rate limits do to a client, against the fake. The admin package
 // has a shorter round of it against the real server.
-import { createFlux, type Flux, type FluxOptions, type Room } from '@lesomnus/flux';
+import { createFlux, type Flux, type FluxOptions, isErased, type Room } from '@lesomnus/flux';
 import { FakeServer, freshRoom, until } from '@lesomnus/flux-testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -174,6 +174,37 @@ describe('somebody muted or banned', () => {
 		await until(() => room.state.getSnapshot().canWrite);
 	});
 
+	it('hears of it, and of the end of it, without writing', async () => {
+		const flux = client();
+		const room = flux.room(freshRoom());
+		await room.info();
+		await room.subscribe().ready;
+		const id = await idOf(flux);
+		server.restrict(id, { code: 'muted' });
+		await until(() => room.state.getSnapshot().restriction);
+		expect(room.state.getSnapshot()).toMatchObject({ canWrite: false, restriction: { code: 'muted', until: null }, info: { refused: { code: 'muted' } } });
+		server.restrict(id, null);
+		await until(() => room.state.getSnapshot().canWrite);
+		expect(room.state.getSnapshot().restriction).toBeNull();
+		expect(posts()).toBe(0);
+
+		server.setRoom('chat', room.name, { write: 'writers' });
+		await until(() => !room.state.getSnapshot().canWrite);
+		server.setRoles(id, ['writer']);
+		await until(() => room.state.getSnapshot().canPin);
+		expect(room.state.getSnapshot().canWrite).toBe(true);
+	});
+
+	it('is told of a mute that was there before, by the first read', async () => {
+		const flux = client();
+		const room = flux.room(freshRoom());
+		const till = soon(1_200);
+		server.restrict(await idOf(flux), { code: 'muted', until: till });
+		await room.info();
+		expect(room.state.getSnapshot().restriction).toEqual({ code: 'muted', until: till });
+		await until(() => room.state.getSnapshot().canWrite); // nobody tells that it ended
+	});
+
 	it('reads on, live, as nobody when banned from the board', async () => {
 		const name = freshRoom();
 		const flux = client();
@@ -210,6 +241,21 @@ describe('somebody muted or banned', () => {
 		await until(() => b.timeline.getSnapshot().status === 'live');
 		await b.send('here still');
 		expect(flux.session.getSnapshot()).toMatchObject({ restriction: null, canWrite: true });
+		expect(server.requests.filter((r) => r.includes('/v1/session'))).toHaveLength(1);
+
+		server.restrict(await idOf(flux), null);
+		await until(() => a.timeline.getSnapshot().status === 'live');
+		await a.send('back');
+	});
+
+	it('comes back to the room by itself when the ban is over', async () => {
+		const flux = client();
+		const room = flux.room(freshRoom());
+		await room.subscribe().ready;
+		server.restrict(await idOf(flux), { code: 'banned', room: room.name, until: soon(1_200) });
+		await until(() => room.timeline.getSnapshot().status === 'error');
+		await until(() => room.timeline.getSnapshot().status === 'live');
+		expect(room.state.getSnapshot().restriction).toBeNull();
 	});
 
 	it('is not made somebody else where every session is a new participant', async () => {
@@ -262,4 +308,41 @@ it('takes a redaction by staff like any other', async () => {
 	server.redactByStaff('chat', room.name, m.id);
 	await until(() => room.timeline.getSnapshot().messages[0]!.redacted);
 	expect((await room.log({ after: 1 }))[0]!.sender).toEqual({ id: 'staff', kind: 'staff', name: 'staff' });
+});
+
+it('takes the name off what somebody wrote whose data was erased', async () => {
+	const name = freshRoom();
+	const flux = client({ name: 'Ada' });
+	const mine = await flux.room(name).send('about me');
+	const room = client().room(name);
+	await room.send('hers was first');
+	await room.subscribe().ready;
+	const list = room.list();
+	list.subscribe(() => {});
+	await list.load();
+	expect(room.timeline.getSnapshot().messages[0]!.sender!.name).toBe('Ada');
+	server.erase(await idOf(flux));
+	const seen = () => [room.timeline.getSnapshot().messages[0]!, list.getSnapshot().messages[1]!];
+	await until(() => seen().every((m) => m.redacted));
+	for (const m of seen()) {
+		expect(m).toMatchObject({ id: mine.id, body: '', sender: { id: 'erased', name: 'erased', kind: 'anon' } });
+		expect(isErased(m.sender)).toBe(true);
+	}
+	expect((await room.log({ limit: 1 }))[0]).toMatchObject({ body: null, content: null, redacted: true, sender: { id: 'erased' } });
+});
+
+it('begins a list anew when a page is of another life of the room', async () => {
+	const name = freshRoom();
+	const room = client({ board: 'open', publicRead: true }).room(name);
+	const other = client({ board: 'open' }).room(name);
+	for (let i = 0; i < 4; i++) await other.send(`old ${i}`);
+	const list = room.list({ order: 'old', limit: 2 });
+	list.subscribe(() => {});
+	await list.load();
+	server.deleteRoom('open', name);
+	for (let i = 0; i < 5; i++) await other.send(`new ${i}`);
+	await list.loadMore();
+	await until(() => list.getSnapshot().status === 'ready');
+	expect(list.getSnapshot().messages.map((m) => m.body)).toEqual(['new 0', 'new 1']);
+	expect((await room.messages()).generation).toMatch(/^g/);
 });

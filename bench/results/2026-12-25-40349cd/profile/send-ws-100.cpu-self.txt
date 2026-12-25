@@ -1,0 +1,49 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:53:17 UTC
+Duration: 9s, Total samples = 13.08s (145.32%)
+Showing nodes accounting for 6.22s, 47.55% of 13.08s total
+Dropped 510 nodes (cum <= 0.07s)
+Showing top 40 nodes out of 277
+      flat  flat%   sum%        cum   cum%
+     3.13s 23.93% 23.93%      3.13s 23.93%  internal/runtime/syscall/linux.Syscall6
+     0.40s  3.06% 26.99%      0.40s  3.06%  runtime.futex
+     0.18s  1.38% 28.36%      1.12s  8.56%  runtime.mallocgc
+     0.18s  1.38% 29.74%      0.18s  1.38%  runtime.nextFreeFast (inline)
+     0.13s  0.99% 30.73%      0.19s  1.45%  runtime.tryDeferToSpanScan
+     0.10s  0.76% 31.50%      0.10s  0.76%  encoding/json/internal/jsonwire.AppendQuote
+     0.10s  0.76% 32.26%      0.10s  0.76%  runtime.memmove
+     0.10s  0.76% 33.03%      0.28s  2.14%  runtime.selectgo
+     0.10s  0.76% 33.79%      0.10s  0.76%  sync/atomic.(*Int32).Add
+     0.09s  0.69% 34.48%      0.18s  1.38%  runtime.lock2
+     0.08s  0.61% 35.09%      0.09s  0.69%  reflect.Value.Field
+     0.08s  0.61% 35.70%      0.17s  1.30%  regexp.(*Regexp).doOnePass
+     0.08s  0.61% 36.31%      0.14s  1.07%  runtime.mapaccess2_faststr
+     0.07s  0.54% 36.85%      0.81s  6.19%  encoding/json/v2.makeStructArshaler.func2
+     0.07s  0.54% 37.39%      0.40s  3.06%  github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read
+     0.07s  0.54% 37.92%      0.07s  0.54%  runtime.memequal
+     0.06s  0.46% 38.38%      0.09s  0.69%  encoding/json/jsontext.(*decoderState).ReadValue
+     0.06s  0.46% 38.84%      1.31s 10.02%  github.com/jackc/pgx/v5.(*pipelineBatchResults).Close
+     0.06s  0.46% 39.30%      0.18s  1.38%  github.com/jackc/pgx/v5/pgtype.(*Map).planScan
+     0.06s  0.46% 39.76%      0.07s  0.54%  internal/sync.(*Mutex).Lock (inline)
+     0.06s  0.46% 40.21%      0.07s  0.54%  runtime.mallocgcTinySC2
+     0.06s  0.46% 40.67%      0.32s  2.45%  runtime.mapaccess2
+     0.06s  0.46% 41.13%      0.15s  1.15%  runtime.scanObject
+     0.06s  0.46% 41.59%      0.09s  0.69%  runtime.sellock
+     0.06s  0.46% 42.05%      0.10s  0.76%  runtime.unlock2
+     0.05s  0.38% 42.43%      0.10s  0.76%  encoding/json/jsontext.(*encoderState).WriteValue
+     0.05s  0.38% 42.81%      0.60s  4.59%  encoding/json/v2.makePointerArshaler.func2
+     0.05s  0.38% 43.20%      0.98s  7.49%  github.com/coder/websocket.(*Conn).reader
+     0.05s  0.38% 43.58%      0.52s  3.98%  github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive
+     0.05s  0.38% 43.96%      0.33s  2.52%  github.com/jackc/pgx/v5/pgtype.(*Map).Encode
+     0.05s  0.38% 44.34%      0.78s  5.96%  internal/poll.(*FD).Read
+     0.05s  0.38% 44.72%      0.07s  0.54%  internal/sync.(*Mutex).Unlock (inline)
+     0.05s  0.38% 45.11%      1.20s  9.17%  runtime.findRunnable
+     0.05s  0.38% 45.49%      0.27s  2.06%  runtime.mallocgcSmallNoscan
+     0.05s  0.38% 45.87%      0.09s  0.69%  runtime.mallocgcSmallScanNoHeaderSC5
+     0.05s  0.38% 46.25%      0.08s  0.61%  sync.(*Pool).Get
+     0.05s  0.38% 46.64%      0.08s  0.61%  time.Time.appendFormat
+     0.04s  0.31% 46.94%      0.13s  0.99%  context.(*cancelCtx).Done
+     0.04s  0.31% 47.25%      2.26s 17.28%  github.com/jackc/pgx/v5.(*Conn).sendBatch
+     0.04s  0.31% 47.55%      0.30s  2.29%  github.com/jackc/pgx/v5.(*baseRows).Scan

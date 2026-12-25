@@ -8,7 +8,7 @@ let server: FakeServer;
 const open: Flux[] = [];
 beforeEach(async () => {
 	server = await new FakeServer({
-		boards: [{ id: 'chat', preset: 'chat' }, { id: 'quiet', typing: false }, { id: 'fickle', anonymity: 'session' }],
+		boards: [{ id: 'chat', preset: 'chat' }, { id: 'quiet', typing: false }, { id: 'fickle', anonymity: 'session' }, { id: 'found', search: true }],
 	}).start();
 });
 afterEach(async () => {
@@ -311,4 +311,37 @@ it('does not fail a message stored under the session before', async () => {
 	await flux.renew();
 	expect(await sending).toMatchObject({ body: 'x', seq: 1 });
 	expect(await room.log()).toHaveLength(1);
+});
+
+describe('a search', () => {
+	it('goes past pages with nothing on them, but not for ever', async () => {
+		const flux = client({ board: 'found' });
+		const room = flux.room(freshRoom());
+		await room.send('needle');
+		for (let i = 0; i < 12; i++) await room.send('hay');
+		server.searchScan = 2;
+		const list = flux.searchList({ delay: 0 });
+		const asked = () => server.requests.filter((r) => r.includes('/search')).length;
+		list.search('needle');
+		await until(() => list.getSnapshot().status === 'ready');
+		expect(list.getSnapshot()).toMatchObject({ results: [], hasMore: true });
+		expect(asked()).toBe(5);
+		await list.loadMore();
+		expect(list.getSnapshot()).toMatchObject({ results: [{ event: { body: 'needle' } }], hasMore: false });
+		expect(asked()).toBe(7);
+	});
+
+	it('is asked once when it took too long, and again when it is asked for', async () => {
+		const flux = client({ board: 'found' });
+		await flux.open();
+		const list = flux.searchList({ delay: 0 });
+		server.failRequests(1);
+		server.searchComplete = false;
+		list.search('a');
+		await until(() => list.getSnapshot().status === 'error');
+		expect(list.getSnapshot().error).toMatchObject({ code: 'unavailable' });
+		list.search('a');
+		await until(() => list.getSnapshot().status === 'ready');
+		expect(list.getSnapshot()).toMatchObject({ complete: false, error: null });
+	});
 });

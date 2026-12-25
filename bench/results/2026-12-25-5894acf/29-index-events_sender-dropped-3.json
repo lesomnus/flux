@@ -1,0 +1,52 @@
+{
+  "scenario": "send-ws",
+  "label": "index-events_sender-dropped",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "128",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "payload": "120",
+    "prefill": "200",
+    "rate": "0",
+    "rooms": "100",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18491",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T03:23:07.560321746Z",
+  "seconds": 10.03,
+  "rate": 0,
+  "ops": 46293,
+  "ops_per_second": 4615.27,
+  "errors": {},
+  "latency_ms": {
+    "count": 46293,
+    "mean": 27.657,
+    "p50": 25.952,
+    "p90": 35.127,
+    "p99": 51.38,
+    "max": 65.142
+  },
+  "cpu_cores": {
+    "client": 0.53,
+    "server": 1.48,
+    "server_kernel": 0.47,
+    "postgres": 2.94,
+    "other": 2.17,
+    "idle": 0.83
+  },
+  "server_rss": 38236160,
+  "notes": [
+    "other processes used 2.2 cores meanwhile"
+  ]
+}

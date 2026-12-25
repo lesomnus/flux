@@ -1,12 +1,14 @@
 # flux SDK
 
-Comments and chat for a site that draws its own screens. The SDK gives data and
-functions; there are no components and no CSS.
+Comments and chat for a site. Either [paste a tag](#tags-to-paste) and have it all drawn,
+or take the data and functions and draw your own screens: the client and the hooks have
+no components and no CSS.
 
 | package | what |
 | --- | --- |
 | `@lesomnus/flux` | the client; no dependencies. Browsers and Node 22 or later |
 | `@lesomnus/flux-react` | hooks over it, for React 18 or later |
+| [`@lesomnus/flux-elements`](#tags-to-paste) | `<flux-comments>`, `<flux-chat>` and `<flux-count>`, for any page. No framework |
 | [`@lesomnus/flux-server`](#the-sites-backend) | signs who a user is; for the site's backend, on Node 22 or later |
 | [`@lesomnus/flux-admin`](#administration) | rooms, roles, bans, usage; for a backend or a console. No dependencies |
 
@@ -17,6 +19,73 @@ It speaks [the flux protocol](../docs/protocol.md).
 The packages are not on npm yet. From this directory, `npm ci && npm run build`,
 then `npm pack -w` with the name of each package you need makes tarballs to
 install. They are ESM only.
+
+## Tags to paste
+
+```html
+<script src="/flux-elements.iife.js" data-url="https://flux.example.com" data-board="blog" defer></script>
+
+<flux-comments room="post-42"></flux-comments>
+<flux-chat room="lobby" label="Lobby"></flux-chat>
+<small><flux-count room="post-42"></flux-count></small>
+```
+
+| comments | chat |
+| --- | --- |
+| ![comments](packages/elements/docs/comments-en-light.png) | ![chat in the dark, in Korean](packages/elements/docs/chat-ko-dark.png) |
+
+The script is `dist/flux-elements.iife.js` of `@lesomnus/flux-elements`, one file with the
+client in it, 38 kB with gzip. `dist/flux-elements.js` is the same as a module;
+`import '@lesomnus/flux-elements'` in a bundler shares the client with the rest of the
+page's code. [`examples/embed`](examples/embed/index.html) is a page with all three.
+
+| attribute | |
+| --- | --- |
+| `url`, `board` | may be on each tag instead of on the script |
+| `room` | what the page is called, such as a post's id |
+| `user-token` | the site's signed token of the visitor. It ends, so rather set a function, below |
+| `name` | a name to suggest for an anonymous visitor |
+| `lang` | `en` or `ko`; else that of the page around it, and English for all others |
+| `theme` | `light` or `dark`; else what the visitor's system says |
+| `label` | the title |
+| `reactions` | what to offer, `👍 ❤️ 😂 🎉` without it |
+| `sort` | on comments: `new`, `old` or `top` to begin with |
+| `plain` | on a count: the number alone |
+
+```js
+FluxElements.configure({ // or import { configure }
+	userToken: async () => (await fetch('/api/flux-token')).text(), // see "Who the visitor is"
+	strings: { noComments: 'Be the first.' }, // the names are in src/strings.ts
+});
+document.querySelector('flux-chat').renew(); // the visitor signed in or out
+addEventListener('flux-message', (e) => count(e.detail.event, e.detail.mine));
+addEventListener('flux-error', (e) => report(e.detail.error.code));
+```
+
+`userToken` and `strings` are properties of each element, too, and `flux` on it is its
+client. `flux-count`, with `{ count }`, says when the number changes. A
+`<a slot="sign-in" href="/login">` inside a tag takes the place of "Sign in to write here."
+
+**Looks.** Custom properties go through: `--flux-accent`, `--flux-on-accent`, `--flux-bg`,
+`--flux-fg`, `--flux-muted`, `--flux-surface`, `--flux-border`, `--flux-danger`, `--flux-mark`,
+`--flux-radius`, `--flux-gap`, `--flux-padding`, `--flux-font` and, for the chat, `--flux-height`. For the
+rest there are parts: `flux-chat::part(message)`, `mine`, `mentioned`, `author`, `avatar`, `badge`, `body`,
+`files`, `file`, `image`, `reaction`, `button`, `submit`, `composer`, `input`, `uploads`, `people`, `notice`,
+`error`, `header`, `title`, `list`; of comments `comments`, `sort`, `replies`; of the chat `chat`, `log`, `pins`,
+`divider`, `jump`, `typing`, `found`; and `count`.
+
+What they do not do:
+
+- **Comments are not live.** What others write shows on a reload or `refresh()`.
+- The chat draws every message it has loaded. After some thousands it gets slow.
+- A message that was found is looked for in the last 1000 or so events before it. When it is
+  further back the chat only says so.
+- A chat outside the view does not count as read. One in view does, whoever looks.
+- The number of people is an estimate, as is what a count says for 2 seconds.
+- They need a browser with `light-dark()`: Chrome 123, Firefox 120, Safari 17.5. The texts
+  are there in English and Korean; for another language pass `strings`.
+- A Content-Security-Policy has to let the script in, and flux in `connect-src` (with
+  `wss:`) and `img-src` (with `blob:`, for files being sent). Styles and Trusted Types need nothing.
 
 ## Start
 
@@ -121,6 +190,65 @@ await room.pin(message); // for writers and moderators; useRoom(name).pins
 - Pins follow what the page hears; the reactions on them are as when they were read.
   Retention may remove a pinned message, and nobody tells.
 
+## Files
+
+Where the board takes files, a message may carry some:
+
+```tsx
+const { limits, uploads, add, remove, retry, take } = useUpload(name);
+<input type="file" multiple accept={limits?.types.join(',')} onChange={(e) => add(e.target.files!)} />
+{uploads.map((u) => <progress key={u.key} value={u.progress} />)}
+<button onClick={() => send({ body, files: take() })}>Send</button>
+```
+
+Without React, `room.upload(file, { onProgress, signal })` gives a handle with `done`,
+`cancel()` and `retry()`, and `room.send({ files })` takes handles as well as a `File`.
+`limits`, the session's `board.files`, is null when the visitor may not attach: show no
+button then. What the board does not take fails before anything is sent, with a `reason`:
+`file_type`, `file_size`, `file_count` or `file_empty`.
+
+`url` of a file goes into a `src` as it is. On a board without public reads it expires within
+the hour; `useFileUrl(name, file)` gives a `url` and the `onError` that gets another, and
+`room.fileUrl(id)` is the same without React.
+
+- The message shows at once, with object URLs for its files, and goes out when all of them
+  are uploaded. **What is sent meanwhile comes before it.**
+- An upload that breaks off begins again from the start. Progress needs `XMLHttpRequest`;
+  without it, as in Node, it goes from 0 to 1.
+- What was uploaded and not sent within a day is removed by the server.
+- Files go up as they are: a photo has its place and time in it, unless the site takes
+  them out first.
+- Show as pictures only PNG, JPEG, GIF, WebP and AVIF. The type is what the sender said.
+
+What a board can set up is in [files.md](../docs/files.md).
+
+## Search
+
+Where the board has the feature `search` (`useSession().board?.features.search`):
+
+```tsx
+const { results, status, hasMore, loadMore } = useSearch(text, { room }); // as it is typed
+results.map(({ room, event, matches }) =>
+	highlight(event.body, matches).map((s) => (s.match ? <mark>{s.text}</mark> : s.text)));
+```
+
+Without `room` it is all of the board. `room.search(q)` and `flux.search(q, { room })` read
+one page, `{ results, complete, next }`, and `flux.searchList()` is the store behind the hook.
+
+- **It finds pieces of words**, so `의자` finds `회의실의자를` and `art` finds `party`. All words
+  have to be there, in any order; those in `"double quotes"` follow each other.
+- **The newest come first; nothing is ranked.** Typing errors, other forms of a word and
+  synonyms are not found, nor names of people, `content`, and what is redacted, held or
+  hidden. Names of files are; `matches` is empty then.
+- A page may have few results, or none, and still not be the last. The list reads up to 5
+  empty ones for one call, and then has `hasMore` without results: offer a button.
+- `complete` is false while messages from before the board turned search on are being added.
+- A search that takes too long is `unavailable`, and is not tried again: ask for a longer
+  word, or in one room. Each visitor may ask some 60 times a minute.
+- Results are as they were found. An edit or a redaction after that shows with the next search.
+
+More is in [search.md](../docs/search.md).
+
 ## Moderation
 
 What staff can set up is in [moderation.md](../docs/moderation.md). A page has to do with
@@ -181,8 +309,8 @@ createFlux({ url, board, userToken });
 `canReact` and `closed` with roles, bans and mutes counted. While the room is live
 it follows what staff change; it is read again when a write is refused, too.
 
-A mute shows with the first write it refuses: `restriction` is then
-`{ code: 'muted', until }`, and goes when the time is over.
+A mute or a ban is in `restriction`, `{ code: 'muted' | 'banned', until }`. It comes with the
+first read, with the socket when staff change it, and goes when its time is over.
 
 ```tsx
 const { canWrite, closed, restriction } = useRoom(post);
@@ -191,7 +319,11 @@ if (restriction) return <p>You are {restriction.code}{restriction.until && ` unt
 
 Whoever is banned from the board goes on reading, live too, in a session that is
 nobody's: `useSession()` has the `restriction` and no participant. One who is banned
-from a single room has an error in its timeline, and the other rooms go on.
+from a single room has an error in its timeline until the ban is over or taken back, and
+the other rooms go on.
+
+The data of somebody who left may be erased. What they wrote is redacted then, and its
+`sender` is nobody: `isErased(message.sender)` tells, and the word to show is yours.
 
 ## The site's backend
 
@@ -266,6 +398,23 @@ await admin.board('blog').room('post-42').set({ moderation: 'hold_all' });
 ```
 
 Up to 100 items go into one `approve` or `reject`, and each has a result of its own.
+
+`acme.search({ q: '의자', board, room, participant })` finds messages on the boards that have
+search, and `room.pin(event)` and `room.unpin(event)` are there for staff who are nobody's
+participant; `(await room.get()).pins` has what is pinned. `body` of an event is null when it
+was redacted.
+
+### Personal data
+
+```ts
+for await (const line of acme.exportParticipant({ user: '42' })) file.write(`${JSON.stringify(line)}\n`);
+await acme.eraseParticipant({ user: '42' }); // resolves when all is erased
+```
+
+Both take a participant's id or, as here, the site's own id of the user, and the role
+`admin`. An export that breaks off throws at the end: what was read is not whole then, so
+ask for it again. `acme.export()` is the whole tenant. The operator's
+`admin.tenant('acme').purge('acme')` removes **everything** of a tenant for good.
 
 ### A webhook receiver
 
@@ -345,10 +494,10 @@ do not reject: they resolve to undefined and leave the reason in `error`.
     page that was there before the room was learns which life of the room it is in
     within a second or so of the first event; deleted and written again before that,
     old and new may be mixed until a reload.
-- `canWrite` and `canReact` are what was true when the room was last read. Nobody
-  tells a page of a role that was granted or of a mute that was lifted: it hears of
-  them with its next write, on reconnecting, or on `refresh()`. After staff change a
-  room it goes by the policy alone for up to a second.
+- `canWrite` and `canReact` are what was true when the room was last read. While the
+  socket is open the page is told of roles, mutes and bans, and reads again within half a
+  second; without one it hears of them with its next write or on `refresh()`. After
+  staff change a room it goes by the policy alone for up to a second.
 - A ban without an end is asked about again when the session is renewed, about once
   an hour, or on `flux.renew()`.
 - Only messages are optimistic. A reaction, an edit and a redaction show when the
@@ -389,6 +538,10 @@ set `FLUX_TEST_URL`; it needs the boards and the key of
 [`test-server/directory.yaml`](test-server/directory.yaml). `test/fake.test.ts`
 uses the fake in either case, since it needs a server that misbehaves when told.
 
+The elements are tried in a real browser with `npm run browser -w @lesomnus/flux-elements`,
+which also takes the pictures above. It needs Playwright, which is not among the
+dependencies: `PLAYWRIGHT` is the path of its `index.mjs`.
+
 To see the examples, `npm run build`, start `npm run fake`, and then
-`npm run dev -w flux-example-comments` or `npm run dev -w flux-example-chat`.
+`npm run dev -w flux-example-comments`, `-w flux-example-chat` or `-w flux-example-embed`.
 Their `.env.example` says what can be set.

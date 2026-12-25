@@ -1,0 +1,32 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |       wal_bytes        | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+------------------------+-----+--------------------------------------------------------------------------------------------
+  1977 |      858 |   0.434 |    4.5 |  1.0 |  25 |  1087.8088012139605463 |  40 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, updated_at =
+  1015 |      236 |   0.233 |    2.5 |  1.0 |  13 |   712.2413793103448276 |  68 | INSERT INTO rooms (tenant, board, key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+  1211 |      108 |   0.089 |    0.8 |  0.9 |   3 | 0.38150289017341040462 |   0 | SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), cl
+(3 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 23804
+wal_fpi          | 171
+wal_bytes        | 3357787
+wal_buffers_full | 0
+wal_write        | 3048
+wal_sync         | 3048
+wal_write_time   | 136.086
+wal_sync_time    | 2105.945
+stats_reset      | 2026-12-25 03:33:44.759927+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+     29 IO|WalSync|INSERT INTO rooms (tenant, board, key) VALUES ($1, $2, $3) O
+     28 || WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     21 ||INSERT INTO rooms (tenant, board, key) VALUES ($1, $2, $3) O
+     15 IO|WalSync| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      5 LWLock|WALWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      3 ||SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), 
+      3 Client|ClientRead|INSERT INTO rooms (tenant, board, key) VALUES ($1, $2, $3) O
+      2 IO|WalWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      2 Client|ClientRead| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 || SELECT r.id, r.tenant, r.board, r.key, r.head_seq, r.floor_
+      1 LWLock|WALWrite|INSERT INTO rooms (tenant, board, key) VALUES ($1, $2, $3) O

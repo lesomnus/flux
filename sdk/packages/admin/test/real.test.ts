@@ -46,6 +46,12 @@ const idOf = async (f: Flux) => (await f.open()).participant!.id;
 const shown = (r: Room) => r.timeline.getSnapshot().messages.map((m) => m.body);
 const inAnHour = () => new Date(Math.ceil(Date.now() / 1000) * 1000 + 3_600_000);
 
+async function all<T>(lines: AsyncIterable<T>): Promise<T[]> {
+	const out: T[] = [];
+	for await (const line of lines) out.push(line);
+	return out;
+}
+
 describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 	it('knows who calls, and what they may not', async () => {
 		expect(await ann.me()).toEqual({ id: 'ann', operator: false, tenant: target.staff!.tenant, role: 'admin' });
@@ -125,7 +131,7 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		expect(redaction).toMatchObject({ type: 'm.redaction', target: m.id, sender: { id: 'staff', kind: 'staff', name: 'staff' } });
 		await until(() => room.timeline.getSnapshot().messages[0]!.redacted);
 		await expect(staff.redact(m.id)).rejects.toMatchObject({ code: 'already' });
-		expect(await staff.messages().take(1)).toMatchObject([{ id: m.id, redacted: true, body: '', content: null }]);
+		expect(await staff.messages().take(1)).toMatchObject([{ id: m.id, redacted: true, body: null, content: null }]);
 		expect((await staff.events({ limit: 1 }).take(9)).map((e) => e.seq)).toEqual([1, 2]);
 		expect((await staff.events({ limit: 1, before: Number.MAX_SAFE_INTEGER }).take(9)).map((e) => e.seq)).toEqual([2, 1]);
 		const [entry] = await people.log({ limit: 1 }).take(1);
@@ -346,5 +352,96 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 			receiver.close();
 		}
 		expect(await people.webhooks()).toEqual([]);
+	});
+
+	it('pins for staff, and has a name for who did it', async () => {
+		const name = freshRoom();
+		const room = visitor().room(name);
+		const m = await room.send('look here');
+		await room.info();
+		await room.subscribe().ready;
+		const staff = moe.board(target.chat).room(name);
+		await staff.close();
+		expect(await staff.pin(m)).toMatchObject({ type: 'm.pin', target: m.id, sender: { kind: 'staff' } });
+		await until(() => room.state.getSnapshot().pins.length === 1);
+		expect((await staff.get()).pins).toMatchObject([{ id: m.id, body: 'look here' }]);
+		await expect(staff.pin(m)).rejects.toMatchObject({ code: 'already' });
+		await staff.unpin(m);
+		await until(() => room.state.getSnapshot().pins.length === 0);
+		const log = (await people.log({ limit: 200 }).page()).items.filter((l) => l.room === name);
+		expect(log.map((l) => l.action)).toEqual(['unpin', 'pin', 'set_room']);
+		expect(log[0]).toMatchObject({ by: 'staff/moe', byName: 'moe' });
+		expect(await moe.board(target.chat).usage()).toMatchObject({ board: target.chat, tenant: 'sdk' });
+	});
+
+	it('tells of a mute, a role and a ban from a room, without a write', async () => {
+		const [name, other] = [freshRoom(), freshRoom()];
+		const flux = visitor();
+		const [room, second] = [flux.room(name), flux.room(other)];
+		await Promise.all([room.info(), second.info()]);
+		await Promise.all([room.subscribe().ready, second.subscribe().ready]);
+		const participant = await idOf(flux);
+		const mute = await people.mute({ participant, board: target.chat, room: name });
+		await until(() => room.state.getSnapshot().restriction);
+		expect(room.state.getSnapshot()).toMatchObject({ canWrite: false, restriction: { code: 'muted', until: null } });
+		expect(second.state.getSnapshot()).toMatchObject({ canWrite: true, restriction: null });
+		await people.unban(mute);
+		await until(() => room.state.getSnapshot().canWrite);
+		await people.grant({ participant, role: 'moderator', board: target.chat });
+		await until(() => room.state.getSnapshot().canPin && second.state.getSnapshot().canPin);
+
+		const ban = await people.ban({ participant, board: target.chat, room: name });
+		await until(() => room.timeline.getSnapshot().status === 'error');
+		await until(() => second.timeline.getSnapshot().status === 'live');
+		await second.send('here still');
+		await people.unban(ban);
+		await until(() => room.timeline.getSnapshot().status === 'live');
+	});
+
+	it('hands out, erases, and leaves nobody named', async () => {
+		const name = freshRoom();
+		const user = `gone-${name}`;
+		const flux = visitor({ userToken: target.userToken(user, { name: 'Ada' }) });
+		const m = await flux.room(name).send('my words');
+		await flux.room(name).edit(m, { body: 'my better words' });
+		const reader = visitor().room(name);
+		await reader.subscribe().ready;
+
+		const lines = await all(people.exportParticipant({ user }));
+		expect(lines[0]).toMatchObject({ kind: 'export', participantId: await idOf(flux) });
+		expect(lines).toContainEqual(expect.objectContaining({ kind: 'event', room: name, original: expect.objectContaining({ body: 'my words' }) }));
+		expect(lines.at(-1)).toEqual({ kind: 'end', lines: lines.length - 1 });
+		await expect(moe.tenant('sdk').exportParticipant({ user }).next()).rejects.toMatchObject({ code: 'forbidden' });
+
+		expect((await people.eraseParticipant({ user })).events).toBeGreaterThan(0);
+		await until(() => reader.timeline.getSnapshot().messages[0]!.redacted);
+		expect(reader.timeline.getSnapshot().messages[0]!.sender).toMatchObject({ id: 'erased', kind: 'user' });
+		expect((await reader.log()).filter((e) => e.type !== 'm.redaction')).toMatchObject([
+			{ sender: { id: 'erased' }, body: null },
+			{ sender: { id: 'erased' }, body: null },
+		]);
+	});
+
+	it('exports a whole tenant, and purges it', async () => {
+		const gone = operator.tenant('leaving');
+		await visitor({ board: 'leaving' }).room('r').send('bye');
+		const lines = await all(gone.export());
+		expect(lines.map((l) => l.kind)).toEqual(expect.arrayContaining(['export', 'participant', 'room', 'event', 'end']));
+		expect(await gone.purge('leaving')).toMatchObject({ rooms: 1, events: 1 });
+		expect(await operator.board('leaving').rooms().take(9)).toEqual([]);
+	});
+
+	it('searches the boards of a tenant', async () => {
+		const name = freshRoom();
+		const flux = visitor({ board: target.search });
+		const word = `의자${name.slice(-6)}`;
+		await flux.room(name).send(`회의실${word}`);
+		await visitor({ board: target.search }).room(name).send(word);
+		const bodies = async (q: object) => (await all(moe.tenant('sdk').search({ q: word, limit: 1, ...q }))).map((r) => r.event.body);
+		await expect.poll(() => bodies({}), { timeout: 15_000 }).toEqual([word, `회의실${word}`]);
+		expect(await bodies({ board: target.search, room: name, participant: await idOf(flux) })).toEqual([`회의실${word}`]);
+		const [first] = await moe.tenant('sdk').search({ q: word, board: target.search }).take(1);
+		expect(first).toMatchObject({ board: target.search, room: name, matches: [[0, word.length]] });
+		await expect(moe.tenant('sdk').search({ q: word, board: target.chat }).page()).rejects.toMatchObject({ code: 'forbidden' });
 	});
 });

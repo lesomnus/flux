@@ -33,14 +33,16 @@ export interface RoomSnapshot {
 	 */
 	readonly pins: readonly Message[];
 	/**
-	 * That the visitor is muted or banned here, and until when. The server says so
-	 * only when it refuses something, so a mute shows with the first write after it.
+	 * That the visitor is muted or banned here, and until when. While the socket is
+	 * open the server tells when staff change it; otherwise it shows when the room is
+	 * read again, and that is at the end of it and when a write is refused.
 	 */
 	readonly restriction: Restriction | null;
 }
 
 /** Readers of a room that staff changed ask again within this time, in ms, not all at once. */
 const SPREAD_MS = 1_000;
+const STANDING_MS = 300;
 /** How many events are kept that an answer read before them may lack. */
 const HEARD = 200;
 const PINNING = new Set(['m.pin', 'm.unpin', 'm.edit', 'm.redaction', 'm.hold', 'm.release']);
@@ -101,18 +103,18 @@ export class RoomState implements Store<RoomSnapshot> {
 				this.#info = { ...outcome, readSeq: Math.max(outcome.readSeq, as === null ? 0 : this.#readSeq) };
 				this.#as = as;
 				this.#error = null;
-				if (outcome.canWrite || outcome.canReact) this.#restrict(null);
+				if (as !== null || outcome.refused) this.#restrict(outcome.refused);
 			}
 			this.#applied = n;
 			this.invalidate();
 		};
 	}
 
-	/** Reads again what was read before, if it was. */
-	reread(spread = SPREAD_MS): void {
+	/** Reads again what was read before, if it was, after `least` ms and up to `spread` more. */
+	reread(spread = SPREAD_MS, least = 0): void {
 		if (!this.#info || this.#disposed) return;
 		clearTimeout(this.#reread);
-		this.#reread = setTimeout(() => void this.#read().catch(() => {}), Math.random() * spread);
+		this.#reread = setTimeout(() => void this.#read().catch(() => {}), least + Math.random() * spread);
 	}
 
 	changed({ deleted, ...policy }: RoomChange): void {
@@ -159,7 +161,7 @@ export class RoomState implements Store<RoomSnapshot> {
 		const later = this.#heard.filter((h) => h.event.seq > info.headSeq);
 		for (const { event: e, message } of later.sort((a, b) => a.event.seq - b.event.seq)) {
 			if (e.type === 'm.edit') {
-				pins = pins.map((p) => (p.id === e.target ? { ...p, body: e.body, content: e.content, edited: true } : p));
+				pins = pins.map((p) => (p.id === e.target ? { ...p, body: e.body ?? '', content: e.content, edited: true } : p));
 			} else if (e.type !== 'm.release') {
 				pins = pins.filter((p) => p.id !== e.target);
 				if (e.type === 'm.pin' && message && !message.redacted && !message.hidden) pins = [message, ...pins];
@@ -174,6 +176,11 @@ export class RoomState implements Store<RoomSnapshot> {
 		if (code === 'muted' || code === 'banned') this.#restrict({ code, until: error.until ?? null });
 		else if (code !== 'forbidden') return;
 		this.reread(0);
+	}
+
+	/** Staff changed what the visitor may do. A server that did not hear of it yet may answer. */
+	standing(): void {
+		this.reread(200, STANDING_MS);
 	}
 
 	/** The server took something, which it does of nobody it restricts. */
@@ -196,8 +203,8 @@ export class RoomState implements Store<RoomSnapshot> {
 	}
 
 	#restrict(r: Restriction | null): void {
+		if (r?.code === this.#restriction?.code && r?.until === this.#restriction?.until) return;
 		clearTimeout(this.#end);
-		if (r === this.#restriction) return;
 		this.#restriction = r;
 		if (r?.until && !this.#disposed) this.#waitFor(Date.parse(r.until));
 		this.invalidate();
