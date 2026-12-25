@@ -107,7 +107,7 @@ func TestNoInputIsAnOutage(t *testing.T) {
 	}
 	for _, list := range []string{
 		"held", "names", "seen", "by", "mentions", "reports", "search", "log", "b", "g", "f", "tenants", "deliveries",
-		"rooms/name", "rooms/recent", "all/name", "all/recent",
+		"rooms/name", "rooms/recent", "all/name", "all/recent", "members", "blocks",
 	} {
 		for _, key := range []string{
 			`"\u0000"`, `-9223372036854775808`, `9223372036854775807`, `"9999-12-31T23:59:59Z",1`, `"0001-01-01T00:00:00Z","\u0000"`,
@@ -126,7 +126,7 @@ func TestNoInputIsAnOutage(t *testing.T) {
 		roomPath("found", "r") + "/events?view=log": "", roomPath("found", "r") + "/held": a,
 		"/v1/boards/found/counts": "", "/v1/boards/found/rooms": a, "/v1/boards/found/rooms?mine=all": a,
 		"/v1/boards/found/rooms?mine=all&order=name": a, "/v1/boards/found/unread": a,
-		"/v1/boards/found/mentions": a, "/v1/boards/found/search?q=ab": a,
+		"/v1/boards/found/mentions": a, "/v1/boards/found/blocks": a, board + "/rooms/r/members": e.admin, "/v1/boards/found/search?q=ab": a,
 		board + "/rooms": e.admin, board + "/rooms?order=recent": e.admin, board + "/filters": e.admin, board + "/usage": e.admin,
 		board + "/rooms/r/events": e.admin, tenant + "/grants": e.admin, tenant + "/bans": e.admin,
 		tenant + "/participants": e.admin, tenant + "/participants?name=a": e.admin, tenant + "/participants/x/events": e.admin,

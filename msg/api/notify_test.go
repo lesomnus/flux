@@ -32,11 +32,14 @@ func startNotify(t *testing.T, change func(n *directory.Notifications)) *notifyE
 	return runNotify(startAdmin(t), change, true)
 }
 
-func runNotify(a *adminEnv, change func(n *directory.Notifications), run bool) *notifyEnv {
+func runNotify(a *adminEnv, change func(n *directory.Notifications), run bool, boards ...string) *notifyEnv {
 	a.Helper()
 	e := &notifyEnv{adminEnv: a, ps: pushtest.New()}
 	e.Cleanup(e.ps.Close)
-	for _, id := range []string{"chat", "open", "news", "found", "careful", "theirs"} {
+	if len(boards) == 0 {
+		boards = []string{"chat", "open", "news", "found", "careful", "theirs"}
+	}
+	for _, id := range boards {
 		b, err := e.api.Directory.Board(e.Context(), id)
 		if err != nil {
 			e.Fatal(err)
@@ -51,7 +54,7 @@ func runNotify(a *adminEnv, change func(n *directory.Notifications), run bool) *
 		Store: e.api.Store, Directory: e.api.Directory, Log: e.api.Log, Contact: "mailto:ops@example.com",
 		Hosts: []string{"*"}, Private: true, Poll: 20 * time.Millisecond, Retries: []time.Duration{time.Millisecond, time.Millisecond},
 	})
-	e.api.Push.Use(push.Ways{Present: e.api.present.ask, Link: e.api.exportLinks(context.Background())})
+	e.api.Push.Use(push.Ways{Present: e.api.present.ask, Link: e.api.roomLinks(context.Background())})
 	if run {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})

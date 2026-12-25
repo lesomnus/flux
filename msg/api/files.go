@@ -102,7 +102,7 @@ func (s *Server) postFile(w http.ResponseWriter, r *http.Request, q *request) (a
 	if err != nil {
 		return nil, err
 	}
-	if write, _ := policy(q.board, &room); room.Closed || !q.sess.Allowed(write) {
+	if write, _ := policy(q.board, &room); room.Closed || q.member.Blocked || !q.sess.Allowed(write) {
 		return nil, refuse("forbidden", "the policy of the room does not allow it")
 	}
 	if err := s.mayAttach(q); err != nil {
@@ -207,8 +207,11 @@ func fileNames(fs []store.File) string {
 
 // link gives the files of events their URLs. It comes after [store.Event.Conceal]: who
 // still sees the files of a message that is held may have them.
-func (s *Server) link(b *directory.Board, es ...*store.Event) {
-	s.linkFiles(b.ID, b.PublicRead, es...)
+func (s *Server) link(ctx context.Context, b *directory.Board, room string, es ...*store.Event) {
+	if s.Files == nil || !slices.ContainsFunc(es, func(e *store.Event) bool { return e != nil && len(e.Files) > 0 }) {
+		return
+	}
+	s.linkFiles(b.ID, b.PublicRead && s.isPublic(ctx, store.RoomKey{Tenant: b.Tenant, Board: b.ID, Room: room}), es...)
 }
 
 // linkFiles is [Server.link] for when only the name of the board is known. Links that
@@ -234,12 +237,6 @@ func (s *Server) linkFiles(board string, public bool, es ...*store.Event) {
 	}
 }
 
-// isPublic is whether anybody may read the board, as far as is known.
-func (s *Server) isPublic(ctx context.Context, board string) bool {
-	b, err := s.Directory.Board(ctx, board)
-	return err == nil && b.PublicRead
-}
-
 // getFile answers a file of the room with a new link.
 func (s *Server) getFile(_ http.ResponseWriter, r *http.Request, q *request) (any, error) {
 	id := r.PathValue("file")
@@ -250,11 +247,14 @@ func (s *Server) getFile(_ http.ResponseWriter, r *http.Request, q *request) (an
 	if err != nil {
 		return nil, err
 	}
+	if f.Seq < q.member.Floor {
+		return nil, refuse("not_found", "no such file")
+	}
 	if p := q.participant(); f.Hidden && (p == nil || p.ID != f.Sender) {
 		return nil, refuse("not_found", "no such file")
 	}
 	e := &store.Event{Held: f.Hidden, Files: []store.File{f.File}}
-	s.link(q.board, e)
+	s.link(r.Context(), q.board, q.key.Room, e)
 	return map[string]any{"file": e.Files[0]}, nil
 }
 
@@ -341,11 +341,15 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	public := s.isPublic(r.Context(), store.RoomKey{Tenant: b.Tenant, Board: b.ID, Room: f.Room})
+	if how != files.Signed && how != files.Held && !public {
+		return refuse("forbidden", "the link has expired")
+	}
 	if f.Event == nil || f.Hidden && how != files.Held {
 		return refuse("not_found", "no such file")
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadTimeout))
-	t := files.Treat(f.Name, f.Type, b.PublicRead && !f.Hidden)
+	t := files.Treat(f.Name, f.Type, public && !f.Hidden)
 	t.Header(w.Header())
 	err = s.Files.Serve(w, r, files.Key(b.ID, id), t)
 	if errors.Is(err, files.ErrNotFound) {

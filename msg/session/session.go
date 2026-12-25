@@ -26,7 +26,11 @@ const (
 	maxName    = 80
 	maxSeed    = 256
 	maxSubject = 255
-	issuer     = "flux"
+	// maxRooms and maxRoomBytes are of the rooms in a user token. They go in the session
+	// token, which goes in a header.
+	maxRooms     = 50
+	maxRoomBytes = 2048
+	issuer       = "flux"
 )
 
 var (
@@ -43,7 +47,10 @@ type Session struct {
 	Participant *Participant
 	// CanWrite is whether the board's own policy let the participant write when the
 	// session was opened. A room may override the policy, so it is not a gate.
-	CanWrite  bool
+	CanWrite bool
+	// Rooms are member-only rooms that the site let the participant in for as long as
+	// the session lives.
+	Rooms     []string
 	ExpiresAt time.Time
 }
 
@@ -132,11 +139,12 @@ type OpenRequest struct {
 // [directory] when the board or its tenant could not be looked up.
 func (i *Issuer) Open(ctx context.Context, b *directory.Board, req OpenRequest) (string, *Session, error) {
 	var (
-		p   *Participant
-		err error
+		p     *Participant
+		rooms []string
+		err   error
 	)
 	if req.UserToken != "" {
-		p, err = i.user(ctx, b, req.UserToken)
+		p, rooms, err = i.user(ctx, b, req.UserToken)
 	} else {
 		p, err = i.anon(ctx, b, req)
 	}
@@ -149,6 +157,7 @@ func (i *Issuer) Open(ctx context.Context, b *directory.Board, req OpenRequest) 
 		Board:       b.ID,
 		Participant: p,
 		CanWrite:    allowed(p, b.Write),
+		Rooms:       rooms,
 		ExpiresAt:   time.Now().Add(i.ttl).UTC().Truncate(time.Second),
 	}
 	token, err := i.sign(s)
@@ -179,10 +188,12 @@ type userClaims struct {
 	Name  string   `json:"name"`
 	Roles []string `json:"roles"`
 	Board string   `json:"board"`
+	Rooms []string `json:"rooms"`
 }
 
-// user verifies a token signed by the site. The tenant is that of the key.
-func (i *Issuer) user(ctx context.Context, b *directory.Board, token string) (*Participant, error) {
+// user verifies a token signed by the site, and returns the rooms that it lets the user in
+// as well. The tenant is that of the key.
+func (i *Issuer) user(ctx context.Context, b *directory.Board, token string) (*Participant, []string, error) {
 	var (
 		claims userClaims
 		key    *directory.Key
@@ -203,19 +214,19 @@ func (i *Issuer) user(ctx context.Context, b *directory.Board, token string) (*P
 		return key.Public, nil
 	})
 	if dirErr != nil && !errors.Is(dirErr, directory.ErrNotFound) {
-		return nil, dirErr
+		return nil, nil, dirErr
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: user_token: %v", ErrUnauthenticated, err)
+		return nil, nil, fmt.Errorf("%w: user_token: %v", ErrUnauthenticated, err)
 	}
 	if key.Tenant != b.Tenant {
-		return nil, fmt.Errorf("%w: user_token is signed for another tenant", ErrForbidden)
+		return nil, nil, fmt.Errorf("%w: user_token is signed for another tenant", ErrForbidden)
 	}
 	if claims.Board != "" && claims.Board != b.ID {
-		return nil, fmt.Errorf("%w: user_token is for another board", ErrForbidden)
+		return nil, nil, fmt.Errorf("%w: user_token is for another board", ErrForbidden)
 	}
 	if claims.Subject == "" || len(claims.Subject) > maxSubject || strings.ContainsRune(claims.Subject, 0) {
-		return nil, fmt.Errorf("%w: user_token: sub must be 1..%d bytes", ErrUnauthenticated, maxSubject)
+		return nil, nil, fmt.Errorf("%w: user_token: sub must be 1..%d bytes", ErrUnauthenticated, maxSubject)
 	}
 
 	roles := []string{}
@@ -224,11 +235,27 @@ func (i *Issuer) user(ctx context.Context, b *directory.Board, token string) (*P
 			roles = append(roles, r)
 		}
 	}
+	if err := checkRooms(claims.Rooms); err != nil {
+		return nil, nil, err
+	}
 	id := ParticipantID(b.Tenant, KindUser, claims.Subject)
 	return &Participant{
 		ID: id, Kind: KindUser, Subject: claims.Subject, Roles: roles,
 		Name: displayName(claims.Name, KindUser, id),
-	}, nil
+	}, claims.Rooms, nil
+}
+
+// checkRooms does not cut a list that is too long: a site would not learn which rooms its
+// users are missing.
+func checkRooms(rooms []string) error {
+	n := 0
+	for _, r := range rooms {
+		n += len(r)
+	}
+	if len(rooms) > maxRooms || n > maxRoomBytes {
+		return fmt.Errorf("%w: user_token: rooms are %d at most, of %d bytes together", ErrInvalid, maxRooms, maxRoomBytes)
+	}
+	return nil
 }
 
 type sessionClaims struct {
@@ -236,6 +263,7 @@ type sessionClaims struct {
 	Tenant   string   `json:"tid"`
 	Board    string   `json:"bid"`
 	PID      string   `json:"pid,omitempty"`
+	Rooms    []string `json:"rms,omitempty"`
 	Kind     Kind     `json:"knd,omitempty"`
 	Name     string   `json:"nam,omitempty"`
 	Roles    []string `json:"rol,omitempty"`
@@ -248,6 +276,7 @@ func (i *Issuer) sign(s *Session) (string, error) {
 		Tenant:           s.Tenant,
 		Board:            s.Board,
 		CanWrite:         s.CanWrite,
+		Rooms:            s.Rooms,
 	}
 	if p := s.Participant; p != nil {
 		c.Subject, c.PID, c.Kind, c.Name, c.Roles = p.Subject, p.ID, p.Kind, p.Name, p.Roles
@@ -303,7 +332,7 @@ func (i *Issuer) verify(token string) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: session token: %v", ErrUnauthenticated, err)
 	}
-	s := &Session{Tenant: c.Tenant, Board: c.Board, CanWrite: c.CanWrite, ExpiresAt: c.ExpiresAt.UTC()}
+	s := &Session{Tenant: c.Tenant, Board: c.Board, CanWrite: c.CanWrite, Rooms: c.Rooms, ExpiresAt: c.ExpiresAt.UTC()}
 	if c.PID != "" {
 		if c.Roles == nil {
 			c.Roles = []string{}

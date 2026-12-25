@@ -86,6 +86,8 @@ What is there, beside rooms, threads, reactions, edits, pins, mentions and unrea
 - **Files** in messages, in a bucket or a directory ([docs/files.md](docs/files.md)), and
   **search**, Korean included ([docs/search.md](docs/search.md)). Both are off until a board
   turns them on.
+- **Private rooms and direct messages**, off until a board turns them on
+  ([docs/private-rooms.md](docs/private-rooms.md)).
 - **Webhooks**, and **personal data**: export and erasure of a person, export and removal of
   a tenant ([the protocol](docs/protocol.md#personal-data)).
 - **Notifications** for who is not looking: push messages in the browser, webhooks and a daily

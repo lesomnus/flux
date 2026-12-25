@@ -11,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/ratelimit"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
@@ -449,9 +450,21 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 		return err
 	}
 	c.srv.hub.people.move(c, personOf(s))
+	c.stay(ctx, b, s)
 	c.timer.Reset(time.Until(s.ExpiresAt))
 	c.enqueue(encode(readyFrame{Op: "ready", Participant: s.Participant, ExpiresAt: s.ExpiresAt, ExpiresIn: secondsLeft(s.ExpiresAt)}))
 	return nil
+}
+
+// stay ends the subscriptions to rooms that the new session is not let in to.
+func (c *conn) stay(ctx context.Context, b *directory.Board, s *session.Session) {
+	for name, r := range c.rooms {
+		if err := c.srv.enter(ctx, &request{board: b, sess: s, key: r.key}); err != nil {
+			delete(c.rooms, name)
+			c.srv.hub.leave(c, r)
+			c.enqueue(encode(unsubFrame{Op: "unsub", Board: r.key.Board, Room: r.key.Room, Code: c.srv.explain(err).Code}))
+		}
+	}
 }
 
 func (c *conn) onRoom(ctx context.Context, f *clientFrame) error {
@@ -471,6 +484,11 @@ func (c *conn) onRoom(ctx context.Context, f *clientFrame) error {
 	}
 	q := &request{board: b, sess: s, key: store.RoomKey{Tenant: s.Tenant, Board: s.Board, Room: f.Room}}
 
+	if f.Op != "unsub" {
+		if err := c.srv.enter(ctx, q); err != nil {
+			return err
+		}
+	}
 	switch f.Op {
 	case "sub":
 		return c.sub(ctx, f, q)
@@ -502,9 +520,9 @@ func (c *conn) onRoom(ctx context.Context, f *clientFrame) error {
 // processes take in.
 func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	r := c.rooms[subject(q.key)]
-	fresh := r == nil
+	fresh := r == nil || !r.has(c) // or it was ended from here
 	if fresh {
-		if len(c.rooms) >= maxSubs {
+		if r == nil && len(c.rooms) >= maxSubs {
 			return refuse("too_large", "a connection holds 50 subscriptions")
 		}
 		var err error
@@ -523,6 +541,10 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	if err == nil {
 		err = c.srv.refuseBanned(rctx, q.sess, q.key.Room)
 	}
+	if err == nil {
+		// Once more, now that a change finds the socket in the room.
+		err = c.srv.enter(rctx, q)
+	}
 	if err != nil {
 		if fresh {
 			delete(c.rooms, r.subject)
@@ -532,7 +554,7 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	}
 	c.enqueue(encode(subFrame{
 		Op: "sub", Ref: f.Ref, Board: q.key.Board, Room: q.key.Room,
-		HeadSeq: room.HeadSeq, FloorSeq: room.FloorSeq, Generation: room.Generation(),
+		HeadSeq: room.HeadSeq, FloorSeq: max(room.FloorSeq, q.member.Floor), Generation: room.Generation(),
 	}))
 	if r.presence {
 		c.srv.hub.showPresence(c, r)

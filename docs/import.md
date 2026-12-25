@@ -215,7 +215,12 @@ export. Messages, replies, reactions, edits, pins, what staff hid, removed messa
 own settings arrive as they were, with the ids they had. Users are the same users. Anonymous ones
 keep their id: their browser is recognised only if the tenant here has the same id and `secret`.
 
-Not carried: bans, roles, filters and webhooks, messages that wait for approval, read positions,
+Rooms for members arrive as such, with their title and members, and conversations as those of the same
+people, when the board here has direct messages; otherwise, or when one of the people is gone, as a room
+for members under the name it had. Where members read from when they joined, those who came later read
+from the end of the import. A board whose rooms are all for members has to be so here before.
+
+Not carried: blocks, bans, roles, filters and webhooks, messages that wait for approval, read positions,
 reports, votes, whose polls become messages with the options in them, custom emoji, previews, and files, whose names stand in where a message was nothing else. The command counts the
 lines it passes over. An export that was cut short is imported as far as it goes, with an error.
 
