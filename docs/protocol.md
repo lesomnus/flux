@@ -635,6 +635,7 @@ grants and log entries are integers.
 | `PATCH B/rooms/{room}` | moderator for `closed`, admin for the rest | the room |
 | `DELETE B/rooms/{room}` | admin | 204 |
 | `GET B/rooms/{room}/events` | moderator | as `GET R/events` in section 5, without `my_reactions` |
+| `POST B/rooms/{room}/import` | admin | how much of the lines was written; "Moving in" |
 | `POST B/rooms/{room}/events/{event}/redact` | moderator | `{ "event" }` |
 | `POST B/rooms/{room}/events/{event}/dismiss` | moderator | `{ "event" }`, the `m.release` or null |
 | `POST B/rooms/{room}/events/{event}/pin`, `.../unpin` | moderator | `{ "event" }`, the `m.pin` or `m.unpin` |
@@ -1009,6 +1010,65 @@ written while it runs may be in it or not. Not in it are read positions, mention
 reports, messages that wait, blocklists, webhooks, usage and the staff log. There is no
 going on from the middle: one that broke off is started over.
 
+### Moving in
+
+`POST B/rooms/{room}/import` writes history into a room, with the times and the authors it
+had elsewhere. Its body is `application/x-ndjson`, lines of the form that `POST T/export`
+answers, so what one flux exported another takes. [import.md](import.md) has a command that
+does all of it, from flux and from other systems.
+
+```
+{ "kind": "participant", "participant": { "id": "p_...", "kind": "user", "user": "42" } }
+{ "kind": "event", "event": { "id": "0199c3f4-...", "type": "m.message", "ts": "2019-05-01T10:00:00Z",
+    "sender": { "kind": "user", "user": "42", "name": "Ada" }, "body": "First!" } }
+{ "kind": "event", "event": { "id": "0199c3f5-...", "type": "m.message", "ts": "2019-05-01T11:00:00Z",
+    "sender": { "kind": "anon", "id": "disqus:grace", "name": "Grace" }, "body": "Second.", "thread": "0199c3f4-..." } }
+
+200
+{ "imported": 2, "duplicates": 0, "dangling": 0, "expiring": 0, "head_seq": 2 }
+```
+
+- **All lines of a call are written, or none.** A refusal names the line in its `message`. 1000
+  lines and 4 MiB are the most (`too_large`); send the rest with the next call, in order.
+- **Seqs are given in the order of the lines**, after what is in the room. `ts` may not go back from
+  one event to the next (`invalid`), nor before the last event of the room (`already`), nor lie in
+  the future: nothing can be put in between or in front of what is there. So import into a room
+  before anybody writes to it.
+- **The same `id` in the same room is written once.** Those that are there are counted as
+  `duplicates` and change nothing, so a call may be made again, and so may a whole import.
+- `event` takes `id`, `type`, `ts`, `sender`, `body`, `content`, `target`, `thread`, `reply_to`, `key`,
+  `mentions` and `redacted`, within the limits of a send. What the server sums up, `seq`,
+  `reactions`, `reply_count`, `edited_seq` and so on, is made anew from the events and ignored here.
+  Of a message that has an `original` next to its `event`, that is the text, and the `m.edit` brings
+  the later one.
+- `redacted: true` writes a message without its text, with or without an `m.redaction` that
+  follows. It keeps the place of one that has replies.
+- An event about one that is not in the room is written and has no effect, as where retention
+  removed the other. `dangling` counts them: when it is not 0 for a source other than flux, the lines
+  are in the wrong order.
+- `m.hold`, `m.release` and the redactions of staff are taken, too.
+- Lines of the kinds `export`, `room`, `ban`, `grant` and `end` are passed over. Events of more than
+  one room in a call are `invalid`; the room they name need not be the one of the call.
+
+`sender` is one of these:
+
+| `kind` | with | is |
+| --- | --- | --- |
+| `user` | `user`, the site's own id | that user: who signs in with the same `sub` can edit and delete it |
+| `user` | `id`, a participant id | the user whom a `participant` line of the same call has with that id, whatever tenant it is from; else one that the tenant knows |
+| `anon` | `id`, a participant id | an anonymous participant with the same id. Who moves to a tenant with another id or `secret` is somebody new there |
+| `anon` | `id`, any other text to 255 bytes | somebody who is nobody here, the same one for the same text. The text is not told to anybody, and nobody can become them |
+| `staff`, or `id` `erased` | | as in section 4 |
+
+Participant ids in `mentions` are looked up in the `participant` lines as well.
+
+**Nobody is told of an import.** There are no webhooks, no frames to sockets, no mentions in anybody's
+list, no read positions and no held messages; policies, bans, blocklists, limits of links and rates are not
+looked at, and closed rooms take it. `files` are ignored. It is not in `days` of the usage, but in the totals.
+
+**Retention applies afterwards.** Where the board has an age limit, the next sweep removes what is
+older; `expiring` says how many of the lines are.
+
 `DELETE T/data` with `{ "tenant": "acme" }`, the same id as in the path once more, removes
 **everything** that the message server stores for the tenant: rooms, events, participants, bans, grants, blocklists,
 webhooks, usage and the staff log. It cannot be undone. It works for some 40 seconds and
@@ -1061,7 +1121,7 @@ a token in the file, which is its id too. It is null when nobody said, as in ent
 `set_room` (what was set of `write`, `react`, `moderation`, `closed`), `delete_room` (`head_seq`),
 `redact`, `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `pin` and `unpin` (null), `export` and `erase` (null; with a `participant`, unless all of the tenant was exported; one for each call), `add_filter` (`patterns`, `action`),
 `delete_filter` (`pattern`), `add_webhook`, `set_webhook` and `delete_webhook` (`id` and what was set, never the secret), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,
-`expires_at`), `unban` and `unmute` (null).
+`expires_at`), `unban` and `unmute` (null), `import` (`events`, those written; one for each call that wrote any).
 
 ### The process
 
