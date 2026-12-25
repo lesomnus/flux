@@ -15,11 +15,13 @@ import (
 	"net/http/httptest"
 	"path"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/lesomnus/flux/msg/admin"
+	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/ratelimit"
 )
 
@@ -206,6 +208,29 @@ func eventually(t *testing.T, what string, ok func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("never: " + what)
+}
+
+func TestRemoteCounts(t *testing.T) {
+	c := serveControl(t)
+	reg := metrics.New()
+	r := c.remote(RemoteOptions{Metrics: reg})
+	c.set(func() { c.board["features"] = obj{"roomList": true} })
+	for range 2 { // a miss, a hit
+		if b, err := r.Board(t.Context(), boardID); err != nil || b.Features != (Features{RoomList: true}) {
+			t.Fatal(b, err)
+		}
+	}
+	r.boards.overdue(boardID)
+	if _, err := r.Board(t.Context(), boardID); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	reg.Write(&out)
+	for _, result := range []string{"miss", "hit", "stale"} {
+		if line := `flux_directory_lookups_total{kind="board",result="` + result + `"} 1` + "\n"; !strings.Contains(out.String(), line) {
+			t.Errorf("no %s in\n%s", line, out.String())
+		}
+	}
 }
 
 func TestRemoteAnswers(t *testing.T) {

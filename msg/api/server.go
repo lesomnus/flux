@@ -14,6 +14,7 @@ import (
 	"github.com/lesomnus/flux/msg/admin"
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 )
@@ -38,6 +39,8 @@ type Config struct {
 	// PresenceInterval is how often presence counts are exchanged and sent.
 	PresenceInterval time.Duration
 	Limits           Limits
+	// Metrics is where the server counts. Nil counts nothing.
+	Metrics *metrics.Registry
 }
 
 // Server is the handler of the whole protocol. Close it with [Server.Shutdown].
@@ -46,6 +49,7 @@ type Server struct {
 	mux     *http.ServeMux
 	hub     *hub
 	limits  *limiters
+	metrics *serverMetrics
 	started time.Time
 }
 
@@ -56,11 +60,16 @@ func New(c Config) *Server {
 	if c.PresenceInterval <= 0 {
 		c.PresenceInterval = 10 * time.Second
 	}
+	m := newServerMetrics(c.Metrics)
 	s := &Server{
-		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(),
-		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval),
+		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(), metrics: m,
+		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval, m.hub),
 	}
-	c.Bus.OnGap(s.hub.gaps.add)
+	s.observe(c.Metrics)
+	c.Bus.OnGap(func(subject string) {
+		m.hub.gaps.Inc()
+		s.hub.gaps.add(subject)
+	})
 	go s.hub.fillGaps(c.Store.Room)
 
 	const room = "/v1/boards/{board}/rooms/{room}"
@@ -73,6 +82,7 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("PUT "+room+"/read", s.putRead)
 	s.mux.HandleFunc("GET /v1/ws", s.serveWS)
 	s.mux.HandleFunc("OPTIONS /v1/", preflight)
+	s.readRoutes()
 	s.adminRoutes()
 	return s
 }
@@ -87,6 +97,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	rec := &recorder{ResponseWriter: w}
 	s.mux.ServeHTTP(rec, r)
+	s.metrics.request(r.Pattern, rec.status)
 
 	level := slog.LevelDebug
 	if rec.status >= 500 {

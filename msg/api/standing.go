@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
@@ -138,28 +139,52 @@ func (s *Server) rights(ctx context.Context, q *request, room *store.Room) (writ
 	return in.sess.Allowed(w), in.sess.Allowed(r), nil
 }
 
+// mayPin is about somebody who may write in the room, or not.
+func (s *Server) mayPin(ctx context.Context, q *request, mayWrite bool) (bool, error) {
+	if !mayWrite {
+		return false, nil
+	}
+	in, err := s.admit(ctx, q)
+	if err != nil {
+		if refusal := (*apiError)(nil); errors.As(err, &refusal) {
+			err = nil // banned a moment ago
+		}
+		return false, err
+	}
+	return in.sess.Allowed(directory.AccessWriters), nil
+}
+
 // listen subscribes to what staff change. When the bus cannot, it is tried again
 // with every presence exchange.
 func (h *hub) listen() {
 	h.controlMu.Lock()
 	defer h.controlMu.Unlock()
-	if h.control != nil {
-		return
+	if h.control == nil {
+		sub, err := h.bus.Subscribe(controlSubject, h.onControl)
+		if err != nil {
+			h.log.Warn("not listening to what staff change", "error", err)
+			return
+		}
+		h.control = sub
 	}
-	sub, err := h.bus.Subscribe(controlSubject, h.onControl)
-	if err != nil {
-		h.log.Warn("not listening to what staff change", "error", err)
-		return
+	if h.toPeople == nil {
+		sub, err := h.bus.Subscribe(peopleSubject, h.people.deliver)
+		if err != nil {
+			h.log.Warn("not listening to what is for participants", "error", err)
+			return
+		}
+		h.toPeople = sub
 	}
-	h.control = sub
 }
 
 func (h *hub) unlisten() {
 	h.controlMu.Lock()
 	defer h.controlMu.Unlock()
-	if h.control != nil {
-		_ = h.control.Unsubscribe()
-		h.control = nil
+	for _, sub := range []*bus.Subscription{&h.control, &h.toPeople} {
+		if *sub != nil {
+			_ = (*sub).Unsubscribe()
+			*sub = nil
+		}
 	}
 }
 
@@ -231,7 +256,9 @@ func (h *hub) tellControl(ctx context.Context, sig signal, frame []byte) {
 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	h.metrics.published.Inc(sig.Kind)
 	if err := h.bus.Publish(ctx, controlSubject, payload); err != nil {
+		h.metrics.failed.Inc()
 		h.log.Warn("other processes were not told", "kind", sig.Kind, "error", err)
 	}
 }

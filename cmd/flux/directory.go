@@ -10,6 +10,7 @@ import (
 
 	"github.com/lesomnus/flux/msg/admin"
 	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/metrics"
 )
 
 // directoryConfig says where tenants, boards and staff are looked up.
@@ -77,7 +78,7 @@ func (c *directoryConfig) check(getenv func(string) string) error {
 }
 
 // open keeps the directory up to date until ctx ends.
-func (c *directoryConfig) open(ctx context.Context, log *slog.Logger) (directory.Directory, admin.Authenticator, error) {
+func (c *directoryConfig) open(ctx context.Context, log *slog.Logger, reg *metrics.Registry) (directory.Directory, admin.Authenticator, error) {
 	var file *directory.File
 	if c.file != "" {
 		var err error
@@ -90,7 +91,7 @@ func (c *directoryConfig) open(ctx context.Context, log *slog.Logger) (directory
 		return file, file, nil
 	}
 
-	r, err := directory.NewRemote(directory.RemoteOptions{URL: c.url, Token: c.token, Stale: c.stale, Log: log})
+	r, err := directory.NewRemote(directory.RemoteOptions{URL: c.url, Token: c.token, Stale: c.stale, Log: log, Metrics: reg})
 	if err != nil {
 		return nil, nil, err
 	}

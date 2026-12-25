@@ -69,6 +69,15 @@ func TestNATS(t *testing.T) {
 	a.send(obj{"op": "typing", "board": "chat", "room": "r", "on": true})
 	b.next("typing")
 
+	// So is what is for a participant, on whatever server the socket is.
+	m := message("hey")
+	m["mention_users"] = []string{"u"}
+	u := two.join(two.user("chat", "u"), "chat", "elsewhere")
+	one.say(one.anon("chat", "a"), "chat", "r", m)
+	if f := u.next("mention"); f["room"] != "r" || f["event"].(obj)["body"] != "hey" {
+		t.Error(f)
+	}
+
 	c := two.join(two.anon("chat", "c"), "chat", "r")
 	a.counts(3)
 	b.counts(3)

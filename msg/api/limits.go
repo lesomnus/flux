@@ -60,6 +60,7 @@ func (s *Server) limitSend(q *request, typ string) error {
 	limits := &q.board.Limits
 	who := participantKey{q.key.Tenant, q.key.Board, q.participant().ID}
 	if wait, ok := s.limits.participants.Allow(who, limits.Participant); !ok {
+		s.metrics.refused.Inc("participant")
 		return limited("you are sending too fast", wait)
 	}
 	// Taking things back must work in a room that is being flooded.
@@ -67,6 +68,7 @@ func (s *Server) limitSend(q *request, typ string) error {
 		return nil
 	}
 	if wait, ok := s.limits.rooms.Allow(q.key, limits.Room); !ok {
+		s.metrics.refused.Inc("room")
 		return limited("the room is too busy", wait)
 	}
 	return nil
@@ -82,6 +84,11 @@ func (s *Server) limitAddress(l *ratelimit.Limiter[netip.Prefix], rate ratelimit
 		})
 	}
 	if wait, ok := l.Allow(clientNet(r, s.Limits.ClientIPHeader), rate); !ok {
+		which := "sessions"
+		if l == s.limits.sockets {
+			which = "sockets"
+		}
+		s.metrics.refused.Inc(which)
 		return limited("too many from your address", wait)
 	}
 	return nil

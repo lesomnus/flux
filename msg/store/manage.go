@@ -23,7 +23,9 @@ type RoomInfo struct {
 	// Events is how many seqs are kept. There are fewer events when a sweep took
 	// reactions and edits along with what they were on.
 	Events int64 `json:"events"`
-	Bytes  int64 `json:"bytes"`
+	// Messages are those kept and not redacted.
+	Messages int64 `json:"messages"`
+	Bytes    int64 `json:"bytes"`
 	// Write and React are the overrides, null when the room follows its board.
 	Write     *directory.Access `json:"write"`
 	React     *directory.Access `json:"react"`
@@ -36,12 +38,12 @@ type RoomInfo struct {
 	updated time.Time
 }
 
-const roomInfoColumns = `id, board, key, head_seq, floor_seq, greatest(head_seq - floor_seq + 1, 0), bytes,
+const roomInfoColumns = `id, board, key, head_seq, floor_seq, greatest(head_seq - floor_seq + 1, 0), messages, bytes,
 	write_policy, react_policy, closed, created_at, updated_at`
 
 func scanRoomInfo(row pgx.CollectableRow) (RoomInfo, error) {
 	var r RoomInfo
-	err := row.Scan(&r.id, &r.Board, &r.Room, &r.HeadSeq, &r.FloorSeq, &r.Events, &r.Bytes,
+	err := row.Scan(&r.id, &r.Board, &r.Room, &r.HeadSeq, &r.FloorSeq, &r.Events, &r.Messages, &r.Bytes,
 		&r.Write, &r.React, &r.Closed, &r.CreatedAt, &r.updated)
 	r.CreatedAt, r.updated = r.CreatedAt.UTC(), r.updated.UTC()
 	if r.HeadSeq > 0 {

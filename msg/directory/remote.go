@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/lesomnus/flux/msg/admin"
+	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/ratelimit"
 )
 
@@ -54,6 +55,8 @@ type RemoteOptions struct {
 	// Zero is [DefaultStale].
 	Stale time.Duration
 	Log   *slog.Logger
+	// Metrics is where lookups are counted. Nil counts nothing.
+	Metrics *metrics.Registry
 	// Client makes the calls. Nil is one of its own.
 	Client *http.Client
 }
@@ -69,6 +72,7 @@ type Remote struct {
 	client *http.Client
 	log    *slog.Logger
 	slots  chan struct{} // of calls under way
+	calls  *metrics.Counter
 
 	boards  *lookup[Board]
 	tenants *lookup[Tenant]
@@ -105,6 +109,13 @@ func NewRemote(o RemoteOptions) (*Remote, error) {
 	r.boards = newLookup(o.Stale, r.getBoard, func(b *Board) string { return b.Tenant })
 	r.tenants = newLookup(o.Stale, r.getTenant, func(t *Tenant) string { return t.ID })
 	r.keys = newLookup(o.Stale, r.getKey, func(k *Key) string { return k.Tenant })
+	lookups := o.Metrics.Counter("flux_directory_lookups_total",
+		"Lookups by what answered: hit is memory, stale is memory that may be out of date, miss waited for the control plane.",
+		"kind", "result")
+	r.boards.count = func(result string) { lookups.Inc("board", result) }
+	r.tenants.count = func(result string) { lookups.Inc("tenant", result) }
+	r.keys.count = func(result string) { lookups.Inc("key", result) }
+	r.calls = o.Metrics.Counter("flux_directory_calls_total", "Calls to the control plane, by whether it answered.", "method", "result")
 	return r, nil
 }
 
@@ -138,8 +149,10 @@ func (r *Remote) call(ctx context.Context, method string, in, out any) error {
 	defer cancel()
 	err := r.post(ctx, method, in, out)
 	if err != nil && !errors.Is(err, ErrNotFound) {
+		r.calls.Inc(method, "failed")
 		return fmt.Errorf("%w: %s: %w", ErrUnavailable, method, err)
 	}
+	r.calls.Inc(method, "ok")
 	return err
 }
 
@@ -206,6 +219,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		Features struct {
 			Typing   bool `json:"typing"`
 			Presence bool `json:"presence"`
+			RoomList bool `json:"roomList"`
 		} `json:"features"`
 		// Empty, and absent from a control plane that has none, is the default.
 		Limits struct {

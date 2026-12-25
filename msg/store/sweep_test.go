@@ -43,6 +43,20 @@ func (t tester) consistent() {
 		t.k.Tenant, t.k.Board, t.k.Room).Scan(&head, &floor, &bytes, &first, &sum); err != nil {
 		t.Fatal(err)
 	}
+	var messages, visible, stray int64
+	if err := t.s.pool.QueryRow(t.Context(), `
+		SELECT messages, (SELECT count(*) FROM events WHERE room_id = r.id AND type = 'm.message' AND NOT redacted),
+			(SELECT count(*) FROM unnest(pins) p WHERE NOT EXISTS
+				(SELECT 1 FROM events WHERE room_id = r.id AND id = p AND NOT redacted)) +
+			(SELECT count(*) FROM mentions n WHERE n.room_id = r.id AND NOT EXISTS
+				(SELECT 1 FROM events WHERE room_id = r.id AND seq = n.seq AND NOT redacted))
+		FROM rooms r WHERE tenant = $1 AND board = $2 AND key = $3`,
+		t.k.Tenant, t.k.Board, t.k.Room).Scan(&messages, &visible, &stray); err != nil {
+		t.Fatal(err)
+	}
+	if messages != visible || stray != 0 {
+		t.Errorf("messages is %d and there are %d; %d pins or mentions are of nothing", messages, visible, stray)
+	}
 	if floor != first || bytes != sum {
 		t.Errorf("floor_seq is %d and the oldest %d; bytes is %d and the sum %d", floor, first, bytes, sum)
 	}

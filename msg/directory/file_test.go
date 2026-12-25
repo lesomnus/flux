@@ -29,7 +29,7 @@ boards:
     preset: chat
     origins: ["https://Example.com"]
     retention: { max_age: 720h, max_events: 10 }
-    features: { presence: false }
+    features: { presence: false, room_list: true }
   - id: notes
     tenant: acme
 `
@@ -52,7 +52,7 @@ func TestFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !b.Features.Typing || b.Features.Presence || b.Write != AccessAnyone || b.Retention.MaxAge != 720*time.Hour {
+	if !b.Features.Typing || b.Features.Presence || !b.Features.RoomList || b.Write != AccessAnyone || b.Retention.MaxAge != 720*time.Hour {
 		t.Errorf("unexpected board: %+v", b)
 	}
 	if !b.AllowsOrigin("https://example.com") || b.AllowsOrigin("https://evil.com") || !b.AllowsOrigin("") {

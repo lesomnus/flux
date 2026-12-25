@@ -31,7 +31,9 @@ type Store struct {
 	rooms        *cache[RoomKey, Room]
 	participants *cache[participantKey, string] // to the name last written
 	standings    *cache[participantKey, *Standing]
-	usage        *usageCounter
+	// joined is who has a marker in the room by now.
+	joined *cache[joinedKey, struct{}]
+	usage  *usageCounter
 }
 
 // Open connects to the database and brings its schema up to date.
@@ -49,6 +51,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		rooms:        newCache[RoomKey, Room](cacheSize, RoomCacheTTL),
 		participants: newCache[participantKey, string](cacheSize, participantCacheTTL),
 		standings:    newCache[participantKey, *Standing](cacheSize, StandingCacheTTL),
+		joined:       newCache[joinedKey, struct{}](cacheSize, participantCacheTTL),
 		usage:        newUsageCounter(),
 	}
 	go s.countUsage()

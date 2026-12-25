@@ -26,6 +26,8 @@ type Draft struct {
 	Thread  *string
 	ReplyTo *string
 	Key     *string
+	// Mentions are participant ids, of a message only.
+	Mentions []string
 	// Staff is set on what staff do, and goes to the staff log with the event.
 	Staff *StaffAction
 }
@@ -36,13 +38,13 @@ type Draft struct {
 // back.
 const insertEvent = `
 	WITH head AS (
-		UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, updated_at = now()
+		UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, messages = messages + $17, updated_at = now()
 		WHERE id = $1 RETURNING head_seq
 	)
 	INSERT INTO events (room_id, seq, id, type, ts, sender_id, sender_kind, sender_name,
-		body, content, target, thread, reply_to, key, relates_to, size)
+		body, content, target, thread, reply_to, key, relates_to, size, mentions)
 	SELECT $1::bigint, head.head_seq, $2::uuid, $3::text, clock_timestamp(), $4::text, $5::text, $6::text,
-		$7::text, $8::json, $9::uuid, $10::uuid, $11::uuid, $12::text, $13::uuid, $14::integer
+		$7::text, $8::json, $9::uuid, $10::uuid, $11::uuid, $12::text, $13::uuid, $14::integer, $16::text[]
 	FROM head
 	RETURNING seq, ts`
 
@@ -92,6 +94,10 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 	}
 	// A nil slice is NULL; a nil json.RawMessage would be the JSON null.
 	var content []byte = d.Content
+	messages := 0
+	if d.Type == TypeMessage {
+		messages = 1
+	}
 
 	// The batch is one implicit transaction, sent at once.
 	batch := &pgx.Batch{}
@@ -99,12 +105,27 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		ID: d.ID, Type: d.Type, Sender: Sender{ID: from.ID, Kind: from.Kind, Name: from.Name},
 		Body: d.Body, Content: d.Content, Target: d.Target, Thread: d.Thread, ReplyTo: d.ReplyTo,
 		Key: key, RelatesTo: relatesTo, Reactions: json.RawMessage(`{}`),
+		Mentions: append([]string{}, d.Mentions...),
 	}
 	batch.Queue(insertEvent, room.ID, d.ID, d.Type, from.ID, string(from.Kind), from.Name,
-		d.Body, content, d.Target, d.Thread, d.ReplyTo, key, relatesTo, size, int64(size)).
+		d.Body, content, d.Target, d.Thread, d.ReplyTo, key, relatesTo, size, int64(size), d.Mentions, messages).
 		QueryRow(func(row pgx.Row) error { return row.Scan(&e.Seq, &e.TS) })
 	if effect != nil {
 		effect(batch, room.ID)
+	}
+	if len(d.Mentions) > 0 {
+		batch.Queue(`
+			INSERT INTO mentions (tenant, board, participant_id, room_id, seq)
+			SELECT r.tenant, r.board, p, r.id, r.head_seq FROM rooms r, unnest($2::text[]) p WHERE r.id = $1`,
+			room.ID, d.Mentions)
+	}
+	joined := joinedKey{room.ID, from.ID}
+	if _, known := s.joined.get(joined); known || d.Type != TypeMessage {
+		joined = joinedKey{}
+	} else {
+		batch.Queue(`
+			INSERT INTO read_markers (room_id, participant_id, seq)
+			SELECT id, $2, head_seq FROM rooms WHERE id = $1 ON CONFLICT DO NOTHING`, room.ID, from.ID)
 	}
 	if d.Staff != nil {
 		batch.Queue(insertStaffLog, d.Staff.args(k.Tenant)...)
@@ -116,6 +137,9 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 	case err == nil:
 		e.TS = e.TS.UTC()
 		s.usage.add(k, e, size)
+		if joined != (joinedKey{}) {
+			s.joined.put(joined, struct{}{})
+		}
 		return e, false, nil
 	case errors.Is(err, pgx.ErrNoRows): // the room is gone
 		s.rooms.drop(k)
@@ -135,6 +159,11 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 	return nil, false, err
 }
 
+type joinedKey struct {
+	room        int64
+	participant string
+}
+
 // effect queues what an event does to the summary of another. It runs after the
 // insert, under the lock of the room.
 type effect func(b *pgx.Batch, room int64)
@@ -150,6 +179,9 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 		other = d.Thread
 	case TypeReaction, TypeEdit, TypeRedaction:
 		other = d.Target
+	case TypePin, TypeUnpin:
+		do, err := s.preparePin(ctx, k, d)
+		return do, nil, key, err
 	}
 	if other == nil {
 		return nil, nil, key, nil
@@ -188,7 +220,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 
 	case TypeReaction:
 		switch {
-		case o.typ == TypeReaction || o.typ == TypeEdit || o.typ == TypeRedaction:
+		case o.typ == TypeReaction || o.typ == TypeEdit || o.typ == TypeRedaction || o.typ == TypePin || o.typ == TypeUnpin:
 			return nil, nil, nil, refuse("invalid", "%s cannot be reacted to", o.typ)
 		case o.redacted:
 			return nil, nil, nil, refuse("invalid", "the target is redacted")
@@ -221,7 +253,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 
 	// A redaction.
 	switch {
-	case o.typ == TypeEdit || o.typ == TypeRedaction:
+	case o.typ == TypeEdit || o.typ == TypeRedaction || o.typ == TypePin || o.typ == TypeUnpin:
 		return nil, nil, nil, refuse("invalid", "%s cannot be redacted", o.typ)
 	case o.sender != from.ID && !from.HasRole(session.RoleModerator):
 		return nil, nil, nil, refuse("forbidden", "the event is somebody else's")
@@ -244,10 +276,17 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 		}, o.target, o.key, nil
 	}
 	return func(b *pgx.Batch, room int64) {
+		// Another redaction may have come first, and the message is not counted twice.
 		b.Queue(`
-			UPDATE events SET redacted = true, body = NULL, content = NULL,
-				edited_body = NULL, edited_content = NULL, reactions = '{}', score = 0
-			WHERE room_id = $1 AND id = $2`, room, *other)
+			WITH gone AS (
+				UPDATE events SET redacted = true, body = NULL, content = NULL, mentions = NULL,
+					edited_body = NULL, edited_content = NULL, reactions = '{}', score = 0
+				WHERE room_id = $1 AND id = $2 AND NOT redacted RETURNING seq, type
+			), unmentioned AS (
+				DELETE FROM mentions m USING gone WHERE m.room_id = $1 AND m.seq = gone.seq
+			)
+			UPDATE rooms r SET messages = greatest(r.messages - 1, 0), pins = array_remove(r.pins, $2::uuid)
+			FROM gone WHERE r.id = $1 AND gone.type = 'm.message'`, room, *other)
 		if o.typ == TypeMessage {
 			b.Queue(`
 				UPDATE events SET redacted = true, body = NULL, content = NULL

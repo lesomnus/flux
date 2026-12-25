@@ -31,6 +31,9 @@ type clientEvent struct {
 	Thread  *string         `json:"thread"`
 	ReplyTo *string         `json:"reply_to"`
 	Key     *string         `json:"key"`
+	// Mentions are participant ids, and MentionUsers the site's own ids of users.
+	Mentions     []string `json:"mentions"`
+	MentionUsers []string `json:"mention_users"`
 }
 
 // checkRoom checks the name of a room. The dots are refused because a URL cannot
@@ -97,7 +100,7 @@ func (e *clientEvent) draft() (store.Draft, error) {
 			return none, refuse("invalid", "an edit needs a body or a content")
 		}
 		d.Body, d.Content = e.Body, e.Content
-	case store.TypeRedaction:
+	case store.TypeRedaction, store.TypePin, store.TypeUnpin:
 	default:
 		d.Body, d.Content, d.Target = e.Body, e.Content, e.Target
 		return d, nil
@@ -131,6 +134,9 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if err != nil {
 		return nil, false, err
 	}
+	if d.Mentions, err = ev.mentions(q); err != nil {
+		return nil, false, err
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), opTimeout)
 	defer cancel()
 
@@ -151,6 +157,8 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 		ok = q.sess.Allowed(react)
 	case store.TypeRedaction:
 		ok = q.sess.Allowed(write) || q.sess.Allowed(react)
+	case store.TypePin, store.TypeUnpin:
+		ok = q.sess.Allowed(write) && q.sess.Allowed(directory.AccessWriters)
 	default:
 		ok = q.sess.Allowed(write)
 	}
@@ -168,6 +176,9 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	if err := s.hub.publishEvent(ctx, q.key, e); err != nil {
 		// It is stored, so it was sent. Subscribers find it by the gap.
 		s.Log.Warn("event not published", "error", err)
+	}
+	if len(e.Mentions) > 0 {
+		s.hub.tellPeople(ctx, q.key, e.Mentions, mentionFrame{Op: "mention", Board: q.key.Board, Room: q.key.Room, Event: e})
 	}
 	return e, false, nil
 }
