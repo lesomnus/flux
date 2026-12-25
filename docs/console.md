@@ -7,7 +7,7 @@ database of its own. It calls two things from the browser:
 
 | what | where | as whom |
 | --- | --- | --- |
-| boards, keys, tenants, plans, who is signed in | the control plane, same origin, `/flux.<Service>/<Method>` | the session cookie |
+| boards, keys, tenants, billing, who is signed in | the control plane, same origin, `/flux.<Service>/<Method>` | the session cookie |
 | rooms, messages, bans, roles, usage, the staff log | the message server's `/v1/admin`, another origin | a staff pass from `StaffService/Pass` |
 
 A pass is held in the page's memory, for 5 minutes, and is asked for again before
@@ -42,7 +42,7 @@ their convenience: the two servers refuse it in any case.
 | Bans and mutes | make one for all boards, a board or a room, with an end or without; lift it |
 | Roles | give or take away writer and moderator, by participant or by the site's own user id |
 | Usage | events, active participants and bytes a day, and totals by board, those of files apart |
-| Plan and usage | the plan, the month so far and what is stored against its limits, the last 90 days, and what happens past a limit ([plans](control.md#plans)). From 80 % of a limit a notice is on every page. What the plan lacks is switched off in the board's settings and says which plan it is |
+| Plan and usage | only where tenants are [billed](billing.md): the plan, use against its limits, what the month comes to so far, the statements before, payments that failed and what follows. From 80 % of a limit, and while a bill is unpaid, a notice is on every page. What is not in the plan is switched off in the board's settings |
 | Staff log | who did what at the message server |
 | Data | export everything of the tenant |
 | Change history | who created, changed or deleted boards and keys, and which settings, from the control plane's trail |
@@ -51,7 +51,7 @@ their convenience: the two servers refuse it in any case.
 Beside Waiting messages and Reports is how many there are, up to `100+`, asked for once
 a minute.
 
-A moderator (`flux-moderator`) has no keys, no webhooks, nothing of the plan, no staff log, no change history,
+A moderator (`flux-moderator`) has no keys, no webhooks, nothing of the bill, no staff log, no change history,
 no exports and no erasing, and no way to change a
 board or a room's rule, to delete a room or to give a role, though they see who has
 one. They read, search, approve, reject, remove, pin, ban and mute, keep the blocklists, and close
@@ -64,11 +64,11 @@ and reopen rooms.
 ![Waiting messages](console/held.png)
 ![Reports](console/reports.png)
 ![Usage](console/usage.png)
-![Plan and usage, far over it](console/plan.png)
+![Plan and usage](console/billing.png)
 
 In Korean:
 
-![요금제와 사용량](console/ko-plan.png)
+![요금제와 사용량](console/ko-billing.png)
 ![보드 설정](console/ko-board-settings.png)
 ![승인 대기](console/ko-held.png)
 ![메시지 검색](console/ko-search.png)
@@ -95,13 +95,13 @@ An operator is of the tenant `roster.operator` names (docs/control.md).
 
 | screen | what for |
 | --- | --- |
-| Tenants | every customer with what it stores and when it was last active, marked when it is near a limit of its plan or past it |
-| Plans | make, change and delete plans; every tenant's usage against its own, the furthest over first; the usage of a month as CSV |
-| A tenant | its usage; its plan, limits of its own and whether it is exempt from read-only. A plan that keeps less asks first, as it deletes; close and reopen it; replace the secret anonymous identities come from; remove all of its messages; and all of the screens above, for that tenant |
+| Tenants | every customer with what it stores and when it was last active, marked when it is over a limit or a bill is unpaid |
+| Billing of tenants | only where they are billed: use and state of all, those that need a look first, and the commands with which prices, plans and payers are set at levyan |
+| A tenant | its usage and state; close and reopen it; replace the secret anonymous identities come from; remove all of its messages; and all of the screens above, for that tenant |
 | Usage and servers | usage of the deployment, the figures of the message server that answered, and what the control plane was configured with |
 
 ![A tenant](console/tenant.png)
-![Plans](console/plans.png)
+![Billing of tenants](console/accounts.png)
 ![Usage and servers](console/deployment.png)
 
 ## Serving it
@@ -202,8 +202,8 @@ cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool 
 | a change of a board | the control plane has it at once, the message server when its copy is read again (docs/msg.md) |
 | a role taken away at roster | the pass works for up to 5 minutes more |
 | usage | about 10 seconds behind; days are of UTC |
-| plan and usage | as last read by the control plane, minutes behind ([limits.md](limits.md), the rows that begin with "plans"). The notice is asked for once a minute |
-| tenants and their usage | the 1,000 furthest over |
+| plan and usage | use as the control plane last read it, minutes behind ([limits.md](limits.md), the rows that begin with "billing"); amounts are asked of levyan when the page is opened. The notice is asked for once a minute |
+| billing of tenants | the 1,000 that need a look most |
 | the figures of a server | of the one that answered. Several servers are not added up |
 | names of deleted boards | not kept: usage and the log show the beginning of the id |
 | two people changing one board | the second is told that it has changed, and starts from what is there now |

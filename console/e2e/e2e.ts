@@ -3,6 +3,7 @@
 // main pages.
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -68,6 +69,13 @@ async function visitor(board: string, seed: string, name: string) {
 	return { id: s.body.participant.id as string, upload, send, read, pins, report };
 }
 
+/** What an operator of levyan types there. */
+function levyan(...args: string[]): string {
+	const [cmd, ...first] = (process.env.LEVYAN_ADMIN ?? '').split(' ');
+	assert.ok(cmd, 'LEVYAN_ADMIN: how levyan-admin is run');
+	return execFileSync(cmd, [...first, ...args], { encoding: 'utf8' });
+}
+
 const browser = await chromium.launch();
 try {
 	const alice = await person(browser, 'acme', 'alice');
@@ -75,7 +83,7 @@ try {
 	// What a run before this one left, on a stack that is kept.
 	await alice.evaluate(async () => {
 		const call = async (method: string, body: unknown) => (await fetch(`/flux.${method}`, { method: 'POST', headers: { 'content-type': 'application/json', 'connect-protocol-version': '1' }, body: JSON.stringify(body) })).json();
-		for (const b of (await call('BoardService/List', {})).items ?? []) if (b.alias === 'journal') await call('BoardService/Erase', { id: b.id });
+		for (const b of (await call('BoardService/List', {})).items ?? []) if (b.alias === 'journal' || b.alias === 'corner') await call('BoardService/Erase', { id: b.id });
 		for (const k of (await call('OperatorKeyService/List', {})).items ?? []) if (k.name === 'The web backend') await call('OperatorKeyService/Erase', { id: k.id });
 	});
 
@@ -454,6 +462,80 @@ try {
 	await olga.getByText('NATS, shared with other servers').waitFor();
 	await shot(olga, 'deployment', true);
 	console.log('ok: olga sees every tenant, closes one and reopens it, and sees the servers');
+
+	// What a tenant uses and is to pay, on the smallest plan and when nobody pays.
+	const call = (page: Page, method: string, body: unknown) => page.evaluate(async ([method, body]) => (await fetch(`/flux.${method}`, { method: 'POST', headers: { 'content-type': 'application/json', 'connect-protocol-version': '1' }, body: JSON.stringify(body) })).json(), [method, body] as const);
+	const eventually = async (what: string, is: () => Promise<boolean>) => {
+		for (let i = 0; i < 40; i++) {
+			if (await is()) return;
+			await alice.waitForTimeout(1500);
+		}
+		assert.fail(what);
+	};
+	const origin = new URL(alice.url()).origin;
+	const me = Buffer.from((await call(alice, 'StaffService/Me', {})).tenant as string, 'base64').toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+	const standing = async () => (await call(alice, 'BillingService/Get', {})).standing;
+	await eventually('nothing was read', async () => Number((await standing()).monthEvents?.used ?? 0) > 10);
+	levyan('plan', 'assign', '--workspace', me, '--plan', 'free', '--yes', 'flux');
+	await eventually('the plan is not in effect', async () => !(await standing()).features.files);
+	await call(alice, 'BoardService/Add', { alias: 'corner', name: 'The corner', publicRead: true });
+	const corner = Buffer.from((await call(alice, 'BoardService/List', {})).items.find((b: { alias: string }) => b.alias === 'corner').id as string, 'base64').toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+	await alice.goto(`${origin}/boards/${corner}/settings`);
+	await alice.getByText('Your plan does not include this.').first().waitFor();
+	assert.ok(await alice.getByLabel('Let messages carry files').isDisabled());
+	assert.ok(!(await alice.getByLabel('Search', { exact: true }).isDisabled()));
+	levyan('grant', 'add', '--workspace', me, '--limit', '10', '--yes', 'flux', 'flux.quota.events');
+	await eventually('the quota is not in effect', async () => (await standing()).monthEvents.quota === '10');
+	await alice.goto(`${origin}/billing`);
+	await alice.getByText('You are over a limit of your plan').waitFor();
+	await alice.getByRole('heading', { name: 'Plan: Free' }).waitFor();
+	await alice.getByText('This month so far').waitFor();
+	await shot(alice, 'billing', true);
+	console.log('ok: alice sees her plan, what she uses and what it comes to');
+
+	levyan('grant', 'add', '--workspace', me, '--on', '--yes', 'flux', 'flux.readonly');
+	const max = await visitor(corner, `max-${randomUUID()}`, 'Max');
+	let refused = await max.send('talk', { body: 'And on' });
+	await eventually('it is not read-only', async () => {
+		refused = await max.send('talk', { body: 'And on' });
+		return refused.status === 403;
+	});
+	assert.deepEqual([refused.body.error.code, refused.body.error.reason], ['restricted', 'billing']);
+	await alice.goto(`${origin}/start?board=${corner}`);
+	const corners = alice.locator('.tried flux-comments');
+	await corners.getByLabel('Write a comment').fill('Can I write?');
+	await corners.getByRole('button', { name: 'Post', exact: true }).click();
+	await alice.getByRole('alert').getByText('Read-only for now', { exact: true }).waitFor();
+	// The browser says as well that the post was refused, which is what was wanted.
+	const said = complaints.findIndex((c) => c.startsWith('alice') && c.includes('403'));
+	assert.ok(said >= 0);
+	complaints.splice(said, 1);
+	await shot(alice, 'billing-refused', true);
+	await olga.getByRole('link', { name: 'Billing of tenants' }).click();
+	await olga.getByRole('row', { name: /acme.*Read-only/ }).waitFor();
+	await shot(olga, 'accounts', true);
+	for (const [tenant, who, name, path] of [['acme', 'alice', 'ko-billing', '/billing'], ['ops', 'olga', 'ko-accounts', '/accounts']] as const) {
+		const page = await person(browser, tenant, who, 'ko-KR');
+		for (const width of [1280, 390]) {
+			await page.setViewportSize({ width, height: 860 });
+			await page.goto(new URL(path, page.url()).href);
+			await page.locator('.stats, table').first().waitFor();
+			await page.waitForLoadState('networkidle');
+			await shot(page, width === 390 ? `${name}-narrow` : name, true);
+			const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+			assert.ok(wide <= width, `${path} is ${wide} wide in a window of ${width}`);
+		}
+		await page.context().close();
+	}
+	for (const line of levyan('grant', 'ls', '--workspace', me, 'flux').split('\n')) if (/flux\.(readonly|quota\.events)\b/.test(line)) levyan('grant', 'end', '--yes', line.split(/\s/)[0] as string);
+	levyan('plan', 'assign', '--workspace', me, '--plan', 'pro', '--yes', 'flux');
+	await eventually('it is still read-only', async () => (await max.send('talk', { body: 'And on' })).status === 200);
+	await alice.goto(`${origin}/start?board=${corner}`);
+	await corners.getByLabel('Write a comment').fill('Now I can');
+	await corners.getByRole('button', { name: 'Post', exact: true }).click();
+	await alice.getByText('It arrived').waitFor();
+	await call(alice, 'BoardService/Erase', { id: Buffer.from(corner.replaceAll('-', ''), 'hex').toString('base64') });
+	console.log('ok: read-only while nobody pays, and not any more after');
 
 	// Korean, from the browser's own choice, and no page of it wider than its window.
 	const korean = await person(browser, 'acme', 'alice', 'ko-KR');
