@@ -363,6 +363,20 @@ it('useSearch asks when the typing pauses', async () => {
 	await waitFor(() => expect(result.current).toMatchObject({ status: 'idle', results: [] }));
 });
 
+it('useSearch tells nothing to look for from a failure', async () => {
+	const name = freshRoom();
+	const { flux, wrapper } = client({ board: target.search });
+	await flux.room(name).send('hello there');
+	const { result, rerender } = renderHook(({ q }) => useSearch(q, { room: name, delay: 1 }), { wrapper, initialProps: { q: 'hello' } });
+	await waitFor(() => expect(result.current.results).toHaveLength(1));
+	rerender({ q: '"' });
+	await waitFor(() => expect(result.current).toMatchObject({ query: '"', status: 'idle', error: null, results: [], hasMore: false }));
+	rerender({ q: 'x'.repeat(101) });
+	await waitFor(() => expect(result.current).toMatchObject({ status: 'error', error: { code: 'too_large' } }));
+	rerender({ q: '"hello' });
+	await waitFor(() => expect(result.current).toMatchObject({ status: 'ready', error: null, results: [{ room: name }] }));
+});
+
 it('useFollow and useNotificationPrefs show what is, change it, and hide where there is none', async () => {
 	const name = freshRoom();
 	const { flux, net, wrapper } = client({ board: target.notified });

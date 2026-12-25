@@ -5,4 +5,6 @@ it('can be imported where there is no DOM', async () => {
 	const { ko, FluxChat } = await import('@lesomnus/flux-elements');
 	expect(ko.reply).toBe('답글');
 	expect(FluxChat).toBeTypeOf('function');
+	const { FluxCount } = await import('@lesomnus/flux-elements/count');
+	expect(FluxCount).toBeTypeOf('function');
 });

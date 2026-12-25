@@ -44,7 +44,8 @@ all of `dist/flux-elements.*.js`**. With gzip:
 
 | a page | loads |
 | --- | --- |
-| counts, or comments in plain words | 51 kB |
+| counts alone, by [their own script](#counts-alone) | 5 kB |
+| comments in plain words | 52 kB |
 | comments with links, emoji or markup | 55 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
 | a chat | 56 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
 | all there is | 70 kB |
@@ -155,6 +156,35 @@ long as it is open. With it:
   In replies that are open it stands next to "Hide replies".
 - Each reader has a socket and a session, also one who never writes.
 - After missing more than 2000 events, as when a laptop slept, some comments show only on a reload.
+
+### Counts alone
+
+A page that only has the number of comments next to each title, such as the index of a blog, needs none of the rest:
+
+```html
+<script src="/flux-elements.count.iife.js" data-url="https://flux.example.com" data-board="blog" defer></script>
+
+<a href="/post-42">Hello</a> <small><flux-count room="post-42"></flux-count></small>
+```
+
+It is 5.1 kB with gzip, one file that loads no other, and asks for all counts of the page with one request (one for each
+100 rooms and board, and more where the names are long). As a module it is `dist/flux-elements.count.js`, and in a bundler
+`import '@lesomnus/flux-elements/count'`. The tag looks the same, takes `url`, `board`, `room`, `lang`, `theme` and `plain`, has
+`strings` and `refresh()`, and tells `flux-count` and `flux-error`; for the page there is `FluxCount.configure({ url, board, strings })`.
+
+What it does not do:
+
+- **It has no session**, so the board has to have public reads. On another one `flux-error` has the code `unauthenticated`,
+  and what is inside the tag stays. `user-token` is ignored.
+- **A count stays as it was** when the page was loaded, up to 2 seconds old, until `refresh()`. It has no socket, and does
+  not hear of what is written on the same page, as the count of the elements does.
+- `flux` and `renew()` are not there, nor the other tags.
+
+Both scripts may be on a page, though one with comments needs only the elements. The tag belongs to
+whichever runs first: put the elements first if the counts are to follow what is written. `FluxElements.configure()` says nothing
+to the tags of the small script, nor `FluxCount.configure()` to those of the elements, so give each script its `data-url` and `data-board`.
+
+Without a tag, `createCounts({ url, board })` of `@lesomnus/flux` is `countList` without a client.
 
 ### In a framework
 
@@ -456,6 +486,9 @@ one page, `{ results, complete, next }`, and `flux.searchList()` is the store be
   hidden. Names of files are; `matches` is empty then.
 - A page may have few results, or none, and still not be the last. The list reads up to 5
   empty ones for one call, and then has `hasMore` without results: offer a button.
+- **`status` is `idle` when there is nothing to look for**: no text, or one with no word in it yet, such as a lone `"`.
+  `error` is null then. It is `error` only when the search failed or was refused, as a text of more than 100 characters is,
+  and `ready` without results when nothing was found. `flux.searchList()` has the same; `flux.search()` rejects with `invalid`.
 - `complete` is false while messages from before the board turned search on are being added.
 - A search that takes too long is `unavailable`, and is not tried again: ask for a longer
   word, or in one room. Each visitor may ask some 60 times a minute.

@@ -15,11 +15,15 @@ const colours = (pick: (light: string, dark: string) => string) =>
 		.map(([name, [light, dark]]) => `--_${name}: var(--flux-${name}, ${pick(light!, dark!)});`)
 		.join('\n\t');
 
-/**
- * What a page can set is the `--flux-…` properties here and the parts. Only logical
- * directions are used, so the page's `dir` turns everything around.
- */
-export const css = /* css */ `
+/* Browsers from before 2024 have no `light-dark()`. */
+const older = `
+	:host { ${colours((light) => light)} }
+	:host([theme='dark']) { ${colours((_, dark) => dark)} }
+	@media (prefers-color-scheme: dark) { :host(:not([theme='light'])) { ${colours((_, dark) => dark)} } }
+`;
+
+/** The element itself. It is all that a count needs. */
+export const hostCss = /* css */ `
 :host {
 	color-scheme: light dark;
 	${colours((light, dark) => `light-dark(${light}, ${dark})`)}
@@ -35,6 +39,14 @@ export const css = /* css */ `
 :host([hidden]) { display: none; }
 :host([theme='light']) { color-scheme: light; }
 :host([theme='dark']) { color-scheme: dark; }
+@supports not (color: light-dark(#000, #fff)) {${older}}
+`;
+
+/**
+ * What a page can set is the `--flux-…` properties here and the parts. Only logical
+ * directions are used, so the page's `dir` turns everything around.
+ */
+export const css = /* css */ `${hostCss}
 *, *::before, *::after { box-sizing: border-box; }
 button, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; border-radius: calc(var(--_radius) / 2); padding: 4px 8px; min-block-size: 28px; }
@@ -221,12 +233,32 @@ mark { background: var(--_mark); color: inherit; box-shadow: inset 0 -2px var(--
 
 /* Browsers from before 2024. */
 @supports not (color: light-dark(#000, #fff)) {
-	:host { ${colours((light) => light)} }
-	:host([theme='dark']) { ${colours((_, dark) => dark)} }
-	@media (prefers-color-scheme: dark) { :host(:not([theme='light'])) { ${colours((_, dark) => dark)} } }
 	.avatar { color: #ffffff; background: hsl(var(--hue), 45%, 42%); }
 }
 @media (prefers-reduced-motion: no-preference) {
 	button, .dots { transition: opacity .12s, background-color .12s; }
 }
 `;
+
+/** Has shadow roots share one sheet of `text`. What the function returns goes into the root. */
+export function dresser(text: string): (root: ShadowRoot) => Node[] {
+	let sheet: CSSStyleSheet | null | undefined;
+	return (root) => {
+		if (sheet === undefined) {
+			try {
+				sheet = new CSSStyleSheet();
+				sheet.replaceSync(text);
+			} catch {
+				sheet = null;
+			}
+		}
+		// A sheet of its own needs no exception in the page's Content-Security-Policy.
+		if (sheet && 'adoptedStyleSheets' in root) {
+			root.adoptedStyleSheets = [sheet];
+			return [];
+		}
+		const style = document.createElement('style');
+		style.textContent = text;
+		return [style];
+	};
+}

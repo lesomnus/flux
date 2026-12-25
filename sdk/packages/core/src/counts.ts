@@ -40,12 +40,12 @@ interface Asked {
 
 /** @internal Counts rooms, those asked for in one go with one call. */
 export class Counter {
-	readonly #api: Api;
+	readonly #api: Pick<Api, 'get'>;
 	readonly #path: string;
 	readonly #entries = new Map<string, Entry>();
 	#batch: Map<string, Asked> | null = null;
 
-	constructor(api: Api, path: string) {
+	constructor(api: Pick<Api, 'get'>, path: string) {
 		this.#api = api;
 		this.#path = path;
 	}

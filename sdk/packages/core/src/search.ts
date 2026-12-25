@@ -71,7 +71,7 @@ export interface SearchSnapshot {
 	readonly query: string;
 	/** The newest first, as they were when they were found. Those of the query before stay until the answer is there. */
 	readonly results: readonly SearchResult[];
-	/** `idle` without a query. */
+	/** `idle` when there is nothing to look for: without a query, and with one that the server finds no word in, such as a lone `"`. */
 	readonly status: 'idle' | 'loading' | 'ready' | 'error';
 	readonly error: FluxError | null;
 	/** Whether there may be more. That holds also for no results: it was not all looked through. */
@@ -175,8 +175,12 @@ export class SearchList implements Store<SearchSnapshot> {
 			this.#status = 'ready';
 		} catch (e) {
 			if (signal.aborted) return;
-			this.#error = asFluxError(e);
-			if (first) this.#status = 'error';
+			const error = asFluxError(e);
+			// Such as a quote that was just opened: whoever types is not done, and nothing failed.
+			const nothing = first && error.code === 'invalid';
+			this.#error = nothing ? null : error;
+			if (first) this.#status = nothing ? 'idle' : 'error';
+			if (nothing) this.#complete = true;
 		}
 		this.#results = found;
 		this.#next = next;

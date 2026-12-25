@@ -7,8 +7,10 @@
   "type": "module",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./count": { "types": "./dist/count-only.d.ts", "default": "./dist/count-only.js" },
     "./static": { "types": "./dist/static.d.ts", "default": "./dist/static.js" },
     "./flux-elements.js": { "types": "./dist/index.d.ts", "default": "./dist/flux-elements.js" },
+    "./flux-elements.count.js": { "types": "./dist/count-only.d.ts", "default": "./dist/flux-elements.count.js" },
     "./flux-elements.*.js": "./dist/flux-elements.*.js"
   },
   "types": "./dist/index.d.ts",

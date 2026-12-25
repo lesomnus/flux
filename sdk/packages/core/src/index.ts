@@ -1,6 +1,7 @@
 export type { MentionPage, PageQuery, RoomPage, RoomsQuery, UnreadQuery } from './board.ts';
 export { createFlux, type Flux, type FluxOptions } from './client.ts';
 export type { CountList, CountListSnapshot } from './counts.ts';
+export { type CountsOptions, createCounts } from './counts-only.ts';
 export type { Emoji, EmojiList, EmojiSnapshot } from './emoji.ts';
 export { FluxError, type FluxErrorCode, isFluxError, type ProofReason, type RefusalReason, type RestrictedReason, type WaitReason } from './errors.ts';
 export {

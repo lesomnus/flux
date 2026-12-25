@@ -1,4 +1,5 @@
-import { type FluxError, isErased, type Participant, type RoomSnapshot } from '@lesomnus/flux-react-native';
+import { type FluxError, isErased, type Message, type Participant, type RoomSnapshot } from '@lesomnus/flux-react-native';
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 export const styles = StyleSheet.create({
@@ -44,6 +45,15 @@ export function Button({ title, label, on = false, disabled = false, onPress }: 
 /** The site gives its own messages any name, so what is no person says so. */
 export const nameOf = (p: Participant | null): string =>
 	isErased(p) ? 'someone who left' : `${p?.name || 'someone'}${p?.kind === 'system' ? ' (automated)' : ''}`;
+
+/** The names of who wrote `messages`, for mentions. The same function until there is another name, so that rows keep still. */
+export function useNames(messages: readonly Message[]): (id: string) => string | undefined {
+	const known = JSON.stringify([...new Map(messages.flatMap((m) => (m.sender?.name ? [[m.sender.id, m.sender.name] as const] : [])))]);
+	return useMemo(() => {
+		const names = new Map<string, string>(JSON.parse(known));
+		return (id) => names.get(id);
+	}, [known]);
+}
 
 /** Why something was refused, in the app's own words. */
 export function explain({ code, reason, message }: FluxError): string {

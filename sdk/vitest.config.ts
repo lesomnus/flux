@@ -14,6 +14,7 @@ const alias = [
 	{ find: /^@lesomnus\/flux-push$/, replacement: src('push') },
 	{ find: /^@lesomnus\/flux-server$/, replacement: src('server') },
 	{ find: /^@lesomnus\/flux-elements\/static$/, replacement: at('./packages/elements/src/static.ts') },
+	{ find: /^@lesomnus\/flux-elements\/count$/, replacement: at('./packages/elements/src/count-only.ts') },
 	{ find: /^@lesomnus\/flux-elements$/, replacement: src('elements') },
 	{ find: /^@lesomnus\/flux$/, replacement: src('core') },
 ];

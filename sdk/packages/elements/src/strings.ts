@@ -1,7 +1,8 @@
+import { counted } from './count-text.ts';
+
 /** Every text of the elements. `{n}`, `{name}`, `{time}` and `{key}` are filled in. */
 export const en = {
-	comments: '{n} comments',
-	commentsOne: '1 comment',
+	...counted.en,
 	noComments: 'No comments yet. Write the first one.',
 	noMessages: 'No messages yet.',
 	loading: 'Loading…',
@@ -179,8 +180,7 @@ export const en = {
 export type Strings = typeof en;
 
 export const ko: Strings = {
-	comments: '댓글 {n}개',
-	commentsOne: '댓글 1개',
+	...counted.ko,
 	noComments: '아직 댓글이 없어요. 첫 댓글을 남겨 보세요.',
 	noMessages: '아직 메시지가 없어요.',
 	loading: '불러오는 중…',
@@ -353,7 +353,3 @@ export const ko: Strings = {
 	errDirect: '이 사람과 대화를 시작할 수 없어요.',
 	errOther: '문제가 생겼어요.',
 };
-
-export function fill(text: string, values: Record<string, string | number> = {}): string {
-	return text.replace(/\{(\w+)\}/g, (all, k: string) => (k in values ? String(values[k]) : all));
-}

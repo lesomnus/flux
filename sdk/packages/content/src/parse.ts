@@ -45,9 +45,11 @@ export function safeImageURL(raw: string): string | null {
 function checkURL(raw: string, schemes: string[]): string | null {
 	if (typeof raw !== "string" || raw.length > maxURL) return null;
 	try {
-		const url = new URL(raw);
-		if (!schemes.includes(url.protocol) || url.username || url.password) return null;
-		return url.href;
+		// Only `href`, since the rest is wrong in React Native, where `https://a.example/@ada` has a `username`.
+		const { href } = new URL(raw);
+		const [, scheme, authority] = /^([a-z][a-z\d+.-]*:)(?:\/\/([^/?#]*))?/i.exec(href) ?? [];
+		if (!scheme || !schemes.includes(scheme.toLowerCase()) || authority?.includes("@")) return null;
+		return href;
 	} catch {
 		return null;
 	}
