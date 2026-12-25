@@ -105,7 +105,7 @@ magnitude, not for a promise, and measure yours with [`bench/`](../bench/README.
 | | measured there | so, to begin with |
 | --- | --- | --- |
 | sends in many rooms | 4,200 to 4,700 a second; PostgreSQL took 3.2 cores, flux 1.5 | the database is what ends first. Give it the cores and the fast disk |
-| sends in one room | 760 to 960 a second, however many send | the row of the room. No server and no core changes it; the default rate of a room is 100 a second |
+| sends in one room | about 800 a second from one sender, 2,600 from 32 | what waits is committed together. More servers do not add to it; the default rate of a room is 100 a second |
 | messages reaching sockets | 100,000 a second for 2.5 cores | a room with 1,000 readers and 10 messages a second is a quarter of a core |
 | idle sockets | 51 to 52 KiB each | 1 GiB for 10,000, with room to spare |
 | opening sockets | 2,500 a second | when a server with 10,000 ends, the others need seconds for them |
@@ -123,12 +123,11 @@ board has [search](search.md#what-it-costs). A million a day is half a GB a day,
 
 ## PostgreSQL
 
-**Connections.** Each server has a pool of `pool_max_conns` (in the URL; without it, as many as
-CPUs and at least 4). While a new server starts there is one more than replicas:
-`(replicas + 1) x pool_max_conns + what else connects < max_connections`. 20 for each server is
-what was measured. A pool that is too small shows in `flux_db_acquire_waits_total`; one that
-is large does not help, since PostgreSQL does the work with as many connections as it has cores,
-and one busy room can hold all of a pool.
+**Connections.** Each server has a pool of `pool_max_conns` (in the URL; 20 without
+it). While a new server starts there is one more than replicas:
+`(replicas + 1) x pool_max_conns + what else connects < max_connections`. A pool that is too small shows in `flux_db_acquire_waits_total`; one that
+is large does not help, since PostgreSQL does the work with as many connections as it has cores.
+A busy room holds one of them on each server ([bench.md](bench.md)).
 
 **PgBouncer** only with `pool_mode = session`, which gains little. flux takes turns by advisory
 locks that belong to a session, and caches prepared statements; transaction pooling breaks the
