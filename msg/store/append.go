@@ -120,54 +120,59 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		return nil, false, err
 	}
 
-	// The batch is one implicit transaction, sent at once.
-	batch := &pgx.Batch{}
 	e := &Event{
 		ID: d.ID, Type: d.Type, Sender: Sender{ID: from.ID, Kind: from.Kind, Name: from.Name},
 		Body: d.Body, Content: d.Content, Target: d.Target, Thread: d.Thread, ReplyTo: d.ReplyTo,
 		Key: key, RelatesTo: relatesTo, Reactions: json.RawMessage(`{}`),
 		Mentions: append([]string{}, d.Mentions...), Files: append([]File(nil), d.Files...),
 	}
-	batch.Queue(insertEvent, room.ID, d.ID, d.Type, from.ID, string(from.Kind), from.Name,
-		d.Body, content, d.Target, d.Thread, d.ReplyTo, key, relatesTo, size, int64(size), d.Mentions, messages, files).
-		QueryRow(func(row pgx.Row) error { return row.Scan(&e.Seq, &e.TS) })
-	if effect != nil {
-		effect(batch, room.ID)
-	}
-	if searched.id != 0 {
-		queueSearched(batch, searched.id, room.ID, &d, attached)
-	}
-	if len(d.Mentions) > 0 {
-		batch.Queue(`
-			INSERT INTO mentions (tenant, board, participant_id, room_id, seq)
-			SELECT r.tenant, r.board, p, r.id, r.head_seq FROM rooms r, unnest($2::text[]) p WHERE r.id = $1`,
-			room.ID, d.Mentions)
-	}
-	if len(d.Files) > 0 && d.Held == 0 { // what waited has its files already
-		queueFiles(batch, k, room.ID, from.ID, d)
-	}
 	joined := joinedKey{room.ID, from.ID}
 	if _, known := s.joined.get(joined); known || d.Type != TypeMessage {
 		joined = joinedKey{}
-	} else {
-		batch.Queue(`
-			INSERT INTO read_markers (room_id, participant_id, seq)
-			SELECT id, $2, head_seq FROM rooms WHERE id = $1 ON CONFLICT DO NOTHING`, room.ID, from.ID)
 	}
-	if d.Held != 0 {
-		// Dividing by the rows deleted makes the whole batch fail when there is none.
-		batch.Queue(`WITH gone AS (DELETE FROM held WHERE id = $1 AND tenant = $2 AND rejected_at IS NULL RETURNING 1)
-			SELECT 1 / count(*) FROM gone`, d.Held, k.Tenant)
-	}
-	if d.Staff != nil {
-		batch.Queue(insertStaffLog, d.Staff.args(ctx, k.Tenant)...)
-	}
-	err = s.pool.SendBatch(ctx, batch).Close()
+	// All of it is under the lock of the room that the insert takes, where the head is
+	// the seq of this event until the insert of the next.
+	err = s.commit(ctx, room.ID, &write{key: k, e: e, size: size, queue: func(batch *pgx.Batch) {
+		batch.Queue(insertEvent, room.ID, d.ID, d.Type, from.ID, string(from.Kind), from.Name,
+			d.Body, content, d.Target, d.Thread, d.ReplyTo, key, relatesTo, size, int64(size), d.Mentions, messages, files).
+			QueryRow(func(row pgx.Row) error {
+				err := row.Scan(&e.Seq, &e.TS)
+				e.TS = e.TS.UTC()
+				return err
+			})
+		if effect != nil {
+			effect(batch, room.ID)
+		}
+		if searched.id != 0 {
+			queueSearched(batch, searched.id, room.ID, &d, attached)
+		}
+		if len(d.Mentions) > 0 {
+			batch.Queue(`
+				INSERT INTO mentions (tenant, board, participant_id, room_id, seq)
+				SELECT r.tenant, r.board, p, r.id, r.head_seq FROM rooms r, unnest($2::text[]) p WHERE r.id = $1`,
+				room.ID, d.Mentions)
+		}
+		if len(d.Files) > 0 && d.Held == 0 { // what waited has its files already
+			queueFiles(batch, k, room.ID, from.ID, d)
+		}
+		if joined != (joinedKey{}) {
+			batch.Queue(`
+				INSERT INTO read_markers (room_id, participant_id, seq)
+				SELECT id, $2, head_seq FROM rooms WHERE id = $1 ON CONFLICT DO NOTHING`, room.ID, from.ID)
+		}
+		if d.Held != 0 {
+			// Dividing by the rows deleted makes the transaction fail when there is none.
+			batch.Queue(`WITH gone AS (DELETE FROM held WHERE id = $1 AND tenant = $2 AND rejected_at IS NULL RETURNING 1)
+				SELECT 1 / count(*) FROM gone`, d.Held, k.Tenant)
+		}
+		if d.Staff != nil {
+			batch.Queue(insertStaffLog, d.Staff.args(ctx, k.Tenant)...)
+		}
+	}})
 
 	var pg *pgconn.PgError
 	switch {
 	case err == nil:
-		e.TS = e.TS.UTC()
 		s.usage.add(k, e, size)
 		if joined != (joinedKey{}) {
 			s.joined.put(joined, struct{}{})

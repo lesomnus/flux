@@ -46,6 +46,8 @@ type Store struct {
 	// searchTimeout is of each statement of a search.
 	searchTimeout time.Duration
 	searchRecent  int
+
+	writers writers
 }
 
 // Open connects to the database and brings its schema up to date.
@@ -72,6 +74,8 @@ func Open(ctx context.Context, url string) (*Store, error) {
 
 		searchTimeout: SearchTimeout,
 		searchRecent:  defaultSearchRecent,
+
+		writers: writers{waiting: map[int64][]*write{}},
 	}
 	go s.countUsage()
 	go s.keepTidy()

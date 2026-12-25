@@ -21,6 +21,8 @@ checked, by whom, and how far the real number can be from the stated one.
 | room policy | remembered 10 s | each server, on sends and typing | an override made elsewhere is noticed up to 10 s later. A deleted room is noticed at the next send |
 | participant row | remembered 1 h | each server, on sends | `last_seen` is up to 1 h behind and more for who only reads, who has no row at all |
 | what a server remembers | 100,000 rooms and as many participants | on insertion | past it everything is forgotten at once, and the next sends each cost a lookup or two more |
+| sends to one room at the same moment | committed together, 64 or 256 KiB at a time | by each server, in memory | whoever comes while a commit is under way waits for the next one, and nobody waits for company. What the database refuses of one (a resent id, a reaction that is there already) makes the transaction run again in halves: the others are stored all the same, a few ms later. Somebody who resends all the time takes some of the room's speed, not its order |
+| sends waiting for a room | 1024 on each server | on arrival | one more is `unavailable` and stores nothing. Each waits as long as it would for the database, 10 s, and leaves without being stored after that. One that is being committed is seen to the end, 10 s more at most, whoever left |
 | sender's name | as written | at the send | events keep the name of their time |
 | body, content, key, type, room | 16 KiB, 64 KiB, 64 B, 64 B, 200 B | each call | exact, in bytes of UTF-8. `content` is measured as sent, spaces included |
 | request, frame | 256 KiB; 16 KiB for a session | while reading | HTTP answers 413. A socket that gets a longer frame is closed without a `bye` |
