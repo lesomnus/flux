@@ -17,7 +17,7 @@ import { HolderSchema } from '../gen/flux/payday/holder_pb.js';
 import { HolderService } from '../gen/flux/payday/holder_svc_pb.js';
 import { type Tenant, TenantSchema } from '../gen/flux/payday/tenant_pb.js';
 import { TenantService } from '../gen/flux/payday/tenant_svc_pb.js';
-import type { Ban, Delivery, Event, Filter, Grant, Held, LogEntry, Reported, Room, Webhook } from '../src/api/admin.ts';
+import type { Ban, Delivery, Event, Filter, Found, Grant, Held, LogEntry, Reported, Room, Webhook } from '../src/api/admin.ts';
 import { bytes, uuid } from '../src/api/ids.ts';
 
 export const acme = '01a2ab09-95f6-8347-b601-6d4d73677de3';
@@ -48,7 +48,12 @@ export interface Fakes {
 	filters: Filter[];
 	webhooks: Webhook[];
 	deliveries: Delivery[];
-	pins: Event[];
+	/** What a search finds, a page for each call of it. */
+	found: { results: Found[]; complete: boolean; next?: string }[];
+	/** The lines of an export. */
+	lines: unknown[];
+	/** How many calls erasing or removing all takes. */
+	steps: number;
 	/** What was done to boards and keys: action, domain and field numbers. */
 	audits: { action: string; domain: number; objectId: Uint8Array; actorId: Uint8Array; actorTenantId: Uint8Array; fields: number[] }[];
 	/** What the message server was asked: `POST /tenants/... {json}`. */
@@ -68,6 +73,7 @@ export function room(name: string, v: Partial<Room> = {}): Room {
 		room: name,
 		head_seq: 2,
 		floor_seq: 1,
+		messages: 2,
 		events: 2,
 		bytes: 2048,
 		closed: false,
@@ -116,7 +122,9 @@ export function fakes(as: As = 'admin'): Fakes {
 		filters: [],
 		webhooks: [],
 		deliveries: [],
-		pins: [],
+		found: [],
+		lines: [{ kind: 'participant' }, { kind: 'end' }],
+		steps: 2,
 		audits: [],
 		asked: [],
 		did: [],
@@ -213,8 +221,13 @@ export function fakes(as: As = 'admin'): Fakes {
 	f.fetch = async (input, init = {}) => {
 		const url = new URL(String(input), 'http://console.test');
 		if (url.pathname === '/console.json') return json(200, { messageServer: 'https://msg.test', roster: 'https://{tenant}.id.test', version: 'v0', signIn: true, issuer: 'https://id.test', directory: true });
-		// What anybody may read, without a credential.
-		if (url.pathname.startsWith('/v1/boards/')) return json(200, { pins: f.pins });
+		if (url.pathname === '/v1/session') return json(200, { token: 'fxs_visitor', participant: { id: ann } });
+		if (/^\/v1\/boards\/.*\/events$/.test(url.pathname)) {
+			f.asked.push(`visitor ${init.body}`);
+			const e = message(f.events.length + 1, JSON.parse(String(init.body)).body);
+			f.events.push(e);
+			return json(200, { event: e });
+		}
 		const path = decodeURIComponent(url.pathname.replace('/v1/admin', ''));
 		const body = init.body ? JSON.parse(String(init.body)) : undefined;
 		f.asked.push(`${init.method} ${path}${url.search}${body ? ` ${JSON.stringify(body)}` : ''}`);
@@ -230,6 +243,16 @@ export function fakes(as: As = 'admin'): Fakes {
 			f.held = f.held.filter((h) => !body.ids.includes(h.id));
 			return json(200, { results });
 		}
+		if ((m = /\/rooms\/(.+)\/events\/([^/]+)\/(pin|unpin)$/.exec(call))) {
+			const [r, e] = [named(m[1] ?? ''), f.events.find((v) => v.id === m?.[2])];
+			if (!r || !e) return no(404, 'not_found', 'no such event');
+			r.pins = (r.pins ?? []).filter((v) => v.id !== e.id).concat(m[3] === 'pin' ? [e] : []);
+			return json(200, { event: message(9, '', { type: `m.${m[3]}` }) });
+		}
+		if (call === `GET /tenants/${acme}/search`) return f.found.length ? json(200, f.found.shift()) : no(503, 'unavailable', 'the search took too long');
+		if (call.endsWith('/export')) return new Response(`${f.lines.map((v) => JSON.stringify(v)).join('\n')}\n`, { headers: { 'content-type': 'application/x-ndjson' } });
+		if (call.endsWith('/erase')) return json(200, { participant_id: ann, events: 1000, done: --f.steps <= 0 });
+		if (call === `DELETE /tenants/${acme}/data`) return json(200, { rooms: 1, events: 1000, files: 0, done: --f.steps <= 0 });
 		if (call === `GET /tenants/${acme}/reports`) return json(200, { reports: f.reports });
 		if ((m = /\/events\/([^/]+)\/dismiss$/.exec(call))) {
 			f.reports = f.reports.filter((r) => r.event.id !== m?.[1]);
@@ -282,7 +305,7 @@ export function fakes(as: As = 'admin'): Fakes {
 			return json(204, null);
 		}
 		if (call.endsWith('/usage'))
-			return json(200, { from: url.searchParams.get('from'), to: url.searchParams.get('to'), totals: { rooms: 2, events: 4, bytes: 4096, last_activity: null }, days: [{ day: url.searchParams.get('to'), events: 4, bytes: 4096, active: 1 }] });
+			return json(200, { from: url.searchParams.get('from'), to: url.searchParams.get('to'), totals: { rooms: 2, events: 4, bytes: 4096, files: 3, file_bytes: 3 * 2 ** 20, last_activity: null }, days: [{ day: url.searchParams.get('to'), events: 4, bytes: 4096, active: 1 }] });
 		if (call === `GET /tenants/${acme}/bans`) return json(200, { bans: f.bans });
 		if (call === `POST /tenants/${acme}/bans`) {
 			const b: Ban = { id: f.bans.length + 1, participant: body.participant ?? ann, name: 'spammer', board: null, room: null, reason: null, expires_at: null, created_by: `staff/${alice}`, created_at: new Date().toISOString(), ...body };
@@ -301,6 +324,7 @@ export function fakes(as: As = 'admin'): Fakes {
 		}
 		if (call === `GET /tenants/${acme}/participants`) return json(200, { participants: [{ id: ann, kind: 'anon', name: 'spammer', user: null, first_seen: '2026-12-01T00:00:00Z', last_seen: '2026-12-02T00:00:00Z' }] });
 		if (call === `GET /tenants/${acme}/participants/${ann}`) return json(200, { participant: { id: ann, kind: 'anon', name: 'spammer', user: null, first_seen: '2026-12-01T00:00:00Z', last_seen: '2026-12-02T00:00:00Z' }, bans: f.bans, grants: f.grants, events: [] });
+		if (call.startsWith(`GET /tenants/${acme}/participants/user:`)) return no(404, 'not_found', 'nobody such');
 		if (call === `GET /tenants/${acme}/participants/${ann}/events`) return json(200, { events: [{ board: blog, room: 'post-1', event: message(2, 'Buy my pills') }] });
 		if (call === `GET /tenants/${acme}/log`) return json(200, { log: f.log });
 		if (call === 'GET /tenants') return json(200, { tenants: [{ tenant: acme, rooms: 2, events: 4, bytes: 4096, last_activity: '2026-12-25T00:00:00Z' }] });

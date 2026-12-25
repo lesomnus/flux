@@ -7,6 +7,9 @@ import { chooseLanguage, type Language, languages, t, useLanguage } from './i18n
 import { useLoad } from './load.ts';
 import { BoardPages, Boards, NewBoard } from './pages/boards.tsx';
 import { Changes } from './pages/changes.tsx';
+import { Data } from './pages/data.tsx';
+import { Guide } from './pages/guide.tsx';
+import { Search } from './pages/search.tsx';
 import { Keys } from './pages/keys.tsx';
 import { Deployment, TenantOverview, Tenants } from './pages/operator.tsx';
 import { Bans, ParticipantPage, Participants, Roles, Staff, StaffLog } from './pages/people.tsx';
@@ -68,12 +71,13 @@ function Area({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 		if (id === 'new' && can.addBoard) return <NewBoard />;
 		if (['', 'settings'].includes(tab)) return <BoardPages key={id} id={id} tab={tab} />;
 	}
+	if (page === 'start' && can.addBoard) return <Guide />;
 	if (page === 'keys' && can.seeKeys) return <Keys />;
 	if (page === 'staff' && can.seePeople) return <Staff />;
 	if (page === 'changes' && can.seeChanges) return <Changes />;
 
 	// The rest is the message server's.
-	const theirs = page === 'boards' || ['participants', 'bans', 'roles', 'usage', 'log', 'held', 'reports', 'webhooks'].includes(page ?? '');
+	const theirs = page === 'boards' || ['participants', 'bans', 'roles', 'usage', 'log', 'held', 'reports', 'webhooks', 'data', 'search'].includes(page ?? '');
 	if (theirs && !admin) return <Note tone="warn" title={t.start.noServer}>{t.start.noServerHint}</Note>;
 	if (theirs && can.moderate) {
 		if (page === 'boards' && id) {
@@ -81,6 +85,7 @@ function Area({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 			if (tab === 'room' && name) return <RoomPage key={name} board={id} name={name} />;
 			if (tab === 'rooms' || tab === 'usage' || tab === 'blocklist') return <BoardPages key={id} id={id} tab={tab} />;
 		}
+		if (page === 'search') return <Search />;
 		if (page === 'held') return <Held />;
 		if (page === 'reports') return <Reports />;
 		if (page === 'participants') return id ? <ParticipantPage key={id} participant={id} /> : <Participants />;
@@ -88,6 +93,7 @@ function Area({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 		if (page === 'roles') return <Roles />;
 		if (page === 'usage') return <TenantUsage />;
 		if (page === 'log' && can.administer) return <StaffLog />;
+		if (page === 'data' && can.administer) return <Data />;
 		if (page === 'webhooks' && can.administer) return id ? <WebhookPage key={id} id={Number(id)} /> : <Webhooks />;
 	}
 	return (
@@ -191,12 +197,14 @@ function TenantNav() {
 					<Nav to={`${base}/reports`}>
 						{t.nav.reports} <Waiting of={matters.data?.reports} />
 					</Nav>
+					<Nav to={`${base}/search`}>{t.nav.search}</Nav>
 					<Nav to={`${base}/participants`}>{t.nav.participants}</Nav>
 					<Nav to={`${base}/bans`}>{t.nav.bans}</Nav>
 					<Nav to={`${base}/roles`}>{t.nav.roles}</Nav>
 					<Nav to={`${base}/usage`}>{t.nav.usage}</Nav>
 					{can.administer && <Nav to={`${base}/log`}>{t.nav.log}</Nav>}
 					{can.administer && <Nav to={`${base}/webhooks`}>{t.nav.webhooks}</Nav>}
+					{can.administer && <Nav to={`${base}/data`}>{t.nav.data}</Nav>}
 				</>
 			)}
 			{can.seeChanges && <Nav to={`${base}/changes`}>{t.nav.changes}</Nav>}

@@ -36,6 +36,13 @@ export const reporters = (): Option<Reporters>[] => [
 	{ value: Reporters.OFF, label: t.form.reportOff },
 ];
 
+/** Who may upload, of those who may write. */
+export const uploaders = (): Option<Who>[] => [
+	{ value: Who.USERS, label: t.who.users, hint: t.form.uploadUsersHint },
+	{ value: Who.WRITERS, label: t.who.writers },
+	{ value: Who.ANYONE, label: t.who.anyone, hint: t.form.uploadAnyoneHint },
+];
+
 export const labelOf = <T,>(options: Option<T>[], v: T) => options.find((o) => o.value === v)?.label ?? t.common.unknown;
 
 /** `120/m:20`, `off` or nothing, in words. */

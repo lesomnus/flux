@@ -1,6 +1,7 @@
 // The dialogs of moderation, opened from a room, a participant and the lists.
 
 import { useState } from 'react';
+import { Anonymity } from '../../gen/app/board_pb.js';
 import type { Ban, Event, Grant, Subject } from '../api/admin.ts';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useArea } from '../context.tsx';
@@ -35,12 +36,15 @@ function Who({ value, onChange, error }: { value: { by: 'participant' | 'user'; 
 }
 
 const subject = (v: { by: 'participant' | 'user'; id: string }): Subject => (v.by === 'user' ? { user: v.id } : { participant: v.id.trim() });
+
+/** Who the page of a participant is about: an id, or `user:` and the site's own. */
+const whoOf = (of?: string) => (!of || of.startsWith('user:') ? { by: 'user' as const, id: of?.slice(5) ?? '' } : { by: 'participant' as const, id: of });
 const unnamed = (v: { by: 'participant' | 'user'; id: string }) => (!v.id.trim() ? t.moderate.sayWho : v.by === 'participant' && !/^p_[a-z0-9]{26}$/i.test(v.id.trim()) ? t.moderate.badParticipant : undefined);
 
 export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onDone }: { of?: string; name?: string; kind?: Ban['kind']; at?: Place; onClose: () => void; onDone?: (b: Ban) => void }) {
 	const admin = useAdmin();
 	const { id, boards, boardName } = useArea();
-	const [who, setWho] = useState<{ by: 'participant' | 'user'; id: string }>(of ? { by: 'participant', id: of } : { by: 'user', id: '' });
+	const [who, setWho] = useState<{ by: 'participant' | 'user'; id: string }>(whoOf(of));
 	const [kind, setKind] = useState<Ban['kind']>(first);
 	const [scope, setScope] = useState<'room' | 'board' | 'tenant'>(at.room ? 'room' : at.board ? 'board' : 'tenant');
 	const [board, setBoard] = useState(at.board ?? '');
@@ -48,6 +52,8 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 	const [until, setUntil] = useState('');
 	const [reason, setReason] = useState('');
 	const [wrong, setWrong] = useState<{ who?: string; board?: string; until?: string }>({});
+	const sessions = (boards.data?.items ?? []).filter((b) => b.anonymity === Anonymity.SESSION).map((b) => uuid(b.id));
+	const eachSession = scope === 'tenant' ? sessions.length > 0 : sessions.includes(board);
 	const act = useAction(async () => {
 		const expires = lasts === 'custom' ? new Date(until) : lasts ? new Date(Date.now() + Number(lasts) * 1000) : undefined;
 		const b = await admin.ban(id, {
@@ -118,9 +124,14 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 				</SelectField>
 				{lasts === 'custom' && <TextField type="datetime-local" label={t.moderate.until} value={until} error={wrong.until} onChange={(e) => setUntil(e.target.value)} />}
 				<TextField label={t.common.reason} hint={t.moderate.reasonHint} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+				{eachSession && (
+					<Note tone="warn" title={scope === 'tenant' ? t.moderate.sessionSome : t.moderate.sessionTitle}>
+						{t.moderate.sessionHint}
+					</Note>
+				)}
 				<Note>
 					<p>{t.moderate.reading}</p>
-					<p>{t.moderate.anonymous}</p>
+					{(!eachSession || scope === 'tenant') && <p>{t.moderate.anonymous}</p>}
 				</Note>
 				<Problem error={act.error} />
 				<div className="buttons">
@@ -137,7 +148,7 @@ export function BanDialog({ of, name, kind: first = 'ban', at = {}, onClose, onD
 export function GrantDialog({ of, name, at = {}, onClose, onDone }: { of?: string; name?: string; at?: Place; onClose: () => void; onDone?: (g: Grant) => void }) {
 	const admin = useAdmin();
 	const { id, boards } = useArea();
-	const [who, setWho] = useState<{ by: 'participant' | 'user'; id: string }>(of ? { by: 'participant', id: of } : { by: 'user', id: '' });
+	const [who, setWho] = useState<{ by: 'participant' | 'user'; id: string }>(whoOf(of));
 	const [role, setRole] = useState<Grant['role']>('writer');
 	const [board, setBoard] = useState(at.board ?? '');
 	const [room, setRoom] = useState(at.room ?? '');

@@ -25,6 +25,7 @@ export interface Draft {
 	typing: boolean;
 	presence: boolean;
 	roomList: boolean;
+	search: boolean;
 	/** Rates as the server writes them, `120/m:20`; empty is its default. */
 	participantRate: string;
 	roomRate: string;
@@ -35,7 +36,19 @@ export interface Draft {
 	maxLinks: string;
 	/** A rate; empty is as often as they like. */
 	repeat: string;
+	files: boolean;
+	/** Empty is the server's default, as it is for the count and the types. */
+	fileSize: string;
+	fileSizeUnit: keyof typeof byteUnits;
+	fileCount: string;
+	fileTypes: string;
+	upload: Who;
 }
+
+/** What the control plane fills in for a board that does not say. */
+export const fileDefaults = { size: 10, count: 10, types: ['image/*', 'audio/*', 'video/*', 'application/pdf', 'text/plain'] };
+export const mostFileSize = 5 * 2 ** 30;
+export const mostFiles = 20;
 
 export function newDraft(): Draft {
 	return {
@@ -56,6 +69,7 @@ export function newDraft(): Draft {
 		typing: false,
 		presence: false,
 		roomList: false,
+		search: false,
 		participantRate: '',
 		roomRate: '',
 		mode: ModerationMode.NONE,
@@ -63,12 +77,19 @@ export function newDraft(): Draft {
 		hideAfter: '',
 		maxLinks: '',
 		repeat: '',
+		files: false,
+		fileSize: String(fileDefaults.size),
+		fileSizeUnit: 'MiB',
+		fileCount: String(fileDefaults.count),
+		fileTypes: fileDefaults.types.join('\n'),
+		upload: Who.USERS,
 	};
 }
 
 export function draftOf(b: Board): Draft {
 	const [age, ageUnit] = inUnits(b.retention?.maxAgeSeconds ?? 0, ageUnits, 'days');
 	const [bytes, bytesUnit] = inUnits(Number(b.retention?.maxBytes ?? 0n), byteUnits, 'MiB');
+	const [fileSize, fileSizeUnit] = inUnits(Number(b.files?.maxBytes || fileDefaults.size * byteUnits.MiB), byteUnits, 'MiB');
 	return {
 		alias: b.alias,
 		name: b.name,
@@ -87,6 +108,7 @@ export function draftOf(b: Board): Draft {
 		typing: b.features?.typing ?? false,
 		presence: b.features?.presence ?? false,
 		roomList: b.features?.roomList ?? false,
+		search: b.features?.search ?? false,
 		participantRate: b.limits?.participant ?? '',
 		roomRate: b.limits?.room ?? '',
 		mode: b.moderation?.mode || ModerationMode.NONE,
@@ -94,6 +116,12 @@ export function draftOf(b: Board): Draft {
 		hideAfter: b.moderation?.hideAfter ? String(b.moderation.hideAfter) : '',
 		maxLinks: b.moderation?.maxLinks ? String(b.moderation.maxLinks) : '',
 		repeat: b.moderation?.repeat === 'off' ? '' : (b.moderation?.repeat ?? ''),
+		files: b.features?.files ?? false,
+		fileSize,
+		fileSizeUnit,
+		fileCount: String(b.files?.maxCount || fileDefaults.count),
+		fileTypes: (b.files?.types.length ? b.files.types : fileDefaults.types).join('\n'),
+		upload: b.files?.upload || Who.USERS,
 	};
 }
 
@@ -122,6 +150,17 @@ export function mistakes(d: Draft): Mistakes {
 	bound('bytes', byteUnits[d.bytesUnit], Number.MAX_SAFE_INTEGER);
 	bound('hideAfter', 1, 1_000_000);
 	bound('maxLinks', 1, 1_000_000);
+	if (d.files) {
+		const upTo = (field: 'fileSize' | 'fileCount', unit: number, max: number, text: string) => {
+			const v = d[field].trim();
+			if (v && (!/^\d+$/.test(v) || Number(v) === 0 || Number(v) * unit > max)) m[field] = text;
+		};
+		upTo('fileSize', byteUnits[d.fileSizeUnit], mostFileSize, t.form.badFileSize);
+		upTo('fileCount', 1, mostFiles, t.form.badFileCount);
+		const type = words(d.fileTypes).find((v) => !/^(\*\/\*|[a-z0-9][a-z0-9!#$&^_.+-]*\/(\*|[a-z0-9][a-z0-9!#$&^_.+-]*))$/i.test(v));
+		if (type) m.fileTypes = t.form.badFileType(type);
+		else if (words(d.fileTypes).length > 100) m.fileTypes = t.form.tooManyFileTypes;
+	}
 	const bad = origins(d).find((o) => !/^https?:\/\/[^/?#\s]+$/i.test(o));
 	if (bad) m.origins = t.form.badOrigin(bad);
 	else if (origins(d).length > 100) m.origins = t.form.tooManyOrigins;
@@ -137,21 +176,22 @@ export function isRate(v: string): boolean {
 }
 
 function origins(d: Draft): string[] {
-	return d.origins
-		.split(/[\s,]+/)
-		.map((v) => v.replace(/\/$/, ''))
-		.filter(Boolean);
+	return words(d.origins).map((v) => v.replace(/\/$/, ''));
 }
+
+const words = (v: string) => v.split(/[\s,]+/).filter(Boolean);
 
 const n = (v: string) => Number(v.trim() || 0);
 const retention = (d: Draft) => ({ maxAgeSeconds: n(d.age) * ageUnits[d.ageUnit], maxEvents: n(d.events), maxBytes: BigInt(n(d.bytes) * byteUnits[d.bytesUnit]) });
-const features = (d: Draft) => ({ typing: d.typing, presence: d.presence, roomList: d.roomList });
+const features = (d: Draft) => ({ typing: d.typing, presence: d.presence, roomList: d.roomList, files: d.files, search: d.search });
 const limits = (d: Draft) => ({ participant: d.participantRate.trim(), room: d.roomRate.trim() });
 const moderation = (d: Draft) => ({ mode: d.mode, reports: d.reports, hideAfter: n(d.hideAfter), maxLinks: n(d.maxLinks), repeat: d.repeat.trim() || 'off' });
+// While they are off, what is typed of them is not looked at, nor sent.
+const files = (d: Draft) => ({ maxBytes: BigInt(n(d.fileSize) * byteUnits[d.fileSizeUnit]), maxCount: n(d.fileCount), types: words(d.fileTypes), upload: d.upload });
 
 export function toAdd(d: Draft) {
 	const { alias, name, desc, preset, anonymity, publicRead, write, react } = d;
-	return { alias, name, desc, preset, anonymity, publicRead, write, react, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d) };
+	return { alias, name, desc, preset, anonymity, publicRead, write, react, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d), ...(d.files ? { files: files(d) } : {}) };
 }
 
 /** What of a board the draft changes; undefined when that is nothing. */
@@ -165,6 +205,7 @@ export function toUpdate(from: Board, d: Draft): MessageInitShape<typeof BoardUp
 	if (!same(features(d), features(was))) v.features = { ...from.features, ...features(d) }; // Replaced whole: one this form does not know stays.
 	if (!same(limits(d), limits(was))) v.limits = limits(d);
 	if (!same(moderation(d), moderation(was))) v.moderation = moderation(d);
+	if (d.files && !same(files(d), files(was))) v.files = files(d);
 	if (!Object.keys(v).length) return undefined;
 	return { ...v, ref: { key: { case: 'id', value: from.id } }, dateUpdated: from.dateUpdated };
 }

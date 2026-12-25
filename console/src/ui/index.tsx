@@ -399,6 +399,13 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 export function Confirm({ title, children, act, does, word, onClose, danger = true }: { title: string; children: ReactNode; act: string; does: () => Promise<unknown>; word?: string; onClose: () => void; danger?: boolean }) {
 	const [typed, setTyped] = useState('');
 	const [state, setState] = useState<{ busy: boolean; error?: Failure }>({ busy: false });
+	const here = useRef(true);
+	useEffect(() => {
+		here.current = true;
+		return () => {
+			here.current = false;
+		};
+	}, []);
 	return (
 		<Dialog title={title} onClose={onClose}>
 			<form
@@ -407,7 +414,7 @@ export function Confirm({ title, children, act, does, word, onClose, danger = tr
 					setState({ busy: true });
 					try {
 						await does();
-						onClose();
+						if (here.current) onClose(); // Else it was closed meanwhile, and another may be open.
 					} catch (err) {
 						setState({ busy: false, error: failure(err) });
 					}

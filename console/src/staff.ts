@@ -10,7 +10,7 @@ import { useLoad } from './load.ts';
  * `operator/<id>`. The operator's people are of another tenant, whom a customer
  * cannot look up, so to them it is the operator and no name.
  */
-export function useStaff(): (by: string) => string {
+export function useStaff(): (by: string, name?: string | null) => string {
 	const { control, can, me } = useApp();
 	const { id } = useArea();
 	const own = uuid(me.tenant);
@@ -20,9 +20,10 @@ export function useStaff(): (by: string) => string {
 		return (await everything((after) => control.holder.list({ filters: of, size: 100, after }))).items;
 	});
 	const names = new Map([[uuid(me.holder), me.holderName || me.holderAlias], ...(people.data ?? []).map((h): [string, string] => [uuid(h.id), h.name || h.alias])]);
-	return (by) => {
+	return (by, then) => {
 		const [kind, who = ''] = by.split(/\/(.*)/s);
-		const name = names.get(who);
+		// The log has what they were called when they did it.
+		const name = then ?? names.get(who);
 		return kind === 'operator' ? t.people.byOperator(name ?? '') : (name ?? short(who));
 	};
 }

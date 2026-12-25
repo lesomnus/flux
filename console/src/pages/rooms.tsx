@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { Anonymity } from '../../gen/app/board_pb.js';
 import type { Event, Mode, Room, Who } from '../api/admin.ts';
+import { Failure, failure } from '../api/failure.ts';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
 import { count, size } from '../format.ts';
@@ -7,6 +9,7 @@ import { t } from '../i18n/index.ts';
 import { useAction, useLoad, usePages } from '../load.ts';
 import { navigate, useSearch } from '../router.tsx';
 import { Badge, Button, Card, Choices, Confirm, Dialog, Empty, Facts, Link, More, Note, Problem, Read, say, Segments, SelectField, Table, TextField, Time, Title } from '../ui/index.tsx';
+import { Files } from '../ui/files.tsx';
 import { BanDialog, RedactDialog } from './moderate.tsx';
 
 export const roomPath = (base: string, board: string, room: string) => `${base}/boards/${board}/room?name=${encodeURIComponent(room)}`;
@@ -138,10 +141,13 @@ function SetUp({ board, onClose }: { board: string; onClose: () => void }) {
 export function RoomPage({ board, name }: { board: string; name: string }) {
 	const admin = useAdmin();
 	const { can } = useApp();
-	const { base, boardName } = useArea();
+	const { base, boardName, boards } = useArea();
+	const eachSession = boards.data?.items.find((b) => uuid(b.id) === board)?.anonymity === Anonymity.SESSION;
 	const room = useLoad(`room ${board} ${name}`, () => admin.room(board, name));
 	const [asking, setAsking] = useState<'close' | 'delete'>();
 	const r = room.data;
+	// What a change answers does not have the pins.
+	const changed = (v: Room) => room.set({ ...v, pins: r?.pins });
 	return (
 		<>
 			<Title
@@ -159,7 +165,7 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 									onClick={() =>
 										admin.setRoom(board, name, { closed: false }).then(
 											(v) => {
-												room.set(v);
+												changed(v);
 												say(t.rooms.reopened);
 											},
 											(e) => say(t.rooms.notReopened(e.message, e.code)),
@@ -188,6 +194,7 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 						<Card>
 							<Facts
 								items={[
+									[t.rooms.messages, count(r.messages)],
 									[t.common.events, count(r.events)],
 									[t.common.content, size(r.bytes)],
 									[t.common.lastActive, <Time key="t" at={r.last_activity} />],
@@ -200,9 +207,10 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 							<p className="hint">{t.rooms.eventsHint}</p>
 							{r.closed && <Note tone="warn">{t.rooms.closedHint}</Note>}
 						</Card>
-						{can.administer && <Policy key={`${r.write} ${r.react} ${r.moderation}`} room={r} onSaved={room.set} />}
-						<Pins board={board} room={name} head={r.head_seq} />
-						<Events board={board} room={name} head={r.head_seq} onChange={room.reload} />
+						{can.administer && <Policy key={`${r.write} ${r.react} ${r.moderation}`} room={r} onSaved={changed} />}
+						<Pins board={board} room={name} pins={r.pins ?? []} onChange={room.reload} />
+						{eachSession && <Note tone="warn" title={t.moderate.sessionTitle}>{t.moderate.sessionHint}</Note>}
+						<Events board={board} room={name} head={r.head_seq} pins={r.pins ?? []} onChange={room.reload} />
 					</>
 				)}
 			</Read>
@@ -212,7 +220,7 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 					act={t.rooms.closeAct}
 					onClose={() => setAsking(undefined)}
 					does={async () => {
-						room.set(await admin.setRoom(board, name, { closed: true }));
+						changed(await admin.setRoom(board, name, { closed: true }));
 						say(t.rooms.wasClosed);
 					}}
 				>
@@ -304,34 +312,49 @@ function Policy({ room, onSaved }: { room: Room; onSaved: (r: Room) => void }) {
 	);
 }
 
-/** Read as a visitor would: the administration API does not have them. */
-function Pins({ board, room, head }: { board: string; room: string; head: number }) {
+/** Pins a message or unpins it, at once: it is as easily taken back. */
+function usePin(board: string, room: string, onDone: () => void) {
 	const admin = useAdmin();
-	const { boards } = useArea();
-	const open = boards.data?.items.find((b) => uuid(b.id) === board)?.publicRead;
-	const pins = useLoad(`pins ${board} ${room} ${head} ${open}`, async () => (open ? admin.pins(board, room) : []));
-	if (pins.data?.length === 0 && open !== false) return null;
+	return useAction(async (e: Event, on: boolean) => {
+		try {
+			await admin.pin(board, room, e.id, on);
+		} catch (err) {
+			const { code } = failure(err);
+			if (code === 'too_large') throw new Failure(code, t.rooms.pinsFull);
+			if (code !== 'already') throw err; // A colleague did it, or the message went meanwhile.
+		}
+		say(on ? t.rooms.wasPinned : t.rooms.wasUnpinned);
+		onDone();
+	});
+}
+
+function PinButton({ event: e, pinned, pin }: { event: Event; pinned: boolean; pin: ReturnType<typeof usePin> }) {
+	if (e.type !== 'm.message' || e.redacted || e.held) return null;
+	return (
+		<Button small look="quiet" busy={pin.busy} onClick={() => pin.run(e, !pinned)}>
+			{pinned ? t.rooms.unpin : t.rooms.pin}
+		</Button>
+	);
+}
+
+function Pins({ board, room, pins, onChange }: { board: string; room: string; pins: Event[]; onChange: () => void }) {
+	const pin = usePin(board, room, onChange);
+	if (!pins.length) return null;
 	return (
 		<Card flush title={t.rooms.pins}>
-			{open === false || pins.error?.code === 'forbidden' ? (
-				<p className="loading hint">{t.rooms.pinsUnseen}</p>
-			) : (
-				<>
-					<Problem error={pins.error} retry={pins.reload} />
-					<ol className="events">
-						{pins.data?.map((e) => (
-							<EventRow key={e.id} event={e} />
-						))}
-					</ol>
-				</>
-			)}
+			<Problem error={pin.error} />
+			<ol className="events" aria-label={t.rooms.pins}>
+				{pins.map((e) => (
+					<EventRow key={e.id} event={e} actions={<PinButton event={e} pinned pin={pin} />} />
+				))}
+			</ol>
 		</Card>
 	);
 }
 
 type Opened = { what: 'redact'; event: Event } | { what: 'ban' | 'mute'; event: Event };
 
-function Events({ board, room, head, onChange }: { board: string; room: string; head: number; onChange: () => void }) {
+function Events({ board, room, head, pins, onChange }: { board: string; room: string; head: number; pins: Event[]; onChange: () => void }) {
 	const admin = useAdmin();
 	const [q, setQ] = useSearch();
 	const log = q.get('view') === 'log';
@@ -346,6 +369,10 @@ function Events({ board, room, head, onChange }: { board: string; room: string; 
 		return { items, next: v.events.length === 50 && last ? String(last.seq) : undefined };
 	});
 	const close = () => setOpen(undefined);
+	const pin = usePin(board, room, () => {
+		onChange();
+		if (log) events.reload();
+	});
 	return (
 		<Card
 			flush
@@ -374,12 +401,13 @@ function Events({ board, room, head, onChange }: { board: string; room: string; 
 			}
 		>
 			<Problem error={events.error} retry={events.reload} />
+			<Problem error={pin.error} />
 			{!events.items && !events.error && <p className="loading">{t.common.loading}</p>}
 			{events.items?.length === 0 && <Empty title={t.rooms.nothing}>{head > 0 && !thread ? t.rooms.allRemoved : t.rooms.nobodyWrote}</Empty>}
 			{events.items && events.items.length > 0 && (
 				<ol className="events">
 					{events.items.map((e) => (
-						<EventRow key={e.id} event={e} raw={log} onThread={() => setQ({ thread: e.id, view: '' })} onAct={(what) => setOpen({ what, event: e })} />
+						<EventRow key={e.id} event={e} raw={log} onThread={() => setQ({ thread: e.id, view: '' })} onAct={(what) => setOpen({ what, event: e })} actions={<PinButton event={e} pinned={pins.some((p) => p.id === e.id)} pin={pin} />} />
 					))}
 				</ol>
 			)}
@@ -401,16 +429,37 @@ function Events({ board, room, head, onChange }: { board: string; room: string; 
 	);
 }
 
-export function EventRow({ event: e, raw, place, onThread, onAct, badges, actions, as: As = 'li', children }: { event: Event; as?: 'li' | 'div'; raw?: boolean; place?: React.ReactNode; badges?: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode; onThread?: () => void; onAct?: (what: Opened['what']) => void }) {
+/** The text with what was looked for marked in it. The places count in UTF-16, as strings here do. */
+export function marked(body: string, at: [number, number][]): React.ReactNode[] {
+	const out: React.ReactNode[] = [];
+	let end = 0;
+	for (const [from, to] of [...at].sort((a, b) => a[0] - b[0])) {
+		if (to <= end) continue;
+		const start = Math.max(from, end);
+		out.push(body.slice(end, start), <mark key={start}>{body.slice(start, to)}</mark>);
+		end = to;
+	}
+	out.push(body.slice(end));
+	return out;
+}
+
+export function EventRow({ event: e, raw, marks, place, onThread, onAct, badges, actions, as: As = 'li', children }: { event: Event; as?: 'li' | 'div'; raw?: boolean; marks?: [number, number][]; place?: React.ReactNode; badges?: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode; onThread?: () => void; onAct?: (what: Opened['what']) => void }) {
 	const { base } = useArea();
 	const reactions = Object.entries(e.reactions ?? {});
 	const custom = !e.type.startsWith('m.');
 	const removable = !e.redacted && e.type !== 'm.redaction' && e.type !== 'm.edit';
 	const person = e.sender.kind !== 'staff';
+	const erased = e.sender.id === 'erased';
 	return (
 		<As className="event">
 			<div className="by">
-				{person ? <Link to={`${base}/participants/${e.sender.id}`}>{e.sender.name || e.sender.id}</Link> : <strong>{t.rooms.staff}</strong>}
+				{!person ? (
+					<strong>{t.rooms.staff}</strong>
+				) : erased ? (
+					<span className="faint">{t.rooms.erased}</span>
+				) : (
+					<Link to={`${base}/participants/${e.sender.id}`}>{e.sender.name || e.sender.id}</Link>
+				)}
 				{e.sender.kind === 'anon' && <Badge>{t.rooms.anonymous}</Badge>}
 				{(raw || e.type !== 'm.message') && <Badge tone={custom ? 'info' : 'plain'}>{e.type}</Badge>}
 				{badges}
@@ -426,7 +475,7 @@ export function EventRow({ event: e, raw, place, onThread, onAct, badges, action
 								{t.rooms.remove}
 							</Button>
 						)}
-						{onAct && person && (
+						{onAct && person && !erased && (
 							<>
 								<Button small look="quiet" onClick={() => onAct('mute')}>
 									{t.rooms.mute}
@@ -439,8 +488,9 @@ export function EventRow({ event: e, raw, place, onThread, onAct, badges, action
 					</span>
 				)}
 			</div>
-			{e.redacted ? <p className="faint">{t.rooms.removed}</p> : e.body ? <p className="body">{e.body}</p> : e.key ? <p className="body">{e.key}</p> : null}
+			{e.redacted ? <p className="faint">{t.rooms.removed}</p> : e.body ? <p className="body">{marks ? marked(e.body, marks) : e.body}</p> : e.key ? <p className="body">{e.key}</p> : null}
 			{!e.redacted && e.content != null && <pre>{JSON.stringify(e.content, null, 2)}</pre>}
+			{!e.redacted && <Files files={e.files} />}
 			<div className="meta">
 				{place}
 				{raw && <span>{t.rooms.number(e.seq)}</span>}

@@ -9,7 +9,8 @@ import { t } from '../i18n/index.ts';
 import { type Loaded, useLoad } from '../load.ts';
 import { Stat } from '../ui/chart.tsx';
 import { Badge, Button, Card, Confirm, Empty, Facts, Id, Link, Problem, Read, say, Table, Time, Title } from '../ui/index.tsx';
-import { lastDays, UsageCharts, useRange } from './usage.tsx';
+import { PurgeDialog } from './data.tsx';
+import { filesOf, lastDays, UsageCharts, useRange } from './usage.tsx';
 
 const mostTotals = 1000;
 
@@ -26,16 +27,18 @@ export function Tenants() {
 		} while (cursor && by.size < mostTotals);
 		return { by, more: cursor !== undefined };
 	});
+	const [purging, setPurging] = useState<string>();
 	const known = new Set(tenants.data?.items.map((v) => uuid(v.id)));
 	const strays = tenants.data && !tenants.data.more ? [...(totals.data?.by.keys() ?? [])].filter((id) => !known.has(id)) : [];
 	const cells = (id: string) => {
 		const v = totals.data?.by.get(id);
-		if (totals.data?.more && !v) return <td colSpan={4} className="faint">{t.operator.openToSee}</td>;
+		if (totals.data?.more && !v) return <td colSpan={5} className="faint">{t.operator.openToSee}</td>;
 		return (
 			<>
 				<td className="num">{totals.data ? count(v?.rooms ?? 0) : '…'}</td>
 				<td className="num">{totals.data ? count(v?.events ?? 0) : '…'}</td>
 				<td className="num">{totals.data ? size(v?.bytes ?? 0) : '…'}</td>
+				<td className="num">{totals.data ? filesOf(v) : '…'}</td>
 				<td className="num">{totals.data ? <Time at={v?.last_activity} /> : '…'}</td>
 			</>
 		);
@@ -62,7 +65,7 @@ export function Tenants() {
 						items.length === 0 ? (
 							<Empty title={t.operator.empty}>{t.operator.emptyHint}</Empty>
 						) : (
-							<Table label={t.operator.tenants} head={[t.operator.tenant, t.common.rooms, t.common.events, t.common.content, t.common.lastActive]}>
+							<Table label={t.operator.tenants} head={[t.operator.tenant, t.common.rooms, t.common.events, t.common.content, t.usage.files, t.common.lastActive]}>
 								{items.map((v) => (
 									<tr key={uuid(v.id)}>
 										<td className="name">
@@ -77,6 +80,9 @@ export function Tenants() {
 										<td className="name">
 											<code>{id}</code>
 											<div className="hint">{t.operator.stray}</div>
+											<Button small onClick={() => setPurging(id)}>
+												{t.purge.ask}
+											</Button>
 										</td>
 										{cells(id)}
 									</tr>
@@ -87,6 +93,7 @@ export function Tenants() {
 				</Read>
 			</Card>
 			<p className="hint">{t.operator.totals}</p>
+			{purging && <PurgeDialog tenant={purging} name={purging} onClose={() => setPurging(undefined)} onDone={totals.reload} />}
 		</>
 	);
 }
@@ -103,7 +110,7 @@ export function TenantOverview({ tenant }: { tenant: Loaded<Tenant> }) {
 			throw e;
 		}),
 	);
-	const [asking, setAsking] = useState<'close' | 'reopen' | 'rotate'>();
+	const [asking, setAsking] = useState<'close' | 'reopen' | 'rotate' | 'purge'>();
 	const row = tenant.data;
 	const closed = row?.dateClosed;
 	const done = () => setAsking(undefined);
@@ -151,6 +158,16 @@ export function TenantOverview({ tenant }: { tenant: Loaded<Tenant> }) {
 					</div>
 				</Card>
 			</div>
+			{admin && (
+				<Card title={t.purge.title}>
+					<p>{t.purge.hint}</p>
+					<p className="hint">{t.purge.against}</p>
+					<div>
+						<Button onClick={() => setAsking('purge')}>{t.purge.ask}</Button>
+					</div>
+				</Card>
+			)}
+			{asking === 'purge' && <PurgeDialog tenant={id} name={alias} open={!closed} onClose={done} onDone={usage.reload} />}
 			{asking === 'close' && (
 				<Confirm
 					title={t.operator.closeTitle(alias)}
