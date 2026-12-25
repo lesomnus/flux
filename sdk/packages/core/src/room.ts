@@ -196,6 +196,10 @@ export class Room {
 					this.#spread(e);
 					for (const fn of [...this.#listeners]) fn(e);
 				},
+				// A list may have been read before the room was live, and knows what it has seen.
+				loaded: (events) => {
+					for (const e of events) for (const list of this.#lists) list.receive(e, () => this.#message(e));
+				},
 				reveal: (id, seq) => this.#reveal(id, seq),
 				restarted: () => {
 					this.#generation = undefined;

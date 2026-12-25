@@ -11,6 +11,12 @@ export interface ListOptions {
 	thread?: string | null;
 	/** Messages per page. 50 by default, 200 at most. */
 	limit?: number;
+	/**
+	 * Keeps new messages of others out of `messages`, so that nothing moves under who is
+	 * reading; `waiting` counts them and `showNew()` puts them in. It matters only while the
+	 * room is live. What is about a message that is shown changes in place all the same.
+	 */
+	hold?: boolean;
 }
 
 /** What a {@link MessageList} holds. */
@@ -21,6 +27,8 @@ export interface ListSnapshot {
 	readonly error: FluxError | null;
 	readonly hasMore: boolean;
 	readonly loadingMore: boolean;
+	/** With `hold`: how many new messages of others `showNew()` would put in. */
+	readonly waiting: number;
 }
 
 /** @internal */
@@ -73,11 +81,14 @@ export class MessageList implements Store<ListSnapshot> {
 	readonly #order: Order;
 	readonly #thread: string | null;
 	readonly #limit: number;
+	readonly #hold: boolean;
 	readonly #store: Derived<ListSnapshot>;
 
 	#pages: Message[] = [];
 	/** Messages that arrived and whose place is on a page not read yet. */
 	#tail: Message[] = [];
+	/** New messages of others that are not shown yet, in seq order. */
+	#waiting: Message[] = [];
 	/** The head when the first page was read, and when the last one was. */
 	#firstHead = 0;
 	#lastHead = 0;
@@ -102,6 +113,7 @@ export class MessageList implements Store<ListSnapshot> {
 		this.#order = opts.order ?? 'new';
 		this.#thread = opts.thread ?? null;
 		this.#limit = opts.limit ?? 50;
+		this.#hold = opts.hold ?? false;
 		this.#store = new Derived(() => this.#compute());
 	}
 
@@ -139,7 +151,7 @@ export class MessageList implements Store<ListSnapshot> {
 			.then(
 				(page) => {
 					if (gen !== this.#gen) return;
-					this.#pages = this.#tail = [];
+					this.#pages = this.#tail = this.#waiting = [];
 					this.#asOf.clear();
 					this.#firstHead = page.headSeq;
 					this.#generation = page.generation;
@@ -188,6 +200,19 @@ export class MessageList implements Store<ListSnapshot> {
 		return this.#more;
 	}
 
+	/** Puts the messages in that `waiting` counts, and gives them. */
+	showNew(): readonly Message[] {
+		const fresh = this.#waiting;
+		if (fresh.length === 0) return fresh;
+		this.#waiting = [];
+		this.#pages = [...this.#pages, ...fresh];
+		// The visitor's own were not held, and may be among them.
+		const down = this.#order === 'new' ? -1 : 1;
+		if (this.#order !== 'top') this.#pages.sort((a, b) => down * ((a.seq ?? 0) - (b.seq ?? 0)));
+		this.#store.invalidate();
+		return fresh;
+	}
+
 	/** @internal */
 	invalidate(): void {
 		this.#store.invalidate();
@@ -215,6 +240,7 @@ export class MessageList implements Store<ListSnapshot> {
 		};
 		this.#pages = this.#pages.map(look);
 		this.#tail = this.#tail.map(look);
+		this.#waiting = this.#waiting.map(look);
 		this.#store.invalidate();
 	}
 
@@ -224,7 +250,7 @@ export class MessageList implements Store<ListSnapshot> {
 		this.#forget();
 		if (this.#first) return void this.refresh();
 		this.#gen++;
-		this.#pages = this.#tail = [];
+		this.#pages = this.#tail = this.#waiting = [];
 		this.#next = null;
 		this.#store.invalidate();
 	}
@@ -331,12 +357,16 @@ export class MessageList implements Store<ListSnapshot> {
 
 	/** Puts a message where it belongs, unless that is on a page read already or not read yet. */
 	#place(m: Message, seq: number): boolean {
+		const waits = this.#hold && !m.mine;
+		if (waits && m.redacted) return false;
 		if (this.#order === 'new') {
 			if (seq <= this.#firstHead) return false;
-			this.#pages = [m, ...this.#pages];
+			if (waits) this.#waiting = [...this.#waiting, m];
+			else this.#pages = [m, ...this.#pages];
 		} else if (this.#next === null) {
 			if (seq <= this.#lastHead) return false;
-			this.#pages = [...this.#pages, m];
+			if (waits) this.#waiting = [...this.#waiting, m];
+			else this.#pages = [...this.#pages, m];
 		} else if (m.mine) {
 			// The writer wants to see it anyway; somebody else's will come with its page.
 			this.#tail = [...this.#tail, m];
@@ -378,7 +408,8 @@ export class MessageList implements Store<ListSnapshot> {
 	}
 
 	#find(id: string): Message | undefined {
-		return this.#pages.find((m) => m.id === id) ?? this.#tail.find((m) => m.id === id);
+		const its = (m: Message) => m.id === id;
+		return this.#pages.find(its) ?? this.#tail.find(its) ?? this.#waiting.find(its);
 	}
 
 	#update(id: string, fn: (m: Message) => Message): void {
@@ -389,6 +420,8 @@ export class MessageList implements Store<ListSnapshot> {
 		const swap = (ms: Message[]) => ms.map((m) => (m.id === id ? now : m));
 		this.#pages = swap(this.#pages);
 		this.#tail = swap(this.#tail);
+		// Nobody has seen one that is taken away before it is shown.
+		this.#waiting = swap(this.#waiting).filter((m) => !m.redacted);
 		this.#store.invalidate();
 	}
 
@@ -411,6 +444,7 @@ export class MessageList implements Store<ListSnapshot> {
 			error: this.#error,
 			hasMore: this.#next !== null,
 			loadingMore: this.#more !== null,
+			waiting: this.#waiting.length,
 		};
 	}
 }

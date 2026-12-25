@@ -120,6 +120,47 @@ describe('a live room', () => {
 		await a.unreact(m, '👍');
 		await until(() => late.getSnapshot().messages[0]!.score === 0);
 	});
+
+	it('holds back what others write in a list that is being read', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const b = t.client().flux.room(name);
+		const root = await a.send('root');
+		const lists = (['new', 'old', 'top'] as const).map((order) => b.list({ order, hold: true }));
+		const replies = b.list({ order: 'old', thread: root.id, hold: true });
+		for (const list of [...lists, replies]) {
+			list.subscribe(() => {});
+			await list.load();
+		}
+		// Written after the lists were read, and before the room is live.
+		const first = await a.send('one');
+		await live(b);
+		await a.send({ body: 'reply', thread: root.id });
+		const gone = await a.send('gone');
+		await a.edit(first, { body: 'one, better' });
+		await a.react(first, '👍');
+		await a.react(root, '👍');
+		await a.redact(gone);
+		await b.send('mine');
+		await a.send('two');
+		const bodies = (l: (typeof lists)[number]) => l.getSnapshot().messages.map((m) => m.body);
+		for (const [i, list] of lists.entries()) {
+			await until(() => list.getSnapshot().waiting === 2 && list.getSnapshot().messages.length === 2);
+			expect(bodies(list)).toEqual(i === 0 ? ['mine', 'root'] : ['root', 'mine']);
+			expect(list.getSnapshot().messages.find((m) => m.id === root.id)).toMatchObject({ replyCount: 1, score: 1 });
+			expect(list.showNew().map((m) => m.body)).toEqual(['one, better', 'two']);
+			expect(list.getSnapshot().waiting).toBe(0);
+			expect(list.getSnapshot().messages.find((m) => m.id === first.id)!.score).toBe(1);
+		}
+		expect(bodies(lists[0]!)).toEqual(['two', 'mine', 'one, better', 'root']);
+		expect(bodies(lists[1]!)).toEqual(['root', 'one, better', 'mine', 'two']);
+		expect(replies.getSnapshot()).toMatchObject({ messages: [], waiting: 1 });
+		await a.send('three');
+		await until(() => lists[0]!.getSnapshot().waiting === 1);
+		await lists[0]!.refresh();
+		expect(lists[0]!.getSnapshot()).toMatchObject({ waiting: 0 });
+		expect(bodies(lists[0]!)[0]).toBe('three');
+	});
 });
 
 describe('gaps', () => {

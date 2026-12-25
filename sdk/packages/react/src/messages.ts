@@ -1,10 +1,16 @@
-import type { ListOptions, ListSnapshot, Room } from '@lesomnus/flux';
+import type { ListOptions, ListSnapshot, Message, Room } from '@lesomnus/flux';
 import { useEffect, useMemo } from 'react';
 import { useFlux } from './context.ts';
 import { useStore } from './use-store.ts';
 
-/** `order`, `thread` and `limit`; see `ListOptions` of the core. */
-export type UseMessagesOptions = ListOptions;
+/** `order`, `thread`, `limit` and `hold`; see `ListOptions` of the core. */
+export interface UseMessagesOptions extends ListOptions {
+	/**
+	 * Follow the room over the socket while mounted. What is shown changes in place, and
+	 * new messages of others wait for `showNew()`, unless `hold` is false.
+	 */
+	live?: boolean;
+}
 
 export interface MessagesState extends ListSnapshot {
 	room: Room;
@@ -14,27 +20,35 @@ export interface MessagesState extends ListSnapshot {
 	loadMore: () => Promise<void>;
 	/** Reads the first page again and forgets the others. */
 	refresh: () => Promise<void>;
+	/** Puts the new messages in that `waiting` counts, and gives them. */
+	showNew: () => readonly Message[];
 }
 
 /**
  * The comments path: a list of messages read over HTTP, without a socket. What
- * this page writes shows up in it, and with `useRoom(name, { live: true })`
- * anywhere on the page what others write does too.
+ * this page writes shows up in it. With `live`, or while anything else on the page holds
+ * the room live, what others write does too.
  */
 export function useMessages(name: string, options: UseMessagesOptions = {}): MessagesState {
 	const room = useFlux().room(name);
-	const { order = 'new', thread = null, limit = 50 } = options;
-	const { list, loadMore, refresh } = useMemo(() => {
-		const list = room.list({ order, thread, limit });
-		return { list, loadMore: () => list.loadMore(), refresh: () => list.refresh() };
-	}, [room, order, thread, limit]);
+	const { order = 'new', thread = null, limit = 50, live = false, hold = live } = options;
+	const { list, loadMore, refresh, showNew } = useMemo(() => {
+		const list = room.list({ order, thread, limit, hold });
+		return { list, loadMore: () => list.loadMore(), refresh: () => list.refresh(), showNew: () => list.showNew() };
+	}, [room, order, thread, limit, hold]);
 	const snapshot = useStore(list);
 	useEffect(() => void list.load(), [list]);
+	useEffect(() => {
+		if (!live) return;
+		const s = room.subscribe();
+		return () => s.close();
+	}, [room, live]);
 	return {
 		...snapshot,
 		room,
 		loading: snapshot.status === 'idle' || snapshot.status === 'loading',
 		loadMore,
 		refresh,
+		showNew,
 	};
 }

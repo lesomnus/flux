@@ -82,6 +82,25 @@ it('useMessages reads, pages, and shows what useSend wrote, without a socket', a
 	expect(flux.connection.getSnapshot().status).toBe('idle');
 });
 
+it('useMessages with live counts what others write, and shows it when asked', async () => {
+	const name = freshRoom();
+	const other = client().flux.room(name);
+	const root = await other.send('root');
+	const { flux, wrapper } = client({ socket: { linger: 20 } });
+	const { result, unmount } = renderHook(() => useMessages(name, { live: true }), { wrapper });
+	await waitFor(() => expect(flux.room(name).timeline.getSnapshot().status).toBe('live'));
+	await act(async () => {
+		await other.send('new');
+		await other.react(root, '👍');
+	});
+	await waitFor(() => expect(result.current).toMatchObject({ waiting: 1, messages: [{ body: 'root', score: 1 }] }));
+	await act(async () => void result.current.showNew());
+	expect(text(result.current.messages)).toEqual(['new', 'root']);
+	expect(result.current.waiting).toBe(0);
+	unmount();
+	await waitFor(() => expect(flux.connection.getSnapshot().status).toBe('idle'));
+});
+
 it('useMessages reads anew when the order or the room changes', async () => {
 	const [one, two] = [freshRoom(), freshRoom()];
 	const { flux, wrapper } = client();
