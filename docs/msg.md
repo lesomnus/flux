@@ -63,6 +63,9 @@ variable, since flags show in the process list.
 | `FLUX_NATS_URL` | `-nats-url` | with `nats` | `nats://user:password@host:4222` or `tls://...`; several with commas between |
 | `FLUX_NATS_CREDS` | `-nats-creds` | none | path of a NATS credentials file |
 | `FLUX_WEBHOOKS_PRIVATE` | `-webhooks-private` | `false` | let webhooks go to `http` and to private addresses. For development only |
+| `FLUX_PUSH_CONTACT` | `-push-contact` | none | `mailto:ops@example.com` or an `https:` URL that push services can complain to. Nothing is pushed without it |
+| `FLUX_PUSH_HOSTS` | `-push-hosts` | those of Chrome, Edge, Firefox and Safari | `push.example.com,*.example.net`: the push services that browsers may register, in place of the usual. `*` is any |
+| `FLUX_PUSH_PRIVATE` | `-push-private` | `false` | let push messages go to `http` and to private addresses. For development only |
 | `FLUX_FILES`, `FLUX_FILES_...` | `-files` | none | where files of messages are kept, see [files.md](files.md) |
 | `FLUX_LOG_LEVEL` | `-log-level` | `info` | `debug` logs every request |
 | `FLUX_LOG_FORMAT` | `-log-format` | `text` | or `json` |
@@ -94,7 +97,8 @@ fill the gap.
 NATS Core is enough: flux keeps nothing in it and does not use JetStream. A server
 subscribes to `flux.<tenant>.<board>.<room>` for the rooms it has sockets for, and to
 `flux.gap`, `flux.control`, on which servers tell each other what staff changed, and
-`flux.people`, which has what is for the sockets of a participant wherever they are.
+`flux.people`, which has what is for the sockets of a participant wherever they are, and
+`flux.present`, on which a server asks who is in a room before it notifies them.
 Whoever may publish on those subjects can put anything before the readers and close their
 sockets, and names are not told apart by deployment, so give each deployment a NATS account or
 server of its own.
@@ -161,11 +165,20 @@ boards:
       room_list: false       # whoever reads the board may list all of its rooms
       search: false          # whoever reads the board may search it; costs disk, see search.md
       files: false           # messages may carry files; needs FLUX_FILES
+      notifications: false   # participants may be told of what they miss
     files:                   # files.md says what comes of these
       max_bytes: 10485760    # of one file
       max_count: 10          # in one message
       types: ["image/*", "audio/*", "video/*", "application/pdf", "text/plain"]
       upload: users          # writers, or anyone: who, of those who may write
+    notifications:           # notifications.md says what comes of these
+      level: all             # off, mentions or all: for who did not choose
+      auto_follow: false     # whoever writes in a room follows it
+      window: 1m             # from the first message to the notification
+      pause: 10m             # to the next one of a room that is not read
+      daily: 20              # for each participant
+      snippet: false         # the text and its sender go in push messages
+      digest_hour: 0         # in UTC
 ```
 
 What is shown for `boards` are the defaults, except for retention, which is
@@ -284,6 +297,12 @@ dashboard and alerts are in `deploy/`: [operations.md](operations.md#what-to-wat
 | `flux_webhook_deliveries_total{outcome}` | attempts: `delivered`, `retry`, `failed` for good |
 | `flux_webhook_backlog` | deliveries that wait in the whole deployment. Every server says the same, so do not add them up |
 | `flux_webhooks_disabled_total` | webhooks turned off since they kept failing |
+| `flux_notices_total{result}` | notices that were due: `sent`, `nothing` when all was read or gone, `present` when they were there, `capped` by the day, `off` or `banned` meanwhile |
+| `flux_pushes_total{outcome}` | push messages: `delivered`, `retry`, `stale` when the message was removed meanwhile, `refused` for good, `gone` when the browser is |
+| `flux_push_backlog` | push messages that wait in the whole deployment. Every server says the same |
+| `flux_push_subscriptions_gone_total` | browsers forgotten since their push service did not know them |
+| `flux_notice_rooms_dropped_total` | rooms whose messages were not looked at for notices, since too many waited |
+| `flux_digests_total` | digests made |
 | `flux_sweeps_total{result}`, `flux_sweep_{rooms,events,bytes,failed_rooms}_total` | retention, of the turns this server took |
 | `flux_sweep_age_seconds` | since when every room was looked at by this server. Each has its own circle, so take the least of them |
 | `flux_directory_age_seconds` | since the control plane last said what changed, or the directory file was last read and good |
@@ -308,6 +327,20 @@ No tenant, board or room is in a label: usage is in the [administration API](pro
   them is not protected by this**; let the firewall see to that.
 - `FLUX_WEBHOOKS_PRIVATE=true` takes all of that away, and lets customers reach whatever
   flux can.
+
+## Notifications
+
+[notifications.md](notifications.md) is for who runs a site. To send push messages set
+`FLUX_PUSH_CONTACT`; without it boards with the feature have the webhooks alone. No key has to be made: each
+tenant gets a VAPID key when somebody first asks for it, which is in the table `vapid_keys`. **Losing it
+ends every push subscription of the tenant**, so it belongs in the backup, and flux makes no new one
+while there is a row.
+
+- Every server looks for what is due once a second, and takes it by row locks. Nothing has to be set up.
+- Outgoing connections to the push services have to be allowed: `fcm.googleapis.com`, `jmt17.google.com`,
+  `*.push.services.mozilla.com`, `*.notify.windows.com` and `*.push.apple.com`, port 443. A browser gives the
+  address, so flux takes no other, and looks at where the name leads as for webhooks. A browser with another
+  service gets `invalid`; add its host to `FLUX_PUSH_HOSTS`, which has to name the usual ones then as well.
 
 ## Rates
 
@@ -396,6 +429,7 @@ or to erase, and one of them does it.
 | `msg/reindex` | fills the search index in for a board that turned search on, and erases it for one that turned it off |
 | `msg/moderation` | finds words and links in a text, and knows of nothing else |
 | `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go |
+| `msg/push` | tells participants of what they miss: `push.go` from a stored event to a push message or a webhook, `webpush.go` the encryption and the signature. What is due, and for whom, is `msg/store/notify.go`; `pushtest` is a push service for tests, which reads what it gets |
 | `msg/files` | the bytes of files: `s3.go` signs URLs for a bucket, `dir.go` is a directory, `clean.go` removes what is over. What is known of a file is in `msg/store/files.go` |
 | `msg/metrics` | counters and histograms, and the text that Prometheus reads |
 | `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
@@ -428,6 +462,13 @@ and whatever else comes to delete or redact events need not think of it: they ha
 `redacted`, or delete the row. The bytes are removed later, by `files.Cleaner`, which takes what
 is due. Readers get the files from the column `events.files`; a link is made for each read
 (`Server.link`), and each download looks at the row again.
+
+A notification does not go along with a send. The server that stored an event remembers the room and
+the seq, and once a second makes a row of `notices` for whoever may be concerned, with a time
+that it is due at. What it is about is read from the log when it is due, so whatever was read, redacted or hidden
+by then is not in it: what says so is `notifiable` in `msg/store/notify.go`, and **a new way to hide a
+message has to be there as well**. Push messages wait in `pushes` and are looked at once more
+before each attempt.
 
 Usage per day is counted in memory and added to `usage_days` every 10 s, so a send
 writes no counter that others wait for. `usage_active` has who was counted today, and

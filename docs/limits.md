@@ -157,6 +157,24 @@ checked, by whom, and how far the real number can be from the stated one.
 | the index of a board that is not in the directory | kept | | as its rooms are; it goes with them |
 | merging the search index | once 512 kB wait | on a send | that send and its room wait 15 to 50 ms, one in 1000 |
 | update of the database to 0005 | | at the start of the first new server | takes no time. A server of the version before does not index what it is sent, nor erase what is redacted there: turn search on when all are new |
+| notifications: a message that a server took in | looked at within a second or so | in memory, by the server that stored it | a server that dies takes that second along, and nobody is told of those messages. Past 10,000 rooms that wait the next are dropped (`flux_notice_rooms_dropped_total`) |
+| when a notification comes | 1 min after the first message (`window`), by board | each server, every second | some seconds later, and more when many are due. With nothing to be found out about a board it is put off by a minute |
+| not notified in a room that is open | asked of all servers when it is due, 0.3 s | by the sockets subscribed to the room | a page without a socket, as comments without `live`, is not known. An answer that is late or lost over NATS is a notification too many. A tab in the background counts as there |
+| the next notification of a room | 10 min later (`pause`), or once they read it | when a message comes | from the last one sent. Only the seq they read up to is known, so reading elsewhere without marking it read does not count |
+| notifications a day | 20 of a participant on a board (`daily`) | exact, on sending | by the day in UTC, push messages and webhooks together. What is over is not told the next day, but by the digest. A new seed is a new participant |
+| what a notification counts | 200 messages, and 20,000 events back | when it is due | says 200 when there are more |
+| rooms followed | 1000 of a participant on a board | before the insert, without a lock | some more when several are followed at the same moment. Following by writing stops there silently |
+| followers of a room | no limit | | a message in a room with 100,000 followers makes 100,000 rows, and then as many notifications. Not measured |
+| browsers of a participant | 10 on a board | on registering | the one registered longest ago is forgotten |
+| push services | the usual five, or `FLUX_PUSH_HOSTS` | on registering, and the address on each connection | an address that was registered before the list changed is still sent to |
+| a push message | 4 attempts, over 1 h 5 min, or as the service says up to 1 h | by one server at a time, 32 at once each | given up after a day in all. It comes twice when a server dies between sending and writing that down. A push service keeps it for a day for a browser that is away |
+| a message redacted before it was pushed | not sent | before each attempt | one that was handed to the push service is out: it shows, or stays on the screen |
+| a browser that is gone | forgotten on 404 or 410 | on each attempt | also after failing for 14 days, or not being registered again for 180 days. The SDK registers once a day when the page has a session |
+| `notify` to a webhook | as any webhook | | only of participants with an id of the site that flux has seen on that tenant. A hook that was added less than 30 s ago may miss some |
+| digests | once a day at `digest_hour`, looked for every minute | one server at a time | never twice, and lost when it dies at that moment, or when nobody was running until the next day's hour. 20 messages of 100 rooms at most, those unread when it is made. Only collected while the tenant has a `notify.digest` webhook |
+| text of a push message | 200 characters | | the browser gets it from flux only with `snippet`; edits after that do not reach it |
+| SDK: push after signing in or out | when the page next has a session | in the browser | until then this browser belongs to who was there before. Without storage, `status()` says `off` on the next page |
+| update of the database to 0009 | | at the start of the first new server | takes no time. A server of the version before notifies nobody of what it takes in |
 | SDK: pages that a search list reads | 5 empty ones for each call | in the browser | it stops then with nothing new and more to come (`hasMore`), and asks for the next five when told to |
 | `<flux-chat>`: how far it goes back to a message | 20 pages of 50, some 1000 events | when a found or quoted message is pressed | further back it says that the message is too far away. Reactions and edits are events as well, so it may be far fewer messages |
 | SDK: an upload that broke off | | on `retry` | starts from zero. The bytes that went are not used |

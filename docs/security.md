@@ -48,7 +48,8 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
   temporary file, so the disk needs room for more than the sizes that were asked for.
 - **Secrets that are kept as they are**, since they are needed as they are: a tenant's
   secret and its HS256 keys (in the control plane's database or the directory file, and in
-  the memory of the message server), the secrets of webhooks (in the message database).
+  the memory of the message server), the secrets of webhooks and the VAPID keys of tenants (in the
+  message database). Who has a VAPID key and the address of a browser can push to it.
   Prefer EdDSA, ES256 or RS256 keys, of which flux has the public half alone. Static tokens
   can be given as `token_sha256`.
 - **A user token and a session are bearer tokens.** Who has one is that person until it ends:
@@ -58,6 +59,8 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
   runs there.
 - **An empty `origins` lets any page use the board.** Origins stop pages, and not programs,
   which send whichever they like or none.
+- **The address of a push subscription is taken from the browser**, so flux sends only to hosts it knows
+  ([msg.md](msg.md#notifications)). Who knows an address can unregister it, or have their own notifications go there.
 - **Bans hold back nobody who makes a new seed**, and do not stop reading.
 - **Ids that count up** (`id` of bans, grants, held messages, webhooks, and within cursors)
   are counted over all tenants and tell roughly how much goes on at the deployment. None
