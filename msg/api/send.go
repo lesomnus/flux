@@ -158,6 +158,9 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 		return nil, false, refuse("forbidden", "the policy of the room does not allow it")
 	}
 
+	if err := s.limitSend(q, d.Type); err != nil {
+		return nil, false, err
+	}
 	e, dup, err := s.Store.Append(ctx, q.key, q.participant(), d)
 	if err != nil || dup {
 		return e, dup, err

@@ -1,0 +1,55 @@
+# Two message servers of this checkout joined by NATS, for `npm run test:real`.
+# They keep nothing. The suite runs against the first; the second is for what only
+# several servers can show.
+services:
+  postgres:
+    image: postgres:17-alpine
+    command: -c fsync=off
+    environment:
+      POSTGRES_USER: flux
+      POSTGRES_PASSWORD: flux
+      POSTGRES_DB: flux
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "flux"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  nats:
+    image: nats:2-alpine
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "4222"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  flux: &flux
+    build: ../..
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FLUX_SDK_TEST_PORT:-18471}:8080"
+    environment:
+      FLUX_DATABASE_URL: postgres://flux:flux@postgres:5432/flux?sslmode=disable&pool_max_conns=20
+      FLUX_DIRECTORY_FILE: /etc/flux/directory.yaml
+      FLUX_SESSION_SECRETS: test:only-for-tests-0123456789abcdef-0123
+      FLUX_BUS: nats
+      FLUX_NATS_URL: nats://nats:4222
+      # By default a count is up to 10 s behind, which no test wants to wait for.
+      FLUX_PRESENCE_INTERVAL: 200ms
+      # The suite sends faster than people do, and all from one address.
+      FLUX_RATE_SESSIONS: "off"
+      FLUX_RATE_SOCKETS: "off"
+      FLUX_RATE_TYPING: "off"
+      FLUX_LOG_LEVEL: ${FLUX_LOG_LEVEL:-info}
+    volumes:
+      - ./directory.yaml:/etc/flux/directory.yaml:ro
+
+  flux-2:
+    <<: *flux
+    ports:
+      - "127.0.0.1:${FLUX_SDK_TEST_PORT_2:-18472}:8080"

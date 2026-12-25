@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lesomnus/flux/msg/bus"
+	"github.com/lesomnus/flux/msg/bus/natsbus"
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/session"
 )
@@ -624,9 +625,50 @@ func TestAdminStats(t *testing.T) {
 	e.join(e.anon("chat", "2"), "chat", "a")
 	out := e.want(200, "GET", "/v1/admin/stats", e.operator, nil)
 	if out["connections"] != 2.0 || out["subscriptions"] != 3.0 || out["rooms"] != 2.0 || out["version"] == "" ||
-		out["bus"] != "flakybus" || out["database"].(obj)["max"].(float64) < 1 {
+		out["bus"] != "unknown" || out["database"].(obj)["max"].(float64) < 1 {
 		t.Error(out)
 	}
+}
+
+// What staff do on one server is heard by the other over NATS.
+func TestAdminOnNATS(t *testing.T) {
+	ns := serveNATS(t, -1)
+	run := uuid.NewString()
+	on := func() *adminEnv {
+		b, err := natsbus.Connect(natsbus.Options{URL: ns.ClientURL()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { b.Close() })
+		e := startAdminWith(t, run, &flakyBus{Bus: b})
+		if err := b.Flush(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	one, two := on(), on()
+	who, token := one.whoami("chat", "s")
+	two.post("chat", "r", token, "is remembered here")
+	s := two.join(token, "chat", "r")
+	other := two.join(two.anon("chat", "o"), "chat", "r")
+
+	one.want(200, "PATCH", adminRoom("chat", "r"), one.mod, obj{"closed": true})
+	if f := s.next("room"); f["closed"] != true {
+		t.Error(f)
+	}
+	two.refused("forbidden", "chat", "r", token)
+	one.want(200, "PATCH", adminRoom("chat", "r"), one.mod, obj{"closed": false})
+	for s.next("room")["closed"] != false {
+	}
+
+	one.want(200, "POST", one.of(one.a, "/bans"), one.mod, obj{"participant": who, "kind": "ban"})
+	if c := s.next("bye")["code"]; c != "banned" {
+		t.Error(c)
+	}
+	s.closed()
+	two.refused("banned", "chat", "r", token)
+	other.send(obj{"op": "ping"})
+	other.next("pong")
 }
 
 // deafBus is one whose connection is down.

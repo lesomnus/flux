@@ -181,6 +181,13 @@ Errors are the HTTP status and `{ "error": { "code", "message" } }`:
 is about a reaction the caller has already made, the error has `event_id`, the id of
 that reaction. Sending an id that another participant used in the room is `already`.
 
+`rate_limited` has `retry_after`, in whole seconds, which over HTTP is the
+`Retry-After` header as well. What is limited is what a participant sends to a board,
+what everybody sends to a room, the sessions and the sockets opened from an address,
+and the typing signals of a socket. A refused send stored nothing, and is sent again
+with the same `id`. A redaction does not count against its room, so that a flooded
+one can be cleaned.
+
 ## 6. WebSocket
 
 `GET /v1/ws`, then one JSON object per text frame, each with an `op`.
@@ -206,7 +213,7 @@ Server to client:
 | `typing` | `board`, `room`, `participant`, `on` |
 | `presence` | `board`, `room`, `count` |
 | `room` | `board`, `room`, `write`, `react`, `closed`, `deleted`: staff changed the room |
-| `err` | `ref` when it answers one, `code`, `message`, `event_id` and `until` as in section 5 |
+| `err` | `ref` when it answers one, `code`, `message`, `event_id`, `retry_after` and `until` as in section 5 |
 | `bye` | `code`: `expired`, `slow`, `banned`, `shutdown`; the server closes after it |
 
 **The socket never replays.** `sub` answers where the room's head is; a client
@@ -214,6 +221,10 @@ that is behind reads `(its seq, head_seq]` over HTTP, and does the same when an
 `event` arrives whose seq is not the next one. Reconnecting is the same thing.
 Events may arrive before the `sub` that answers the subscription, and the sender's
 own sockets hear its events like any other.
+The server also sends a `sub` without a `ref`, unasked, when it may have missed
+events of a room that the connection is subscribed to: it says where the head is
+now, and a client that is behind fills the gap as above. One that is not behind
+ignores it.
 An `event` for a message's summary changing is not sent: the reaction, edit or
 redaction that changed it is.
 
@@ -228,11 +239,16 @@ connected to plus what it last heard from the others: an estimate.
 
 `typing` is not sent to the participant who is typing, and is dropped silently when
 the board has the feature off, or the sender may not write in the room or is not
-subscribed to it. Its `participant` is `{ "id", "kind", "name" }`.
+subscribed to it. Its `participant` is `{ "id", "kind", "name" }`. Too many signals
+are answered with `err: rate_limited`, without a `ref` unless the signal had one.
 
 A session is for one board, so one connection is too. A renewing `hello` names the
 same board; the participant may change, as it does when a visitor signs in. A first
 frame that is not a good `hello` gets `err` and the connection closes.
+
+`ref` is any JSON of 256 bytes at most; a longer one is `invalid`, without a `ref`. A
+frame over 256 KiB closes the connection. An upgrade refused for the rate of its
+address is an HTTP 429, which a browser shows only as a connection that failed.
 
 A connection may hold 50 subscriptions. A client that does not read is sent
 `bye: slow` once 256 frames wait for it.
@@ -253,10 +269,30 @@ A connection may hold 50 subscriptions. A client that does not read is sent
 ## 8. Retention
 
 A board may keep at most so much of a room: an age, a number of events, a number
-of bytes. A sweep removes the oldest events past any of them and moves the
-room's `floor_seq`. Between sweeps a room holds more than its limit. A message
-removed this way takes its reactions and edits with it; a reply to it stays and
-names a thread root nobody can read any more.
+of bytes of `body` and `content`. A sweep goes around the rooms, removes the oldest
+events past any of them, of whatever type, and moves the room's `floor_seq`.
+Between sweeps a room holds more than its limit.
+
+- `floor_seq` is the oldest seq still kept, or `head_seq + 1` when nothing is.
+  `head_seq` never goes back.
+- A message removed this way takes the reactions to it and its edits with it,
+  wherever they are in the log. So **the log has holes above the floor**, and the
+  event at `head_seq` itself may be one. A client that asked for `(its seq,
+  head_seq]` and read to the end has all there is and goes on from `head_seq`; it
+  must not ask again for what did not come. A page of `view=log` with fewer than
+  `limit` events is the last one.
+- What else named the message stays until its own turn: replies, redactions,
+  reactions taken back, and events of custom types. They name an event nobody can
+  read any more.
+- The replies of a thread whose root is gone are still listed by `thread=`. Nothing
+  new can name the root: a reply, a reaction, an edit or a redaction is `not_found`.
+- A message that is kept has a whole summary, since what it sums up is younger.
+- Asking below the floor is no error. `after` starts at what is left, `before`
+  answers an empty page, and an old cursor goes on with what is left.
+- Nobody is told of a sweep. A client hears of the new floor from its next `sub`,
+  `GET R` or `view=log`, and what it already shows stays until it reads again.
+- An event is remembered for the idempotency of its id for as long as it is kept.
+  The same `id` sent after that is a new event.
 
 ## 9. Administration
 
@@ -329,7 +365,8 @@ The operator has `"operator": true`, `"tenant": null` and `"role": "admin"`.
 
 `write` and `react` are the room's overrides of its board's policy, null when it
 follows the board; `effective` is what comes of both. `events` counts everything in
-the log, reactions and redactions included. `last_activity` is null when nothing was
+the log, reactions and redactions included; it is taken from the seqs, so where
+retention removed reactions and edits with their messages it is somewhat too high. `last_activity` is null when nothing was
 written.
 
 - `GET B/rooms?order=name|recent&prefix=&limit=&cursor=`. `order=name` is the
@@ -456,7 +493,7 @@ without rooms is not in it.
 
 ```
 GET /v1/admin/stats
-{ "node": "...", "version": "...", "go": "go1.27", "bus": "local",
+{ "node": "...", "version": "...", "go": "go1.27", "bus": "local" | "nats",
   "started_at": "...", "uptime_seconds": 3600, "goroutines": 120,
   "connections": 100, "subscriptions": 140, "rooms": 30,
   "database": { "max": 20, "total": 8, "in_use": 1, "idle": 7,

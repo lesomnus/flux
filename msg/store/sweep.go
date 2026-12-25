@@ -1,0 +1,238 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lesomnus/flux/msg/directory"
+)
+
+// sweepLock is held by the one process of a deployment that sweeps.
+const sweepLock = 0x73776565 // "swee"
+
+// LockSweep makes the caller the only sweeper until it calls unlock. Without wait
+// it returns a nil unlock when there is another one.
+//
+// The lock keeps servers from doing the same work twice. Sweeping without it is
+// wasteful, not wrong.
+func (s *Store) LockSweep(ctx context.Context, wait bool) (unlock func(), err error) {
+	// A connection of its own: one kept from the pool for the whole pass could be
+	// the last one there. Closing it is what unlocks.
+	conn, err := pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig)
+	if err != nil {
+		return nil, err
+	}
+	unlock = func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		conn.Close(ctx)
+	}
+	ok := true
+	if wait {
+		_, err = conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, int64(sweepLock))
+	} else {
+		err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, int64(sweepLock)).Scan(&ok)
+	}
+	if err != nil || !ok {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
+}
+
+// RoomSize is what a sweep needs to know of a room to tell whether it is over a
+// limit.
+type RoomSize struct {
+	ID       int64
+	Key      RoomKey
+	HeadSeq  int64
+	FloorSeq int64
+	Bytes    int64
+	// Oldest is when the oldest event kept was written.
+	Oldest time.Time
+}
+
+// Over reports whether the room is past any of the limits.
+func (r *RoomSize) Over(limits directory.Retention, now time.Time) bool {
+	return limits.MaxAge > 0 && r.Oldest.Before(now.Add(-limits.MaxAge)) ||
+		limits.MaxEvents > 0 && r.HeadSeq-r.FloorSeq+1 > limits.MaxEvents ||
+		limits.MaxBytes > 0 && r.Bytes > limits.MaxBytes
+}
+
+// RoomSizes lists rooms of every tenant that keep something, by id, after the
+// given one. The next call goes on from last, which is 0 when there are no more.
+func (s *Store) RoomSizes(ctx context.Context, after int64, limit int) (rooms []RoomSize, last int64, err error) {
+	// The limit is on the rooms looked at, so that empty ones cannot make a call long.
+	rows, err := s.pool.Query(ctx, `
+		SELECT r.id, r.tenant, r.board, r.key, r.head_seq, r.floor_seq, r.bytes, e.ts
+		FROM (SELECT * FROM rooms WHERE id > $1 ORDER BY id LIMIT $2) r
+		LEFT JOIN LATERAL (
+			SELECT ts FROM events WHERE room_id = r.id AND seq >= r.floor_seq ORDER BY seq LIMIT 1
+		) e ON true
+		ORDER BY r.id`, after, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	seen := 0
+	var (
+		r  RoomSize
+		ts *time.Time
+	)
+	_, err = pgx.ForEachRow(rows, []any{&r.ID, &r.Key.Tenant, &r.Key.Board, &r.Key.Room,
+		&r.HeadSeq, &r.FloorSeq, &r.Bytes, &ts}, func() error {
+		seen, last = seen+1, r.ID
+		if ts != nil {
+			r.Oldest = *ts
+			rooms = append(rooms, r)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	if seen < limit {
+		last = 0
+	}
+	return rooms, last, nil
+}
+
+// Swept is what a sweep removed.
+type Swept struct {
+	Events int64
+	Bytes  int64
+	// More says that the room may still be over a limit.
+	More bool
+}
+
+// SweepRoom removes the oldest events of a room that are past any of the limits,
+// with the standing reactions to them and the edits of them, and moves the floor of
+// the room. It removes about batch events at most; only the reactions to and edits
+// of a single event can make it more. Sends to the room wait meanwhile.
+func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Retention, batch int) (Swept, error) {
+	var out Swept
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		out = Swept{}
+		// The room before its events, as a send does, or the two would deadlock.
+		// Everything is decided under the lock, so sweepers at once do no harm.
+		var room, head, floor, bytes int64
+		var now time.Time
+		err := tx.QueryRow(ctx, `
+			SELECT id, head_seq, floor_seq, bytes, clock_timestamp() FROM rooms
+			WHERE tenant = $1 AND board = $2 AND key = $3 FOR NO KEY UPDATE`,
+			k.Tenant, k.Board, k.Room).Scan(&room, &head, &floor, &bytes, &now)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		// An edit goes with its target, so it is counted there and not again when its
+		// own turn comes.
+		rows, err := tx.Query(ctx, `
+			SELECT e.seq, e.ts, e.score, CASE WHEN e.type = 'm.edit' THEN 0 ELSE e.size END +
+				CASE WHEN e.edited_seq IS NULL THEN 0 ELSE coalesce((
+					SELECT sum(size) FROM events
+					WHERE room_id = $1 AND type = 'm.edit' AND target = e.id), 0) END
+			FROM events e WHERE e.room_id = $1 AND e.seq >= $2 ORDER BY e.seq LIMIT $3`,
+			room, floor, batch)
+		if err != nil {
+			return err
+		}
+		var (
+			past       int64 // the last seq to go
+			seen       int
+			weight     int
+			done       bool
+			seq, size  int64
+			ts         time.Time
+			reactions  int
+			left       = bytes
+			oldestGood = now.Add(-limits.MaxAge)
+		)
+		_, err = pgx.ForEachRow(rows, []any{&seq, &ts, &reactions, &size}, func() error {
+			seen++
+			over := limits.MaxAge > 0 && ts.Before(oldestGood) ||
+				limits.MaxEvents > 0 && seq <= head-limits.MaxEvents ||
+				limits.MaxBytes > 0 && left > limits.MaxBytes
+			weight += 1 + reactions
+			switch {
+			case done:
+			case !over:
+				done = true
+			case weight > batch && past > 0:
+				done, out.More = true, true
+			default:
+				past, left = seq, left-size
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if past == 0 {
+			return nil
+		}
+		if !done && seen == batch {
+			out.More = true
+		}
+
+		// Most events have nothing to take along, and their row tells. That of a redacted
+		// one does not, since its summary was dropped.
+		var targets []string
+		rows, err = tx.Query(ctx, `
+			DELETE FROM events WHERE room_id = $1 AND seq <= $2
+			RETURNING id::text, size, type NOT IN ('m.reaction', 'm.edit', 'm.redaction')
+				AND (score > 0 OR edited_seq IS NOT NULL OR redacted)`, room, past)
+		if err != nil {
+			return err
+		}
+		var (
+			id      string
+			related bool
+		)
+		if _, err := pgx.ForEachRow(rows, []any{&id, &size, &related}, func() error {
+			out.Events++
+			out.Bytes += size
+			if related {
+				targets = append(targets, id)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if len(targets) > 0 {
+			for _, which := range []string{`type = 'm.reaction' AND NOT redacted`, `type = 'm.edit'`} {
+				rows, err := tx.Query(ctx, `
+					DELETE FROM events WHERE room_id = $1 AND target = ANY($2::uuid[]) AND `+which+`
+					RETURNING size`, room, targets)
+				if err != nil {
+					return err
+				}
+				if _, err := pgx.ForEachRow(rows, []any{&size}, func() error {
+					out.Events++
+					out.Bytes += size
+					return nil
+				}); err != nil {
+					return err
+				}
+			}
+		}
+
+		_, err = tx.Exec(ctx, `
+			UPDATE rooms SET bytes = bytes - $2, floor_seq = coalesce(
+				(SELECT seq FROM events WHERE room_id = $1 AND seq > $3 ORDER BY seq LIMIT 1), head_seq + 1)
+			WHERE id = $1`, room, out.Bytes, past)
+		return err
+	})
+	if err != nil {
+		return Swept{}, err
+	}
+	if out.Events > 0 {
+		s.ForgetRoom(k)
+	}
+	return out, nil
+}

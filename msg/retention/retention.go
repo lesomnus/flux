@@ -1,0 +1,204 @@
+// Package retention removes what a board does not want kept any more.
+//
+// It goes around the rooms at a steady pace instead of watching them, so a room is
+// over its limits for as long as a round takes. docs/limits.md says how long.
+package retention
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/store"
+)
+
+const (
+	DefaultInterval = 30 * time.Second
+	DefaultRooms    = 5000
+	DefaultBatch    = 1000
+
+	// maxBatches is how much of one room a tick removes before it goes on to the
+	// others, so that one that got its first limit does not keep them waiting.
+	maxBatches = 100
+
+	batchTimeout = time.Minute
+)
+
+type Config struct {
+	Store     *store.Store
+	Directory directory.Directory
+	Log       *slog.Logger
+	// Interval is the time between ticks.
+	Interval time.Duration
+	// Rooms is how many rooms a tick looks at.
+	Rooms int
+	// Batch is about how many events are removed in one transaction.
+	Batch int
+}
+
+// Sweeper is not safe for concurrent use. Any number of them may work on one
+// database.
+type Sweeper struct {
+	Config
+	cursor int64 // the room that the last tick ended at
+}
+
+func New(c Config) *Sweeper {
+	if c.Log == nil {
+		c.Log = slog.Default()
+	}
+	if c.Interval <= 0 {
+		c.Interval = DefaultInterval
+	}
+	if c.Rooms <= 0 {
+		c.Rooms = DefaultRooms
+	}
+	if c.Batch <= 0 {
+		c.Batch = DefaultBatch
+	}
+	return &Sweeper{Config: c}
+}
+
+// Result is what a tick or a pass did.
+type Result struct {
+	// Busy says that another process was sweeping, and nothing was done.
+	Busy bool
+	// Rooms were looked at, of which Swept lost something.
+	Rooms  int
+	Swept  int
+	Events int64
+	Bytes  int64
+	// Failed is how many rooms could not be dealt with. They were logged.
+	Failed int
+}
+
+// Run ticks until ctx ends.
+func (s *Sweeper) Run(ctx context.Context) {
+	t := time.NewTicker(s.Interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		start := time.Now()
+		r, err := s.Tick(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			s.Log.Error("sweep", "error", err)
+		}
+		if r.Events > 0 {
+			s.Log.Info("swept", "rooms", r.Swept, "events", r.Events, "bytes", r.Bytes, "took", time.Since(start))
+		}
+	}
+}
+
+// Tick deals with the next few rooms, and starts over after the last one.
+func (s *Sweeper) Tick(ctx context.Context) (Result, error) {
+	var r Result
+	unlock, err := s.Store.LockSweep(ctx, false)
+	if err != nil {
+		return r, err
+	}
+	if unlock == nil {
+		return Result{Busy: true}, nil
+	}
+	defer unlock()
+	s.cursor, err = s.page(ctx, s.cursor, maxBatches, &r, nil)
+	return r, err
+}
+
+// All goes over every room once, waiting for its turn when another process sweeps,
+// and does not leave a room before it is within its limits. It calls report, when
+// there is one, for each room that lost something.
+func (s *Sweeper) All(ctx context.Context, report func(store.RoomKey, store.Swept)) (Result, error) {
+	var r Result
+	unlock, err := s.Store.LockSweep(ctx, true)
+	if err != nil {
+		return r, err
+	}
+	defer unlock()
+	for cursor := int64(0); ; {
+		if cursor, err = s.page(ctx, cursor, 0, &r, report); err != nil || cursor == 0 {
+			return r, err
+		}
+	}
+}
+
+// page deals with the rooms after the cursor and returns where it got to. With
+// batches it is the most of them one room gets.
+func (s *Sweeper) page(ctx context.Context, cursor int64, batches int, r *Result, report func(store.RoomKey, store.Swept)) (int64, error) {
+	rooms, next, err := s.Store.RoomSizes(ctx, cursor, s.Rooms)
+	if err != nil {
+		return cursor, err
+	}
+	boards := map[string]*directory.Board{}
+	now := time.Now()
+	for i := range rooms {
+		room := &rooms[i]
+		if err := ctx.Err(); err != nil {
+			return cursor, err
+		}
+		r.Rooms++
+		b := s.board(ctx, boards, room.Key.Board)
+		// What a board that is gone, or that is somebody else's now, had in it is kept.
+		if b == nil || b.Tenant != room.Key.Tenant || !room.Over(b.Retention, now) {
+			continue
+		}
+		got, err := s.room(ctx, room.Key, b.Retention, batches)
+		if got.Events > 0 {
+			r.Swept++
+			r.Events += got.Events
+			r.Bytes += got.Bytes
+			if report != nil {
+				report(room.Key, got)
+			}
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return cursor, ctx.Err()
+			}
+			r.Failed++
+			s.Log.Warn("room not swept", "tenant", room.Key.Tenant, "board", room.Key.Board, "room", room.Key.Room, "error", err)
+		}
+	}
+	return next, nil
+}
+
+// room sweeps in batches, between which the room takes sends.
+func (s *Sweeper) room(ctx context.Context, k store.RoomKey, limits directory.Retention, batches int) (store.Swept, error) {
+	var sum store.Swept
+	for n := 1; ; n++ {
+		bctx, cancel := context.WithTimeout(ctx, batchTimeout)
+		got, err := s.Store.SweepRoom(bctx, k, limits, s.Batch)
+		cancel()
+		sum.Events += got.Events
+		sum.Bytes += got.Bytes
+		sum.More = got.More
+		if err != nil || !got.More || n == batches {
+			return sum, err
+		}
+	}
+}
+
+// board looks each board up once a page. One that the directory cannot tell about
+// now is left for the next round.
+func (s *Sweeper) board(ctx context.Context, known map[string]*directory.Board, id string) *directory.Board {
+	b, ok := known[id]
+	if !ok {
+		var err error
+		if b, err = s.Directory.Board(ctx, id); err != nil {
+			b = nil
+			if !errors.Is(err, directory.ErrNotFound) {
+				s.Log.Warn("board not swept", "board", id, "error", err)
+			}
+		}
+		known[id] = b
+	}
+	return b
+}

@@ -36,6 +36,7 @@ type Config struct {
 	Admin admin.Authenticator
 	// PresenceInterval is how often presence counts are exchanged and sent.
 	PresenceInterval time.Duration
+	Limits           Limits
 }
 
 // Server is the handler of the whole protocol. Close it with [Server.Shutdown].
@@ -43,6 +44,7 @@ type Server struct {
 	Config
 	mux     *http.ServeMux
 	hub     *hub
+	limits  *limiters
 	started time.Time
 }
 
@@ -54,9 +56,11 @@ func New(c Config) *Server {
 		c.PresenceInterval = 10 * time.Second
 	}
 	s := &Server{
-		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(),
+		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(),
 		hub: newHub(c.Bus, c.Store, c.Log, c.PresenceInterval),
 	}
+	c.Bus.OnGap(s.hub.gaps.add)
+	go s.hub.fillGaps(c.Store.Room)
 
 	const room = "/v1/boards/{board}/rooms/{room}"
 	s.mux.HandleFunc("GET /healthz", s.health)
@@ -132,6 +136,8 @@ type apiError struct {
 	EventID string `json:"event_id,omitempty"`
 	// Until is when a ban or a mute ends, if it does.
 	Until *time.Time `json:"until,omitempty"`
+	// RetryAfter is in seconds, when Code is "rate_limited".
+	RetryAfter int `json:"retry_after,omitempty"`
 }
 
 func (e *apiError) Error() string { return e.Code + ": " + e.Message }
@@ -183,6 +189,7 @@ func (s *Server) explain(err error) *apiError {
 func (s *Server) fail(w http.ResponseWriter, _ *http.Request, err error) {
 	e := s.explain(err)
 	w.Header().Set("Cache-Control", "no-store")
+	retryAfter(w.Header(), e)
 	write(w, statuses[e.Code], map[string]any{"error": e})
 }
 

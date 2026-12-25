@@ -1,0 +1,12 @@
+{
+  "name": "@lesomnus/flux",
+  "version": "0.0.0",
+  "description": "Headless client of the flux comment and chat service",
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/core" },
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "!dist/.tsbuildinfo"]
+}

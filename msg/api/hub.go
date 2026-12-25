@@ -24,6 +24,7 @@ type hub struct {
 	node     string // names this process among those on the bus
 	interval time.Duration
 	stop     chan struct{}
+	gaps     *gaps
 
 	controlMu sync.Mutex
 	control   bus.Subscription
@@ -77,7 +78,7 @@ const (
 
 func newHub(b bus.Bus, st *store.Store, log *slog.Logger, interval time.Duration) *hub {
 	h := &hub{
-		bus: b, store: st, log: log, node: rand.Text(), interval: interval, stop: make(chan struct{}),
+		bus: b, store: st, log: log, node: rand.Text(), interval: interval, stop: make(chan struct{}), gaps: newGaps(),
 		rooms: map[string]*room{}, conns: map[*conn]struct{}{},
 	}
 	h.listen()
@@ -206,12 +207,14 @@ func (h *hub) leave(c *conn, r *room) {
 	}
 }
 
-func (h *hub) publishPresence(r *room, count int) {
+func (h *hub) publishPresence(r *room, count int) error {
 	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
 	defer cancel()
-	if err := h.publish(ctx, r.subject, signal{Kind: signalPresence, Node: h.node, Count: count}, nil); err != nil {
+	err := h.publish(ctx, r.subject, signal{Kind: signalPresence, Node: h.node, Count: count}, nil)
+	if err != nil {
 		h.log.Warn("presence not published", "error", err)
 	}
+	return err
 }
 
 // showPresence tells one socket the count as this process knows it now.
@@ -243,6 +246,7 @@ func (h *hub) countPresence() {
 		}
 		h.mu.Unlock()
 
+		down := false
 		for _, r := range rooms {
 			r.mu.Lock()
 			local, n := len(r.conns), r.count(3*h.interval)
@@ -254,8 +258,8 @@ func (h *hub) countPresence() {
 				}
 			}
 			r.mu.Unlock()
-			if local > 0 {
-				h.publishPresence(r, local)
+			if local > 0 && !down {
+				down = h.publishPresence(r, local) != nil // one failure a round is enough to log
 			}
 		}
 	}

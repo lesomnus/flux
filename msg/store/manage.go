@@ -20,7 +20,8 @@ type RoomInfo struct {
 	Room     string `json:"room"`
 	HeadSeq  int64  `json:"head_seq"`
 	FloorSeq int64  `json:"floor_seq"`
-	// Events is how many seqs are kept, which is how many events there are.
+	// Events is how many seqs are kept. There are fewer events when a sweep took
+	// reactions and edits along with what they were on.
 	Events int64 `json:"events"`
 	Bytes  int64 `json:"bytes"`
 	// Write and React are the overrides, null when the room follows its board.

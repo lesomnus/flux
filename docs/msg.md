@@ -40,6 +40,17 @@ variable, since flags show in the process list.
 | `FLUX_DIRECTORY_INTERVAL` | `-directory-interval` | `5s` | how often the file is read again |
 | `FLUX_PRESENCE_INTERVAL` | `-presence-interval` | `10s` | |
 | `FLUX_SHUTDOWN_GRACE` | `-shutdown-grace` | `10s` | what open sockets and requests get after SIGTERM |
+| `FLUX_SWEEP` | `-sweep` | `true` | apply the retention of boards, below |
+| `FLUX_SWEEP_INTERVAL` | `-sweep-interval` | `30s` | |
+| `FLUX_SWEEP_ROOMS` | `-sweep-rooms` | `5000` | how many rooms a sweep looks at |
+| `FLUX_SWEEP_BATCH` | `-sweep-batch` | `1000` | about how many events go in one transaction, while which the room takes no sends |
+| `FLUX_RATE_SESSIONS` | `-rate-sessions` | `300/m:100` | sessions opened per client address |
+| `FLUX_RATE_SOCKETS` | `-rate-sockets` | `300/m:100` | sockets opened per client address |
+| `FLUX_RATE_TYPING` | `-rate-typing` | `2/s:10` | typing signals per socket |
+| `FLUX_CLIENT_IP_HEADER` | `-client-ip-header` | none | where the proxy in front tells the client's address, below |
+| `FLUX_BUS` | `-bus` | `local` | `nats` when there is more than one server, below |
+| `FLUX_NATS_URL` | `-nats-url` | with `nats` | `nats://user:password@host:4222` or `tls://...`; several with commas between |
+| `FLUX_NATS_CREDS` | `-nats-creds` | none | path of a NATS credentials file |
 | `FLUX_LOG_LEVEL` | `-log-level` | `info` | `debug` logs every request |
 | `FLUX_LOG_FORMAT` | `-log-format` | `text` | or `json` |
 
@@ -49,9 +60,37 @@ drop the old one after a session's life.
 `GET /healthz` answers 200 while the database does, so it is a readiness check:
 restarting flux does not bring a database back.
 
-Run one process for now. The bus that joins several is within the process; a second
-one would store and list everything right, but its sockets would hear nothing of
-what the first one takes in until they fill the gap.
+## Several servers
+
+Servers that share a database, a directory and session secrets are one deployment,
+and a client may be connected to any of them; no stickiness is needed. For the
+sockets of one to hear what another takes in, give all of them `FLUX_BUS=nats` and
+the same `FLUX_NATS_URL`. With the default, `local`, a second server stores and lists
+everything right, but its sockets hear nothing of the first one's events until they
+fill the gap.
+
+NATS Core is enough: flux keeps nothing in it and does not use JetStream. A server
+subscribes to `flux.<tenant>.<board>.<room>` for the rooms it has sockets for, and to
+`flux.gap` and `flux.control`, on which servers tell each other what staff changed.
+Whoever may publish on those subjects can put anything before the readers and close their
+sockets, and names are not told apart by deployment, so give each deployment a NATS account or
+server of its own.
+
+NATS must be there when flux starts. Later flux goes on without it: events are
+stored, listed, and delivered to the sockets of the server that took them in. A server
+that gets its connection back says so on `flux.gap`, and every server then tells its
+sockets where their rooms are (the `sub` without a `ref` in the protocol), so that
+clients read what they missed. `/healthz` does not look at NATS.
+
+To try it, two servers behind a proxy that takes turns:
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/compose.nats.yaml up --build
+```
+
+`http://localhost:8080` is the proxy, and `:8081` and `:8082` are the servers
+themselves. `docker compose -f deploy/compose.yaml -f deploy/compose.nats.yaml restart nats`
+shows the rest.
 
 ## The directory file
 
@@ -86,11 +125,12 @@ boards:
     react: anyone
     origins: []              # https://example.com, exactly; empty is any
     retention: { max_age: 720h, max_events: 100000, max_bytes: 0 } # 0 is no bound
+    limits: { participant: "120/m:20", room: "6000/m:1000" } # events sent
     features: { typing: true, presence: true } # follow the preset when left out
 ```
 
 What is shown for `boards` are the defaults, except for retention, which is
-unbounded by default and **not applied yet**. An unknown field or a bad value is an
+unbounded by default. An unknown field or a bad value is an
 error: at start flux refuses to run, and later it keeps what it had and logs it.
 
 ## Administration
@@ -119,6 +159,47 @@ block the path in the proxy in front.
 The version in the stats is the commit, or what the build was given:
 `docker build --build-arg VERSION=v1.2.3 .`
 
+## Rates
+
+A rate is written `120/m:20`: 120 a minute, of which 20 may come at once. The unit is
+`s`, `m` or `h`; a burst left out is ten seconds' worth, at least 5; `off` is no
+limit. Each server counts on its own and in memory, so N of them allow up to N times
+as much, and a restart forgets. A load test needs all of them off, those of its
+board included.
+
+**Behind a proxy, set `FLUX_CLIENT_IP_HEADER`**, or everybody who comes through it
+shares one address and its rate. flux logs a warning when it sees a request with
+`X-Forwarded-For` and has no header set. Of a list in the header the last address is
+taken, the one that the nearest proxy wrote; with two proxies in a row name a header
+that the outer one sets and the inner one passes on (`CF-Connecting-IP`, say). Set it
+only when the proxy overwrites or appends to the header and clients cannot reach flux
+around it, since whoever writes the header chooses the address. IPv6 counts by /64.
+
+Reads are not limited; a CDN or the proxy does that better.
+
+## Retention
+
+Every `FLUX_SWEEP_INTERVAL` one of the servers looks at the next `FLUX_SWEEP_ROOMS`
+rooms, in a circle, and removes what is past the `retention` of their boards. A round
+over 1,000,000 rooms takes 100 minutes with the defaults. One visit removes at most
+100 batches from a room. The other servers find the sweep taken and skip their turn.
+Each server has a circle of its own.
+
+- The rooms of a board that is not in the directory are left as they are.
+- `max_events` counts seqs, so reactions, edits and redactions as well as messages.
+- `max_bytes` counts `body` and `content` as sent, the redacted and the replaced ones
+  included. Rows and indexes come on top, a few hundred bytes for each event.
+- PostgreSQL reuses the space but does not give it back to the disk.
+
+```sh
+flux sweep    # -database-url, -directory-file and -sweep-batch, or their variables
+```
+
+does one round now, waiting for its turn, and prints what it removed by board. It
+does not leave a room before it is within its limits. With `FLUX_SWEEP=false` on
+the servers it can be run by cron instead. It brings the schema up to date like
+`serve` does, so run the version that the servers run.
+
 ## How it is put together
 
 | package | |
@@ -127,8 +208,10 @@ The version in the stats is the commit, or what the build was given:
 | `msg/admin` | whose a credential of the administration API is, behind an interface; the directory file implements it |
 | `msg/session` | seeds and user tokens in, session tokens (HS256 JWT) out |
 | `msg/store` | rooms and logs. A send is one statement that moves the room's head and inserts under the row's lock; what it does to a target's summary goes in the same pipelined batch, which is one transaction |
-| `msg/bus` | one subject per room, at most once |
-| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `admin*.go` section 9, and `standing.go` what bans and grants do to everybody else |
+| `msg/retention` | goes around the rooms; what a sweep removes is decided in `Store.SweepRoom`, under the room's lock |
+| `msg/ratelimit` | token buckets in memory |
+| `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
+| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, and `standing.go` what bans and grants do to everybody else |
 
 What staff change is remembered by the servers that send for a participant or to a room.
 Every server listens to one more subject of the bus, `flux.control`, on which the one
@@ -145,4 +228,4 @@ it over the protocol. A redaction erases it, and its edits.
 
 `scripts/test.sh` starts a PostgreSQL in Docker (`flux-msg-test-pg`, port 55471; set
 `FLUX_TEST_PG_NAME` and `FLUX_TEST_PG_PORT` to change them), runs everything with the
-race detector and removes it. Plain `go test ./...` skips what needs a database.
+race detector and removes it. NATS runs within the tests. Plain `go test ./...` skips what needs a database.

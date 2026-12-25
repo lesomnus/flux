@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"runtime"
 	"runtime/debug"
-	"strings"
 	"time"
 
 	"github.com/lesomnus/flux/msg/store"
@@ -114,9 +113,10 @@ func (s *Server) adminTenants(ctx context.Context, c *staffCall) (any, error) {
 func (s *Server) adminStats(context.Context, *staffCall) (any, error) {
 	conns, subs, rooms := s.hub.stats()
 	db := s.Store.PoolStat()
-	// "*bus.Local" is local.
-	kind := fmt.Sprintf("%T", s.Bus)
-	kind = strings.ToLower(kind[strings.LastIndexByte(kind, '.')+1:])
+	kind := "unknown"
+	if b, ok := s.Bus.(interface{ Kind() string }); ok {
+		kind = b.Kind()
+	}
 	return map[string]any{
 		"node": s.hub.node, "version": buildVersion(), "go": runtime.Version(), "bus": kind,
 		"started_at": s.started, "uptime_seconds": int64(time.Since(s.started).Seconds()),
