@@ -465,6 +465,7 @@ export abstract class RoomElement extends FluxElement {
 		const pick = (key: string) => {
 			this.#picking = null;
 			this.act(this.inRoom?.react(m, key));
+			this.focusOn(`any-${m.id}`);
 		};
 		const more = h(
 			'button',

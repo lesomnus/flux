@@ -199,6 +199,8 @@ describe('quiet and short-lived ones', () => {
 		expect(left).toBeGreaterThan(5_000);
 		await until(() => last(room)!.redacted && list.getSnapshot().messages[0]!.redacted, 'the end', 15_000);
 		expect(last(room)).toMatchObject({ body: '', redacted: true });
+		// One without a session goes by its own clock, which may be a second behind.
+		await new Promise((r) => setTimeout(r, 1_500));
 		expect((await rich().flux.room(name).messages()).messages[0]).toMatchObject({ body: '', redacted: true });
 	}, 30_000);
 });
