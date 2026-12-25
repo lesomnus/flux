@@ -134,9 +134,15 @@ func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), opTimeout)
 	defer cancel()
 
+	if q, err = s.admit(ctx, q); err != nil {
+		return nil, false, err
+	}
 	room, err := s.Store.RoomPolicy(ctx, q.key)
 	if err != nil {
 		return nil, false, err
+	}
+	if room.Closed && d.Type != store.TypeRedaction {
+		return nil, false, refuse("forbidden", "the room is closed")
 	}
 	write, react := policy(q.board, &room)
 	ok := false

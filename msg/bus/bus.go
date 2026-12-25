@@ -89,6 +89,9 @@ func (b *Local) Flush(context.Context) error { return nil }
 // OnGap does nothing, since nothing is lost within a process.
 func (b *Local) OnGap(func(string)) {}
 
+// Kind names the bus in the stats.
+func (b *Local) Kind() string { return "local" }
+
 func (b *Local) Close() error { return nil }
 
 func (s *localSub) Unsubscribe() error {

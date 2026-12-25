@@ -1,0 +1,285 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/lesomnus/flux/msg/admin"
+	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/session"
+	"github.com/lesomnus/flux/msg/store"
+)
+
+const (
+	maxAdminRequest = 16 << 10
+	maxReason       = 1000
+
+	// deleteTimeout is longer than others since a room goes with all its events.
+	deleteTimeout = time.Minute
+)
+
+// staffCall is what a call of the administration API starts from.
+type staffCall struct {
+	*http.Request
+	w      http.ResponseWriter
+	caller *admin.Caller
+	// tenant is the one the call is about. It is set by [Server.staffTenant] and
+	// [Server.staffBoard] alone, which check it against the credential.
+	tenant string
+	board  *directory.Board
+}
+
+func (c *staffCall) room() (store.RoomKey, error) {
+	k := store.RoomKey{Tenant: c.tenant, Board: c.board.ID, Room: c.PathValue("room")}
+	return k, checkRoom(k.Room)
+}
+
+func (c *staffCall) decode(v any) error { return decode(c.w, c.Request, maxAdminRequest, v) }
+
+// staffFunc answers a call. A nil answer is 204.
+type staffFunc func(ctx context.Context, c *staffCall) (any, error)
+
+func (s *Server) adminRoutes() {
+	const (
+		tenant = "/v1/admin/tenants/{tenant}"
+		board  = "/v1/admin/boards/{board}"
+		room   = board + "/rooms/{room}"
+		person = tenant + "/participants/{participant}"
+	)
+	staff := func(pattern string, role admin.Role, h staffFunc) {
+		s.mux.HandleFunc(pattern, s.staff(role, h))
+	}
+	ofTenant := func(pattern string, role admin.Role, h staffFunc) { staff(pattern, role, s.staffTenant(h)) }
+	ofBoard := func(pattern string, role admin.Role, h staffFunc) { staff(pattern, role, s.staffBoard(h)) }
+	operator := func(pattern string, h staffFunc) { staff(pattern, admin.RoleAdmin, operatorOnly(h)) }
+
+	staff("GET /v1/admin/me", admin.RoleModerator, s.adminMe)
+
+	ofBoard("GET "+board+"/rooms", admin.RoleModerator, s.adminRooms)
+	ofBoard("GET "+room, admin.RoleModerator, s.adminRoom)
+	ofBoard("PATCH "+room, admin.RoleModerator, s.adminSetRoom)
+	ofBoard("DELETE "+room, admin.RoleAdmin, s.adminDeleteRoom)
+	ofBoard("GET "+room+"/events", admin.RoleModerator, s.adminEvents)
+	ofBoard("POST "+room+"/events/{event}/redact", admin.RoleModerator, s.adminRedact)
+	ofBoard("GET "+board+"/usage", admin.RoleModerator, s.adminUsage)
+
+	ofTenant("GET "+tenant+"/grants", admin.RoleModerator, s.adminGrants)
+	ofTenant("POST "+tenant+"/grants", admin.RoleAdmin, s.adminGrant)
+	ofTenant("DELETE "+tenant+"/grants/{id}", admin.RoleAdmin, s.adminRevoke)
+	ofTenant("GET "+tenant+"/bans", admin.RoleModerator, s.adminBans)
+	ofTenant("POST "+tenant+"/bans", admin.RoleModerator, s.adminBan)
+	ofTenant("DELETE "+tenant+"/bans/{id}", admin.RoleModerator, s.adminUnban)
+	ofTenant("GET "+tenant+"/participants", admin.RoleModerator, s.adminParticipants)
+	ofTenant("GET "+person, admin.RoleModerator, s.adminParticipant)
+	ofTenant("GET "+person+"/events", admin.RoleModerator, s.adminParticipantEvents)
+	ofTenant("GET "+tenant+"/usage", admin.RoleModerator, s.adminUsage)
+	ofTenant("GET "+tenant+"/log", admin.RoleAdmin, s.adminLog)
+
+	operator("GET /v1/admin/tenants", s.adminTenants)
+	operator("GET /v1/admin/usage", s.adminDeploymentUsage)
+	operator("GET /v1/admin/stats", s.adminStats)
+}
+
+// staff finds out who calls, and that they have the role.
+func (s *Server) staff(role admin.Role, h staffFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// Any page may ask: it has to have the credential, and there are no cookies.
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cache-Control", "no-store")
+
+		// A change is not cut short when the client leaves, so that it is told to
+		// other processes once it is made.
+		ctx := r.Context()
+		if r.Method != http.MethodGet {
+			ctx = context.WithoutCancel(ctx)
+		}
+		timeout := opTimeout
+		if r.Method == http.MethodDelete {
+			timeout = deleteTimeout
+		}
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+
+		out, err := func() (any, error) {
+			caller, err := s.authenticate(ctx, bearer(r))
+			if err != nil {
+				return nil, err
+			}
+			if !caller.Has(role) {
+				return nil, refuse("forbidden", "it takes the role "+string(role))
+			}
+			return h(ctx, &staffCall{Request: r, w: w, caller: caller})
+		}()
+		switch {
+		case err != nil:
+			s.fail(w, r, err)
+		case out == nil:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			reply(w, out)
+		}
+	}
+}
+
+func (s *Server) authenticate(ctx context.Context, credential string) (*admin.Caller, error) {
+	if credential == "" || s.Admin == nil {
+		return nil, refuse("unauthenticated", "a credential of staff is needed")
+	}
+	c, err := s.Admin.Authenticate(ctx, credential)
+	if errors.Is(err, admin.ErrUnauthenticated) {
+		return nil, refuse("unauthenticated", "the credential is not good")
+	}
+	return c, err
+}
+
+// staffTenant is for calls that name a tenant. One that is not the caller's is
+// answered like one that does not exist.
+func (s *Server) staffTenant(h staffFunc) staffFunc {
+	return func(ctx context.Context, c *staffCall) (any, error) {
+		id := c.PathValue("tenant")
+		if !c.caller.Sees(id) {
+			return nil, refuse("not_found", "no such tenant")
+		}
+		if _, err := s.Directory.Tenant(ctx, id); errors.Is(err, directory.ErrNotFound) {
+			return nil, refuse("not_found", "no such tenant")
+		} else if err != nil {
+			return nil, err
+		}
+		c.tenant = id
+		return h(ctx, c)
+	}
+}
+
+// staffBoard is for calls that name a board, whose tenant is the directory's say.
+func (s *Server) staffBoard(h staffFunc) staffFunc {
+	return func(ctx context.Context, c *staffCall) (any, error) {
+		b, err := s.boardOf(ctx, c.PathValue("board"), c.caller.Sees)
+		if err != nil {
+			return nil, err
+		}
+		c.board, c.tenant = b, b.Tenant
+		return h(ctx, c)
+	}
+}
+
+func (s *Server) boardOf(ctx context.Context, id string, tenant func(string) bool) (*directory.Board, error) {
+	b, err := s.Directory.Board(ctx, id)
+	if errors.Is(err, directory.ErrNotFound) || err == nil && !tenant(b.Tenant) {
+		return nil, refuse("not_found", "no such board")
+	}
+	return b, err
+}
+
+func operatorOnly(h staffFunc) staffFunc {
+	return func(ctx context.Context, c *staffCall) (any, error) {
+		if !c.caller.Operator {
+			return nil, refuse("forbidden", "it is for the operator")
+		}
+		return h(ctx, c)
+	}
+}
+
+func (s *Server) adminMe(_ context.Context, c *staffCall) (any, error) {
+	out := map[string]any{"id": c.caller.ID, "operator": c.caller.Operator, "tenant": nil, "role": admin.RoleAdmin}
+	if !c.caller.Operator {
+		out["tenant"], out["role"] = c.caller.Tenant, c.caller.Role
+	}
+	return out, nil
+}
+
+func (c *staffCall) limit() (int, error) {
+	v := c.URL.Query().Get("limit")
+	if v == "" {
+		return defaultLimit, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return 0, refuse("invalid", "limit is not a number over 0")
+	}
+	return min(n, maxLimit), nil
+}
+
+// page is a page of a list under its name.
+func page(name string, rows any, next string, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{name: rows}
+	if next != "" {
+		out["next"] = next
+	}
+	return out, nil
+}
+
+// optional tells a field that is null from one that is not there.
+type optional[T any] struct {
+	set bool
+	v   *T
+}
+
+func (o *optional[T]) UnmarshalJSON(raw []byte) error {
+	o.set = true
+	return json.Unmarshal(raw, &o.v)
+}
+
+var participantPattern = regexp.MustCompile(`^p_[a-z2-7]{26}$`)
+
+// subjectOf reads the participant that a body names, by its id or by the site's id
+// of the user, who need not have written anything yet.
+func subjectOf(tenant, participant, user string) (string, error) {
+	switch {
+	case participant != "" && user != "":
+		return "", refuse("invalid", "give participant or user, not both")
+	case user != "":
+		return session.ParticipantID(tenant, session.KindUser, user), nil
+	case participantPattern.MatchString(participant):
+		return participant, nil
+	}
+	return "", refuse("invalid", "participant is not a participant id")
+}
+
+// place checks the board and the room that a body names.
+func (s *Server) place(ctx context.Context, c *staffCall, board, room string) error {
+	if board == "" {
+		if room != "" {
+			return refuse("invalid", "a room needs its board")
+		}
+		return nil
+	}
+	if _, err := s.boardOf(ctx, board, func(t string) bool { return t == c.tenant }); err != nil {
+		return err
+	}
+	if room == "" {
+		return nil
+	}
+	return checkRoom(room)
+}
+
+func checkReason(reason string) error {
+	if len(reason) > maxReason || !utf8.ValidString(reason) || strings.ContainsRune(reason, 0) {
+		return refuse("invalid", "reason is over 1000 bytes, or not text")
+	}
+	return nil
+}
+
+func (c *staffCall) id() (int64, error) {
+	id, err := strconv.ParseInt(c.PathValue("id"), 10, 64)
+	if err != nil {
+		return 0, refuse("not_found", "no such id")
+	}
+	return id, nil
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}

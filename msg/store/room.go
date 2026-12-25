@@ -24,6 +24,8 @@ type Room struct {
 	// Write and React override the board's policy when they are not empty.
 	Write directory.Access
 	React directory.Access
+	// Closed rooms take nothing but redactions.
+	Closed bool
 }
 
 // noRoom is what a room that nobody wrote to looks like.
@@ -32,7 +34,7 @@ var noRoom = Room{FloorSeq: 1}
 func (r *Room) Exists() bool { return r.ID != 0 }
 
 const (
-	roomColumns = `id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, '')`
+	roomColumns = `id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), closed`
 	selectRoom  = `SELECT ` + roomColumns + ` FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3`
 	// roomID resolves the room of a query whose first three arguments are its key.
 	roomID = `(SELECT id FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3)`
@@ -40,7 +42,7 @@ const (
 
 func scanRoom(row pgx.Row) (Room, error) {
 	var r Room
-	err := row.Scan(&r.ID, &r.HeadSeq, &r.FloorSeq, &r.Write, &r.React)
+	err := row.Scan(&r.ID, &r.HeadSeq, &r.FloorSeq, &r.Write, &r.React, &r.Closed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return noRoom, nil
 	}

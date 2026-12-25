@@ -1,0 +1,254 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/session"
+	"github.com/lesomnus/flux/msg/store"
+)
+
+// controlSubject is what every process listens to for as long as it runs: what
+// staff changed, which is not about the sockets of one room. A room's subject has
+// more parts, so it is never this one.
+const controlSubject = "flux.control"
+
+// Kinds of signals on [controlSubject].
+const (
+	// signalStanding says that a participant's bans, mutes or grants changed.
+	signalStanding = "standing"
+	// signalBan is a standing that changed for the worse: sockets are closed too.
+	signalBan = "ban"
+	// signalRoom says that a room was changed or deleted. Its frame is for the
+	// sockets subscribed to the room.
+	signalRoom = "room"
+)
+
+// roomFrame tells sockets what became of a room.
+type roomFrame struct {
+	Op      string           `json:"op"`
+	Board   string           `json:"board"`
+	Room    string           `json:"room"`
+	Write   directory.Access `json:"write"`
+	React   directory.Access `json:"react"`
+	Closed  bool             `json:"closed"`
+	Deleted bool             `json:"deleted"`
+}
+
+// refuseSanction is nil when nothing is in force.
+func refuseSanction(v *store.Sanction) error {
+	if v == nil {
+		return nil
+	}
+	e := &apiError{Code: "muted", Message: "you are muted here", Until: v.ExpiresAt}
+	if v.Kind == store.Ban {
+		e.Code, e.Message = "banned", "you are banned here"
+	}
+	return e
+}
+
+// admit refuses a participant who is banned or muted in the room, and adds the
+// roles that staff granted there to those of the session.
+func (s *Server) admit(ctx context.Context, q *request) (*request, error) {
+	p := q.participant()
+	if p == nil {
+		return q, nil
+	}
+	st, err := s.Store.Standing(ctx, q.key.Tenant, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseSanction(st.Sanction(q.key.Board, q.key.Room)); err != nil {
+		return nil, err
+	}
+	granted := st.Roles(q.key.Board, q.key.Room)
+	if len(granted) == 0 {
+		return q, nil
+	}
+	out := *q
+	out.sess = withRoles(q.sess, granted)
+	return &out, nil
+}
+
+// withRoles returns a copy, since sessions are shared.
+func withRoles(sess *session.Session, roles []string) *session.Session {
+	s, p := *sess, *sess.Participant
+	p.Roles = slices.Clone(p.Roles)
+	for _, r := range roles {
+		if !p.HasRole(r) {
+			p.Roles = append(p.Roles, r)
+		}
+	}
+	s.Participant = &p
+	return &s
+}
+
+// refuseBanned refuses a session whose participant is banned from the board, or
+// from the room when it is not empty. A mute does not matter.
+func (s *Server) refuseBanned(ctx context.Context, sess *session.Session, room string) error {
+	if sess.Participant == nil {
+		return nil
+	}
+	st, err := s.Store.Standing(ctx, sess.Tenant, sess.Participant.ID)
+	if err != nil {
+		return err
+	}
+	if v := st.Sanction(sess.Board, room); v != nil && v.Kind == store.Ban {
+		return refuseSanction(v)
+	}
+	return nil
+}
+
+// withGrants shows the roles granted on the whole board in what a new session is
+// answered with. They are not in its token, so that taking them back needs no
+// renewal.
+func (s *Server) withGrants(ctx context.Context, b *directory.Board, sess *session.Session) (*session.Session, error) {
+	if sess.Participant == nil {
+		return sess, nil
+	}
+	st, err := s.Store.Standing(ctx, sess.Tenant, sess.Participant.ID)
+	if err != nil {
+		return nil, err
+	}
+	if roles := st.Roles(sess.Board, ""); len(roles) > 0 {
+		sess = withRoles(sess, roles)
+		sess.CanWrite = sess.Allowed(b.Write)
+	}
+	return sess, nil
+}
+
+// rights is what the caller may do in the room now.
+func (s *Server) rights(ctx context.Context, q *request, room *store.Room) (write, react bool, err error) {
+	if q.participant() == nil || room.Closed {
+		return false, false, nil
+	}
+	in, err := s.admit(ctx, q)
+	if refusal := (*apiError)(nil); errors.As(err, &refusal) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	w, r := policy(q.board, room)
+	return in.sess.Allowed(w), in.sess.Allowed(r), nil
+}
+
+// listen subscribes to what staff change. When the bus cannot, it is tried again
+// with every presence exchange.
+func (h *hub) listen() {
+	h.controlMu.Lock()
+	defer h.controlMu.Unlock()
+	if h.control != nil {
+		return
+	}
+	sub, err := h.bus.Subscribe(controlSubject, h.onControl)
+	if err != nil {
+		h.log.Warn("not listening to what staff change", "error", err)
+		return
+	}
+	h.control = sub
+}
+
+func (h *hub) unlisten() {
+	h.controlMu.Lock()
+	defer h.controlMu.Unlock()
+	if h.control != nil {
+		_ = h.control.Unsubscribe()
+		h.control = nil
+	}
+}
+
+// onControl is called by the bus, and by the process that made the change. Doing it
+// twice is harmless.
+func (h *hub) onControl(payload []byte) {
+	head, frame, _ := bytes.Cut(payload, []byte("\n"))
+	var sig signal
+	if json.Unmarshal(head, &sig) != nil {
+		return
+	}
+	switch sig.Kind {
+	case signalStanding, signalBan:
+		h.store.ForgetStanding(sig.Tenant, sig.Participant)
+		if sig.Kind == signalBan {
+			h.kick(sig)
+		}
+	case signalRoom:
+		k := store.RoomKey{Tenant: sig.Tenant, Board: sig.Board, Room: sig.Room}
+		h.store.ForgetRoom(k)
+		h.mu.Lock()
+		r := h.rooms[subject(k)]
+		h.mu.Unlock()
+		if r == nil {
+			return
+		}
+		r.mu.RLock()
+		defer r.mu.RUnlock()
+		for c := range r.conns {
+			c.enqueue(frame)
+		}
+	}
+}
+
+// kick closes the sockets of a participant within the scope of a ban. It looks at
+// every socket of the process: bans are rare, and an index would be kept for all.
+func (h *hub) kick(sig signal) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	conns := h.conns
+	if sig.Room != "" {
+		r := h.rooms[subject(store.RoomKey{Tenant: sig.Tenant, Board: sig.Board, Room: sig.Room})]
+		if r == nil {
+			return
+		}
+		r.mu.RLock()
+		defer r.mu.RUnlock()
+		conns = r.conns
+	}
+	for c := range conns {
+		s := c.sess.Load()
+		if s != nil && s.Participant != nil && s.Participant.ID == sig.Participant &&
+			s.Tenant == sig.Tenant && (sig.Board == "" || s.Board == sig.Board) {
+			c.bye("banned")
+		}
+	}
+}
+
+// tellControl does it here first, whatever becomes of the bus, and then tells the
+// other processes.
+func (h *hub) tellControl(ctx context.Context, sig signal, frame []byte) {
+	sig.Node = h.node
+	head, err := json.Marshal(sig)
+	if err != nil {
+		panic(err) // it is made of strings
+	}
+	payload := bytes.Join([][]byte{head, frame}, []byte("\n"))
+	h.onControl(payload)
+
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := h.bus.Publish(ctx, controlSubject, payload); err != nil {
+		h.log.Warn("other processes were not told", "kind", sig.Kind, "error", err)
+	}
+}
+
+func (h *hub) tellStanding(ctx context.Context, sig signal) { h.tellControl(ctx, sig, nil) }
+
+func (h *hub) tellRoom(ctx context.Context, k store.RoomKey, f roomFrame) {
+	h.tellControl(ctx, signal{Kind: signalRoom, Tenant: k.Tenant, Board: k.Board, Room: k.Room}, encode(f))
+}
+
+func (h *hub) stats() (conns, subs, rooms int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, r := range h.rooms {
+		r.mu.RLock()
+		subs += len(r.conns)
+		r.mu.RUnlock()
+	}
+	return len(h.conns), subs, len(h.rooms)
+}

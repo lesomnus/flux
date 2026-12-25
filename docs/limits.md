@@ -5,7 +5,7 @@ checked, by whom, and how far the real number can be from the stated one.
 
 | limit | default | checked | how far off |
 | --- | --- | --- | --- |
-| life of a session | 1 h | when a call comes and by a timer on a socket | policy and origins are read anew on each call, but roles, names and the end of a user token or key are noticed only at renewal, up to 1 h later |
+| life of a session | 1 h | when a call comes and by a timer on a socket | policy and origins are read anew on each call, but roles and names in a user token, and the end of it or its key, are noticed only at renewal, up to 1 h later |
 | clocks of sites | 30 s | when a user token is verified | a token is good for 30 s after its `exp` |
 | strength of a seed | none | not checked | whoever guesses a seed is that participant; use 128 random bits |
 | directory file | read every 5 s | each server on its own | a change is in effect up to 5 s later; turning presence on or off waits until the room has no sockets on a server |
@@ -30,6 +30,23 @@ checked, by whom, and how far the real number can be from the stated one.
 | noticing that NATS is gone | ping every 10 s, 2 unanswered | each server | at once when the connection is closed, up to 30 s when it just goes silent. Up to 2 s of that a send may hang on a full buffer |
 | events waiting within a server | 8192 or 16 MiB a room | on arrival from NATS | more are dropped, and the sockets of the room are told its head about 1 s later. NATS and the publishers do not wait |
 | a subscription across servers | in effect when `sub` answers | by a round trip to NATS, 2 s at most | exact with one NATS server. In a NATS cluster the others learn of it a moment later, and an event published there in that moment is missed until the next one |
+| bans, mutes, granted roles | remembered 30 s | each server, on sends, subscriptions and new sessions | in effect at once on the server that made the change and on those that hear it over the bus. One that does not hear notices up to 30 s later, and leaves the sockets open until they send a `hello` again: a session's life, 1 h. The end of a ban goes by each server's clock |
+| a ban on an anonymous participant | | | whoever makes a new seed is somebody new. With anonymity `session` a ban lasts as long as the session |
+| what a ban stops | sends, sockets, new sessions | | reading over HTTP goes on until the session ends, and without one on a public board |
+| closing sockets of the banned | | by looking at every socket of the server | subscribing and connecting wait for that moment |
+| closed room, override by staff | | as `room policy` above | servers that hear it over the bus notice at once |
+| staff credentials | the directory file | each server, each call | one taken out works up to 5 s longer. Guesses are not counted or slowed down |
+| deleting a room | 1 min | | 0.5 s for 300,000 small events on a development machine with everything in memory. Sends to the room wait for it. One that takes over a minute answers `unavailable` and deletes nothing |
+| rooms by `order=recent` or `prefix` | | | reads all rooms of the board: 0.2 s for 100,000. Rooms move between pages while they are written to |
+| totals of usage | when asked | | reads the row of every room: 0.2 s for a million, all in memory. Over 10 s it answers `unavailable` |
+| number of events stored | | from the seqs, on reading | the holes that retention leaves count as events |
+| bytes stored | | | what was sent as `body` and `content`. A redaction does not lower it, and rows and indexes take several times as much on disk |
+| usage per day | written every 10 s | each server counts what it stored | 10 s behind. A server that is killed forgets its last 10 s; one that loses the database at the wrong moment may count them twice |
+| active participants per day | | | those who wrote anything, a reaction included. Exact but for the row above; a seed each is a participant each |
+| a sweep and the deletion of a room | | by the lock of the room | one waits for the other. A sweep that meets a room being deleted, and all rooms after it, wait up to the minute it may take |
+| recent events of a participant | | | reactions are left out. Those of deleted rooms and past retention are gone |
+| staff log | | in the transaction of the change | kept for good, nothing removes old entries |
+| stats | | | of the one server that answers; behind a balancer each call may ask another |
 | `ref` of a frame | 256 B | each frame | exact |
 | events of a participant | 120 a minute, 20 at once, by board | each server, on sends, in memory | N servers allow N times as much. Counted per board, and somebody with a new seed, or any new session where anonymity is `session`, is a new participant: only the rates of the room and of the address hold them back. Resending the same id and sends refused later count too |
 | events of a room | 6000 a minute, 1000 at once, by board | the same | N times with N servers. Redactions are not counted. One flooder can use up a room's rate for everybody |
