@@ -149,7 +149,7 @@ func (s *Server) sessionAnswer(ctx context.Context, b *directory.Board, token st
 		"token":       token,
 		"expires_at":  sess.ExpiresAt,
 		"expires_in":  secondsLeft(sess.ExpiresAt),
-		"participant": sess.Participant,
+		"participant": asSelf(b, sess.Participant),
 		"can_write":   sess.CanWrite,
 		"board": map[string]any{
 			"id": b.ID, "preset": b.Preset, "write": b.Write, "react": b.React,

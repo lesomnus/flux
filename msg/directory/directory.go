@@ -94,8 +94,10 @@ type Board struct {
 	Preset     Preset
 	Anonymity  Anonymity
 	PublicRead bool
-	Write      Access
-	React      Access
+	// UserIDs shows whoever reads the site's own ids of its users, the `sub` of their tokens.
+	UserIDs bool
+	Write   Access
+	React   Access
 	// Origins are the web origins that may use the board; empty means any.
 	Origins    []string
 	Retention  Retention

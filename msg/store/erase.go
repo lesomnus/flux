@@ -317,6 +317,7 @@ func (s *Store) purgeRooms(ctx context.Context, tenant string, sum *Purged) (mor
 // next message would not make it known again.
 func (s *Store) ForgetParticipant(tenant, participant string) {
 	s.participants.drop(participantKey{tenant, participant})
+	s.users.drop(participantKey{tenant, participant})
 	s.firstSeen.drop(participantKey{tenant, participant})
 	s.standings.drop(participantKey{tenant, participant})
 	s.joined.dropAll(func(k joinedKey) bool { return k.participant == participant })
@@ -329,6 +330,7 @@ func (s *Store) ForgetTenant(tenant string) {
 	s.usage.forget(tenant)
 	s.rooms.dropAll(func(k RoomKey) bool { return k.Tenant == tenant })
 	s.participants.dropAll(func(k participantKey) bool { return k.tenant == tenant })
+	s.users.dropAll(func(k participantKey) bool { return k.tenant == tenant })
 	s.firstSeen.dropAll(func(k participantKey) bool { return k.tenant == tenant })
 	s.guards.dropAll(func(k boardKey) bool { return k.tenant == tenant })
 	s.standings.dropAll(func(k participantKey) bool { return k.tenant == tenant })

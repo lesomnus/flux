@@ -59,6 +59,10 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
   `admin` token that leaks can so write anything to all, in the site's name. Each one is in the staff log.
 - **The name of a `system` sender is free text**, and may be that of a user. No visitor can be the
   sender of one, so the pages have to show `sender.kind`, or a bot named "Ann" looks like Ann.
+- **`user_ids` of a board shows your users' ids to every reader**: the `sub` of their tokens, with all that they
+  wrote, before it was turned on as well. With `public_read` that is everybody, and what they read they keep, so turning it
+  off takes nothing back. It is off by default. Leave it so where that id is an e-mail address, or is
+  taken for a secret anywhere. Without it nobody gets from a participant id to the user but who guesses the user's id: `p_...` is a hash without a key.
 - **Spoilers are for politeness.** The text is in every read, webhook and export; only notifications leave it out.
 - **Messages are not end-to-end encrypted**, direct ones neither: the operator, exports, webhooks and
   backups have them as text. What staff see of them is a setting ([private-rooms.md](private-rooms.md)).

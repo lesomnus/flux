@@ -94,6 +94,25 @@ func TestFileRefuses(t *testing.T) {
 	}
 }
 
+func TestUserIDs(t *testing.T) {
+	s, err := parse([]byte(base + "  - {id: shown, tenant: acme, user_ids: true}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.boards["shown"].UserIDs || s.boards["talk"].UserIDs {
+		t.Error("the ids of users are shown where the board says so, and nowhere else")
+	}
+
+	c := serveControl(t)
+	if b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil || b.UserIDs {
+		t.Errorf("a control plane that says nothing: %+v %v", b, err)
+	}
+	c.board["userIds"] = true
+	if b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil || !b.UserIDs {
+		t.Errorf("%+v %v", b, err)
+	}
+}
+
 func TestLimits(t *testing.T) {
 	s, err := parse([]byte(base + `
   - {id: plain, tenant: acme}

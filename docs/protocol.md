@@ -197,6 +197,12 @@ message are the server's summary of those events, current as of the read.
   `staff` for what staff and the server do, or `system` for what the site's backend says
   (section 9). The last two are no participants. Only `system` may have `sender.avatar`. Of a participant whose data
   was erased (section 9) `id` and `name` are `erased`, whoever it was.
+- `sender.user` is the site's own id of a `user`, the `sub` of its token, **on boards with `user_ids`**, which
+  is off by default since everybody who reads the board reads it then. It is for a page to look up who wrote, as for
+  a picture. It is on every event that is answered or told, of whatever age, and the same for every reader. It is absent where the
+  board does not say so, and for every other `kind`, somebody whose data was erased, and the `voter` of a secret poll. The same
+  boards have `user` on the `participant` of a session, of `ready`, of `typing` and of `votes`, and on members and the
+  people of conversations (section 10). It may be missing from an answer when the server could not read it.
 - `thread` names a top-level message; threads do not nest. `reply_count` counts
   the replies written, redacted ones included, since those are still listed.
   `reply_to` is stored without looking at what it names.
@@ -1090,7 +1096,7 @@ poll are in `event.poll`, and cannot be replaced; its question can. It gets a
   "data": { "event": { "id": "...", "type": "m.message", "seq": 0, "sender": { ... }, "body": "...", ... }, "user": "42" } }
 ```
 
-where `user` is the site's own id of the sender, or null. As in webhooks, `data` has `"private": true` for a room
+where `user` is the site's own id of the sender, or null, whatever `user_ids` of the board says. As in webhooks, `data` has `"private": true` for a room
 for members, and `"direct": true` as well for a conversation: **the hook gets what is written there, too**. It answers with a 2xx and
 
 ```json
@@ -1662,7 +1668,8 @@ GET R/members?cursor=&limit=
 { "members": [ { "id": "p_...", "kind": "user", "name": "Ann", "role": "owner", "joined_at": "..." } ], "next": "..." }
 ```
 
-is for members, by id. `kind` and `name` are null for somebody who was never here. A participant is named by
+is for members, by id. `kind` and `name` are null for somebody who was never here. On boards with `user_ids` those of the kind `user`
+have `user`, the site's own id of them, as senders do (section 4). A participant is named by
 its id or, here and in all calls of this section, by `user:` and the site's own id.
 
 A participant that joins has read what is there, so the room is among its `mine=1` with `unread` 0.

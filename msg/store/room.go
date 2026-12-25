@@ -157,6 +157,7 @@ func (s *Store) ensureParticipant(ctx context.Context, tenant string, p *session
 		return explain(err)
 	}
 	s.participants.put(k, p.Name)
+	s.knowUser(k, p)
 	return nil
 }
 

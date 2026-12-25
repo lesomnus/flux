@@ -36,6 +36,7 @@ type Store struct {
 	pool         *pgxpool.Pool
 	rooms        *cache[RoomKey, Room]
 	participants *cache[participantKey, string] // to the name last written
+	users        *cache[participantKey, string] // to the site's own id
 	standings    *cache[participantKey, *Standing]
 	// joined is who has a marker in the room by now.
 	joined     *cache[joinedKey, struct{}]
@@ -74,6 +75,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		pool:         pool,
 		rooms:        newCache[RoomKey, Room](cacheSize, RoomCacheTTL),
 		participants: newCache[participantKey, string](cacheSize, participantCacheTTL),
+		users:        newCache[participantKey, string](cacheSize, participantCacheTTL),
 		standings:    newCache[participantKey, *Standing](cacheSize, StandingCacheTTL),
 		joined:       newCache[joinedKey, struct{}](cacheSize, participantCacheTTL),
 		members:      newCache[joinedKey, Membership](cacheSize, MemberCacheTTL),
