@@ -15,4 +15,5 @@ export {
 	type UseChatListOptions,
 	useCommentList,
 } from './lists.ts';
+export { Markup, type MarkupProps, type MarkupStyles } from './markup.tsx';
 export { type FluxAppState, type UnreadBadgeOptions, useFluxAppState, useUnreadBadge } from './state.ts';

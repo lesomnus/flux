@@ -29,12 +29,14 @@
   },
   "peerDependencies": {
     "@lesomnus/flux": "0.0.0",
+    "@lesomnus/flux-content": "0.0.0",
     "@lesomnus/flux-react": "0.0.0",
     "react": ">=19",
     "react-native": ">=0.79"
   },
   "devDependencies": {
     "@lesomnus/flux": "file:../core",
+    "@lesomnus/flux-content": "file:../content",
     "@lesomnus/flux-react": "file:../react",
     "@react-native/babel-preset": "^0.88.2",
     "@react-native/jest-preset": "^0.88.2",

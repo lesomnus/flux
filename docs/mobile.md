@@ -53,6 +53,7 @@ Then leave out `random`. For `secureStorage` give any object with `getItem`, `se
 return promises, such as a few lines over `react-native-keychain`.
 
 Import all from `@lesomnus/flux-react-native`; it has everything of `@lesomnus/flux` and `@lesomnus/flux-react`.
+Install those two and `@lesomnus/flux-content` next to it.
 
 ### What the environment must have
 
@@ -135,6 +136,23 @@ are read at the far end and move nothing; a new message scrolls only for whoever
 message that did not change is the same object, so `memo` keeps its row still. It moves the read position while the newest message is in
 view and the app in front; `markRead: false` leaves that to you.
 
+### Bodies
+
+```tsx
+const { content } = useRoom(room);
+<Markup body={message.body} format={content?.format} name={(id) => names.get(id)} style={{ fontSize: 16 }} />
+```
+
+`Markup` draws [the markup](content.md#the-markup) of a body with `Text` within `Text`, and a `View` around each quote and list. There
+is no HTML and no web view in it.
+
+- **Only `http:` and `https:` links open**, by `Linking.openURL`; `mailto:` shows as text. A link may say another address than
+  the one it goes to: give `onLink` to show it and ask first, or to open it in your own way.
+- `name` gives the name of a participant for `<@…>`; without one the id shows.
+- A spoiler is `▒▒▒` until it is pressed. Images are links, and emoji of the board are `:name:`.
+- `styles` has a style for each of `bold`, `italic`, `strike`, `spoiler`, `code`, `link`, `mention` and `quote`.
+- Without `format` it finds links and mentions alone, as on a `plain` board.
+
 `useCommentList` is `useMessages` with the props of a `FlatList`, paging and pull to refresh included. All other
 hooks work as on the web.
 
@@ -194,7 +212,7 @@ removed on your server.
 
 ## The example
 
-[`sdk/examples/react-native`](../sdk/examples/react-native) is an Expo app with a chat (attachments, mentions,
+[`sdk/examples/react-native`](../sdk/examples/react-native) is an Expo app with a chat (formatted text, attachments, mentions,
 reports, messages that wait for staff) and comments with replies.
 
 ```sh
@@ -211,7 +229,7 @@ The address is that of your machine; the fake listens on 127.0.0.1 only, so an e
 
 | | |
 | --- | --- |
-| the package and its hooks, with React Native's Jest preset | background, foreground, offline, another network, storage that fails, lists, badges, the screens of the example. Against the SDK's fake server and the real one |
+| the package and its hooks, with React Native's Jest preset | background, foreground, offline, another network, storage that fails, lists, badges, `Markup` with React Native's own `URL`, the screens of the example. Against the SDK's fake server and the real one |
 | the built packages in a bare JavaScript realm, bundled by Metro for Android | over React Native's own `fetch`, `XMLHttpRequest`, `WebSocket`, `Blob` and `AppState`, with no global of a browser or Node. Uploads with progress, cancel and a connection that broke. The native modules under them were stand-ins, and the engine was V8 |
 | the example | type-checked, and bundled for Android and iOS |
-| **not tried** | Hermes itself, any device or simulator, iOS networking, the real AsyncStorage, SecureStore, NetInfo and pickers, how an inverted list feels while pages load, how long a system lets the app run in the background, a push message on a phone, Expo for the web |
+| **not tried** | Hermes itself, any device or simulator, iOS networking, the real AsyncStorage, SecureStore, NetInfo and pickers, how an inverted list feels while pages load, how `Markup` looks and is read out, a link that opens, how long a system lets the app run in the background, a push message on a phone, Expo for the web |

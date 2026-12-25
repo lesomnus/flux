@@ -1,6 +1,7 @@
 import { type Flux, FluxProvider, type LocalFile } from '@lesomnus/flux-react-native';
 import { freshRoom, until } from '@lesomnus/flux-testing';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { Chat } from '../../../examples/react-native/src/Chat';
 import { Comments } from '../../../examples/react-native/src/Comments';
 import { nameOf } from '../../../examples/react-native/src/ui';
@@ -107,6 +108,25 @@ it('chat: a message that waits, a failure, a mute, being offline', async () => {
 	net.refuseSockets = true;
 	netInfo.go('none');
 	await screen.findByText('You are offline.');
+});
+
+it('chat and comments: draw the markup of the board', async () => {
+	const { flux } = t.client({ board: 'rich' });
+	const { flux: ada } = t.client({ board: 'rich', userToken: t.target.userToken('ada', { name: 'Ada' }) });
+	const name = freshRoom();
+	const { sender } = await ada.room(name).send('hi');
+	await ada.room(name).send(`**loud** <@${sender!.id}>`);
+	const chat = await show(flux, name);
+	expect(StyleSheet.flatten((await screen.findByText('loud')).props['style'])).toMatchObject({ fontWeight: 'bold' });
+	await screen.findByText('@Ada');
+	await chat.unmount();
+	await render(
+		<FluxProvider flux={flux}>
+			<Comments room={name} />
+		</FluxProvider>,
+	);
+	expect(StyleSheet.flatten((await screen.findByText('loud')).props['style'])).toMatchObject({ fontWeight: 'bold' });
+	await screen.findByText('@Ada');
 });
 
 it('comments: writes, replies', async () => {

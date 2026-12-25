@@ -11,7 +11,7 @@ const from = (file) => (file.startsWith(root + path.sep) ? file : __filename);
 
 const config = mergeConfig(getDefaultConfig(root), {
 	projectRoot: root,
-	watchFolders: [root, path.resolve(root, '../core'), path.resolve(root, '../react')],
+	watchFolders: [root, path.resolve(root, '../core'), path.resolve(root, '../content'), path.resolve(root, '../react')],
 	reporter: { update() {} },
 	resolver: {
 		// The client and the hooks lie behind links, where another React is.

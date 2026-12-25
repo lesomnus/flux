@@ -1,5 +1,6 @@
 import {
 	type LocalFile,
+	Markup,
 	type Message,
 	type Participant,
 	useChatList,
@@ -16,7 +17,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { FlatList, Text, TextInput, View } from 'react-native';
 import { Attachment } from './Attachment';
 import { Poll } from './Poll';
-import { Button, closedNote, explain, nameOf, styles } from './ui';
+import { Button, closedNote, explain, nameOf, styles, useNames } from './ui';
 
 export interface ChatProps {
 	room: string;
@@ -31,6 +32,8 @@ export function Chat({ room, pickers }: ChatProps) {
 	const writer = useSend(room);
 	const { report, reported } = useReport(room);
 	const me = participant?.id;
+	const { content } = useRoom(room);
+	const who = useNames(messages);
 	const { toggleReaction, retry, discard, redact } = writer;
 
 	// The rows get only what stays the same, so that `memo` keeps them still.
@@ -39,6 +42,8 @@ export function Chat({ room, pickers }: ChatProps) {
 			<Row
 				room={room}
 				message={item}
+				format={content?.format}
+				who={who}
 				named={me !== undefined && item.mentions.includes(me)}
 				reported={reported.has(item.id)}
 				report={report}
@@ -48,7 +53,7 @@ export function Chat({ room, pickers }: ChatProps) {
 				redact={redact}
 			/>
 		),
-		[room, me, report, reported, toggleReaction, retry, discard, redact],
+		[room, content?.format, who, me, report, reported, toggleReaction, retry, discard, redact],
 	);
 
 	return (
@@ -151,12 +156,14 @@ function Composer({ room, messages, pickers, writer }: ChatProps & { messages: r
 type RowProps = {
 	room: string;
 	message: Message;
+	format: 'plain' | 'markdown' | undefined;
+	who: (id: string) => string | undefined;
 	named: boolean;
 	reported: boolean;
 	report: (m: Message) => void;
 } & Pick<Writer, 'toggleReaction' | 'retry' | 'discard' | 'redact'>;
 
-const Row = memo(function Row({ room, message: m, named, reported, report, toggleReaction, retry, discard, redact }: RowProps) {
+const Row = memo(function Row({ room, message: m, format, who, named, reported, report, toggleReaction, retry, discard, redact }: RowProps) {
 	return (
 		<View style={[styles.item, named && styles.mentioned, m.status !== 'sent' && styles.faded]}>
 			<Text style={styles.name}>{m.mine ? 'me' : nameOf(m.sender)}</Text>
@@ -166,10 +173,10 @@ const Row = memo(function Row({ room, message: m, named, reported, report, toggl
 				<Text style={styles.note}>hidden until it is looked at</Text>
 			) : (
 				m.body !== '' && (
-					<Text style={styles.body}>
-						{m.body}
-						{m.edited && ' (edited)'}
-					</Text>
+					<>
+						<Markup body={m.body} format={format} name={who} style={styles.body} />
+						{m.edited && <Text style={styles.note}>(edited)</Text>}
+					</>
 				)
 			)}
 			{m.poll && <Poll room={room} message={m} />}

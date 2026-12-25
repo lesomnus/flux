@@ -11,6 +11,7 @@
       "react/jsx-runtime": ["../node_modules/@types/react/jsx-runtime"],
       "react-native": ["../node_modules/react-native/types_generated/index.d.ts"],
       "@lesomnus/flux": ["../../core/dist/index.d.ts"],
+      "@lesomnus/flux-content": ["../../content/dist/index.d.ts"],
       "@lesomnus/flux-react": ["../../react/dist/index.d.ts"],
       "@lesomnus/flux-react-native": ["../dist/index.d.ts"],
       "@lesomnus/flux-testing": ["../../testing/src/index.ts"]

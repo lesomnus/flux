@@ -83,6 +83,12 @@ describe("toHTML", () => {
 		expect(toHTML(tree)).toBe("<p>x</p>");
 	});
 
+	it("links to a path with an @ in it", () => {
+		expect(safeURL("https://x.example/@ada?to=b@c#@d")).toBe("https://x.example/@ada?to=b@c#@d");
+		expect(safeURL("https://x.example?to=b@c")).toBe("https://x.example/?to=b@c");
+		expect(safeURL("mailto:a@x.example")).toBe("mailto:a@x.example");
+	});
+
 	it("leaves out what is no node, and what is too deep", () => {
 		expect(toHTML([{ type: "script", text: "x" } as unknown as Block])).toBe("");
 		let deep: Inline = { type: "text", text: "bottom" };

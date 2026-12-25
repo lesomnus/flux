@@ -1,7 +1,7 @@
-import { type Message, useCommentList, useMessages, useRoom, useSend, useSession, type Writer } from '@lesomnus/flux-react-native';
+import { Markup, type Message, useCommentList, useMessages, useRoom, useSend, useSession, type Writer } from '@lesomnus/flux-react-native';
 import { useCallback, useState } from 'react';
 import { FlatList, Text, TextInput, View } from 'react-native';
-import { Button, closedNote, explain, nameOf, styles } from './ui';
+import { Button, closedNote, explain, nameOf, styles, useNames } from './ui';
 
 export function Comments({ room }: { room: string }) {
 	const { listProps, loading, error, refresh } = useCommentList(room, { order: 'new', limit: 20 });
@@ -10,11 +10,13 @@ export function Comments({ room }: { room: string }) {
 	const note = closedNote(state);
 	const writer = useSend(room);
 	const { canReact } = state;
+	const format = state.content?.format;
+	const who = useNames(listProps.data);
 	const canWrite = note === null;
 
 	const renderItem = useCallback(
-		({ item }: { item: Message }) => <Comment room={room} message={item} writer={writer} canWrite={canWrite} canReact={canReact} />,
-		[room, writer, canWrite, canReact],
+		({ item }: { item: Message }) => <Comment room={room} message={item} format={format} who={who} writer={writer} canWrite={canWrite} canReact={canReact} />,
+		[room, format, who, writer, canWrite, canReact],
 	);
 	return (
 		<View style={styles.screen}>
@@ -38,12 +40,14 @@ export function Comments({ room }: { room: string }) {
 interface CommentProps {
 	room: string;
 	message: Message;
+	format: 'plain' | 'markdown' | undefined;
+	who: (id: string) => string | undefined;
 	writer: Writer;
 	canWrite: boolean;
 	canReact: boolean;
 }
 
-function Comment({ room, message: m, writer, canWrite, canReact }: CommentProps) {
+function Comment({ room, message: m, format, who, writer, canWrite, canReact }: CommentProps) {
 	const [open, setOpen] = useState(false);
 	return (
 		<View style={[styles.item, m.status !== 'sent' && styles.faded]}>
@@ -53,7 +57,7 @@ function Comment({ room, message: m, writer, canWrite, canReact }: CommentProps)
 			) : m.hidden && !m.mine ? (
 				<Text style={styles.note}>hidden until it is looked at</Text>
 			) : (
-				<Text style={styles.body}>{m.body}</Text>
+				<Markup body={m.body} format={format} name={who} style={styles.body} />
 			)}
 			<View style={styles.row}>
 				{m.status === 'pending' && <Text style={styles.note}>sending…</Text>}
@@ -85,7 +89,7 @@ function Comment({ room, message: m, writer, canWrite, canReact }: CommentProps)
 					</>
 				)}
 			</View>
-			{open && <Replies root={m.id} room={room} writer={writer} canWrite={canWrite} canReact={canReact} />}
+			{open && <Replies root={m.id} room={room} format={format} who={who} writer={writer} canWrite={canWrite} canReact={canReact} />}
 		</View>
 	);
 }
@@ -93,10 +97,11 @@ function Comment({ room, message: m, writer, canWrite, canReact }: CommentProps)
 function Replies({ root, ...rest }: Omit<CommentProps, 'message'> & { root: string }) {
 	const { room, writer, canWrite } = rest;
 	const { messages, hasMore, loadMore } = useMessages(room, { order: 'old', thread: root, limit: 20 });
+	const here = useNames(messages);
 	return (
 		<View>
 			{messages.map((m) => (
-				<Comment key={m.id} message={m} {...rest} />
+				<Comment key={m.id} message={m} {...rest} who={(id) => here(id) ?? rest.who(id)} />
 			))}
 			{hasMore && <Button title="Show more" onPress={() => void loadMore()} />}
 			{canWrite && <Form label="Reply" onSend={(body) => void writer.send({ body, thread: root })} />}

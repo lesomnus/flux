@@ -6,6 +6,7 @@ module.exports = {
 	moduleNameMapper: {
 		// The sources, as the suite of the rest of the SDK does.
 		'^@lesomnus/flux$': at('../core/src/index.ts'),
+		'^@lesomnus/flux-content$': at('../content/src/index.ts'),
 		'^@lesomnus/flux-react$': at('../react/src/index.ts'),
 		'^@lesomnus/flux-react-native$': at('src/index.ts'),
 		'^@lesomnus/flux-testing$': at('../testing/src/index.ts'),
