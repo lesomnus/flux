@@ -59,10 +59,12 @@ type config struct {
 	databaseURL    string
 	listen         string
 	debugListen    string
+	metricsListen  string
 	directory      directoryConfig
 	sessionSecrets string
 	sessionTTL     time.Duration
 	presenceEvery  time.Duration
+	shutdownDelay  time.Duration
 	shutdownGrace  time.Duration
 	logLevel       slog.Level
 	logFormat      string
@@ -105,9 +107,11 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	fs.StringVar(&c.sessionSecrets, "session-secrets", "", "kid:secret[,kid:secret...]; the first signs, all verify ($FLUX_SESSION_SECRETS)")
 	fs.StringVar(&c.listen, "listen", env("FLUX_LISTEN", ":8080"), "address to serve on ($FLUX_LISTEN)")
 	fs.StringVar(&c.debugListen, "debug-listen", env("FLUX_DEBUG_LISTEN", ""), "address to serve /metrics and /debug/pprof on, for nobody else to reach; none when empty ($FLUX_DEBUG_LISTEN)")
+	fs.StringVar(&c.metricsListen, "metrics-listen", env("FLUX_METRICS_LISTEN", ""), "address to serve /metrics on and nothing else, for Prometheus; none when empty ($FLUX_METRICS_LISTEN)")
 	errs = append(errs, c.directory.flags(fs, getenv))
 	duration(&c.sessionTTL, "session-ttl", "FLUX_SESSION_TTL", session.DefaultTTL, "life of a session")
 	duration(&c.presenceEvery, "presence-interval", "FLUX_PRESENCE_INTERVAL", 10*time.Second, "how often presence counts are sent")
+	duration(&c.shutdownDelay, "shutdown-delay", "FLUX_SHUTDOWN_DELAY", 0, "how long to go on serving after SIGTERM with /healthz saying no, so that a balancer notices")
 	duration(&c.shutdownGrace, "shutdown-grace", "FLUX_SHUTDOWN_GRACE", 10*time.Second, "how long open requests and sockets get at the end")
 	fs.TextVar(&c.logLevel, "log-level", c.logLevel, "debug, info, warn or error ($FLUX_LOG_LEVEL)")
 	fs.StringVar(&c.logFormat, "log-format", env("FLUX_LOG_FORMAT", "text"), "text or json ($FLUX_LOG_FORMAT)")
@@ -194,6 +198,11 @@ func serve(ctx context.Context, args []string) error {
 		return fmt.Errorf("FLUX_DEBUG_LISTEN: %w", err)
 	}
 	defer stopDebug()
+	stopMetrics, err := serveMetrics(c.metricsListen, reg, log)
+	if err != nil {
+		return fmt.Errorf("FLUX_METRICS_LISTEN: %w", err)
+	}
+	defer stopMetrics()
 	dir, staff, err := c.directory.open(ctx, log, reg)
 	if err != nil {
 		return fmt.Errorf("directory: %w", err)
@@ -209,10 +218,17 @@ func serve(ctx context.Context, args []string) error {
 	defer st.Close()
 	var b bus.Bus = bus.NewLocal()
 	if c.bus == "nats" {
-		b, err = natsbus.Connect(natsbus.Options{URL: c.natsURL, CredsFile: c.natsCreds, Log: log})
+		nb, err := natsbus.Connect(natsbus.Options{URL: c.natsURL, CredsFile: c.natsCreds, Log: log})
 		if err != nil {
 			return fmt.Errorf("bus: %w", err)
 		}
+		reg.Gauge("flux_bus_connected", "1 while this server is connected to NATS.", func() float64 {
+			if nb.Connected() {
+				return 1
+			}
+			return 0
+		})
+		b = nb
 	}
 	defer b.Close()
 
@@ -234,7 +250,8 @@ func serve(ctx context.Context, args []string) error {
 		go c.soft.sweeper(st, dir, log, reg).Run(ctx)
 	}
 	go reindex.New(reindex.Config{Store: st, Directory: dir, Log: log, Metrics: reg}).Run(ctx)
-	srv := newServer(app, slog.NewLogLogger(handler, slog.LevelWarn))
+	front := &drain{next: app}
+	srv := newServer(front, slog.NewLogLogger(handler, slog.LevelWarn))
 	l, err := net.Listen("tcp", c.listen)
 	if err != nil {
 		return err
@@ -249,9 +266,7 @@ func serve(ctx context.Context, args []string) error {
 	case <-ctx.Done():
 	}
 
-	log.Info("shutting down")
-	end, cancel := context.WithTimeout(context.Background(), c.shutdownGrace)
-	defer cancel()
+	log.Info("shutting down", "delay", c.shutdownDelay, "grace", c.shutdownGrace)
 	// Sockets are not the http.Server's any more, so they are closed on their own.
-	return errors.Join(app.Shutdown(end), srv.Shutdown(end))
+	return front.end(c.shutdownDelay, c.shutdownGrace, app.Shutdown, srv.Shutdown)
 }

@@ -58,6 +58,21 @@ func New(c Config) *Filler {
 	if c.Grace <= 0 {
 		c.Grace = store.SearchGrace
 	}
+	c.Metrics.Gauge("flux_search_backlog_boards", "Boards of the whole deployment whose search index is still to be filled in or erased.", func() float64 {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		boards, err := c.Store.SearchBoards(ctx)
+		if err != nil {
+			return math.NaN()
+		}
+		n := 0
+		for _, b := range boards {
+			if b.Off || !b.Filled {
+				n++
+			}
+		}
+		return float64(n)
+	})
 	return &Filler{Config: c, filled: c.Metrics.Counter("flux_search_filled_total", "Messages of before that this server added to the search index.")}
 }
 

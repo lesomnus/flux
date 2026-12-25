@@ -60,7 +60,27 @@ func serveDebug(address string, r *metrics.Registry, log *slog.Logger) (stop fun
 	if !at.IP.IsLoopback() {
 		log.Warn("the debug listener is open to other machines, and asks nobody for a credential")
 	}
-	srv := &http.Server{Handler: debugHandler(r), ReadHeaderTimeout: 10 * time.Second}
+	return serveOn(l, debugHandler(r)), nil
+}
+
+// serveMetrics is for a Prometheus on another machine, which has no business with what a
+// profile shows.
+func serveMetrics(address string, r *metrics.Registry, log *slog.Logger) (stop func(), err error) {
+	if address == "" {
+		return func() {}, nil
+	}
+	l, err := net.Listen("tcp", address)
+	if err != nil {
+		return nil, err
+	}
+	log.Info("serving metrics", "address", l.Addr().String())
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", r)
+	return serveOn(l, mux), nil
+}
+
+func serveOn(l net.Listener, h http.Handler) (stop func()) {
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(l) }()
-	return func() { _ = srv.Close() }, nil
+	return func() { _ = srv.Close() }
 }

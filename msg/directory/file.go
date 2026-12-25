@@ -20,6 +20,7 @@ type File struct {
 	path string
 	raw  []byte
 	cur  atomic.Pointer[snapshot]
+	read atomic.Int64 // when it last was, and good, in Unix nanoseconds
 }
 
 type snapshot struct {
@@ -65,6 +66,7 @@ func (f *File) Reload() (changed bool, err error) {
 		return false, err
 	}
 	if f.raw != nil && bytes.Equal(raw, f.raw) {
+		f.read.Store(time.Now().UnixNano())
 		return false, nil
 	}
 	s, err := parse(raw)
@@ -73,8 +75,12 @@ func (f *File) Reload() (changed bool, err error) {
 	}
 	f.raw = raw
 	f.cur.Store(s)
+	f.read.Store(time.Now().UnixNano())
 	return true, nil
 }
+
+// Age is how long ago the file was last read and good.
+func (f *File) Age() time.Duration { return time.Since(time.Unix(0, f.read.Load())) }
 
 func (f *File) Board(_ context.Context, id string) (*Board, error) {
 	return get(f.cur.Load().boards, id)
