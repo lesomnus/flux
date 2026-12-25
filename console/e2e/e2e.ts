@@ -138,8 +138,10 @@ try {
 	await alice.getByText('Saved.').waitFor();
 	await alice.getByLabel('Number of events').fill('6000');
 	await alice.getByLabel('Description').fill('Under the articles');
+	await alice.getByRole('group', { name: 'Who may pin' }).getByLabel('Moderators only').check();
 	await alice.getByRole('button', { name: 'Save', exact: true }).click();
 	await alice.getByText('Under the articles').first().waitFor();
+	assert.equal(await alice.getByRole('group', { name: 'Who may pin' }).getByLabel('Moderators only').isChecked(), true);
 	assert.equal(await alice.getByRole('alert').count(), 0);
 	console.log('ok: she changes its settings, twice');
 
@@ -459,10 +461,11 @@ try {
 	await alice.getByRole('button', { name: 'New key' }).click();
 	await alice.getByLabel('Name', { exact: true }).fill('The web backend');
 	await alice.getByLabel(/HS256/).check();
+	await alice.getByRole('dialog').getByLabel('The journal', { exact: true }).check();
 	await alice.getByRole('button', { name: 'Make the secret' }).click();
 	assert.match(await alice.getByLabel('Secret', { exact: true }).inputValue(), /^fxs_/);
 	await alice.getByRole('button', { name: 'Done' }).click();
-	await alice.getByRole('row', { name: /The web backend/ }).waitFor();
+	await alice.getByRole('row', { name: /The web backend/ }).getByText('The journal').waitFor();
 	await shot(alice, 'keys', true);
 	console.log('ok: she gives a role and issues a key');
 

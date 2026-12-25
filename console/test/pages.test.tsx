@@ -125,6 +125,23 @@ describe('boards', () => {
 		await screen.findByText('Saved.');
 		expect(f.did[0]?.[1]).toMatchObject({ memberRooms: { access: 2, create: 1, max: 20 }, direct: { from: 3, anonymous: false, maxPeople: 8, staff: 1 } });
 	});
+	it('says who gets to see the ids of users, louder where reading is public', async () => {
+		const { f, user } = open(`/boards/${blog}/settings`);
+		await user.click(await screen.findByLabelText('Show your users’ ids to readers'));
+		await screen.findByText('Anybody on the internet can collect these ids');
+		await user.click(screen.getByLabelText('Public reading'));
+		await screen.findByText('Everybody who reads the board sees these ids');
+		expect(screen.queryByText('Anybody on the internet can collect these ids')).toBeNull();
+		const pin = within(screen.getByRole('group', { name: 'Who may pin' }));
+		expect((pin.getByLabelText('Writers and moderators') as HTMLInputElement).checked).toBe(true);
+		await user.click(pin.getByLabelText('Moderators only'));
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByText('Saved.');
+		expect(f.did[0]?.[1]).toMatchObject({ userIds: true, publicRead: false, pin: 2 });
+		await user.click(screen.getByRole('link', { name: 'Overview' }));
+		await screen.findByText('Moderators only');
+		await screen.findByText('Shown to everybody who reads');
+	});
 	it('says what previews and votes of anyone mean', async () => {
 		const { f, user } = open(`/boards/${blog}/settings`);
 		await user.selectOptions(await screen.findByLabelText('Previews of links'), '3');
@@ -161,6 +178,27 @@ describe('keys', () => {
 		await user.click(dialog().getByRole('button', { name: 'Done' }));
 		await screen.findByRole('button', { name: 'Revoke' });
 		expect(screen.queryByDisplayValue('fxs_once')).toBeNull();
+	});
+	it('is for the boards that are chosen, or for all', async () => {
+		const { f, user } = open('/keys');
+		const make = async (choose: boolean) => {
+			await user.click(await screen.findByRole('button', { name: 'New key' }));
+			await user.click(dialog().getByLabelText(/HS256/));
+			await dialog().findByText(/None is chosen, so the key is for all boards/);
+			const boards = within(dialog().getByRole('group', { name: 'Boards' }));
+			if (choose) {
+				await user.click(boards.getAllByRole('checkbox')[0] as HTMLElement);
+				await dialog().findByText(/for the board chosen here and no other/);
+			}
+			await user.click(dialog().getByRole('button', { name: 'Make the secret' }));
+			await user.click(await dialog().findByRole('button', { name: 'Done' }));
+		};
+		await make(false);
+		await screen.findByRole('cell', { name: 'All boards' });
+		await make(true);
+		expect(f.did).toMatchObject([['issue', { boards: [] }], ['issue', { boards: [blog] }]]);
+		const name = f.boards[0]?.name || f.boards[0]?.alias;
+		await screen.findByRole('cell', { name });
 	});
 	it('does not send a private key', async () => {
 		const { f, user } = open('/keys');

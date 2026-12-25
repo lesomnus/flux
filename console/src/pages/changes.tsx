@@ -29,6 +29,8 @@ export function settingsOf(fields: number[]): string[] {
 		publicRead: () => t.form.publicRead,
 		write: () => t.boards.mayWrite,
 		react: () => t.boards.mayReact,
+		pin: () => t.boards.mayPin,
+		userIds: () => t.form.userIds,
 		origins: () => t.boards.sites,
 		retention: () => t.boards.keeps,
 		features: () => t.boards.features,

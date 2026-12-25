@@ -1,18 +1,20 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import type { Board } from '../../gen/app/board_pb.js';
 import { KeyAlg, type OperatorKey } from '../../gen/app/operator_key_pb.js';
 import type { OperatorKeyIssueResponse } from '../../gen/app/operator_key_svc_pb.js';
-import { byId, dateOf, everything } from '../api/control.ts';
+import { byId, dateOf, everything, mostRows } from '../api/control.ts';
 import { uuid } from '../api/ids.ts';
 import { useApp, useArea } from '../context.tsx';
+import { count } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction, useLoad } from '../load.ts';
-import { Badge, Button, Card, Choices, Confirm, Dialog, Empty, Field, Id, Note, Problem, Read, say, Snippet, Table, TextArea, TextField, Time, Title } from '../ui/index.tsx';
+import { Badge, Button, Card, Check, Choices, Confirm, Dialog, Empty, Field, Id, Note, Problem, Read, say, Snippet, Table, TextArea, TextField, Time, Title } from '../ui/index.tsx';
 
 const algs = { [KeyAlg.EDDSA]: 'EdDSA', [KeyAlg.ES256]: 'ES256', [KeyAlg.RS256]: 'RS256', [KeyAlg.HS256]: 'HS256', [KeyAlg.UNSPECIFIED]: '—' };
 
 export function Keys() {
 	const { control, can } = useApp();
-	const { id } = useArea();
+	const { id, boardName } = useArea();
 	const keys = useLoad(`keys ${id}`, () => everything((after) => control.key.list({ filters: [{ tenant: byId(id) }], size: 100, after })));
 	const [open, setOpen] = useState<{ what: 'issue' } | { what: 'rename' | 'revoke'; key: OperatorKey }>();
 	const close = () => setOpen(undefined);
@@ -36,13 +38,14 @@ export function Keys() {
 						items.length === 0 ? (
 							<Empty title={t.keys.empty}>{t.keys.emptyHint}</Empty>
 						) : (
-							<Table label={t.keys.title} head={[t.common.name, t.keys.algorithm, t.keys.kid, t.common.created, '']}>
+							<Table label={t.keys.title} head={[t.common.name, t.keys.algorithm, t.keys.boards, t.keys.kid, t.common.created, '']}>
 								{items.map((k) => (
 									<tr key={uuid(k.id)}>
 										<td className="name">{k.name || <span className="faint">{t.keys.unnamed}</span>}</td>
 										<td>
 											<Badge>{algs[k.alg]}</Badge>
 										</td>
+										<td className="name">{k.boards.length ? k.boards.map(boardName).join(', ') : t.keys.allBoards}</td>
 										<td>
 											<Id id={uuid(k.id)} />
 										</td>
@@ -92,15 +95,16 @@ export function Keys() {
 
 export function Issue({ onClose, onIssued }: { onClose: () => void; onIssued: () => void }) {
 	const { control } = useApp();
-	const { id } = useArea();
+	const { id, boards } = useArea();
 	const [name, setName] = useState('');
+	const [only, setOnly] = useState<string[]>([]);
 	const [alg, setAlg] = useState<KeyAlg>(KeyAlg.EDDSA);
 	const [pem, setPem] = useState('');
 	const [wrong, setWrong] = useState('');
 	const [made, setMade] = useState<OperatorKeyIssueResponse>();
 	const shared = alg === KeyAlg.HS256;
 	const issue = useAction(async () => {
-		setMade(await control.key.issue({ tenant: byId(id), name, alg, ...(shared ? {} : { publicKey: pem.trim() }) }));
+		setMade(await control.key.issue({ tenant: byId(id), name, alg, boards: only, ...(shared ? {} : { publicKey: pem.trim() }) }));
 		onIssued();
 	});
 
@@ -158,15 +162,34 @@ export function Issue({ onClose, onIssued }: { onClose: () => void; onIssued: ()
 						<Snippet label={t.keys.makePair} code={makePair[alg] ?? ''} />
 					</>
 				)}
+				<Read of={boards}>{({ items, more }) => <Covered items={items} more={more} only={only} onChange={setOnly} />}</Read>
 				<Problem error={issue.error} />
 				<div className="buttons">
 					<Button onClick={onClose}>{t.common.cancel}</Button>
-					<Button type="submit" look="primary" busy={issue.busy}>
+					<Button type="submit" look="primary" busy={issue.busy} disabled={!boards.data}>
 						{shared ? t.keys.makeSecret : t.keys.addKey}
 					</Button>
 				</div>
 			</form>
 		</Dialog>
+	);
+}
+
+/** Which boards a key is for. None is all of them, and it says so. */
+function Covered({ items, more, only, onChange }: { items: Board[]; more: boolean; only: string[]; onChange: (ids: string[]) => void }) {
+	const hint = useId();
+	return (
+		<fieldset className="choices" aria-describedby={hint}>
+			<legend>{t.keys.boards}</legend>
+			<p className="hint" id={hint}>
+				{only.length ? t.keys.someBoards(only.length) : t.keys.everyBoard} {t.keys.boardsStay}
+			</p>
+			{items.map((b) => {
+				const id = uuid(b.id);
+				return <Check key={id} label={b.name || b.alias} hint={b.name ? b.alias : undefined} checked={only.includes(id)} onChange={(e) => onChange(e.target.checked ? [...only, id] : only.filter((v) => v !== id))} />;
+			})}
+			{more && <p className="hint">{t.common.onlyFirst(count(mostRows))}</p>}
+		</fieldset>
 	);
 }
 

@@ -210,7 +210,7 @@ export function fakes(as: As = 'admin'): Fakes {
 			list: () => ({ items: f.keys }),
 			issue: (r) => {
 				f.did.push(['issue', r]);
-				const key = create(OperatorKeySchema, { id: fresh(), name: r.name, alg: r.alg, publicKey: r.publicKey, dateCreated: now() });
+				const key = create(OperatorKeySchema, { id: fresh(), name: r.name, alg: r.alg, publicKey: r.publicKey, boards: r.boards, dateCreated: now() });
 				f.keys.push(key);
 				return { key, kid: uuid(key.id), secret: r.alg === KeyAlg.HS256 ? 'fxs_once' : '' };
 			},

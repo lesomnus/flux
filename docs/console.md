@@ -29,7 +29,7 @@ their convenience: the two servers refuse it in any case.
 | screen | what for |
 | --- | --- |
 | Getting started | comes up once when there is no board, and can be skipped: make a board, copy its snippet, add a key if you have users to sign in, write in the very tag that visitors get, comments or chat by the kind of the board, and see the message arrive as staff see it. A board's overview leads back to it |
-| Boards | make one, change every setting of it, files, search, formatting, previews of links, polls, allowed reactions, [rooms for members and conversations](private-rooms.md) among them, copy its id and the snippet that embeds it (a tag, React or plain JavaScript), delete it |
+| Boards | make one, change every setting of it, who may pin and whether readers get [the ids of your users](security.md), files, search, formatting, previews of links, polls, allowed reactions, [rooms for members and conversations](private-rooms.md) among them, copy its id and the snippet that embeds it (a tag, React or plain JavaScript), delete it |
 | Rooms of a board | look one up by the beginning of its name; set one up, for announcements, for members only or neither, before anybody writes; list the conversations alone |
 | A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; pin and unpin; open the files of a message; its own rule for who writes, who reacts and what waits, with one button for announcements; its slow mode; close, reopen, delete; close a poll, take the previews off a message, and, for administrators, [write as the site](content.md#messages-of-the-site) |
 | Members of a room | who reads it and from where, the name it shows; who is in it, added a line each by the site's own user id or a participant id, or taken out. Administrators only, but moderators see who is in a room for members |
@@ -42,7 +42,7 @@ their convenience: the two servers refuse it in any case.
 | Reports | the reported messages with their reasons; dismiss the reports or remove the message |
 | Search | find messages by pieces of words, on the boards that have search ([search.md](search.md)), by board, room and who wrote them |
 | Webhooks | add one and get its secret, shown once; turn it off and on, send a test, see the deliveries of the last day; how to check a signature |
-| Keys | issue one from a public key, or an HS256 secret that is shown once; rename, revoke; how to sign a user token |
+| Keys | issue one from a public key, or an HS256 secret that is shown once, for all boards or for those chosen, which stays as it is; see which boards each is for; rename, revoke; how to sign a user token |
 | Participants | find one by name, by participant id or by the site's own user id; what they wrote, their bans and roles. The page of a user id is there before they ever wrote. Remove everything they wrote, on all boards or one, all of it or the last hour, day or week, and ban or mute them with it. Export what there is about them, or erase it |
 | Bans and mutes | make one for all boards, a board or a room, with an end or without; lift it. A [shadow ban](moderation.md#shadow-bans) is for all boards or one, and the dialog says what it does not hide |
 | Roles | give or take away writer and moderator, by participant or by the site's own user id |

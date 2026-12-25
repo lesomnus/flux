@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anonymity, type Board, BodyFormat, DirectFrom, DirectStaff, ModerationMode, Pollers, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../../gen/app/board_pb.js';
+import { Anonymity, type Board, BodyFormat, DirectFrom, DirectStaff, ModerationMode, Pinners, Pollers, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../../gen/app/board_pb.js';
 import { byId, dateOf, mostRows } from '../api/control.ts';
 import { uuid } from '../api/ids.ts';
 import { useApp, useArea } from '../context.tsx';
@@ -7,7 +7,7 @@ import { ageUnits, byteUnits, type Draft, draftOf, fileDefaults, type Mistakes, 
 import { count, duration, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction, useLoad } from '../load.ts';
-import { accesses, anonymities, beginners, formats, labelOf, levels, makers, modes, pictures, pollers, presets, rateText, reporters, staffReads, uploaders, whos } from '../options.ts';
+import { accesses, anonymities, beginners, formats, labelOf, levels, makers, modes, pictures, pinners, pollers, presets, rateText, reporters, staffReads, uploaders, whos } from '../options.ts';
 import { navigate } from '../router.tsx';
 import { Badge, Button, Card, Check, Choices, Confirm, Empty, Facts, Id, Link, LinkButton, Note, Problem, Read, say, Segments, SelectField, Snippet, Table, Tabs, TextArea, TextField, Time, Title } from '../ui/index.tsx';
 import { setGuided, wasGuided } from './guide.tsx';
@@ -155,8 +155,10 @@ function Overview({ board: b }: { board: Board }) {
 						[t.common.alias, b.alias],
 						[t.boards.visitors, labelOf(anonymities(), b.anonymity)],
 						[t.boards.reading, b.publicRead ? t.boards.readPublicLong : t.boards.readSession],
+						[t.boards.userIds, b.userIds ? t.boards.userIdsShown : t.boards.userIdsHidden],
 						[t.boards.mayWrite, labelOf(whos(), b.write)],
 						[t.boards.mayReact, labelOf(whos(), b.react)],
+						[t.boards.mayPin, labelOf(pinners(), b.pin || Pinners.WRITERS)],
 						[t.boards.sites, b.origins?.items.length ? b.origins.items.join(', ') : t.common.any],
 						[t.boards.keeps, kept.length ? t.boards.keepsAbout(kept) : t.boards.keepsAll],
 						[t.boards.rates, t.boards.rateOf(rateText(b.limits?.participant), rateText(b.limits?.room))],
@@ -435,8 +437,15 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 				<Choices legend={t.boards.visitors} options={anonymities()} value={d.anonymity} onChange={(anonymity) => set({ anonymity })} />
 				{!fresh && d.anonymity !== from.anonymity && <Note tone="warn">{t.form.anonymousWarn}</Note>}
 				<Check label={t.form.publicRead} hint={t.form.publicReadHint} checked={d.publicRead} onChange={(e) => set({ publicRead: e.target.checked })} />
+				<Check label={t.form.userIds} hint={t.form.userIdsHint} checked={d.userIds} onChange={(e) => set({ userIds: e.target.checked })} />
+				{d.userIds && (
+					<Note tone="warn" title={d.publicRead ? t.form.userIdsPublic : t.form.userIdsWarn}>
+						{d.publicRead ? t.form.userIdsPublicWhy : t.form.userIdsWhy}
+					</Note>
+				)}
 				<Choices legend={t.boards.mayWrite} hint={t.form.writeHint} options={whos()} value={d.write} onChange={(write) => set({ write })} />
 				<Choices legend={t.boards.mayReact} options={whos()} value={d.react} onChange={(react) => set({ react })} />
+				<Choices legend={t.boards.mayPin} hint={t.form.pinHint} options={pinners()} value={d.pin} onChange={(pin) => set({ pin })} />
 				{d.anonymity === Anonymity.OFF && (d.write === Who.ANYONE || d.react === Who.ANYONE) && <Note>{t.form.offNote}</Note>}
 			</Card>
 			<Card title={t.form.where}>

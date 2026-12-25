@@ -1,5 +1,5 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
-import { Anonymity, type Board, BodyFormat, DirectFrom, DirectStaff, ModerationMode, NotifyLevel, Pollers, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../gen/app/board_pb.js';
+import { Anonymity, type Board, BodyFormat, DirectFrom, DirectStaff, ModerationMode, NotifyLevel, Pinners, Pollers, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../gen/app/board_pb.js';
 import type { BoardUpdateRequestSchema } from '../gen/app/board_svc_pb.js';
 import { t } from './i18n/index.ts';
 
@@ -14,8 +14,12 @@ export interface Draft {
 	preset: Preset;
 	anonymity: Anonymity;
 	publicRead: boolean;
+	/** Whether readers are told the site's own ids of its users. */
+	userIds: boolean;
 	write: Who;
 	react: Who;
+	/** Of those who may write. */
+	pin: Pinners;
 	origins: string;
 	age: string;
 	ageUnit: keyof typeof ageUnits;
@@ -89,8 +93,10 @@ export function newDraft(): Draft {
 		preset: Preset.COMMENTS,
 		anonymity: Anonymity.BOARD,
 		publicRead: false,
+		userIds: false,
 		write: Who.ANYONE,
 		react: Who.ANYONE,
+		pin: Pinners.WRITERS,
 		origins: '',
 		age: '',
 		ageUnit: 'days',
@@ -154,8 +160,10 @@ export function draftOf(b: Board): Draft {
 		preset: b.preset,
 		anonymity: b.anonymity,
 		publicRead: b.publicRead,
+		userIds: b.userIds,
 		write: b.write,
 		react: b.react,
+		pin: b.pin || Pinners.WRITERS,
 		origins: b.origins?.items.join('\n') ?? '',
 		age,
 		ageUnit,
@@ -291,15 +299,15 @@ const memberRooms = (d: Draft) => ({ access: d.access, create: d.makers, max: sa
 const direct = (d: Draft) => ({ from: d.directFrom, anonymous: d.directAnonymous, maxPeople: sane(d.directPeople, 2, 20), staff: d.directStaff });
 
 export function toAdd(d: Draft) {
-	const { alias, name, desc, preset, anonymity, publicRead, write, react } = d;
-	return { alias, name, desc, preset, anonymity, publicRead, write, react, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d), content: content(d), memberRooms: memberRooms(d), direct: direct(d), ...(d.files ? { files: files(d) } : {}), ...(d.notifications ? { notifications: notifications(d) } : {}) };
+	const { alias, name, desc, preset, anonymity, publicRead, userIds, write, react, pin } = d;
+	return { alias, name, desc, preset, anonymity, publicRead, userIds, write, react, pin, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d), content: content(d), memberRooms: memberRooms(d), direct: direct(d), ...(d.files ? { files: files(d) } : {}), ...(d.notifications ? { notifications: notifications(d) } : {}) };
 }
 
 /** What of a board the draft changes; undefined when that is nothing. */
 export function toUpdate(from: Board, d: Draft): MessageInitShape<typeof BoardUpdateRequestSchema> | undefined {
 	const was = draftOf(from);
 	const v: Record<string, unknown> = {};
-	for (const k of ['alias', 'name', 'desc', 'preset', 'anonymity', 'publicRead', 'write', 'react'] as const) if (d[k] !== was[k]) v[k] = d[k];
+	for (const k of ['alias', 'name', 'desc', 'preset', 'anonymity', 'publicRead', 'userIds', 'write', 'react', 'pin'] as const) if (d[k] !== was[k]) v[k] = d[k];
 	const same = (a: unknown, b: unknown) => JSON.stringify(a, (_, x) => (typeof x === 'bigint' ? String(x) : x)) === JSON.stringify(b, (_, x) => (typeof x === 'bigint' ? String(x) : x));
 	if (!same(origins(d), origins(was))) v.origins = { items: origins(d) };
 	if (!same(retention(d), retention(was))) v.retention = retention(d);

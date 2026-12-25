@@ -5,7 +5,8 @@ import { FluxAdminError, type Imported } from '@lesomnus/flux-admin';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { BoardSchema, Preset, Who } from '../gen/app/board_pb.js';
+import { BoardSchema, Pinners, Preset, Who } from '../gen/app/board_pb.js';
+import { settingsOf } from '../src/pages/changes.tsx';
 import { covers, everything } from '../src/api/control.ts';
 import { csv, isWhole, keep } from '../src/api/export.ts';
 import { BadLine, importRoom, look } from '../src/api/import.ts';
@@ -159,6 +160,15 @@ describe('a board as a form', () => {
 		expect(Object.keys(mistakes({ ...d, makers: 3, ownRooms: '10001' }))).toEqual(['ownRooms']);
 		// Nobody sees what is typed into what is off.
 		expect(mistakes({ ...d, directPeople: 'x', ownRooms: 'x' })).toEqual({});
+	});
+	it('has who pins and whether ids are shown, each on its own', () => {
+		const d = draftOf(board);
+		// A board of before either was a choice has 0 and false.
+		expect(d).toMatchObject({ pin: Pinners.WRITERS, userIds: false });
+		expect(toUpdate(board, { ...d, pin: Pinners.MODERATORS })).toEqual({ pin: Pinners.MODERATORS, ref: expect.anything(), dateUpdated: board.dateUpdated });
+		expect(toUpdate(board, { ...d, userIds: true })).toEqual({ userIds: true, ref: expect.anything(), dateUpdated: board.dateUpdated });
+		expect(toAdd({ ...newDraft(), pin: Pinners.MODERATORS, userIds: true })).toMatchObject({ pin: Pinners.MODERATORS, userIds: true });
+		expect(settingsOf([10, 26, 27])).toEqual(['Public reading', 'Who may pin', 'Show your users’ ids to readers']);
 	});
 	it('refuses what the server would', () => {
 		expect(mistakes({ ...newDraft(), alias: 'blog', origins: 'https://a.example/\nhttp://localhost:3000' })).toEqual({});
