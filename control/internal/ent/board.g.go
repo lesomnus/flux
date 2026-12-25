@@ -48,6 +48,9 @@ func (e *Board) Proto() *control.Board {
 	if e.Notifications != nil {
 		x.SetNotifications(e.Notifications)
 	}
+	if e.Content != nil {
+		x.SetContent(e.Content)
+	}
 	x.SetDateUpdated(timestamppb.New(e.DateUpdated))
 	if e.DateErased != nil {
 		x.SetDateErased(timestamppb.New(*e.DateErased))

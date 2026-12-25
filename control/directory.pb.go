@@ -441,6 +441,7 @@ type DirectoryBoard struct {
 	xxx_hidden_Restricted      string                  `protobuf:"bytes,17,opt,name=restricted"`
 	xxx_hidden_Webhooks        bool                    `protobuf:"varint,18,opt,name=webhooks"`
 	xxx_hidden_Notifications   *DirectoryNotifications `protobuf:"bytes,19,opt,name=notifications"`
+	xxx_hidden_Content         *DirectoryContent       `protobuf:"bytes,20,opt,name=content"`
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -596,6 +597,13 @@ func (x *DirectoryBoard) GetNotifications() *DirectoryNotifications {
 	return nil
 }
 
+func (x *DirectoryBoard) GetContent() *DirectoryContent {
+	if x != nil {
+		return x.xxx_hidden_Content
+	}
+	return nil
+}
+
 func (x *DirectoryBoard) SetId(v string) {
 	x.xxx_hidden_Id = v
 }
@@ -671,6 +679,10 @@ func (x *DirectoryBoard) SetNotifications(v *DirectoryNotifications) {
 	x.xxx_hidden_Notifications = v
 }
 
+func (x *DirectoryBoard) SetContent(v *DirectoryContent) {
+	x.xxx_hidden_Content = v
+}
+
 func (x *DirectoryBoard) HasRetention() bool {
 	if x == nil {
 		return false
@@ -720,6 +732,13 @@ func (x *DirectoryBoard) HasNotifications() bool {
 	return x.xxx_hidden_Notifications != nil
 }
 
+func (x *DirectoryBoard) HasContent() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Content != nil
+}
+
 func (x *DirectoryBoard) ClearRetention() {
 	x.xxx_hidden_Retention = nil
 }
@@ -746,6 +765,10 @@ func (x *DirectoryBoard) ClearFiles() {
 
 func (x *DirectoryBoard) ClearNotifications() {
 	x.xxx_hidden_Notifications = nil
+}
+
+func (x *DirectoryBoard) ClearContent() {
+	x.xxx_hidden_Content = nil
 }
 
 type DirectoryBoard_builder struct {
@@ -776,6 +799,7 @@ type DirectoryBoard_builder struct {
 	// The tenant's, as DirectoryTenant has it.
 	Webhooks      bool
 	Notifications *DirectoryNotifications
+	Content       *DirectoryContent
 }
 
 func (b0 DirectoryBoard_builder) Build() *DirectoryBoard {
@@ -800,6 +824,153 @@ func (b0 DirectoryBoard_builder) Build() *DirectoryBoard {
 	x.xxx_hidden_Restricted = b.Restricted
 	x.xxx_hidden_Webhooks = b.Webhooks
 	x.xxx_hidden_Notifications = b.Notifications
+	x.xxx_hidden_Content = b.Content
+	return m0
+}
+
+// What messages may have in them. Empty and 0 are for the message server's defaults.
+type DirectoryContent struct {
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Format        string                 `protobuf:"bytes,1,opt,name=format"`
+	xxx_hidden_Images        bool                   `protobuf:"varint,2,opt,name=images"`
+	xxx_hidden_Previews      uint32                 `protobuf:"varint,3,opt,name=previews"`
+	xxx_hidden_PreviewImages string                 `protobuf:"bytes,4,opt,name=preview_images,json=previewImages"`
+	xxx_hidden_Polls         string                 `protobuf:"bytes,5,opt,name=polls"`
+	xxx_hidden_Vote          string                 `protobuf:"bytes,6,opt,name=vote"`
+	xxx_hidden_Reactions     []string               `protobuf:"bytes,7,rep,name=reactions"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *DirectoryContent) Reset() {
+	*x = DirectoryContent{}
+	mi := &file_app_directory_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DirectoryContent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DirectoryContent) ProtoMessage() {}
+
+func (x *DirectoryContent) ProtoReflect() protoreflect.Message {
+	mi := &file_app_directory_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *DirectoryContent) GetFormat() string {
+	if x != nil {
+		return x.xxx_hidden_Format
+	}
+	return ""
+}
+
+func (x *DirectoryContent) GetImages() bool {
+	if x != nil {
+		return x.xxx_hidden_Images
+	}
+	return false
+}
+
+func (x *DirectoryContent) GetPreviews() uint32 {
+	if x != nil {
+		return x.xxx_hidden_Previews
+	}
+	return 0
+}
+
+func (x *DirectoryContent) GetPreviewImages() string {
+	if x != nil {
+		return x.xxx_hidden_PreviewImages
+	}
+	return ""
+}
+
+func (x *DirectoryContent) GetPolls() string {
+	if x != nil {
+		return x.xxx_hidden_Polls
+	}
+	return ""
+}
+
+func (x *DirectoryContent) GetVote() string {
+	if x != nil {
+		return x.xxx_hidden_Vote
+	}
+	return ""
+}
+
+func (x *DirectoryContent) GetReactions() []string {
+	if x != nil {
+		return x.xxx_hidden_Reactions
+	}
+	return nil
+}
+
+func (x *DirectoryContent) SetFormat(v string) {
+	x.xxx_hidden_Format = v
+}
+
+func (x *DirectoryContent) SetImages(v bool) {
+	x.xxx_hidden_Images = v
+}
+
+func (x *DirectoryContent) SetPreviews(v uint32) {
+	x.xxx_hidden_Previews = v
+}
+
+func (x *DirectoryContent) SetPreviewImages(v string) {
+	x.xxx_hidden_PreviewImages = v
+}
+
+func (x *DirectoryContent) SetPolls(v string) {
+	x.xxx_hidden_Polls = v
+}
+
+func (x *DirectoryContent) SetVote(v string) {
+	x.xxx_hidden_Vote = v
+}
+
+func (x *DirectoryContent) SetReactions(v []string) {
+	x.xxx_hidden_Reactions = v
+}
+
+type DirectoryContent_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// plain, markdown
+	Format   string
+	Images   bool
+	Previews uint32
+	// link, proxy, none
+	PreviewImages string
+	// off, anyone, users, writers
+	Polls string
+	// anyone, users, writers
+	Vote      string
+	Reactions []string
+}
+
+func (b0 DirectoryContent_builder) Build() *DirectoryContent {
+	m0 := &DirectoryContent{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Format = b.Format
+	x.xxx_hidden_Images = b.Images
+	x.xxx_hidden_Previews = b.Previews
+	x.xxx_hidden_PreviewImages = b.PreviewImages
+	x.xxx_hidden_Polls = b.Polls
+	x.xxx_hidden_Vote = b.Vote
+	x.xxx_hidden_Reactions = b.Reactions
 	return m0
 }
 
@@ -814,7 +985,7 @@ type DirectoryLimits struct {
 
 func (x *DirectoryLimits) Reset() {
 	*x = DirectoryLimits{}
-	mi := &file_app_directory_proto_msgTypes[6]
+	mi := &file_app_directory_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -826,7 +997,7 @@ func (x *DirectoryLimits) String() string {
 func (*DirectoryLimits) ProtoMessage() {}
 
 func (x *DirectoryLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_app_directory_proto_msgTypes[6]
+	mi := &file_app_directory_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -890,7 +1061,7 @@ type DirectoryModeration struct {
 
 func (x *DirectoryModeration) Reset() {
 	*x = DirectoryModeration{}
-	mi := &file_app_directory_proto_msgTypes[7]
+	mi := &file_app_directory_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -902,7 +1073,7 @@ func (x *DirectoryModeration) String() string {
 func (*DirectoryModeration) ProtoMessage() {}
 
 func (x *DirectoryModeration) ProtoReflect() protoreflect.Message {
-	mi := &file_app_directory_proto_msgTypes[7]
+	mi := &file_app_directory_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1004,7 +1175,7 @@ type DirectoryRetention struct {
 
 func (x *DirectoryRetention) Reset() {
 	*x = DirectoryRetention{}
-	mi := &file_app_directory_proto_msgTypes[8]
+	mi := &file_app_directory_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1016,7 +1187,7 @@ func (x *DirectoryRetention) String() string {
 func (*DirectoryRetention) ProtoMessage() {}
 
 func (x *DirectoryRetention) ProtoReflect() protoreflect.Message {
-	mi := &file_app_directory_proto_msgTypes[8]
+	mi := &file_app_directory_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1092,7 +1263,7 @@ type DirectoryFeatures struct {
 
 func (x *DirectoryFeatures) Reset() {
 	*x = DirectoryFeatures{}
-	mi := &file_app_directory_proto_msgTypes[9]
+	mi := &file_app_directory_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1104,7 +1275,7 @@ func (x *DirectoryFeatures) String() string {
 func (*DirectoryFeatures) ProtoMessage() {}
 
 func (x *DirectoryFeatures) ProtoReflect() protoreflect.Message {
-	mi := &file_app_directory_proto_msgTypes[9]
+	mi := &file_app_directory_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1222,7 +1393,7 @@ type DirectoryNotifications struct {
 
 func (x *DirectoryNotifications) Reset() {
 	*x = DirectoryNotifications{}
-	mi := &file_app_directory_proto_msgTypes[10]
+	mi := &file_app_directory_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1234,7 +1405,7 @@ func (x *DirectoryNotifications) String() string {
 func (*DirectoryNotifications) ProtoMessage() {}
 
 func (x *DirectoryNotifications) ProtoReflect() protoreflect.Message {
-	mi := &file_app_directory_proto_msgTypes[10]
+	mi := &file_app_directory_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1363,7 +1534,7 @@ type DirectoryFiles struct {
 
 func (x *DirectoryFiles) Reset() {
 	*x = DirectoryFiles{}
-	mi := &file_app_directory_proto_msgTypes[11]
+	mi := &file_app_directory_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1375,7 +1546,7 @@ func (x *DirectoryFiles) String() string {
 func (*DirectoryFiles) ProtoMessage() {}
 
 func (x *DirectoryFiles) ProtoReflect() protoreflect.Message {
-	mi := &file_app_directory_proto_msgTypes[11]
+	mi := &file_app_directory_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1464,7 +1635,7 @@ type DirectoryTenant struct {
 
 func (x *DirectoryTenant) Reset() {
 	*x = DirectoryTenant{}
-	mi := &file_app_directory_proto_msgTypes[12]
+	mi := &file_app_directory_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1647,7 @@ func (x *DirectoryTenant) String() string {
 func (*DirectoryTenant) ProtoMessage() {}
 
 func (x *DirectoryTenant) ProtoReflect() protoreflect.Message {
-	mi := &file_app_directory_proto_msgTypes[12]
+	mi := &file_app_directory_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1583,7 +1754,7 @@ type DirectoryKey struct {
 
 func (x *DirectoryKey) Reset() {
 	*x = DirectoryKey{}
-	mi := &file_app_directory_proto_msgTypes[13]
+	mi := &file_app_directory_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1595,7 +1766,7 @@ func (x *DirectoryKey) String() string {
 func (*DirectoryKey) ProtoMessage() {}
 
 func (x *DirectoryKey) ProtoReflect() protoreflect.Message {
-	mi := &file_app_directory_proto_msgTypes[13]
+	mi := &file_app_directory_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1698,7 +1869,7 @@ type DirectoryGetChangesRequest struct {
 
 func (x *DirectoryGetChangesRequest) Reset() {
 	*x = DirectoryGetChangesRequest{}
-	mi := &file_app_directory_proto_msgTypes[14]
+	mi := &file_app_directory_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1710,7 +1881,7 @@ func (x *DirectoryGetChangesRequest) String() string {
 func (*DirectoryGetChangesRequest) ProtoMessage() {}
 
 func (x *DirectoryGetChangesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_app_directory_proto_msgTypes[14]
+	mi := &file_app_directory_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1772,7 +1943,7 @@ type DirectoryChanges struct {
 
 func (x *DirectoryChanges) Reset() {
 	*x = DirectoryChanges{}
-	mi := &file_app_directory_proto_msgTypes[15]
+	mi := &file_app_directory_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1784,7 +1955,7 @@ func (x *DirectoryChanges) String() string {
 func (*DirectoryChanges) ProtoMessage() {}
 
 func (x *DirectoryChanges) ProtoReflect() protoreflect.Message {
-	mi := &file_app_directory_proto_msgTypes[15]
+	mi := &file_app_directory_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1908,7 +2079,7 @@ const file_app_directory_proto_rawDesc = "" +
 	"\x19DirectoryGetTenantRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"*\n" +
 	"\x16DirectoryGetKeyRequest\x12\x10\n" +
-	"\x03kid\x18\x01 \x01(\tR\x03kid\"\xc2\x05\n" +
+	"\x03kid\x18\x01 \x01(\tR\x03kid\"\xf4\x05\n" +
 	"\x0eDirectoryBoard\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06tenant\x18\x02 \x01(\tR\x06tenant\x12\x16\n" +
@@ -1933,7 +2104,16 @@ const file_app_directory_proto_rawDesc = "" +
 	"restricted\x18\x11 \x01(\tR\n" +
 	"restricted\x12\x1a\n" +
 	"\bwebhooks\x18\x12 \x01(\bR\bwebhooks\x12B\n" +
-	"\rnotifications\x18\x13 \x01(\v2\x1c.flux.DirectoryNotificationsR\rnotifications\"G\n" +
+	"\rnotifications\x18\x13 \x01(\v2\x1c.flux.DirectoryNotificationsR\rnotifications\x120\n" +
+	"\acontent\x18\x14 \x01(\v2\x16.flux.DirectoryContentR\acontent\"\xcd\x01\n" +
+	"\x10DirectoryContent\x12\x16\n" +
+	"\x06format\x18\x01 \x01(\tR\x06format\x12\x16\n" +
+	"\x06images\x18\x02 \x01(\bR\x06images\x12\x1a\n" +
+	"\bpreviews\x18\x03 \x01(\rR\bpreviews\x12%\n" +
+	"\x0epreview_images\x18\x04 \x01(\tR\rpreviewImages\x12\x14\n" +
+	"\x05polls\x18\x05 \x01(\tR\x05polls\x12\x12\n" +
+	"\x04vote\x18\x06 \x01(\tR\x04vote\x12\x1c\n" +
+	"\treactions\x18\a \x03(\tR\treactions\"G\n" +
 	"\x0fDirectoryLimits\x12 \n" +
 	"\vparticipant\x18\x01 \x01(\tR\vparticipant\x12\x12\n" +
 	"\x04room\x18\x02 \x01(\tR\x04room\"\x97\x01\n" +
@@ -2002,7 +2182,7 @@ const file_app_directory_proto_rawDesc = "" +
 	"GetChanges\x12 .flux.DirectoryGetChangesRequest\x1a\x16.flux.DirectoryChanges\x12@\n" +
 	"\bGetStaff\x12\x1e.flux.DirectoryGetStaffRequest\x1a\x14.flux.DirectoryStaffB'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
-var file_app_directory_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_app_directory_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_app_directory_proto_goTypes = []any{
 	(*DirectoryGetStaffRequest)(nil),   // 0: flux.DirectoryGetStaffRequest
 	(*DirectoryStaff)(nil),             // 1: flux.DirectoryStaff
@@ -2010,44 +2190,46 @@ var file_app_directory_proto_goTypes = []any{
 	(*DirectoryGetTenantRequest)(nil),  // 3: flux.DirectoryGetTenantRequest
 	(*DirectoryGetKeyRequest)(nil),     // 4: flux.DirectoryGetKeyRequest
 	(*DirectoryBoard)(nil),             // 5: flux.DirectoryBoard
-	(*DirectoryLimits)(nil),            // 6: flux.DirectoryLimits
-	(*DirectoryModeration)(nil),        // 7: flux.DirectoryModeration
-	(*DirectoryRetention)(nil),         // 8: flux.DirectoryRetention
-	(*DirectoryFeatures)(nil),          // 9: flux.DirectoryFeatures
-	(*DirectoryNotifications)(nil),     // 10: flux.DirectoryNotifications
-	(*DirectoryFiles)(nil),             // 11: flux.DirectoryFiles
-	(*DirectoryTenant)(nil),            // 12: flux.DirectoryTenant
-	(*DirectoryKey)(nil),               // 13: flux.DirectoryKey
-	(*DirectoryGetChangesRequest)(nil), // 14: flux.DirectoryGetChangesRequest
-	(*DirectoryChanges)(nil),           // 15: flux.DirectoryChanges
-	(*timestamppb.Timestamp)(nil),      // 16: google.protobuf.Timestamp
+	(*DirectoryContent)(nil),           // 6: flux.DirectoryContent
+	(*DirectoryLimits)(nil),            // 7: flux.DirectoryLimits
+	(*DirectoryModeration)(nil),        // 8: flux.DirectoryModeration
+	(*DirectoryRetention)(nil),         // 9: flux.DirectoryRetention
+	(*DirectoryFeatures)(nil),          // 10: flux.DirectoryFeatures
+	(*DirectoryNotifications)(nil),     // 11: flux.DirectoryNotifications
+	(*DirectoryFiles)(nil),             // 12: flux.DirectoryFiles
+	(*DirectoryTenant)(nil),            // 13: flux.DirectoryTenant
+	(*DirectoryKey)(nil),               // 14: flux.DirectoryKey
+	(*DirectoryGetChangesRequest)(nil), // 15: flux.DirectoryGetChangesRequest
+	(*DirectoryChanges)(nil),           // 16: flux.DirectoryChanges
+	(*timestamppb.Timestamp)(nil),      // 17: google.protobuf.Timestamp
 }
 var file_app_directory_proto_depIdxs = []int32{
-	16, // 0: flux.DirectoryStaff.date_expired:type_name -> google.protobuf.Timestamp
-	8,  // 1: flux.DirectoryBoard.retention:type_name -> flux.DirectoryRetention
-	9,  // 2: flux.DirectoryBoard.features:type_name -> flux.DirectoryFeatures
-	16, // 3: flux.DirectoryBoard.date_updated:type_name -> google.protobuf.Timestamp
-	6,  // 4: flux.DirectoryBoard.limits:type_name -> flux.DirectoryLimits
-	7,  // 5: flux.DirectoryBoard.moderation:type_name -> flux.DirectoryModeration
-	11, // 6: flux.DirectoryBoard.files:type_name -> flux.DirectoryFiles
-	10, // 7: flux.DirectoryBoard.notifications:type_name -> flux.DirectoryNotifications
-	16, // 8: flux.DirectoryGetChangesRequest.since:type_name -> google.protobuf.Timestamp
-	16, // 9: flux.DirectoryChanges.next:type_name -> google.protobuf.Timestamp
-	2,  // 10: flux.DirectoryService.GetBoard:input_type -> flux.DirectoryGetBoardRequest
-	3,  // 11: flux.DirectoryService.GetTenant:input_type -> flux.DirectoryGetTenantRequest
-	4,  // 12: flux.DirectoryService.GetKey:input_type -> flux.DirectoryGetKeyRequest
-	14, // 13: flux.DirectoryService.GetChanges:input_type -> flux.DirectoryGetChangesRequest
-	0,  // 14: flux.DirectoryService.GetStaff:input_type -> flux.DirectoryGetStaffRequest
-	5,  // 15: flux.DirectoryService.GetBoard:output_type -> flux.DirectoryBoard
-	12, // 16: flux.DirectoryService.GetTenant:output_type -> flux.DirectoryTenant
-	13, // 17: flux.DirectoryService.GetKey:output_type -> flux.DirectoryKey
-	15, // 18: flux.DirectoryService.GetChanges:output_type -> flux.DirectoryChanges
-	1,  // 19: flux.DirectoryService.GetStaff:output_type -> flux.DirectoryStaff
-	15, // [15:20] is the sub-list for method output_type
-	10, // [10:15] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	17, // 0: flux.DirectoryStaff.date_expired:type_name -> google.protobuf.Timestamp
+	9,  // 1: flux.DirectoryBoard.retention:type_name -> flux.DirectoryRetention
+	10, // 2: flux.DirectoryBoard.features:type_name -> flux.DirectoryFeatures
+	17, // 3: flux.DirectoryBoard.date_updated:type_name -> google.protobuf.Timestamp
+	7,  // 4: flux.DirectoryBoard.limits:type_name -> flux.DirectoryLimits
+	8,  // 5: flux.DirectoryBoard.moderation:type_name -> flux.DirectoryModeration
+	12, // 6: flux.DirectoryBoard.files:type_name -> flux.DirectoryFiles
+	11, // 7: flux.DirectoryBoard.notifications:type_name -> flux.DirectoryNotifications
+	6,  // 8: flux.DirectoryBoard.content:type_name -> flux.DirectoryContent
+	17, // 9: flux.DirectoryGetChangesRequest.since:type_name -> google.protobuf.Timestamp
+	17, // 10: flux.DirectoryChanges.next:type_name -> google.protobuf.Timestamp
+	2,  // 11: flux.DirectoryService.GetBoard:input_type -> flux.DirectoryGetBoardRequest
+	3,  // 12: flux.DirectoryService.GetTenant:input_type -> flux.DirectoryGetTenantRequest
+	4,  // 13: flux.DirectoryService.GetKey:input_type -> flux.DirectoryGetKeyRequest
+	15, // 14: flux.DirectoryService.GetChanges:input_type -> flux.DirectoryGetChangesRequest
+	0,  // 15: flux.DirectoryService.GetStaff:input_type -> flux.DirectoryGetStaffRequest
+	5,  // 16: flux.DirectoryService.GetBoard:output_type -> flux.DirectoryBoard
+	13, // 17: flux.DirectoryService.GetTenant:output_type -> flux.DirectoryTenant
+	14, // 18: flux.DirectoryService.GetKey:output_type -> flux.DirectoryKey
+	16, // 19: flux.DirectoryService.GetChanges:output_type -> flux.DirectoryChanges
+	1,  // 20: flux.DirectoryService.GetStaff:output_type -> flux.DirectoryStaff
+	16, // [16:21] is the sub-list for method output_type
+	11, // [11:16] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_app_directory_proto_init() }
@@ -2061,7 +2243,7 @@ func file_app_directory_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_app_directory_proto_rawDesc), len(file_app_directory_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

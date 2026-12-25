@@ -551,6 +551,16 @@ func NotificationsNotNil() predicate.Board {
 	return predicate.Board(sql.FieldNotNull(FieldNotifications))
 }
 
+// ContentIsNil applies the IsNil predicate on the "content" field.
+func ContentIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldContent))
+}
+
+// ContentNotNil applies the NotNil predicate on the "content" field.
+func ContentNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldContent))
+}
+
 // DateUpdatedEQ applies the EQ predicate on the "date_updated" field.
 func DateUpdatedEQ(v time.Time) predicate.Board {
 	return predicate.Board(sql.FieldEQ(FieldDateUpdated, v))

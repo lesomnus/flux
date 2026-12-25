@@ -37,6 +37,7 @@ type Mutation struct {
 	moderation    **control.Moderation
 	files         **control.Files
 	notifications **control.Notifications
+	content       **control.Content
 	date_updated  *time.Time
 	date_erased   *time.Time
 	date_created  *time.Time
@@ -561,6 +562,42 @@ func (m *Mutation) ResetNotifications() {
 	delete(m.exprs, FieldNotifications)
 }
 
+// SetContent sets the "content" field.
+func (m *Mutation) SetContent(c *control.Content) {
+	m.content = &c
+	delete(m.clearedFields, FieldContent)
+	delete(m.exprs, FieldContent)
+}
+
+// Content returns the value of the "content" field in the mutation.
+func (m *Mutation) Content() (r *control.Content, exists bool) {
+	v := m.content
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearContent clears the value of the "content" field.
+func (m *Mutation) ClearContent() {
+	m.content = nil
+	delete(m.exprs, FieldContent)
+	m.clearedFields[FieldContent] = struct{}{}
+}
+
+// ContentCleared returns if the "content" field was cleared in this mutation.
+func (m *Mutation) ContentCleared() bool {
+	_, ok := m.clearedFields[FieldContent]
+	return ok
+}
+
+// ResetContent resets all changes to the "content" field.
+func (m *Mutation) ResetContent() {
+	m.content = nil
+	delete(m.clearedFields, FieldContent)
+	delete(m.exprs, FieldContent)
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (m *Mutation) SetDateUpdated(t time.Time) {
 	m.date_updated = &t
@@ -731,7 +768,7 @@ func (m *Mutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *Mutation) Fields() []string {
-	fields := make([]string, 0, 19)
+	fields := make([]string, 0, 20)
 	if m.alias != nil || m.exprs[FieldAlias] != nil {
 		fields = append(fields, FieldAlias)
 	}
@@ -776,6 +813,9 @@ func (m *Mutation) Fields() []string {
 	}
 	if m.notifications != nil || m.exprs[FieldNotifications] != nil {
 		fields = append(fields, FieldNotifications)
+	}
+	if m.content != nil || m.exprs[FieldContent] != nil {
+		fields = append(fields, FieldContent)
 	}
 	if m.date_updated != nil || m.exprs[FieldDateUpdated] != nil {
 		fields = append(fields, FieldDateUpdated)
@@ -833,6 +873,8 @@ func (m *Mutation) Field(name string) (ent.Value, bool) {
 		return m.Files()
 	case FieldNotifications:
 		return m.Notifications()
+	case FieldContent:
+		return m.Content()
 	case FieldDateUpdated:
 		return m.DateUpdated()
 	case FieldDateErased:
@@ -1010,6 +1052,16 @@ func (m *Mutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetNotifications(v)
 		return nil
+	case FieldContent:
+		v, ok := value.(*control.Content)
+		if !ok {
+			if e, ok := value.(sql.Querier); ok {
+				return m.SetFieldExpr(name, e)
+			}
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetContent(v)
+		return nil
 	case FieldDateUpdated:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -1102,6 +1154,8 @@ func (m *Mutation) SetFieldExpr(name string, expr sql.Querier) error {
 		m.ResetFiles()
 	case FieldNotifications:
 		m.ResetNotifications()
+	case FieldContent:
+		m.ResetContent()
 	case FieldDateUpdated:
 		m.ResetDateUpdated()
 	case FieldDateErased:
@@ -1175,6 +1229,9 @@ func (m *Mutation) ExprFields() []string {
 	}
 	if _, ok := m.exprs[FieldNotifications]; ok {
 		fields = append(fields, FieldNotifications)
+	}
+	if _, ok := m.exprs[FieldContent]; ok {
+		fields = append(fields, FieldContent)
 	}
 	if _, ok := m.exprs[FieldDateUpdated]; ok {
 		fields = append(fields, FieldDateUpdated)
@@ -1283,6 +1340,9 @@ func (m *Mutation) ClearedFields() []string {
 	if m.FieldCleared(FieldNotifications) {
 		fields = append(fields, FieldNotifications)
 	}
+	if m.FieldCleared(FieldContent) {
+		fields = append(fields, FieldContent)
+	}
 	if m.FieldCleared(FieldDateErased) {
 		fields = append(fields, FieldDateErased)
 	}
@@ -1323,6 +1383,9 @@ func (m *Mutation) ClearField(name string) error {
 		return nil
 	case FieldNotifications:
 		m.ClearNotifications()
+		return nil
+	case FieldContent:
+		m.ClearContent()
 		return nil
 	case FieldDateErased:
 		m.ClearDateErased()
@@ -1382,6 +1445,9 @@ func (m *Mutation) ResetField(name string) error {
 		return nil
 	case FieldNotifications:
 		m.ResetNotifications()
+		return nil
+	case FieldContent:
+		m.ResetContent()
 		return nil
 	case FieldDateUpdated:
 		m.ResetDateUpdated()

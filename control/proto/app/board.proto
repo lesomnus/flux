@@ -72,6 +72,9 @@ message Board {
   // Replaced whole by an Update that names it.
   Notifications notifications = 22;
 
+  // What messages may have in them. Replaced whole by an Update that names it.
+  Content content = 23;
+
   google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
   google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
   google.protobuf.Timestamp date_created = 15 [(orm.field) = {
@@ -272,4 +275,51 @@ message Notifications {
   bool snippet = 6;
   // The hour of UTC when the digests of a day are made, 0 to 23.
   uint32 digest_hour = 7;
+}
+
+// What the bodies of a board are written in.
+enum BodyFormat {
+  BODY_FORMAT_UNSPECIFIED = 0;
+  BODY_FORMAT_PLAIN = 1;
+  // The markup of docs/content.md.
+  BODY_FORMAT_MARKDOWN = 2;
+}
+
+// Where the browsers of readers get the pictures of previews from.
+enum PreviewImages {
+  PREVIEW_IMAGES_UNSPECIFIED = 0;
+  // From where the page has them, which learns the addresses of the readers.
+  PREVIEW_IMAGES_LINK = 1;
+  // Through flux.
+  PREVIEW_IMAGES_PROXY = 2;
+  PREVIEW_IMAGES_NONE = 3;
+}
+
+// Who may make polls, of those who may write.
+enum Pollers {
+  POLLERS_UNSPECIFIED = 0;
+  POLLERS_OFF = 1;
+  POLLERS_ANYONE = 2;
+  POLLERS_USERS = 3;
+  POLLERS_WRITERS = 4;
+}
+
+// Content is what docs/content.md says of a board. What is left out of it is filled in.
+message Content {
+  // Unsaid is stored as `BODY_FORMAT_PLAIN`.
+  BodyFormat format = 1;
+  // Whether markdown shows images by their URL.
+  bool images = 2;
+  // How many links of a message flux looks at, 5 at most. 0 is none.
+  uint32 previews = 3;
+  // Unsaid is stored as `PREVIEW_IMAGES_LINK`.
+  PreviewImages preview_images = 4;
+  // Unsaid is stored as `POLLERS_OFF`.
+  Pollers polls = 5;
+  // Who may vote, of those who may react. Unsaid is stored as `WHO_USERS`: with
+  // `WHO_ANYONE` whoever makes up a visitor has another vote.
+  Who vote = 6;
+  // The only keys that may be reacted with, 100 at most of 64 bytes, and `:*:` for all
+  // emoji of the board. Empty is any.
+  repeated string reactions = 7;
 }

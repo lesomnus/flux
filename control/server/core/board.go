@@ -22,6 +22,11 @@ const (
 	maxFileBytes = 5 << 30
 	maxFileCount = 20
 	maxFileTypes = 100
+
+	// And msg/directory/content.go.
+	maxPreviews    = 5
+	maxReactions   = 100
+	maxReactionKey = 64
 )
 
 var aliasPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -74,6 +79,9 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if req.GetNotifications() == nil {
 		req.SetNotifications(&app.Notifications{})
 	}
+	if req.GetContent() == nil {
+		req.SetContent(&app.Content{})
+	}
 
 	if err := alias(req.GetAlias()); err != nil {
 		return nil, err
@@ -97,6 +105,9 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 		return nil, err
 	}
 	if err := notifications(req.GetNotifications()); err != nil {
+		return nil, err
+	}
+	if err := content(req.GetContent()); err != nil {
 		return nil, err
 	}
 
@@ -191,6 +202,12 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 			return nil, err
 		}
 		p.SetNotifications(v)
+	}
+	if v := req.GetContent(); v != nil {
+		if err := content(v); err != nil {
+			return nil, err
+		}
+		p.SetContent(v)
 	}
 	if v := req.GetFeatures(); v != nil {
 		if !v.HasTyping() || !v.HasPresence() {
@@ -368,6 +385,43 @@ func notifications(v *app.Notifications) error {
 		return invalid("notifications.daily: 1000 at most")
 	case v.GetDigestHour() > 23:
 		return invalid("notifications.digest_hour: from 0 to 23")
+	}
+
+	return nil
+}
+
+// content checks and fills in what was left out, as moderation does.
+func content(v *app.Content) error {
+	if v.GetFormat() == app.BodyFormat_BODY_FORMAT_UNSPECIFIED {
+		v.SetFormat(app.BodyFormat_BODY_FORMAT_PLAIN)
+	}
+	if v.GetPreviewImages() == app.PreviewImages_PREVIEW_IMAGES_UNSPECIFIED {
+		v.SetPreviewImages(app.PreviewImages_PREVIEW_IMAGES_LINK)
+	}
+	if v.GetPolls() == app.Pollers_POLLERS_UNSPECIFIED {
+		v.SetPolls(app.Pollers_POLLERS_OFF)
+	}
+	if v.GetVote() == app.Who_WHO_UNSPECIFIED {
+		v.SetVote(app.Who_WHO_USERS)
+	}
+	switch {
+	case !named(app.BodyFormat_name, int32(v.GetFormat())):
+		return invalid("content.format: no such format")
+	case !named(app.PreviewImages_name, int32(v.GetPreviewImages())):
+		return invalid("content.preview_images: no such way")
+	case !named(app.Pollers_name, int32(v.GetPolls())):
+		return invalid("content.polls: nobody such")
+	case !named(app.Who_name, int32(v.GetVote())):
+		return invalid("content.vote: nobody such")
+	case v.GetPreviews() > maxPreviews:
+		return invalid("content.previews: %d at most", maxPreviews)
+	case len(v.GetReactions()) > maxReactions:
+		return invalid("content.reactions: more than %d", maxReactions)
+	}
+	for i, k := range v.GetReactions() {
+		if k == "" || len(k) > maxReactionKey {
+			return invalid("content.reactions[%d]: from 1 to %d bytes", i, maxReactionKey)
+		}
 	}
 
 	return nil

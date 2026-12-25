@@ -44,6 +44,8 @@ const (
 	FieldFiles = "files"
 	// FieldNotifications holds the string denoting the notifications field in the database.
 	FieldNotifications = "notifications"
+	// FieldContent holds the string denoting the content field in the database.
+	FieldContent = "content"
 	// FieldDateUpdated holds the string denoting the date_updated field in the database.
 	FieldDateUpdated = "date_updated"
 	// FieldDateErased holds the string denoting the date_erased field in the database.
@@ -83,6 +85,7 @@ var Columns = []string{
 	FieldModeration,
 	FieldFiles,
 	FieldNotifications,
+	FieldContent,
 	FieldDateUpdated,
 	FieldDateErased,
 	FieldDateCreated,
@@ -109,6 +112,7 @@ var (
 		Moderation    field.TypeValueScanner[*control.Moderation]
 		Files         field.TypeValueScanner[*control.Files]
 		Notifications field.TypeValueScanner[*control.Notifications]
+		Content       field.TypeValueScanner[*control.Content]
 	}
 )
 

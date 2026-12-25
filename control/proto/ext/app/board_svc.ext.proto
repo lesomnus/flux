@@ -32,4 +32,5 @@ message BoardUpdateRequest {
   Moderation moderation = 20;
   Files files = 21;
   Notifications notifications = 22;
+  Content content = 23;
 }

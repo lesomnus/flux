@@ -8,6 +8,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc/codes"
@@ -89,6 +90,14 @@ func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
 		"a long pause":  {Alias: "a", Notifications: app.Notifications_builder{PauseSeconds: 86401}.Build()},
 		"too many":      {Alias: "a", Notifications: app.Notifications_builder{Daily: 1001}.Build()},
 		"hour 24":       {Alias: "a", Notifications: app.Notifications_builder{DigestHour: 24}.Build()},
+		"no format":     {Alias: "a", Content: app.Content_builder{Format: 99}.Build()},
+		"no pictures":   {Alias: "a", Content: app.Content_builder{PreviewImages: 99}.Build()},
+		"no pollers":    {Alias: "a", Content: app.Content_builder{Polls: 99}.Build()},
+		"no voters":     {Alias: "a", Content: app.Content_builder{Vote: 99}.Build()},
+		"six previews":  {Alias: "a", Content: app.Content_builder{Previews: 6}.Build()},
+		"no key":        {Alias: "a", Content: app.Content_builder{Reactions: []string{"+", ""}}.Build()},
+		"a long key":    {Alias: "a", Content: app.Content_builder{Reactions: []string{strings.Repeat("x", 65)}}.Build()},
+		"many keys":     {Alias: "a", Content: app.Content_builder{Reactions: make([]string, 101)}.Build()},
 		"negative max":  {Alias: "a", Retention: app.Retention_builder{MaxBytes: -1}.Build()},
 	} {
 		t.Run(name, func(t *testing.T) {

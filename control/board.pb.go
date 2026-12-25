@@ -319,6 +319,153 @@ func (x NotifyLevel) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
+// What the bodies of a board are written in.
+type BodyFormat int32
+
+const (
+	BodyFormat_BODY_FORMAT_UNSPECIFIED BodyFormat = 0
+	BodyFormat_BODY_FORMAT_PLAIN       BodyFormat = 1
+	// The markup of docs/content.md.
+	BodyFormat_BODY_FORMAT_MARKDOWN BodyFormat = 2
+)
+
+// Enum value maps for BodyFormat.
+var (
+	BodyFormat_name = map[int32]string{
+		0: "BODY_FORMAT_UNSPECIFIED",
+		1: "BODY_FORMAT_PLAIN",
+		2: "BODY_FORMAT_MARKDOWN",
+	}
+	BodyFormat_value = map[string]int32{
+		"BODY_FORMAT_UNSPECIFIED": 0,
+		"BODY_FORMAT_PLAIN":       1,
+		"BODY_FORMAT_MARKDOWN":    2,
+	}
+)
+
+func (x BodyFormat) Enum() *BodyFormat {
+	p := new(BodyFormat)
+	*p = x
+	return p
+}
+
+func (x BodyFormat) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (BodyFormat) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[6].Descriptor()
+}
+
+func (BodyFormat) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[6]
+}
+
+func (x BodyFormat) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Where the browsers of readers get the pictures of previews from.
+type PreviewImages int32
+
+const (
+	PreviewImages_PREVIEW_IMAGES_UNSPECIFIED PreviewImages = 0
+	// From where the page has them, which learns the addresses of the readers.
+	PreviewImages_PREVIEW_IMAGES_LINK PreviewImages = 1
+	// Through flux.
+	PreviewImages_PREVIEW_IMAGES_PROXY PreviewImages = 2
+	PreviewImages_PREVIEW_IMAGES_NONE  PreviewImages = 3
+)
+
+// Enum value maps for PreviewImages.
+var (
+	PreviewImages_name = map[int32]string{
+		0: "PREVIEW_IMAGES_UNSPECIFIED",
+		1: "PREVIEW_IMAGES_LINK",
+		2: "PREVIEW_IMAGES_PROXY",
+		3: "PREVIEW_IMAGES_NONE",
+	}
+	PreviewImages_value = map[string]int32{
+		"PREVIEW_IMAGES_UNSPECIFIED": 0,
+		"PREVIEW_IMAGES_LINK":        1,
+		"PREVIEW_IMAGES_PROXY":       2,
+		"PREVIEW_IMAGES_NONE":        3,
+	}
+)
+
+func (x PreviewImages) Enum() *PreviewImages {
+	p := new(PreviewImages)
+	*p = x
+	return p
+}
+
+func (x PreviewImages) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PreviewImages) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[7].Descriptor()
+}
+
+func (PreviewImages) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[7]
+}
+
+func (x PreviewImages) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Who may make polls, of those who may write.
+type Pollers int32
+
+const (
+	Pollers_POLLERS_UNSPECIFIED Pollers = 0
+	Pollers_POLLERS_OFF         Pollers = 1
+	Pollers_POLLERS_ANYONE      Pollers = 2
+	Pollers_POLLERS_USERS       Pollers = 3
+	Pollers_POLLERS_WRITERS     Pollers = 4
+)
+
+// Enum value maps for Pollers.
+var (
+	Pollers_name = map[int32]string{
+		0: "POLLERS_UNSPECIFIED",
+		1: "POLLERS_OFF",
+		2: "POLLERS_ANYONE",
+		3: "POLLERS_USERS",
+		4: "POLLERS_WRITERS",
+	}
+	Pollers_value = map[string]int32{
+		"POLLERS_UNSPECIFIED": 0,
+		"POLLERS_OFF":         1,
+		"POLLERS_ANYONE":      2,
+		"POLLERS_USERS":       3,
+		"POLLERS_WRITERS":     4,
+	}
+)
+
+func (x Pollers) Enum() *Pollers {
+	p := new(Pollers)
+	*p = x
+	return p
+}
+
+func (x Pollers) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Pollers) Descriptor() protoreflect.EnumDescriptor {
+	return file_app_board_proto_enumTypes[8].Descriptor()
+}
+
+func (Pollers) Type() protoreflect.EnumType {
+	return &file_app_board_proto_enumTypes[8]
+}
+
+func (x Pollers) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 // Board is one place a customer embeds: a comment section, a chat. Its `id`,
 // written as a UUID string, is the board id the SDK is handed.
 //
@@ -343,6 +490,7 @@ type Board struct {
 	xxx_hidden_Moderation    *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
 	xxx_hidden_Files         *Files                 `protobuf:"bytes,21,opt,name=files"`
 	xxx_hidden_Notifications *Notifications         `protobuf:"bytes,22,opt,name=notifications"`
+	xxx_hidden_Content       *Content               `protobuf:"bytes,23,opt,name=content"`
 	xxx_hidden_DateUpdated   *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=date_updated,json=dateUpdated"`
 	xxx_hidden_DateErased    *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=date_erased,json=dateErased"`
 	xxx_hidden_DateCreated   *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
@@ -494,6 +642,13 @@ func (x *Board) GetNotifications() *Notifications {
 	return nil
 }
 
+func (x *Board) GetContent() *Content {
+	if x != nil {
+		return x.xxx_hidden_Content
+	}
+	return nil
+}
+
 func (x *Board) GetDateUpdated() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_DateUpdated
@@ -586,6 +741,10 @@ func (x *Board) SetNotifications(v *Notifications) {
 	x.xxx_hidden_Notifications = v
 }
 
+func (x *Board) SetContent(v *Content) {
+	x.xxx_hidden_Content = v
+}
+
 func (x *Board) SetDateUpdated(v *timestamppb.Timestamp) {
 	x.xxx_hidden_DateUpdated = v
 }
@@ -654,6 +813,13 @@ func (x *Board) HasNotifications() bool {
 	return x.xxx_hidden_Notifications != nil
 }
 
+func (x *Board) HasContent() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Content != nil
+}
+
 func (x *Board) HasDateUpdated() bool {
 	if x == nil {
 		return false
@@ -705,6 +871,10 @@ func (x *Board) ClearFiles() {
 
 func (x *Board) ClearNotifications() {
 	x.xxx_hidden_Notifications = nil
+}
+
+func (x *Board) ClearContent() {
+	x.xxx_hidden_Content = nil
 }
 
 func (x *Board) ClearDateUpdated() {
@@ -761,9 +931,11 @@ type Board_builder struct {
 	// How participants are told of what they miss, where `features.notifications` is on.
 	// Replaced whole by an Update that names it.
 	Notifications *Notifications
-	DateUpdated   *timestamppb.Timestamp
-	DateErased    *timestamppb.Timestamp
-	DateCreated   *timestamppb.Timestamp
+	// What messages may have in them. Replaced whole by an Update that names it.
+	Content     *Content
+	DateUpdated *timestamppb.Timestamp
+	DateErased  *timestamppb.Timestamp
+	DateCreated *timestamppb.Timestamp
 }
 
 func (b0 Board_builder) Build() *Board {
@@ -787,6 +959,7 @@ func (b0 Board_builder) Build() *Board {
 	x.xxx_hidden_Moderation = b.Moderation
 	x.xxx_hidden_Files = b.Files
 	x.xxx_hidden_Notifications = b.Notifications
+	x.xxx_hidden_Content = b.Content
 	x.xxx_hidden_DateUpdated = b.DateUpdated
 	x.xxx_hidden_DateErased = b.DateErased
 	x.xxx_hidden_DateCreated = b.DateCreated
@@ -1561,11 +1734,162 @@ func (b0 Notifications_builder) Build() *Notifications {
 	return m0
 }
 
+// Content is what docs/content.md says of a board. What is left out of it is filled in.
+type Content struct {
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Format        BodyFormat             `protobuf:"varint,1,opt,name=format,enum=flux.BodyFormat"`
+	xxx_hidden_Images        bool                   `protobuf:"varint,2,opt,name=images"`
+	xxx_hidden_Previews      uint32                 `protobuf:"varint,3,opt,name=previews"`
+	xxx_hidden_PreviewImages PreviewImages          `protobuf:"varint,4,opt,name=preview_images,json=previewImages,enum=flux.PreviewImages"`
+	xxx_hidden_Polls         Pollers                `protobuf:"varint,5,opt,name=polls,enum=flux.Pollers"`
+	xxx_hidden_Vote          Who                    `protobuf:"varint,6,opt,name=vote,enum=flux.Who"`
+	xxx_hidden_Reactions     []string               `protobuf:"bytes,7,rep,name=reactions"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *Content) Reset() {
+	*x = Content{}
+	mi := &file_app_board_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Content) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Content) ProtoMessage() {}
+
+func (x *Content) ProtoReflect() protoreflect.Message {
+	mi := &file_app_board_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Content) GetFormat() BodyFormat {
+	if x != nil {
+		return x.xxx_hidden_Format
+	}
+	return BodyFormat_BODY_FORMAT_UNSPECIFIED
+}
+
+func (x *Content) GetImages() bool {
+	if x != nil {
+		return x.xxx_hidden_Images
+	}
+	return false
+}
+
+func (x *Content) GetPreviews() uint32 {
+	if x != nil {
+		return x.xxx_hidden_Previews
+	}
+	return 0
+}
+
+func (x *Content) GetPreviewImages() PreviewImages {
+	if x != nil {
+		return x.xxx_hidden_PreviewImages
+	}
+	return PreviewImages_PREVIEW_IMAGES_UNSPECIFIED
+}
+
+func (x *Content) GetPolls() Pollers {
+	if x != nil {
+		return x.xxx_hidden_Polls
+	}
+	return Pollers_POLLERS_UNSPECIFIED
+}
+
+func (x *Content) GetVote() Who {
+	if x != nil {
+		return x.xxx_hidden_Vote
+	}
+	return Who_WHO_UNSPECIFIED
+}
+
+func (x *Content) GetReactions() []string {
+	if x != nil {
+		return x.xxx_hidden_Reactions
+	}
+	return nil
+}
+
+func (x *Content) SetFormat(v BodyFormat) {
+	x.xxx_hidden_Format = v
+}
+
+func (x *Content) SetImages(v bool) {
+	x.xxx_hidden_Images = v
+}
+
+func (x *Content) SetPreviews(v uint32) {
+	x.xxx_hidden_Previews = v
+}
+
+func (x *Content) SetPreviewImages(v PreviewImages) {
+	x.xxx_hidden_PreviewImages = v
+}
+
+func (x *Content) SetPolls(v Pollers) {
+	x.xxx_hidden_Polls = v
+}
+
+func (x *Content) SetVote(v Who) {
+	x.xxx_hidden_Vote = v
+}
+
+func (x *Content) SetReactions(v []string) {
+	x.xxx_hidden_Reactions = v
+}
+
+type Content_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Unsaid is stored as `BODY_FORMAT_PLAIN`.
+	Format BodyFormat
+	// Whether markdown shows images by their URL.
+	Images bool
+	// How many links of a message flux looks at, 5 at most. 0 is none.
+	Previews uint32
+	// Unsaid is stored as `PREVIEW_IMAGES_LINK`.
+	PreviewImages PreviewImages
+	// Unsaid is stored as `POLLERS_OFF`.
+	Polls Pollers
+	// Who may vote, of those who may react. Unsaid is stored as `WHO_USERS`: with
+	// `WHO_ANYONE` whoever makes up a visitor has another vote.
+	Vote Who
+	// The only keys that may be reacted with, 100 at most of 64 bytes, and `:*:` for all
+	// emoji of the board. Empty is any.
+	Reactions []string
+}
+
+func (b0 Content_builder) Build() *Content {
+	m0 := &Content{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Format = b.Format
+	x.xxx_hidden_Images = b.Images
+	x.xxx_hidden_Previews = b.Previews
+	x.xxx_hidden_PreviewImages = b.PreviewImages
+	x.xxx_hidden_Polls = b.Polls
+	x.xxx_hidden_Vote = b.Vote
+	x.xxx_hidden_Reactions = b.Reactions
+	return m0
+}
+
 var File_app_board_proto protoreflect.FileDescriptor
 
 const file_app_board_proto_rawDesc = "" +
 	"\n" +
-	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xa5\b\n" +
+	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xce\b\n" +
 	"\x05Board\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\fB\v\xea\x82\x16\a\x10@(\x01\x82\x01\x00R\x02id\x12,\n" +
 	"\x06tenant\x18\x02 \x01(\v2\f.flux.TenantB\x06\xf2\x82\x16\x02@\x01R\x06tenant\x12\x14\n" +
@@ -1587,7 +1911,8 @@ const file_app_board_proto_rawDesc = "" +
 	"moderation\x18\x14 \x01(\v2\x10.flux.ModerationR\n" +
 	"moderation\x12!\n" +
 	"\x05files\x18\x15 \x01(\v2\v.flux.FilesR\x05files\x129\n" +
-	"\rnotifications\x18\x16 \x01(\v2\x13.flux.NotificationsR\rnotifications\x12F\n" +
+	"\rnotifications\x18\x16 \x01(\v2\x13.flux.NotificationsR\rnotifications\x12'\n" +
+	"\acontent\x18\x17 \x01(\v2\r.flux.ContentR\acontent\x12F\n" +
 	"\fdate_updated\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x8a\x01\x00R\vdateUpdated\x12D\n" +
 	"\vdate_erased\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x92\x01\x00R\n" +
 	"dateErased\x12H\n" +
@@ -1648,7 +1973,15 @@ const file_app_board_proto_rawDesc = "" +
 	"\x05daily\x18\x05 \x01(\rR\x05daily\x12\x18\n" +
 	"\asnippet\x18\x06 \x01(\bR\asnippet\x12\x1f\n" +
 	"\vdigest_hour\x18\a \x01(\rR\n" +
-	"digestHour*F\n" +
+	"digestHour\"\x85\x02\n" +
+	"\aContent\x12(\n" +
+	"\x06format\x18\x01 \x01(\x0e2\x10.flux.BodyFormatR\x06format\x12\x16\n" +
+	"\x06images\x18\x02 \x01(\bR\x06images\x12\x1a\n" +
+	"\bpreviews\x18\x03 \x01(\rR\bpreviews\x12:\n" +
+	"\x0epreview_images\x18\x04 \x01(\x0e2\x13.flux.PreviewImagesR\rpreviewImages\x12#\n" +
+	"\x05polls\x18\x05 \x01(\x0e2\r.flux.PollersR\x05polls\x12\x1d\n" +
+	"\x04vote\x18\x06 \x01(\x0e2\t.flux.WhoR\x04vote\x12\x1c\n" +
+	"\treactions\x18\a \x03(\tR\treactions*F\n" +
 	"\x06Preset\x12\x16\n" +
 	"\x12PRESET_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fPRESET_COMMENTS\x10\x01\x12\x0f\n" +
@@ -1680,10 +2013,26 @@ const file_app_board_proto_rawDesc = "" +
 	"\x18NOTIFY_LEVEL_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10NOTIFY_LEVEL_OFF\x10\x01\x12\x19\n" +
 	"\x15NOTIFY_LEVEL_MENTIONS\x10\x02\x12\x14\n" +
-	"\x10NOTIFY_LEVEL_ALL\x10\x03B'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
+	"\x10NOTIFY_LEVEL_ALL\x10\x03*Z\n" +
+	"\n" +
+	"BodyFormat\x12\x1b\n" +
+	"\x17BODY_FORMAT_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11BODY_FORMAT_PLAIN\x10\x01\x12\x18\n" +
+	"\x14BODY_FORMAT_MARKDOWN\x10\x02*{\n" +
+	"\rPreviewImages\x12\x1e\n" +
+	"\x1aPREVIEW_IMAGES_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13PREVIEW_IMAGES_LINK\x10\x01\x12\x18\n" +
+	"\x14PREVIEW_IMAGES_PROXY\x10\x02\x12\x17\n" +
+	"\x13PREVIEW_IMAGES_NONE\x10\x03*o\n" +
+	"\aPollers\x12\x17\n" +
+	"\x13POLLERS_UNSPECIFIED\x10\x00\x12\x0f\n" +
+	"\vPOLLERS_OFF\x10\x01\x12\x12\n" +
+	"\x0ePOLLERS_ANYONE\x10\x02\x12\x11\n" +
+	"\rPOLLERS_USERS\x10\x03\x12\x13\n" +
+	"\x0fPOLLERS_WRITERS\x10\x04B'Z github.com/lesomnus/flux/control\x92\x03\x02\b\x02b\beditionsp\xe8\a"
 
-var file_app_board_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_app_board_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
+var file_app_board_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_app_board_proto_goTypes = []any{
 	(Preset)(0),                   // 0: flux.Preset
 	(Anonymity)(0),                // 1: flux.Anonymity
@@ -1691,42 +2040,51 @@ var file_app_board_proto_goTypes = []any{
 	(ModerationMode)(0),           // 3: flux.ModerationMode
 	(Reporters)(0),                // 4: flux.Reporters
 	(NotifyLevel)(0),              // 5: flux.NotifyLevel
-	(*Board)(nil),                 // 6: flux.Board
-	(*Origins)(nil),               // 7: flux.Origins
-	(*Retention)(nil),             // 8: flux.Retention
-	(*Features)(nil),              // 9: flux.Features
-	(*Limits)(nil),                // 10: flux.Limits
-	(*Moderation)(nil),            // 11: flux.Moderation
-	(*Files)(nil),                 // 12: flux.Files
-	(*Notifications)(nil),         // 13: flux.Notifications
-	(*Tenant)(nil),                // 14: flux.Tenant
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(BodyFormat)(0),               // 6: flux.BodyFormat
+	(PreviewImages)(0),            // 7: flux.PreviewImages
+	(Pollers)(0),                  // 8: flux.Pollers
+	(*Board)(nil),                 // 9: flux.Board
+	(*Origins)(nil),               // 10: flux.Origins
+	(*Retention)(nil),             // 11: flux.Retention
+	(*Features)(nil),              // 12: flux.Features
+	(*Limits)(nil),                // 13: flux.Limits
+	(*Moderation)(nil),            // 14: flux.Moderation
+	(*Files)(nil),                 // 15: flux.Files
+	(*Notifications)(nil),         // 16: flux.Notifications
+	(*Content)(nil),               // 17: flux.Content
+	(*Tenant)(nil),                // 18: flux.Tenant
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
 }
 var file_app_board_proto_depIdxs = []int32{
-	14, // 0: flux.Board.tenant:type_name -> flux.Tenant
+	18, // 0: flux.Board.tenant:type_name -> flux.Tenant
 	0,  // 1: flux.Board.preset:type_name -> flux.Preset
 	1,  // 2: flux.Board.anonymity:type_name -> flux.Anonymity
 	2,  // 3: flux.Board.write:type_name -> flux.Who
 	2,  // 4: flux.Board.react:type_name -> flux.Who
-	7,  // 5: flux.Board.origins:type_name -> flux.Origins
-	8,  // 6: flux.Board.retention:type_name -> flux.Retention
-	9,  // 7: flux.Board.features:type_name -> flux.Features
-	10, // 8: flux.Board.limits:type_name -> flux.Limits
-	11, // 9: flux.Board.moderation:type_name -> flux.Moderation
-	12, // 10: flux.Board.files:type_name -> flux.Files
-	13, // 11: flux.Board.notifications:type_name -> flux.Notifications
-	15, // 12: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
-	15, // 13: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
-	15, // 14: flux.Board.date_created:type_name -> google.protobuf.Timestamp
-	3,  // 15: flux.Moderation.mode:type_name -> flux.ModerationMode
-	4,  // 16: flux.Moderation.reports:type_name -> flux.Reporters
-	2,  // 17: flux.Files.upload:type_name -> flux.Who
-	5,  // 18: flux.Notifications.level:type_name -> flux.NotifyLevel
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	10, // 5: flux.Board.origins:type_name -> flux.Origins
+	11, // 6: flux.Board.retention:type_name -> flux.Retention
+	12, // 7: flux.Board.features:type_name -> flux.Features
+	13, // 8: flux.Board.limits:type_name -> flux.Limits
+	14, // 9: flux.Board.moderation:type_name -> flux.Moderation
+	15, // 10: flux.Board.files:type_name -> flux.Files
+	16, // 11: flux.Board.notifications:type_name -> flux.Notifications
+	17, // 12: flux.Board.content:type_name -> flux.Content
+	19, // 13: flux.Board.date_updated:type_name -> google.protobuf.Timestamp
+	19, // 14: flux.Board.date_erased:type_name -> google.protobuf.Timestamp
+	19, // 15: flux.Board.date_created:type_name -> google.protobuf.Timestamp
+	3,  // 16: flux.Moderation.mode:type_name -> flux.ModerationMode
+	4,  // 17: flux.Moderation.reports:type_name -> flux.Reporters
+	2,  // 18: flux.Files.upload:type_name -> flux.Who
+	5,  // 19: flux.Notifications.level:type_name -> flux.NotifyLevel
+	6,  // 20: flux.Content.format:type_name -> flux.BodyFormat
+	7,  // 21: flux.Content.preview_images:type_name -> flux.PreviewImages
+	8,  // 22: flux.Content.polls:type_name -> flux.Pollers
+	2,  // 23: flux.Content.vote:type_name -> flux.Who
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_app_board_proto_init() }
@@ -1740,8 +2098,8 @@ func file_app_board_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_app_board_proto_rawDesc), len(file_app_board_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   8,
+			NumEnums:      9,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app/board.proto.
  */
 export const file_app_board: GenFile = /*@__PURE__*/
-  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgi6wYKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSJAoKbW9kZXJhdGlvbhgUIAEoCzIQLmZsdXguTW9kZXJhdGlvbhIaCgVmaWxlcxgVIAEoCzILLmZsdXguRmlsZXMSKgoNbm90aWZpY2F0aW9ucxgWIAEoCzITLmZsdXguTm90aWZpY2F0aW9ucxI5CgxkYXRlX3VwZGF0ZWQYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgfqghYDigEAEjgKC2RhdGVfZXJhc2VkGA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA5IBABI7CgxkYXRlX2NyZWF0ZWQYDyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgnqghYFQAGCAQA6yAHK/BWGARIMggEAigEAkgEAmgEAGjMSC3RlbmFudF9wYWdlGgoKBnRlbmFudBACGhAKDGRhdGVfY3JlYXRlZBAPGgYKAmlkEAEaIBIEcGFnZRoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABGh8SBHNsdWcaCQoFYWxpYXMQBBoKCgZ0ZW5hbnQQAjABirsWOQgHMjMKEgoQCgxkYXRlX2NyZWF0ZWQQDwoICgYKAmlkEAEaBQoDcmVmGggKBnRlbmFudCAUKGQ6ACIYCgdPcmlnaW5zEg0KBWl0ZW1zGAEgAygJIksKCVJldGVudGlvbhIXCg9tYXhfYWdlX3NlY29uZHMYASABKA0SEgoKbWF4X2V2ZW50cxgCIAEoDRIRCgltYXhfYnl0ZXMYAyABKAMigwEKCEZlYXR1cmVzEhUKBnR5cGluZxgBIAEoCEIFqgECCAESFwoIcHJlc2VuY2UYAiABKAhCBaoBAggBEhEKCXJvb21fbGlzdBgDIAEoCBINCgVmaWxlcxgEIAEoCBIOCgZzZWFyY2gYBSABKAgSFQoNbm90aWZpY2F0aW9ucxgGIAEoCCIrCgZMaW1pdHMSEwoLcGFydGljaXBhbnQYASABKAkSDAoEcm9vbRgCIAEoCSKJAQoKTW9kZXJhdGlvbhIiCgRtb2RlGAEgASgOMhQuZmx1eC5Nb2RlcmF0aW9uTW9kZRIgCgdyZXBvcnRzGAIgASgOMg8uZmx1eC5SZXBvcnRlcnMSEgoKaGlkZV9hZnRlchgDIAEoDRIRCgltYXhfbGlua3MYBCABKA0SDgoGcmVwZWF0GAUgASgJIlcKBUZpbGVzEhEKCW1heF9ieXRlcxgBIAEoAxIRCgltYXhfY291bnQYAiABKA0SDQoFdHlwZXMYAyADKAkSGQoGdXBsb2FkGAQgASgOMgkuZmx1eC5XaG8iqgEKDU5vdGlmaWNhdGlvbnMSIAoFbGV2ZWwYASABKA4yES5mbHV4Lk5vdGlmeUxldmVsEhMKC2F1dG9fZm9sbG93GAIgASgIEhYKDndpbmRvd19zZWNvbmRzGAMgASgNEhUKDXBhdXNlX3NlY29uZHMYBCABKA0SDQoFZGFpbHkYBSABKA0SDwoHc25pcHBldBgGIAEoCBITCgtkaWdlc3RfaG91chgHIAEoDSpGCgZQcmVzZXQSFgoSUFJFU0VUX1VOU1BFQ0lGSUVEEAASEwoPUFJFU0VUX0NPTU1FTlRTEAESDwoLUFJFU0VUX0NIQVQQAip7CglBbm9ueW1pdHkSGQoVQU5PTllNSVRZX1VOU1BFQ0lGSUVEEAASFAoQQU5PTllNSVRZX1RFTkFOVBABEhMKD0FOT05ZTUlUWV9CT0FSRBACEhUKEUFOT05ZTUlUWV9TRVNTSU9OEAMSEQoNQU5PTllNSVRZX09GRhAEKkoKA1dobxITCg9XSE9fVU5TUEVDSUZJRUQQABIOCgpXSE9fQU5ZT05FEAESDQoJV0hPX1VTRVJTEAISDwoLV0hPX1dSSVRFUlMQAyqtAQoOTW9kZXJhdGlvbk1vZGUSHwobTU9ERVJBVElPTl9NT0RFX1VOU1BFQ0lGSUVEEAASGAoUTU9ERVJBVElPTl9NT0RFX05PTkUQARIiCh5NT0RFUkFUSU9OX01PREVfSE9MRF9BTk9OWU1PVVMQAhIcChhNT0RFUkFUSU9OX01PREVfSE9MRF9BTEwQAxIeChpNT0RFUkFUSU9OX01PREVfSE9MRF9MSU5LUxAEKmQKCVJlcG9ydGVycxIZChVSRVBPUlRFUlNfVU5TUEVDSUZJRUQQABIUChBSRVBPUlRFUlNfQU5ZT05FEAESEwoPUkVQT1JURVJTX1VTRVJTEAISEQoNUkVQT1JURVJTX09GRhADKnIKC05vdGlmeUxldmVsEhwKGE5PVElGWV9MRVZFTF9VTlNQRUNJRklFRBAAEhQKEE5PVElGWV9MRVZFTF9PRkYQARIZChVOT1RJRllfTEVWRUxfTUVOVElPTlMQAhIUChBOT1RJRllfTEVWRUxfQUxMEANCJ1ogZ2l0aHViLmNvbS9sZXNvbW51cy9mbHV4L2NvbnRyb2ySAwIIAmIIZWRpdGlvbnNw6Ac", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
+  fileDesc("Cg9hcHAvYm9hcmQucHJvdG8SBGZsdXgiiwcKBUJvYXJkEhcKAmlkGAEgASgMQgvqghYHEEAoAYIBABIkCgZ0ZW5hbnQYAiABKAsyDC5mbHV4LlRlbmFudEIG8oIWAkABEg0KBWFsaWFzGAQgASgJEgwKBG5hbWUYBSABKAkSDAoEZGVzYxgGIAEoCRIcCgZwcmVzZXQYCCABKA4yDC5mbHV4LlByZXNldBIiCglhbm9ueW1pdHkYCSABKA4yDy5mbHV4LkFub255bWl0eRITCgtwdWJsaWNfcmVhZBgKIAEoCBIYCgV3cml0ZRgLIAEoDjIJLmZsdXguV2hvEhgKBXJlYWN0GAwgASgOMgkuZmx1eC5XaG8SHgoHb3JpZ2lucxgQIAEoCzINLmZsdXguT3JpZ2lucxIiCglyZXRlbnRpb24YESABKAsyDy5mbHV4LlJldGVudGlvbhIgCghmZWF0dXJlcxgSIAEoCzIOLmZsdXguRmVhdHVyZXMSHAoGbGltaXRzGBMgASgLMgwuZmx1eC5MaW1pdHMSJAoKbW9kZXJhdGlvbhgUIAEoCzIQLmZsdXguTW9kZXJhdGlvbhIaCgVmaWxlcxgVIAEoCzILLmZsdXguRmlsZXMSKgoNbm90aWZpY2F0aW9ucxgWIAEoCzITLmZsdXguTm90aWZpY2F0aW9ucxIeCgdjb250ZW50GBcgASgLMg0uZmx1eC5Db250ZW50EjkKDGRhdGVfdXBkYXRlZBgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCB+qCFgOKAQASOAoLZGF0ZV9lcmFzZWQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQgfqghYDkgEAEjsKDGRhdGVfY3JlYXRlZBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCCeqCFgVAAYIBADrIAcr8FYYBEgyCAQCKAQCSAQCaAQAaMxILdGVuYW50X3BhZ2UaCgoGdGVuYW50EAIaEAoMZGF0ZV9jcmVhdGVkEA8aBgoCaWQQARogEgRwYWdlGhAKDGRhdGVfY3JlYXRlZBAPGgYKAmlkEAEaHxIEc2x1ZxoJCgVhbGlhcxAEGgoKBnRlbmFudBACMAGKuxY5CAcyMwoSChAKDGRhdGVfY3JlYXRlZBAPCggKBgoCaWQQARoFCgNyZWYaCAoGdGVuYW50IBQoZDoAIhgKB09yaWdpbnMSDQoFaXRlbXMYASADKAkiSwoJUmV0ZW50aW9uEhcKD21heF9hZ2Vfc2Vjb25kcxgBIAEoDRISCgptYXhfZXZlbnRzGAIgASgNEhEKCW1heF9ieXRlcxgDIAEoAyKDAQoIRmVhdHVyZXMSFQoGdHlwaW5nGAEgASgIQgWqAQIIARIXCghwcmVzZW5jZRgCIAEoCEIFqgECCAESEQoJcm9vbV9saXN0GAMgASgIEg0KBWZpbGVzGAQgASgIEg4KBnNlYXJjaBgFIAEoCBIVCg1ub3RpZmljYXRpb25zGAYgASgIIisKBkxpbWl0cxITCgtwYXJ0aWNpcGFudBgBIAEoCRIMCgRyb29tGAIgASgJIokBCgpNb2RlcmF0aW9uEiIKBG1vZGUYASABKA4yFC5mbHV4Lk1vZGVyYXRpb25Nb2RlEiAKB3JlcG9ydHMYAiABKA4yDy5mbHV4LlJlcG9ydGVycxISCgpoaWRlX2FmdGVyGAMgASgNEhEKCW1heF9saW5rcxgEIAEoDRIOCgZyZXBlYXQYBSABKAkiVwoFRmlsZXMSEQoJbWF4X2J5dGVzGAEgASgDEhEKCW1heF9jb3VudBgCIAEoDRINCgV0eXBlcxgDIAMoCRIZCgZ1cGxvYWQYBCABKA4yCS5mbHV4LldobyKqAQoNTm90aWZpY2F0aW9ucxIgCgVsZXZlbBgBIAEoDjIRLmZsdXguTm90aWZ5TGV2ZWwSEwoLYXV0b19mb2xsb3cYAiABKAgSFgoOd2luZG93X3NlY29uZHMYAyABKA0SFQoNcGF1c2Vfc2Vjb25kcxgEIAEoDRINCgVkYWlseRgFIAEoDRIPCgdzbmlwcGV0GAYgASgIEhMKC2RpZ2VzdF9ob3VyGAcgASgNIsQBCgdDb250ZW50EiAKBmZvcm1hdBgBIAEoDjIQLmZsdXguQm9keUZvcm1hdBIOCgZpbWFnZXMYAiABKAgSEAoIcHJldmlld3MYAyABKA0SKwoOcHJldmlld19pbWFnZXMYBCABKA4yEy5mbHV4LlByZXZpZXdJbWFnZXMSHAoFcG9sbHMYBSABKA4yDS5mbHV4LlBvbGxlcnMSFwoEdm90ZRgGIAEoDjIJLmZsdXguV2hvEhEKCXJlYWN0aW9ucxgHIAMoCSpGCgZQcmVzZXQSFgoSUFJFU0VUX1VOU1BFQ0lGSUVEEAASEwoPUFJFU0VUX0NPTU1FTlRTEAESDwoLUFJFU0VUX0NIQVQQAip7CglBbm9ueW1pdHkSGQoVQU5PTllNSVRZX1VOU1BFQ0lGSUVEEAASFAoQQU5PTllNSVRZX1RFTkFOVBABEhMKD0FOT05ZTUlUWV9CT0FSRBACEhUKEUFOT05ZTUlUWV9TRVNTSU9OEAMSEQoNQU5PTllNSVRZX09GRhAEKkoKA1dobxITCg9XSE9fVU5TUEVDSUZJRUQQABIOCgpXSE9fQU5ZT05FEAESDQoJV0hPX1VTRVJTEAISDwoLV0hPX1dSSVRFUlMQAyqtAQoOTW9kZXJhdGlvbk1vZGUSHwobTU9ERVJBVElPTl9NT0RFX1VOU1BFQ0lGSUVEEAASGAoUTU9ERVJBVElPTl9NT0RFX05PTkUQARIiCh5NT0RFUkFUSU9OX01PREVfSE9MRF9BTk9OWU1PVVMQAhIcChhNT0RFUkFUSU9OX01PREVfSE9MRF9BTEwQAxIeChpNT0RFUkFUSU9OX01PREVfSE9MRF9MSU5LUxAEKmQKCVJlcG9ydGVycxIZChVSRVBPUlRFUlNfVU5TUEVDSUZJRUQQABIUChBSRVBPUlRFUlNfQU5ZT05FEAESEwoPUkVQT1JURVJTX1VTRVJTEAISEQoNUkVQT1JURVJTX09GRhADKnIKC05vdGlmeUxldmVsEhwKGE5PVElGWV9MRVZFTF9VTlNQRUNJRklFRBAAEhQKEE5PVElGWV9MRVZFTF9PRkYQARIZChVOT1RJRllfTEVWRUxfTUVOVElPTlMQAhIUChBOT1RJRllfTEVWRUxfQUxMEAMqWgoKQm9keUZvcm1hdBIbChdCT0RZX0ZPUk1BVF9VTlNQRUNJRklFRBAAEhUKEUJPRFlfRk9STUFUX1BMQUlOEAESGAoUQk9EWV9GT1JNQVRfTUFSS0RPV04QAip7Cg1QcmV2aWV3SW1hZ2VzEh4KGlBSRVZJRVdfSU1BR0VTX1VOU1BFQ0lGSUVEEAASFwoTUFJFVklFV19JTUFHRVNfTElOSxABEhgKFFBSRVZJRVdfSU1BR0VTX1BST1hZEAISFwoTUFJFVklFV19JTUFHRVNfTk9ORRADKm8KB1BvbGxlcnMSFwoTUE9MTEVSU19VTlNQRUNJRklFRBAAEg8KC1BPTExFUlNfT0ZGEAESEgoOUE9MTEVSU19BTllPTkUQAhIRCg1QT0xMRVJTX1VTRVJTEAMSEwoPUE9MTEVSU19XUklURVJTEARCJ1ogZ2l0aHViLmNvbS9sZXNvbW51cy9mbHV4L2NvbnRyb2ySAwIIAmIIZWRpdGlvbnNw6Ac", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
 
 /**
  * Board is one place a customer embeds: a comment section, a chat. Its `id`,
@@ -146,6 +146,13 @@ export type Board = Message<"flux.Board"> & {
    * @generated from field: flux.Notifications notifications = 22;
    */
   notifications?: Notifications | undefined;
+
+  /**
+   * What messages may have in them. Replaced whole by an Update that names it.
+   *
+   * @generated from field: flux.Content content = 23;
+   */
+  content?: Content | undefined;
 
   /**
    * @generated from field: google.protobuf.Timestamp date_updated = 13;
@@ -461,6 +468,71 @@ export const NotificationsSchema: GenMessage<Notifications> = /*@__PURE__*/
   messageDesc(file_app_board, 7);
 
 /**
+ * Content is what docs/content.md says of a board. What is left out of it is filled in.
+ *
+ * @generated from message flux.Content
+ */
+export type Content = Message<"flux.Content"> & {
+  /**
+   * Unsaid is stored as `BODY_FORMAT_PLAIN`.
+   *
+   * @generated from field: flux.BodyFormat format = 1;
+   */
+  format: BodyFormat;
+
+  /**
+   * Whether markdown shows images by their URL.
+   *
+   * @generated from field: bool images = 2;
+   */
+  images: boolean;
+
+  /**
+   * How many links of a message flux looks at, 5 at most. 0 is none.
+   *
+   * @generated from field: uint32 previews = 3;
+   */
+  previews: number;
+
+  /**
+   * Unsaid is stored as `PREVIEW_IMAGES_LINK`.
+   *
+   * @generated from field: flux.PreviewImages preview_images = 4;
+   */
+  previewImages: PreviewImages;
+
+  /**
+   * Unsaid is stored as `POLLERS_OFF`.
+   *
+   * @generated from field: flux.Pollers polls = 5;
+   */
+  polls: Pollers;
+
+  /**
+   * Who may vote, of those who may react. Unsaid is stored as `WHO_USERS`: with
+   * `WHO_ANYONE` whoever makes up a visitor has another vote.
+   *
+   * @generated from field: flux.Who vote = 6;
+   */
+  vote: Who;
+
+  /**
+   * The only keys that may be reacted with, 100 at most of 64 bytes, and `:*:` for all
+   * emoji of the board. Empty is any.
+   *
+   * @generated from field: repeated string reactions = 7;
+   */
+  reactions: string[];
+};
+
+/**
+ * Describes the message flux.Content.
+ * Use `create(ContentSchema)` to create a new message.
+ */
+export const ContentSchema: GenMessage<Content> = /*@__PURE__*/
+  messageDesc(file_app_board, 8);
+
+/**
  * @generated from enum flux.Preset
  */
 export enum Preset {
@@ -672,4 +744,109 @@ export enum NotifyLevel {
  */
 export const NotifyLevelSchema: GenEnum<NotifyLevel> = /*@__PURE__*/
   enumDesc(file_app_board, 5);
+
+/**
+ * What the bodies of a board are written in.
+ *
+ * @generated from enum flux.BodyFormat
+ */
+export enum BodyFormat {
+  /**
+   * @generated from enum value: BODY_FORMAT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: BODY_FORMAT_PLAIN = 1;
+   */
+  PLAIN = 1,
+
+  /**
+   * The markup of docs/content.md.
+   *
+   * @generated from enum value: BODY_FORMAT_MARKDOWN = 2;
+   */
+  MARKDOWN = 2,
+}
+
+/**
+ * Describes the enum flux.BodyFormat.
+ */
+export const BodyFormatSchema: GenEnum<BodyFormat> = /*@__PURE__*/
+  enumDesc(file_app_board, 6);
+
+/**
+ * Where the browsers of readers get the pictures of previews from.
+ *
+ * @generated from enum flux.PreviewImages
+ */
+export enum PreviewImages {
+  /**
+   * @generated from enum value: PREVIEW_IMAGES_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * From where the page has them, which learns the addresses of the readers.
+   *
+   * @generated from enum value: PREVIEW_IMAGES_LINK = 1;
+   */
+  LINK = 1,
+
+  /**
+   * Through flux.
+   *
+   * @generated from enum value: PREVIEW_IMAGES_PROXY = 2;
+   */
+  PROXY = 2,
+
+  /**
+   * @generated from enum value: PREVIEW_IMAGES_NONE = 3;
+   */
+  NONE = 3,
+}
+
+/**
+ * Describes the enum flux.PreviewImages.
+ */
+export const PreviewImagesSchema: GenEnum<PreviewImages> = /*@__PURE__*/
+  enumDesc(file_app_board, 7);
+
+/**
+ * Who may make polls, of those who may write.
+ *
+ * @generated from enum flux.Pollers
+ */
+export enum Pollers {
+  /**
+   * @generated from enum value: POLLERS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: POLLERS_OFF = 1;
+   */
+  OFF = 1,
+
+  /**
+   * @generated from enum value: POLLERS_ANYONE = 2;
+   */
+  ANYONE = 2,
+
+  /**
+   * @generated from enum value: POLLERS_USERS = 3;
+   */
+  USERS = 3,
+
+  /**
+   * @generated from enum value: POLLERS_WRITERS = 4;
+   */
+  WRITERS = 4,
+}
+
+/**
+ * Describes the enum flux.Pollers.
+ */
+export const PollersSchema: GenEnum<Pollers> = /*@__PURE__*/
+  enumDesc(file_app_board, 8);
 

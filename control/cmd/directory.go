@@ -212,6 +212,7 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		Moderation:      moderation(b.Moderation),
 		Files:           files(b.Files),
 		Notifications:   notifications(b.Notifications),
+		Content:         content(b.Content),
 		AnonymousSecret: secret,
 		Restricted:      restricted(g),
 		Webhooks:        g.Webhooks,
@@ -258,6 +259,25 @@ func notifications(v *app.Notifications) *app.DirectoryNotifications {
 	}.Build()
 	if l := v.GetLevel(); l != app.NotifyLevel_NOTIFY_LEVEL_UNSPECIFIED {
 		o.SetLevel(strings.ToLower(strings.TrimPrefix(l.String(), "NOTIFY_LEVEL_")))
+	}
+
+	return o
+}
+
+// content is nothing for a board of before there was any, as files are.
+func content(v *app.Content) *app.DirectoryContent {
+	o := app.DirectoryContent_builder{Images: v.GetImages(), Previews: v.GetPreviews(), Reactions: v.GetReactions()}.Build()
+	if f := v.GetFormat(); f != app.BodyFormat_BODY_FORMAT_UNSPECIFIED {
+		o.SetFormat(strings.ToLower(strings.TrimPrefix(f.String(), "BODY_FORMAT_")))
+	}
+	if i := v.GetPreviewImages(); i != app.PreviewImages_PREVIEW_IMAGES_UNSPECIFIED {
+		o.SetPreviewImages(strings.ToLower(strings.TrimPrefix(i.String(), "PREVIEW_IMAGES_")))
+	}
+	if p := v.GetPolls(); p != app.Pollers_POLLERS_UNSPECIFIED {
+		o.SetPolls(word(p.String()))
+	}
+	if w := v.GetVote(); w != app.Who_WHO_UNSPECIFIED {
+		o.SetVote(word(w.String()))
 	}
 
 	return o
