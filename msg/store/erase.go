@@ -276,6 +276,9 @@ func (s *Store) purgeRooms(ctx context.Context, tenant string, sum *Purged) (mor
 				return err
 			}
 			got.Events = tag.RowsAffected()
+			if _, err := tx.Exec(ctx, `DELETE FROM search_messages WHERE room_id = $1 AND seq <= $2`, part, upTo); err != nil {
+				return err
+			}
 			_, err = tx.Exec(ctx, `UPDATE rooms SET floor_seq = $2 WHERE id = $1`, part, upTo+1)
 			return err
 		}
@@ -311,4 +314,5 @@ func (s *Store) ForgetTenant(tenant string) {
 	s.joined.dropAll(func(joinedKey) bool { return true })
 	s.blocklists.dropAll(func(k boardKey) bool { return k.tenant == tenant })
 	s.webhooks.drop(tenant)
+	s.searched.dropAll(func(k boardKey) bool { return k.tenant == tenant })
 }

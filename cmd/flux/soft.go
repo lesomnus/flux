@@ -49,6 +49,7 @@ func (c *softConfig) flags(fs *flag.FlagSet, getenv func(string) string) error {
 	rate(&c.limits.Sessions, "rate-sessions", "FLUX_RATE_SESSIONS", "300/m:100", "sessions opened per client address")
 	rate(&c.limits.Sockets, "rate-sockets", "FLUX_RATE_SOCKETS", "300/m:100", "sockets opened per client address")
 	rate(&c.limits.Typing, "rate-typing", "FLUX_RATE_TYPING", "2/s:10", "typing signals per socket")
+	rate(&c.limits.Searches, "rate-searches", "FLUX_RATE_SEARCHES", "60/m:20", "searches per participant, or per client address without one")
 	fs.StringVar(&c.limits.ClientIPHeader, "client-ip-header", getenv("FLUX_CLIENT_IP_HEADER"),
 		"header in which the proxy in front tells the client's address ($FLUX_CLIENT_IP_HEADER)")
 

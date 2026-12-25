@@ -197,6 +197,11 @@ func TestErase(t *testing.T) {
 	reader := e.anon("chat", "other")
 	s := two.join(reader, "chat", "r")
 	path := e.of(e.a, "/participants/"+l.who+"/erase")
+	e.post("found", "r", e.user("found", "u1"), "찾을 의자")
+	e.post("found", "r", e.anon("found", "other"), "남의 의자")
+	if got := bodies(e.search("/v1/boards/found/search", "", "의자")); got != "남의 의자|찾을 의자" {
+		t.Error(got)
+	}
 
 	e.want(403, "POST", path, e.mod, nil)
 	e.want(404, "POST", path, e.stranger, nil)
@@ -204,8 +209,15 @@ func TestErase(t *testing.T) {
 		t.Error("reached into another tenant", out)
 	}
 	out := e.want(200, "POST", path, e.admin, nil)
-	if out["done"] != true || out["events"] != 7.0 || out["participant_id"] != l.who {
+	if out["done"] != true || out["events"] != 8.0 || out["participant_id"] != l.who {
 		t.Error(out)
+	}
+
+	if got := bodies(e.search("/v1/boards/found/search", "", "의자")); got != "남의 의자" {
+		t.Error("still found", got)
+	}
+	if n := e.scalar(`SELECT count(*) FROM search_messages m JOIN rooms r ON r.id = m.room_id WHERE r.tenant = $1`, e.a); n != 1 {
+		t.Errorf("%d rows left in the search index", n)
 	}
 
 	// Who is watching hears of it, and why.
@@ -416,6 +428,16 @@ func TestPurge(t *testing.T) {
 	}
 	e.post("chat", "r", l.token, "not counted yet")
 
+	e.post("found", "r", e.user("found", "u1"), "의자")
+	e.fill(e.a, "found", "long", l.who, 6_000, "m.message") // more than goes at once
+	indexed := `SELECT count(*) FROM search_messages WHERE board_id = $1::integer`
+	board := e.scalar(`SELECT id FROM search_boards WHERE tenant = $1 AND board = 'found'`, e.a)
+	e.exec(`INSERT INTO search_messages SELECT e.room_id, e.seq, $2::integer, e.ts, '' FROM events e JOIN rooms r ON r.id = e.room_id
+		WHERE r.tenant = $1 AND r.key = 'long' AND r.board = 'found'`, e.a, board)
+	if n := e.scalar(indexed, board); n != 6_001 {
+		t.Fatal(n)
+	}
+
 	path := e.of(e.a, "/data")
 	body := obj{"tenant": e.a}
 	e.want(403, "DELETE", path, e.admin, body)
@@ -423,7 +445,7 @@ func TestPurge(t *testing.T) {
 	e.want(400, "DELETE", path, e.operator, obj{})
 	e.want(400, "DELETE", path, e.operator, obj{"tenant": e.b})
 	out := e.want(200, "DELETE", path, e.operator, body)
-	if out["done"] != true || out["tenant"] != e.a || out["rooms"] != 3.0 || out["events"].(float64) < 12_010 {
+	if out["done"] != true || out["tenant"] != e.a || out["rooms"] != 5.0 || out["events"].(float64) < 12_010 {
 		t.Error(out)
 	}
 	if err := e.api.Store.FlushUsage(t.Context()); err != nil {
@@ -453,6 +475,9 @@ func TestPurge(t *testing.T) {
 			t.Errorf("%d rows left in %s", n, table)
 		}
 	}
+	if n := e.scalar(indexed, board); n != 0 {
+		t.Errorf("%d rows left in the search index", n)
+	}
 	// The neighbour is as it was.
 	if lines := e.lines(e.of(e.b, "/export"), e.stranger); len(ofKind(lines, "event")) != 1 {
 		t.Error(lines)
@@ -464,6 +489,10 @@ func TestPurge(t *testing.T) {
 	e.post("chat", "r", l.token, "again")
 	if out := e.want(200, "GET", e.of(e.a, "/participants"), e.mod, nil); names(out, "participants", "name") != "u1" {
 		t.Error(out)
+	}
+	e.post("found", "r", e.user("found", "u1"), "새 의자")
+	if got := bodies(e.search("/v1/boards/found/search", "", "의자")); got != "새 의자" {
+		t.Error(got)
 	}
 	// One that the directory does not know is purged as well.
 	e.want(200, "DELETE", "/v1/admin/tenants/nobody-"+e.run+"/data", e.operator, obj{"tenant": "nobody-" + e.run})

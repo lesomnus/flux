@@ -23,6 +23,8 @@ type Limits struct {
 	Sockets ratelimit.Rate
 	// Typing is of typing signals, per connection.
 	Typing ratelimit.Rate
+	// Searches is of searches, per participant, or per client address without one.
+	Searches ratelimit.Rate
 	// ClientIPHeader names the header in which the proxy in front tells the address
 	// of the client. Empty takes the address of the connection.
 	ClientIPHeader string
@@ -35,6 +37,8 @@ type limiters struct {
 	sockets      *ratelimit.Limiter[netip.Prefix]
 	reports      *ratelimit.Limiter[participantKey]
 	repeats      *ratelimit.Limiter[repeatKey]
+	searches     *ratelimit.Limiter[participantKey]
+	searchers    *ratelimit.Limiter[netip.Prefix]
 	files        *ratelimit.Limiter[participantKey]
 
 	hintProxy sync.Once
@@ -50,6 +54,8 @@ func newLimiters() *limiters {
 		sockets:      ratelimit.New[netip.Prefix](maxBuckets),
 		reports:      ratelimit.New[participantKey](maxBuckets),
 		repeats:      ratelimit.New[repeatKey](maxBuckets),
+		searches:     ratelimit.New[participantKey](maxBuckets),
+		searchers:    ratelimit.New[netip.Prefix](maxBuckets),
 		files:        ratelimit.New[participantKey](maxBuckets),
 	}
 }
@@ -91,8 +97,11 @@ func (s *Server) limitAddress(l *ratelimit.Limiter[netip.Prefix], rate ratelimit
 	}
 	if wait, ok := l.Allow(clientNet(r, s.Limits.ClientIPHeader), rate); !ok {
 		which := "sessions"
-		if l == s.limits.sockets {
+		switch l {
+		case s.limits.sockets:
 			which = "sockets"
+		case s.limits.searchers:
+			which = "search"
 		}
 		s.metrics.refused.Inc(which)
 		return limited("too many from your address", wait)

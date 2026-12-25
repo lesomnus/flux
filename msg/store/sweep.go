@@ -19,6 +19,10 @@ const sweepLock = 0x73776565 // "swee"
 // The lock keeps servers from doing the same work twice. Sweeping without it is
 // wasteful, not wrong.
 func (s *Store) LockSweep(ctx context.Context, wait bool) (unlock func(), err error) {
+	return s.lockAlone(ctx, sweepLock, wait)
+}
+
+func (s *Store) lockAlone(ctx context.Context, lock int64, wait bool) (unlock func(), err error) {
 	// A connection of its own: one kept from the pool for the whole pass could be
 	// the last one there. Closing it is what unlocks.
 	conn, err := pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig)
@@ -32,9 +36,9 @@ func (s *Store) LockSweep(ctx context.Context, wait bool) (unlock func(), err er
 	}
 	ok := true
 	if wait {
-		_, err = conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, int64(sweepLock))
+		_, err = conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, lock)
 	} else {
-		err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, int64(sweepLock)).Scan(&ok)
+		err = conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, lock).Scan(&ok)
 	}
 	if err != nil || !ok {
 		unlock()
@@ -229,8 +233,10 @@ func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Reten
 			}
 		}
 
-		if _, err := tx.Exec(ctx, `DELETE FROM mentions WHERE room_id = $1 AND seq <= $2`, room, past); err != nil {
-			return err
+		for _, of := range []string{`mentions`, `search_messages`} {
+			if _, err := tx.Exec(ctx, `DELETE FROM `+of+` WHERE room_id = $1 AND seq <= $2`, room, past); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, `
 			UPDATE rooms SET bytes = bytes - $2, messages = greatest(messages - $4, 0),

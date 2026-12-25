@@ -135,3 +135,16 @@ checked, by whom, and how far the real number can be from the stated one.
 | files in usage | when asked | | the sizes asked for, of files that messages carry, those that wait for staff included. Reads an index over all files of the tenant |
 | the same file in two messages sent at once | | on the send | refused for one of them, but where both wait for staff: then it goes with the first that does |
 | update of the database to 0006 | | at the start of the first new server | takes no time to speak of. A server of the version before does not know of files, and answers messages without them |
+| `features.search` | off | | about doubles what a message takes on disk, and lets who reads the board learn the names of its rooms. [search.md](search.md) has the numbers |
+| a query | 100 characters, 10 words | each search | exact, counted after normalization |
+| what of a message is searched | 4,000 characters of `body`, and the names of files | on sends and edits | the rest is not found, and nobody is told |
+| time of a search | 1 s for each of its statements, 4 rounds of them | by the database | `unavailable` then, or a short page with a `next` when some were found. A search takes 2 or 3 s at most. It hits common syllables over some millions of messages first |
+| searches at once | a quarter of the database connections | each server | one more waits for a second and is `unavailable` then |
+| searches of a participant, or of an address without a session | 60 a minute, 20 at once | each server, in memory | N times with N servers. A new seed is a new participant. Staff have none |
+| a page of a search | | | may be short or empty and have a `next`: most often with words whose pairs of letters are common |
+| search turned on | noticed at the first call about the board | each server, remembered 10 s | what is sent within the first 10 s may be missing until old messages are filled in, a minute later or more |
+| filling in old messages | one board at a time, half of the time | by one server at a time, every 30 s | some 1500 messages a second, so 3 hours for 16 million, and a large board holds up the others. A room takes no sends for a batch of 200, some 0.1 s |
+| search turned off | noticed every 30 s | by one server | searches are refused at once; the index is erased 5000 messages at a time. A server that still has the old settings may turn it on again for that long, and it starts over |
+| the index of a board that is not in the directory | kept | | as its rooms are; it goes with them |
+| merging the search index | once 512 kB wait | on a send | that send and its room wait 15 to 50 ms, one in 1000 |
+| update of the database to 0005 | | at the start of the first new server | takes no time. A server of the version before does not index what it is sent, nor erase what is redacted there: turn search on when all are new |

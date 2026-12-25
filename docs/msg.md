@@ -54,6 +54,7 @@ variable, since flags show in the process list.
 | `FLUX_RATE_SESSIONS` | `-rate-sessions` | `300/m:100` | sessions opened per client address |
 | `FLUX_RATE_SOCKETS` | `-rate-sockets` | `300/m:100` | sockets opened per client address |
 | `FLUX_RATE_TYPING` | `-rate-typing` | `2/s:10` | typing signals per socket |
+| `FLUX_RATE_SEARCHES` | `-rate-searches` | `60/m:20` | searches per participant, or per client address without one |
 | `FLUX_CLIENT_IP_HEADER` | `-client-ip-header` | none | where the proxy in front tells the client's address, below |
 | `FLUX_BUS` | `-bus` | `local` | `nats` when there is more than one server, below |
 | `FLUX_NATS_URL` | `-nats-url` | with `nats` | `nats://user:password@host:4222` or `tls://...`; several with commas between |
@@ -148,6 +149,7 @@ boards:
       typing: true           # typing and presence follow the preset when left out
       presence: true
       room_list: false       # whoever reads the board may list all of its rooms
+      search: false          # whoever reads the board may search it; costs disk, see search.md
       files: false           # messages may carry files; needs FLUX_FILES
     files:                   # files.md says what comes of these
       max_bytes: 10485760    # of one file
@@ -183,6 +185,8 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
   sees every tenant.
 - What a control plane does not know of a board, one of an earlier version, is the default:
   the rates above, no `room_list`, and no `moderation`.
+- Search is off until the control plane answers `search` among a board's `features`, which it
+  does not do yet.
 - Files are off until the control plane answers `files` among a board's `features`, which
   it does not do yet; their rules would be `files`, with `maxBytes`, `maxCount`, `types`
   and `upload`, and are the defaults without.
@@ -249,7 +253,10 @@ loopback. In a container, `127.0.0.1` is the container's own.
 | `flux_http_requests_total{route,code}` | the route is the pattern, `GET /v1/boards/{board}/counts`, or `none` |
 | `flux_send_seconds` | histogram: from a checked session to the event stored and published, HTTP and sockets alike |
 | `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
-| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files` |
+| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files`, `search` |
+| `flux_searches_total{result}` | `found`, `nothing`, `left` when the client did not wait, or the code of the refusal: `unavailable` are those that took too long |
+| `flux_search_seconds` | histogram: how long they took, those that were stopped included |
+| `flux_search_filled_total` | messages of before that this server added to the search index |
 | `flux_sockets`, `flux_subscriptions`, `flux_subscribed_rooms` | now |
 | `flux_socket_byes_total{code}` | sockets that flux closed; `slow` are the clients that did not keep up |
 | `flux_bus_publishes_total{kind}`, `flux_bus_publish_failures_total` | what this server told the others |
@@ -352,6 +359,12 @@ webhooks. **A table that is added needs one of the two**, and something about a 
 needs a place in `Store.Erase` and `Store.ExportParticipant`. Files are the exception: they are
 handed to `files.Cleaner`, which takes the row away after the bytes.
 
+## Search
+
+[search.md](search.md) says what turning on `features.search` for a board gives and costs, and has
+`flux reindex`. Nothing needs to be set up: every server looks every 30 s for a board to fill in
+or to erase, and one of them does it.
+
 ## How it is put together
 
 | package | |
@@ -362,6 +375,8 @@ handed to `files.Cleaner`, which takes the row away after the bytes.
 | `msg/store` | rooms and logs. A send is one statement that moves the room's head and inserts under the row's lock; what it does to a target's summary goes in the same pipelined batch, which is one transaction |
 | `msg/retention` | goes around the rooms; what a sweep removes is decided in `Store.SweepRoom`, under the room's lock |
 | `msg/ratelimit` | token buckets in memory |
+| `msg/search` | cuts texts into pairs of characters, reads queries, and has the last word on whether one is in a text. The index is `msg/store/search.go` |
+| `msg/reindex` | fills the search index in for a board that turned search on, and erases it for one that turned it off |
 | `msg/moderation` | finds words and links in a text, and knows of nothing else |
 | `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go |
 | `msg/files` | the bytes of files: `s3.go` signs URLs for a bucket, `dir.go` is a directory, `clean.go` removes what is over. What is known of a file is in `msg/store/files.go` |
@@ -403,6 +418,12 @@ is emptied after two days.
 
 An original text stays in its row when the message is edited, and nobody can read
 it over the protocol but in an export. A redaction erases it, and its edits.
+
+A board that has search is a row of `search_boards`, whose number marks what is of it in the
+index. Sends look there, and not in the directory, whether to index, so all servers agree
+within 10 s, and `msg/reindex` waits a minute before it fills in what was there before.
+Whatever takes a message away has to take its row of `search_messages` as well: redactions,
+retention and purges do.
 
 ## Tests
 

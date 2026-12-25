@@ -41,6 +41,11 @@ type Store struct {
 	usage      *usageCounter
 	blocklists *cache[boardKey, *moderation.Blocklist]
 	webhooks   *cache[string, []Webhook] // by tenant
+	searched   *cache[boardKey, searchedBoard]
+	searches   chan struct{} // of those under way
+	// searchTimeout is of each statement of a search.
+	searchTimeout time.Duration
+	searchRecent  int
 }
 
 // Open connects to the database and brings its schema up to date.
@@ -62,6 +67,11 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		usage:        newUsageCounter(),
 		blocklists:   newCache[boardKey, *moderation.Blocklist](cacheSize, settingsCacheTTL),
 		webhooks:     newCache[string, []Webhook](cacheSize, settingsCacheTTL),
+		searched:     newCache[boardKey, searchedBoard](cacheSize, searchedCacheTTL),
+		searches:     make(chan struct{}, max(1, pool.Config().MaxConns/4)),
+
+		searchTimeout: SearchTimeout,
+		searchRecent:  defaultSearchRecent,
 	}
 	go s.countUsage()
 	go s.keepTidy()
