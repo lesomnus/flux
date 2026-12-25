@@ -1,8 +1,10 @@
 package api
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -35,6 +37,50 @@ func TestAnswersAreNotSniffed(t *testing.T) {
 	for _, to := range [][2]string{{roomPath("open", "r"), ""}, {roomPath("nope", "r"), ""}, {e.of(e.a, "/export"), e.admin}} {
 		if _, _, h := e.call("GET", to[0], to[1], nil); h.Get("X-Content-Type-Options") != "nosniff" {
 			t.Error(to[0], h)
+		}
+	}
+}
+
+// A client that does not read holds up the goodbye. It could go on writing meanwhile.
+func TestNothingIsTakenAfterTheGoodbye(t *testing.T) {
+	e := start(t, 0)
+	s := e.join(e.anon("chat", "a"), "chat", "r")
+	var c *conn
+	e.api.hub.mu.Lock()
+	for v := range e.api.hub.conns {
+		c = v
+	}
+	e.api.hub.mu.Unlock()
+	pad := []byte(`{"op":"pad","p":"` + strings.Repeat("x", 100<<10) + `"}`)
+	for range 200 { // more than the kernel's buffers have room for
+		c.enqueue(pad)
+	}
+	c.expireNow()
+
+	m := message("too late")
+	s.send(obj{"op": "send", "ref": "x", "board": "chat", "room": "r", "event": m})
+	time.Sleep(300 * time.Millisecond)
+	if n := e.scalar(`SELECT count(*) FROM events WHERE id = $1`, m["id"]); n != 0 {
+		t.Error("the event was stored")
+	}
+}
+
+func (c *conn) expireNow() {
+	s := *c.sess.Load()
+	s.ExpiresAt = time.Now()
+	c.sess.Store(&s)
+	c.expire()
+}
+
+// It was an outage to the client, and an error in the log for each such request.
+func TestAMadeUpCursorIsInvalid(t *testing.T) {
+	e := start(t, 0)
+	a := e.anon("open", "s")
+	e.post("open", "r", a, "x")
+	for _, c := range []string{"top 99999999999 1", "top -99999999999 1", "top 1 99999999999999999999", "top 1", "top a b"} {
+		cursor := base64.RawURLEncoding.EncodeToString([]byte(c))
+		if got, out, _ := e.call("GET", roomPath("open", "r")+"/events?order=top&cursor="+cursor, "", nil); got != 400 {
+			t.Error(c, got, out)
 		}
 	}
 }

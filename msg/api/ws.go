@@ -164,7 +164,7 @@ func (c *conn) run(ctx context.Context) {
 
 	for {
 		typ, raw, err := c.ws.Read(ctx)
-		if err != nil {
+		if err != nil || c.left() {
 			break
 		}
 		if typ != websocket.MessageText {
@@ -257,6 +257,17 @@ func (c *conn) bye(code string) { c.leave(code, nil) }
 
 // banned is a bye that says from where and for how long.
 func (c *conn) banned(room *string, until *time.Time) { c.leave("banned", &banScope{room, until}) }
+
+// left reports whether a goodbye is on its way. A client that does not read can hold
+// it up for some 15 s, in which nothing more is taken from it.
+func (c *conn) left() bool {
+	select {
+	case <-c.leaving:
+		return true
+	default:
+		return false
+	}
+}
 
 func (c *conn) leave(code string, scope *banScope) {
 	c.once.Do(func() {
