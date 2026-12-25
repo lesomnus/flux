@@ -215,22 +215,22 @@ func runRead(ctx context.Context, o *options, r *Result) error {
 	return nil
 }
 
-// sendHot keeps -hot-senders sockets writing to a room of their own, to see what
-// one busy room does to those who have nothing to do with it.
+// sendHot keeps -hot-senders sockets writing to rooms of their own, to see what
+// busy rooms do to those who have nothing to do with it.
 func sendHot(ctx context.Context, o *options) error {
 	tokens, err := sessions(ctx, o.client, o.hotSenders)
 	if err != nil {
 		return err
 	}
 	text := body(o.payload)
-	for _, token := range tokens {
+	for w, token := range tokens {
 		s, err := o.client.Dial(ctx, token)
 		if err != nil {
 			return err
 		}
 		go func() {
 			defer s.Close()
-			for i := int64(0); s.Send(ctx, i, o.prefix+"-hot", message(text)) == nil; i++ {
+			for i := int64(0); s.Send(ctx, i, fmt.Sprintf("%s-hot-%d", o.prefix, (int64(w)+i)%int64(max(o.hotRooms, 1))), message(text)) == nil; i++ {
 				if _, err := s.Read(ctx); err != nil {
 					return
 				}

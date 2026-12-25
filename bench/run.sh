@@ -216,10 +216,14 @@ suite() {
 	run read-messages read -view messages -concurrency 32
 	run read-messages-auth read -view messages -concurrency 32 -auth
 	run read-top read -view messages -order top -concurrency 32
+	run read-top-auth read -view messages -order top -auth -concurrency 32
 	run read-log read -view log -concurrency 32
 	run read-log-auth read -view log -concurrency 32 -auth
 	run read-rate200 read -view messages -concurrency 64 -rate 200
 	run read-rate200-beside-hot read -view messages -concurrency 64 -rate 200 -hot-senders 64
+	# With a session, or the server gives out the page that it has.
+	run read-auth-rate200-beside-hot read -view messages -auth -concurrency 64 -rate 200 -hot-senders 64
+	run read-auth-rate200-beside-100-hot read -view messages -auth -concurrency 64 -rate 200 -hot-senders 128 -hot-rooms 100
 	run mixed-rate500 mixed -concurrency 64 -rate 500
 	run mixed-max mixed -concurrency 32
 	servers 1 local # its memory is what is measured
