@@ -32,7 +32,7 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
 | 3 | medium | At the control plane, an administrator of one tenant could write a person under the identifier of somebody of another tenant who had not signed in yet. That person then belonged to the wrong tenant and could do nothing. It takes knowing the identifier | fixed: people are the operator's to write |
 | 4 | medium | `auth_plain`, which believes any caller, could be served on any address | fixed: `serve` refuses all but loopback |
 | 5 | low | Made-up staff passes took all 64 places for calls to the control plane, and boards that were not in memory were `unavailable` | fixed: 8 places of their own |
-| 6 | low | A socket whose session had ended, or that was banned, was still served for up to some 15 s when it did not read its goodbye | fixed |
+| 6 | low | A socket whose session had ended was still served, writes included, for up to some 15 s when it did not read its goodbye | fixed |
 | 7 | low | A display name could turn the text after it around, or be invisible | fixed |
 | 8 | low | The log had signed URLs of the bucket when it could not be reached, good for a minute. A NATS URL with a mistake in it was printed with its password at the start | fixed |
 | 9 | low | Webhooks reached `168.63.129.16`, which is a public address and Azure's own to every machine there | fixed |
