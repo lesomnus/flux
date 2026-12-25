@@ -18,8 +18,29 @@ use your site so, next to what `direct.staff` says your moderators see.
 | your webhooks | every message of the kinds you asked for, marked `private` and `direct` |
 | the operator of flux | everything |
 
-Each time staff open a conversation there is a `read_direct` in the staff log. Exports are in it too. What the
-operator does in the database is not.
+**What staff read of a conversation is in the staff log** as `read_direct`, written before the answer is sent; when it cannot
+be written there is no answer. The first look is always there. After it the same member of the staff is not logged again for the
+same conversation for 10 minutes, by each server, so an entry means "looked, and maybe read on for a while"
+and not how much. What shows staff something of conversations, and what the log has of it:
+
+| call | what of a conversation | in the log |
+| --- | --- | --- |
+| `GET B/rooms/{room}/events`, whatever is asked for | with `all` everything, with `reported` what is near an open report | `read_direct`, also when there is nothing to see |
+| `GET B/rooms/{room}` | with `all` the pinned messages, with `reported` none | `read_direct` when there are any |
+| `GET T/search` | with `all` the messages found, with `reported` nothing | `read_direct` for each conversation on the page |
+| `GET T/participants/{p}` and `.../events` | with `all` what they wrote, with `reported` nothing | the same |
+| `GET T/reports` | the reported messages, in either case | the same |
+| `GET T/held` | the messages that wait, in either case | the same |
+| `POST T/held/approve` | the message that was approved | `approve` |
+| `POST T/export`, `POST T/participants/{p}/export` | everything, or what one wrote | `export`, without the conversations in it |
+| files | their links come with the messages above | the call that gave the link. Not the download: a link works for up to an hour for whoever has it |
+| webhooks | the site gets every message of the kinds it asked for | `add_webhook` and `set_webhook`, not the messages. The list of deliveries has no text |
+| analytics, usage | numbers. Conversations are in the totals and in no list | no |
+| the list of rooms, `.../members` | that there is a conversation, whose, and when it was last active; no text | no |
+| `flux export`, the database | everything | `export` for the first; nothing for the second |
+
+A room that an import made of a conversation is one for members, which staff read in full. It is logged in the
+same way while it has its old name, `~dm-...`.
 
 `reported` is about what the administration API shows, so that moderators do not read along by habit. It is no
 protection against an admin who means to. Rooms for members that are no conversations are read by staff like any.

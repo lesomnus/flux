@@ -249,6 +249,7 @@ func (h *hub) onControl(payload []byte, own bool) {
 	case signalErased:
 		if sig.Participant == "" {
 			h.store.ForgetTenant(sig.Tenant)
+			h.looks.forget(sig.Tenant)
 		} else {
 			h.store.ForgetParticipant(sig.Tenant, sig.Participant)
 		}

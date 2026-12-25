@@ -81,6 +81,11 @@ func (s *Server) adminRoom(ctx context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(pins) > 0 {
+		if err := s.logLooks(ctx, c, k); err != nil {
+			return nil, err
+		}
+	}
 	s.link(ctx, c.board, k.Room, pins...)
 	return struct {
 		roomView
@@ -199,12 +204,16 @@ func (s *Server) adminEvents(ctx context.Context, c *staffCall) (any, error) {
 		return nil, err
 	}
 	q := &request{board: c.board, key: k, staff: true}
-	room, err := s.Store.RoomPolicy(ctx, k)
+	// Not what is remembered of it: that may be from before there was a conversation.
+	room, err := s.Store.Room(ctx, k)
 	if err != nil {
 		return nil, err
 	}
 	if room.Direct > 0 {
 		return s.adminDirectEvents(ctx, c, q)
+	}
+	if err := s.logLooks(ctx, c, k); err != nil { // of what an import made of one
+		return nil, err
 	}
 	return s.list(c.Request, q)
 }

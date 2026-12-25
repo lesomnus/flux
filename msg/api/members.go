@@ -438,7 +438,7 @@ func (s *Server) tellMembers(ctx context.Context, k store.RoomKey, ids []string,
 func directRoom(b *directory.Board, people []string) string {
 	sorted := slices.Sorted(slices.Values(people))
 	sum := sha256.Sum256([]byte(b.Tenant + "\x00" + b.ID + "\x00" + strings.Join(sorted, "\x00")))
-	return ownNames + "dm-" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:20]))
+	return directNames + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:20]))
 }
 
 func (s *Server) openDirect(ctx context.Context, w http.ResponseWriter, r *http.Request, q *request) (any, error) {
@@ -654,16 +654,10 @@ func hidesDirect(b *directory.Board, r *store.Room) bool {
 }
 
 // adminDirectEvents is the events of a conversation for staff. That they look is logged,
-// whether they get all of it or what was reported.
+// whether they get all of it or what was reported, and whichever part they ask for.
 func (s *Server) adminDirectEvents(ctx context.Context, c *staffCall, q *request) (any, error) {
-	v := c.URL.Query()
-	if v.Get("cursor") == "" && v.Get("before") == "" && v.Get("after") == "" {
-		err := s.Store.LogStaff(ctx, c.tenant, store.StaffAction{
-			Actor: c.caller.String(), Action: "read_direct", Board: q.key.Board, Room: q.key.Room,
-		})
-		if err != nil {
-			return nil, err
-		}
+	if err := s.logLooks(ctx, c, q.key); err != nil {
+		return nil, err
 	}
 	if c.board.Direct.Staff == directory.StaffAll {
 		return s.list(c.Request, q)

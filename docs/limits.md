@@ -213,6 +213,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | name of a deleted private room | | | the next to write to it begins an open room, on a board that is not `access: members`. Names with `~` stay unusable |
 | `messages` and `last_activity` with `since_join` | | | count what came before the reader joined, too |
 | search over private rooms | | on boards that have any | those hidden are left out by the search itself. On a board with many, a common word costs a look at each match, and may take too long (`unavailable`) |
+| `read_direct` in the staff log | once in 10 minutes for each member of the staff and conversation | each server, in memory, before it answers | the first look is always logged, and a refusal to log is a refusal to answer. Up to N entries with N servers, and one more after a restart or past 10,000 remembered. How much was read is not in it. Those who share a token are one |
 | what staff read of a conversation | 10 seqs around each open report, 200 events | on reading | seqs of reactions and edits count, so there may be fewer messages. Dismissing the report ends it. Exports, webhooks and the database have everything |
 | a poll | 20 options of 200 bytes, one vote each | on the send | exact, by a unique key. **Where anonymous participants may vote, a new seed is a new vote**: only the rate of sessions of an address slows that down. `vote: users` is the default for that reason |
 | `closes_in`, `expires_in` | 10 s to 366 days | on the send | `closes_in` ends by the clock of the server that takes the vote |

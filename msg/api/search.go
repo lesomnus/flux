@@ -134,6 +134,10 @@ func (s *Server) adminSearch(ctx context.Context, c *staffCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	err = logLooksAt(ctx, s, c, page.Results, func(f store.Found) (string, string) { return f.Board, f.Room })
+	if err != nil {
+		return nil, err
+	}
 	for _, f := range page.Results {
 		s.linkFiles(f.Board, false, f.Event)
 	}

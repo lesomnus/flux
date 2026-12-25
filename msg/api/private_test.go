@@ -864,3 +864,83 @@ func TestPrivatePolls(t *testing.T) {
 	e.want(404, "POST", adminRoom("club", "~nothing")+"/messages", e.admin, message("x"))
 	e.want(200, "POST", adminRoom("club", room)+"/messages", e.admin, message("x"))
 }
+
+// TestStaffLookIsLogged goes through all that shows staff what was said in a conversation.
+func TestStaffLookIsLogged(t *testing.T) {
+	e := startPrivate(t)
+	looks := func(room string) (by []string) {
+		t.Helper()
+		for _, v := range list(e.want(200, "GET", e.of(e.a, "/log?limit=200"), e.admin, nil), "log") {
+			if l := v.(obj); l["action"] == "read_direct" && l["room"] == room {
+				by = append(by, l["by"].(string))
+			}
+		}
+		return by
+	}
+	n := 0
+	begin := func(board string) (room, event, word string) {
+		t.Helper()
+		n++
+		word = fmt.Sprintf("secret%d", n)
+		who := fmt.Sprintf("friend%d", n)
+		out := e.want(200, "POST", "/v1/admin/boards/"+board+"/direct", e.admin, obj{"people": []string{"user:ann", "user:" + who}})
+		room = out["room"].(string)
+		return room, e.post(board, room, e.user(board, who), word), word
+	}
+	for name, path := range map[string]func(room, word string) string{
+		"events":           func(room, _ string) string { return adminRoom("desk", room) + "/events" },
+		"a later page":     func(room, _ string) string { return adminRoom("desk", room) + "/events?view=log&before=99999" },
+		"after":            func(room, _ string) string { return adminRoom("desk", room) + "/events?view=log&after=0" },
+		"pins":             func(room, _ string) string { return adminRoom("desk", room) },
+		"search":           func(_, word string) string { return e.of(e.a, "/search?q="+word) },
+		"search of a room": func(room, word string) string { return e.of(e.a, "/search?board=desk&room="+room+"&q="+word) },
+		"participant": func(string, string) string {
+			return e.of(e.a, "/participants/"+e.id(fmt.Sprint("friend", n)))
+		},
+		"what one wrote": func(string, string) string {
+			return e.of(e.a, "/participants/"+e.id(fmt.Sprint("friend", n))+"/events")
+		},
+	} {
+		room, event, word := begin("desk")
+		e.want(200, "POST", adminRoom("desk", room)+"/events/"+event+"/pin", e.admin, obj{})
+		for range 2 {
+			if out := fmt.Sprint(e.want(200, "GET", path(room, word), e.mod, nil)); !strings.Contains(out, word) {
+				t.Errorf("%s: shows nothing: %s", name, out)
+			}
+		}
+		if by := looks(room); fmt.Sprint(by) != "[staff/moe]" {
+			t.Errorf("%s: logged for %v", name, by)
+		}
+		e.want(200, "GET", path(room, word), e.admin, nil)
+		if by := looks(room); len(by) != 2 {
+			t.Errorf("%s: another member of the staff: %v", name, by)
+		}
+	}
+
+	// Where staff read what was reported, the queues show it.
+	room, _, _ := begin("club")
+	e.want(200, "GET", adminRoom("club", room)+"/events?view=log&before=99999", e.mod, nil)
+	if by := looks(room); len(by) != 1 {
+		t.Error("only what was reported:", by)
+	}
+	room, event, _ := begin("club")
+	e.want(200, "POST", roomPath("club", room)+"/events/"+event+"/report", e.user("club", "ann"), obj{"reason": "rude"})
+	e.want(200, "GET", e.of(e.a, "/reports"), e.mod, nil)
+	if by := looks(room); len(by) != 1 {
+		t.Error("reports:", by)
+	}
+	room, _, _ = begin("club")
+	e.want(200, "PATCH", adminRoom("club", room), e.admin, obj{"moderation": "hold_all"})
+	e.want(200, "POST", roomPath("club", room)+"/events", e.user("club", "ann"), message("waits"))
+	e.want(200, "GET", e.of(e.a, "/held"), e.mod, nil)
+	if by := looks(room); len(by) != 1 {
+		t.Error("held:", by)
+	}
+
+	// Other rooms are not in the log.
+	e.post("club", "open", e.user("club", "ann"), "hello")
+	e.want(200, "GET", adminRoom("club", "open")+"/events", e.mod, nil)
+	if by := looks("open"); len(by) != 0 {
+		t.Error("an open room:", by)
+	}
+}

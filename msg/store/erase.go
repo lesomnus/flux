@@ -31,9 +31,12 @@ var erasedContent = json.RawMessage(`{"reason":"erased"}`)
 func late(until time.Time) bool { return !until.IsZero() && time.Now().After(until) }
 
 // LogStaff writes down what staff did that changed nothing here, or not at once.
-func (s *Store) LogStaff(ctx context.Context, tenant string, a StaffAction) error {
-	_, err := s.pool.Exec(ctx, insertStaffLog, a.args(ctx, tenant)...)
-	return err
+func (s *Store) LogStaff(ctx context.Context, tenant string, actions ...StaffAction) error {
+	b := &pgx.Batch{}
+	for _, a := range actions {
+		b.Queue(insertStaffLog, a.args(ctx, tenant)...)
+	}
+	return s.pool.SendBatch(ctx, b).Close()
 }
 
 // Erase redacts everything that a participant wrote, takes its name off it, and
