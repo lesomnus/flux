@@ -631,7 +631,7 @@ try {
 	complaints.splice(said, 1);
 	await shot(alice, 'billing-refused', true);
 	await alice.reload();
-	await corners.getByText('You can read here, but not write.').waitFor();
+	await corners.getByText(/^Writing is paused on this site/).first().waitFor();
 	await olga.getByRole('link', { name: 'Billing of tenants' }).click();
 	await olga.getByRole('row', { name: /acme.*Read-only/ }).waitFor();
 	await shot(olga, 'accounts', true);

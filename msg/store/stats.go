@@ -529,10 +529,10 @@ type StatsCounts struct {
 	Replies           int64 `json:"replies"`
 	Reactions         int64 `json:"reactions"`
 	// Polls are among the messages, and Votes among nothing else.
-	Polls             int64 `json:"polls"`
-	Votes             int64 `json:"votes"`
-	Files             int64 `json:"files"`
-	FileBytes         int64 `json:"file_bytes"`
+	Polls     int64 `json:"polls"`
+	Votes     int64 `json:"votes"`
+	Files     int64 `json:"files"`
+	FileBytes int64 `json:"file_bytes"`
 	// Users and Anonymous are how many wrote a message.
 	Users        int64 `json:"users"`
 	Anonymous    int64 `json:"anonymous"`

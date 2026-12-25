@@ -217,6 +217,9 @@ cd control && (cd ts && npm ci) && PATH=$PWD/ts/node_modules/.bin:$PATH go tool 
 | the numbers of waiting messages and reports | up to a minute behind, and `100+` for more than 100 |
 | deciding on many messages | 100 a call, one after the other. When one fails the rest are still decided on, and the page says how many were not |
 | images in messages | loaded when somebody presses Show, at full size, as flux makes no small ones |
+| previews of links | shown as text; their pictures are not loaded, since the pages are strangers' |
+| emoji of all boards | their pictures come from the list of the first board, so a tenant without boards sees names alone |
+| messages of the site | text alone. Polls, answers and times to go away are in the [API](protocol.md#messages-of-the-site) |
 | imports | one room at a time, in calls of up to 1000 lines or 4 MiB. The file is read in the browser, twice, and the page has to stay open; stopped or failed, the same file again goes on where it was. For a whole board use `flux import flux` |
 | exports | go through the browser, which has to hold them: for many gigabytes use `flux export` on the server. The page has to stay open |
 | erasing a person, removing a tenant's messages | go on while the dialog is open, and stop within a call when it is closed. Somebody who writes meanwhile makes it longer |
