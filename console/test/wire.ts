@@ -30,7 +30,8 @@ export interface Room {
 	react: Who | null;
 	moderation: Mode | null;
 	closed: boolean;
-	effective: { write: Who; react: Who; moderation: Mode; access: 'open' | 'members' };
+	slow_mode: number | null;
+	effective: { write: Who; react: Who; moderation: Mode; slow_mode: number; access: 'open' | 'members' };
 	access: 'open' | 'members' | null;
 	history: 'all' | 'since_join';
 	title: string;
@@ -80,7 +81,7 @@ export interface Ban {
 	id: number;
 	participant: string;
 	name: string | null;
-	kind: 'ban' | 'mute';
+	kind: 'ban' | 'mute' | 'shadow';
 	board: string | null;
 	room: string | null;
 	reason: string | null;
@@ -110,11 +111,20 @@ export interface LogEntry {
 	detail: Record<string, unknown> | null;
 }
 
+export const guard = {
+	slow_mode: 0,
+	daily_messages: 0,
+	newcomers: { minutes: 0, anonymous: false, links: 'reject', messages: 'allow' },
+	flood: { writers: 0, seconds: 60 },
+	challenge: { kind: 'none', difficulty: 18, provider: '', verify_url: '', site_key: '', has_secret: false },
+	hook: { url: '', timeout_ms: 800, on_failure: 'allow', has_secret: false, down: false } as Record<string, unknown>,
+};
+
 export interface Held {
 	id: number;
 	board: string;
 	room: string;
-	cause: 'policy' | 'links' | 'filter';
+	cause: 'policy' | 'links' | 'filter' | 'newcomer' | 'flood' | 'hook' | 'shadow';
 	event: Event;
 }
 

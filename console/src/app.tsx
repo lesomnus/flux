@@ -106,7 +106,7 @@ function Page({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 			const name = q.get('name');
 			if (tab === 'room' && name) return <RoomPage key={name} board={id} name={name} />;
 			if (tab === 'import' && can.administer) return <ImportPage key={id} board={id} name={name ?? ''} />;
-			if (tab === 'rooms' || tab === 'analytics' || tab === 'usage' || tab === 'blocklist' || tab === 'emoji') return <BoardPages key={id} id={id} tab={tab} />;
+			if (tab === 'rooms' || tab === 'analytics' || tab === 'usage' || tab === 'blocklist' || tab === 'emoji' || tab === 'guard') return <BoardPages key={id} id={id} tab={tab} />;
 		}
 		if (page === 'search') return <Search />;
 		if (page === 'emoji') return <TenantEmoji />;

@@ -5,4 +5,5 @@ dist/
 /bin/
 coverage/
 .DS_Store
-console/public/flux-elements*
+/console/public/*.js
+/console/public/*.js.map

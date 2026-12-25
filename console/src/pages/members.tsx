@@ -1,8 +1,11 @@
 import type { AdminRoom, History, MemberRole, RoomAccess, RoomMember } from '@lesomnus/flux-admin';
 import { useState } from 'react';
+import { type Board, DirectFrom } from '../../gen/app/board_pb.js';
+import { uuid } from '../api/ids.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
 import { t } from '../i18n/index.ts';
 import { useAction, usePages } from '../load.ts';
+import { navigate } from '../router.tsx';
 import { Badge, Button, Card, Check, Dialog, Empty, Link, More, Note, Problem, say, SelectField, Table, TextArea, TextField, Time } from '../ui/index.tsx';
 
 /** How the names of conversations begin. */
@@ -125,6 +128,58 @@ export function Members({ room }: { room: AdminRoom }) {
 			{!direct && <p className="hint">{room.effective.access === 'open' ? t.members.openNote : t.members.tokenNote}</p>}
 			{adding && <AddMembers room={room} onClose={() => setAdding(false)} onDone={list.reload} />}
 		</Card>
+	);
+}
+
+export const hasTalks = (b: Board) => (b.direct?.from || DirectFrom.OFF) !== DirectFrom.OFF;
+
+/** Begins a conversation of participants, or finds the one they have, on a board that has such. */
+export function TalkDialog({ people = [], board: at, onClose }: { people?: readonly string[]; board?: string; onClose: () => void }) {
+	const admin = useAdmin();
+	const { base, boards } = useArea();
+	const able = (boards.data?.items ?? []).filter(hasTalks);
+	const [board, setBoard] = useState(at ?? (able.length === 1 && able[0] ? uuid(able[0].id) : ''));
+	const [typed, setTyped] = useState('');
+	const [wrong, setWrong] = useState<{ board?: string; who?: string }>({});
+	const all = [...new Set([...people, ...peopleOf(typed)])];
+	const act = useAction(async () => {
+		const { room, created } = await admin.board(board).openDirect(all);
+		say(created ? t.talk.started : t.talk.found);
+		navigate(`${base}/boards/${board}/room?name=${encodeURIComponent(room)}`);
+	});
+	return (
+		<Dialog title={t.talk.title} onClose={onClose}>
+			<form
+				noValidate
+				onSubmit={(e) => {
+					e.preventDefault();
+					const w = { board: board ? undefined : t.moderate.chooseBoard, who: all.length < 2 ? t.talk.two : undefined };
+					setWrong(w);
+					if (!w.board && !w.who) act.run();
+				}}
+			>
+				<p>{t.talk.hint}</p>
+				{!at && (
+					<SelectField label={t.common.board} hint={t.talk.boardHint} value={board} error={wrong.board} onChange={(e) => setBoard(e.target.value)}>
+						<option value="">{t.common.choose}</option>
+						{able.map((b) => (
+							<option key={uuid(b.id)} value={uuid(b.id)}>
+								{b.name || b.alias}
+							</option>
+						))}
+					</SelectField>
+				)}
+				<TextArea label={people.length ? t.talk.withWhom : t.members.who} hint={t.members.whoHint} error={wrong.who} value={typed} onChange={(e) => setTyped(e.target.value)} />
+				<Note>{t.talk.after}</Note>
+				<Problem error={act.error} />
+				<div className="buttons">
+					<Button onClick={onClose}>{t.common.cancel}</Button>
+					<Button type="submit" look="primary" busy={act.busy}>
+						{t.talk.act}
+					</Button>
+				</div>
+			</form>
+		</Dialog>
 	);
 }
 

@@ -81,7 +81,7 @@ Each entry is a word, or a part of one, and what to do: `reject`, `hold` or `mas
 ## Against abuse
 
 All of this is off until you turn it on. It is for messages, the options of a poll included; votes need the
-challenge and nothing else, and what your own backend posts is not looked at. You set it for a board, over the
+challenge and nothing else, and what your own backend posts is not looked at. You set it for a board under Guard in the [console](console.md), over the
 [API](protocol.md#guard) or in the [directory file](msg.md#the-directory-file) under
 `guard`. None of it touches your writers and moderators, but for shadow bans.
 
