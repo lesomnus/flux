@@ -35,6 +35,9 @@ func (s *Server) adminHeld(ctx context.Context, c *staffCall) (any, error) {
 		return nil, err
 	}
 	rows, next, err := s.Store.Held(ctx, c.tenant, q)
+	for _, h := range rows {
+		s.linkFiles(h.Board, false, h.Event)
+	}
 	return page("held", rows, next, err)
 }
 
@@ -93,6 +96,7 @@ func (s *Server) adminApprove(ctx context.Context, c *staffCall) (any, error) {
 			return nil, err
 		}
 		s.metrics.decided.Inc("approved")
+		s.linkFiles(k.Board, s.isPublic(ctx, k.Board), e)
 		s.publish(ctx, k, e)
 		return e, nil
 	})
@@ -117,6 +121,9 @@ func (s *Server) adminReports(ctx context.Context, c *staffCall) (any, error) {
 		return nil, refuse("invalid", "reports are not listed by participant")
 	}
 	rows, next, err := s.Store.Reports(ctx, c.tenant, q)
+	for _, v := range rows {
+		s.linkFiles(v.Board, false, v.Event)
+	}
 	return page("reports", rows, next, err)
 }
 

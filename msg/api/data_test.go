@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lesomnus/flux/msg/files"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 )
@@ -466,4 +467,109 @@ func TestPurge(t *testing.T) {
 	}
 	// One that the directory does not know is purged as well.
 	e.want(200, "DELETE", "/v1/admin/tenants/nobody-"+e.run+"/data", e.operator, obj{"tenant": "nobody-" + e.run})
+}
+
+func TestFilesInPersonalData(t *testing.T) {
+	eachStore(t, 0, func(e *filesEnv) {
+		who, token := session.ParticipantID(e.a, session.KindUser, "ann"), e.user("pics", "ann")
+		other, theirs := e.whoami("pics", "bob")
+		img := picture()
+		file := func(line obj) obj { return filesOf(line["event"])[0].(obj) }
+
+		sent := e.upload("pics", "r", token, "sent.png", "image/png", img)
+		e.send("pics", "r", token, carrying("x", sent))
+		loose, again := e.ask("pics", "r", token, "loose.png", "image/png", len(img))
+		if got := e.put(again, img); got/100 != 2 {
+			t.Fatal(got)
+		}
+		waiting := e.upload("vetted", "r", e.user("vetted", "ann"), "waiting.png", "image/png", img)
+		e.send("vetted", "r", e.user("vetted", "ann"), carrying("x", waiting))
+		bobs := e.upload("pics", "r", theirs, "bobs.png", "image/png", img)
+		e.send("pics", "r", theirs, carrying("x", bobs))
+		bobsLoose := e.upload("pics", "r", theirs, "bobs-loose.png", "image/png", img)
+
+		// An export has all three, and the bytes of those that a message carries.
+		lines := e.lines(e.of(e.a, "/participants/"+who+"/export"), e.admin)
+		if f := file(ofKind(lines, "event")[0]); f["id"] != sent {
+			t.Error(f)
+		} else if got, body, _ := e.get(f["url"].(string)); got != 200 || body != img {
+			t.Error(got)
+		}
+		if f := file(ofKind(lines, "held")[0]); f["id"] != waiting {
+			t.Error(f)
+		} else if got, body, _ := e.get(f["url"].(string)); got != 200 || body != img {
+			t.Error("held", got)
+		}
+		if fs := ofKind(lines, "file"); len(fs) != 1 || fs[0]["file"].(obj)["id"] != loose || fs[0]["room"] != "r" || fs[0]["file"].(obj)["name"] != "loose.png" {
+			t.Error(fs)
+		}
+		n := 0
+		for _, l := range ofKind(e.lines(e.of(e.a, "/export"), e.admin), "event") {
+			if got, _, _ := e.get(file(l)["url"].(string)); got == 200 {
+				n++
+			}
+		}
+		if n != 2 {
+			t.Error(n)
+		}
+
+		// Another tenant reaches none of it.
+		e.want(200, "POST", e.of(e.b, "/participants/"+who+"/erase"), e.stranger, nil)
+		e.sweep()
+		if !e.kept("pics", loose) {
+			t.Fatal("another tenant removed a file")
+		}
+
+		if out := e.want(200, "POST", e.of(e.a, "/participants/"+who+"/erase"), e.admin, nil); out["done"] != true {
+			t.Error(out)
+		}
+		_, out, _ := e.call("POST", roomPath("pics", "r")+"/events", token, carrying("x", loose))
+		if er, _ := out["error"].(obj); er["code"] != "not_found" {
+			t.Error("an erased upload can be sent", out)
+		}
+		late := e.put(again, img) // the link of the bucket is still good, that of a directory is not
+		if _, local := e.api.Files.Backend.(files.Receiver); local && late != 404 {
+			t.Error(late)
+		}
+		e.sweep()
+		for _, id := range []string{sent, loose} {
+			if e.kept("pics", id) {
+				t.Error("still there", id)
+			}
+		}
+		if e.kept("vetted", waiting) || !e.kept("pics", bobs) || !e.kept("pics", bobsLoose) {
+			t.Error("the wrong ones")
+		}
+		if n := e.scalar(`SELECT count(*) FROM files WHERE sender_id = $1 OR tenant = $2 AND name IN ('sent.png', 'loose.png')`, who, e.a); n != 0 {
+			t.Error(n) // the rows that are left until the links to upload end say nothing
+		}
+		// Who uploads again before the link ends does not keep it: it is removed once more.
+		if e.put(again, img)/100 == 2 {
+			e.exec(`UPDATE files SET created_at = created_at - interval '21 minutes', remove_at = remove_at - interval '21 minutes' WHERE id = $1`, loose)
+			e.sweep()
+			if e.kept("pics", loose) {
+				t.Error("uploaded after all")
+			}
+		}
+
+		// A purge takes the rest.
+		purge := func() obj {
+			return e.want(200, "DELETE", e.of(e.a, "/data"), e.operator, obj{"tenant": e.a})
+		}
+		if out := purge(); out["done"] != true || out["files"].(float64) < 2 {
+			t.Error(out)
+		}
+		e.sweep()
+		if e.kept("pics", bobs) || e.kept("pics", bobsLoose) {
+			t.Error("purged, and still there")
+		}
+		if n := e.scalar(`SELECT count(*) FROM files WHERE tenant = $1 AND (sender_id = $2 OR name <> 'erased')`, e.a, other); n != 0 {
+			t.Error(n)
+		}
+		e.exec(`UPDATE files SET created_at = now() - interval '21 minutes', remove_at = now() WHERE tenant = $1`, e.a)
+		e.sweep()
+		if out := purge(); out["files"] != 0.0 {
+			t.Error(out)
+		}
+	})
 }

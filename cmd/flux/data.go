@@ -72,9 +72,9 @@ func export(ctx context.Context, args []string, getenv func(string) string, out 
 	}
 	w := bufio.NewWriter(out)
 	if who == "" {
-		err = st.ExportTenant(ctx, *tenant, w)
+		err = st.ExportTenant(ctx, *tenant, w, nil)
 	} else {
-		err = st.ExportParticipant(ctx, *tenant, who, w)
+		err = st.ExportParticipant(ctx, *tenant, who, w, nil)
 	}
 	return errors.Join(err, w.Flush())
 }
@@ -100,6 +100,9 @@ func purge(ctx context.Context, args []string, getenv func(string) string, out i
 
 	got, err := st.PurgeTenant(ctx, *tenant, time.Time{})
 	fmt.Fprintf(out, "removed %d rooms and %d events of %s\n", got.Rooms, got.Events, *tenant)
+	if got.Files > 0 {
+		fmt.Fprintf(out, "%d files are left to the servers to remove from where they are\n", got.Files)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "flux: not everything is gone; run it again")
 	}

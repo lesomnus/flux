@@ -220,6 +220,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			Typing   bool `json:"typing"`
 			Presence bool `json:"presence"`
 			RoomList bool `json:"roomList"`
+			Files    bool `json:"files"`
 		} `json:"features"`
 		// The control plane does not have these yet. What is absent is the default.
 		Moderation struct {
@@ -229,6 +230,12 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 			MaxLinks  int            `json:"maxLinks"`
 			Repeat    ratelimit.Rate `json:"repeat"`
 		} `json:"moderation"`
+		Files struct {
+			MaxBytes int64    `json:"maxBytes,string"`
+			MaxCount int      `json:"maxCount"`
+			Types    []string `json:"types"`
+			Upload   Access   `json:"upload"`
+		} `json:"files"`
 		AnonymousSecret []byte `json:"anonymousSecret"`
 	}
 	if err := r.call(ctx, "GetBoard", map[string]string{"id": id}, &a); err != nil {
@@ -244,6 +251,7 @@ func (r *Remote) getBoard(ctx context.Context, id string) (*Board, error) {
 		// The control plane has no Limits, so they are the defaults.
 		Features:   Features(a.Features),
 		Moderation: Moderation(a.Moderation),
+		Files:      Files(a.Files),
 	}
 	if err := errors.Join(sameID(id, a.ID), b.Normalize()); err != nil {
 		return nil, r.odd("GetBoard", id, err)

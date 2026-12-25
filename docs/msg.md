@@ -59,6 +59,7 @@ variable, since flags show in the process list.
 | `FLUX_NATS_URL` | `-nats-url` | with `nats` | `nats://user:password@host:4222` or `tls://...`; several with commas between |
 | `FLUX_NATS_CREDS` | `-nats-creds` | none | path of a NATS credentials file |
 | `FLUX_WEBHOOKS_PRIVATE` | `-webhooks-private` | `false` | let webhooks go to `http` and to private addresses. For development only |
+| `FLUX_FILES`, `FLUX_FILES_...` | `-files` | none | where files of messages are kept, see [files.md](files.md) |
 | `FLUX_LOG_LEVEL` | `-log-level` | `info` | `debug` logs every request |
 | `FLUX_LOG_FORMAT` | `-log-format` | `text` | or `json` |
 
@@ -147,6 +148,12 @@ boards:
       typing: true           # typing and presence follow the preset when left out
       presence: true
       room_list: false       # whoever reads the board may list all of its rooms
+      files: false           # messages may carry files; needs FLUX_FILES
+    files:                   # files.md says what comes of these
+      max_bytes: 10485760    # of one file
+      max_count: 10          # in one message
+      types: ["image/*", "audio/*", "video/*", "application/pdf", "text/plain"]
+      upload: users          # writers, or anyone: who, of those who may write
 ```
 
 What is shown for `boards` are the defaults, except for retention, which is
@@ -176,6 +183,8 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
   sees every tenant.
 - The control plane has no rates for boards yet, so all have the defaults. `room_list` is
   off until it answers `roomList` among a board's `features`.
+  Files are off until it answers `files` among them; their rules would be `files`, with
+  `maxBytes`, `maxCount`, `types` and `upload`, and are the defaults without.
   The same goes for `moderation`: rooms, blocklists and webhooks can be set over
   `/v1/admin`, but a board's own `mode`, `reports`, `hide_after`, `max_links` and `repeat` cannot.
 
@@ -241,7 +250,7 @@ loopback. In a container, `127.0.0.1` is the container's own.
 | `flux_http_requests_total{route,code}` | the route is the pattern, `GET /v1/boards/{board}/counts`, or `none` |
 | `flux_send_seconds` | histogram: from a checked session to the event stored and published, HTTP and sockets alike |
 | `flux_sends_total{result}` | `stored`, `held`, `duplicate`, or the code of the refusal |
-| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report` |
+| `flux_rate_limited_total{limit}` | `participant`, `room`, `sessions`, `sockets`, `typing`, `report`, `files` |
 | `flux_sockets`, `flux_subscriptions`, `flux_subscribed_rooms` | now |
 | `flux_socket_byes_total{code}` | sockets that flux closed; `slow` are the clients that did not keep up |
 | `flux_bus_publishes_total{kind}`, `flux_bus_publish_failures_total` | what this server told the others |
@@ -250,6 +259,7 @@ loopback. In a container, `127.0.0.1` is the container's own.
 | `flux_held_decided_total{result}` | `approved`, `rejected`, `withdrawn` by the sender, and `restored` after being hidden |
 | `flux_filter_hits_total{action}` | sends that a blocklist had a say in: `reject`, `hold`, `mask`; one for each send, the strongest |
 | `flux_reports_total` | reports made |
+| `flux_files_removed_total{result}` | files removed from their store: `removed`, or `failed`, to be tried again |
 | `flux_webhook_deliveries_total{outcome}` | attempts: `delivered`, `retry`, `failed` for good |
 | `flux_webhook_backlog` | deliveries that wait in the whole deployment. Every server says the same, so do not add them up |
 | `flux_webhooks_disabled_total` | webhooks turned off since they kept failing |
@@ -331,14 +341,16 @@ flux export -tenant acme > acme.ndjson             # -participant p_... or -user
 flux purge -tenant acme -confirm acme              # everything, for good, until it is done
 ```
 
-An export is good when its last line is `{"kind":"end",...}`. In the staff log the first
+Files are listed without links there, and only servers remove bytes: a purge leaves them to
+those that run. An export is good when its last line is `{"kind":"end",...}`. In the staff log the first
 is by `operator/cli`; a purge takes the staff log with it, so all there is of it is what
 flux logs. Take the tenant out of the directory before purging, or people go on writing.
 Like `flux sweep` both bring the schema up to date, so run the version that the servers run.
 
 A purge empties every table that has a column `tenant`, and what refers to rooms and
 webhooks. **A table that is added needs one of the two**, and something about a participant
-needs a place in `Store.Erase` and `Store.ExportParticipant`.
+needs a place in `Store.Erase` and `Store.ExportParticipant`. Files are the exception: they are
+handed to `files.Cleaner`, which takes the row away after the bytes.
 
 ## How it is put together
 
@@ -352,6 +364,7 @@ needs a place in `Store.Erase` and `Store.ExportParticipant`.
 | `msg/ratelimit` | token buckets in memory |
 | `msg/moderation` | finds words and links in a text, and knows of nothing else |
 | `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go |
+| `msg/files` | the bytes of files: `s3.go` signs URLs for a bucket, `dir.go` is a directory, `clean.go` removes what is over. What is known of a file is in `msg/store/files.go` |
 | `msg/metrics` | counters and histograms, and the text that Prometheus reads |
 | `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
 | `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, `people.go` the sockets of a participant and mentions, `admin_data.go` exports, erasures and purges, and `moderation.go` what is looked at before a send is stored |
@@ -376,6 +389,14 @@ for each event, and only then takes the sender off the events. So there is nothi
 readers, counts and sweeps have to know of it, and what is not done yet is whatever still
 has the participant as its sender.
 
+A file is a row of `files` from when it is asked for. Its `remove_at` is a day ahead until a
+message carries it, null from then on, and now when the message goes. That last step is
+made by triggers on `events` and `held`, so that a redaction, a sweep, the deletion of a room
+and whatever else comes to delete or redact events need not think of it: they have to set
+`redacted`, or delete the row. The bytes are removed later, by `files.Cleaner`, which takes what
+is due. Readers get the files from the column `events.files`; a link is made for each read
+(`Server.link`), and each download looks at the row again.
+
 Usage per day is counted in memory and added to `usage_days` every 10 s, so a send
 writes no counter that others wait for. `usage_active` has who was counted today, and
 is emptied after two days.
@@ -387,4 +408,5 @@ it over the protocol but in an export. A redaction erases it, and its edits.
 
 `scripts/test.sh` starts a PostgreSQL in Docker (`flux-msg-test-pg`, port 55471; set
 `FLUX_TEST_PG_NAME` and `FLUX_TEST_PG_PORT` to change them), runs everything with the
-race detector and removes it. NATS runs within the tests. Plain `go test ./...` skips what needs a database.
+race detector and removes it. A MinIO goes with it, on the port 1000 higher
+(`FLUX_TEST_MINIO_PORT`). NATS runs within the tests. Plain `go test ./...` skips what needs a database or a bucket.

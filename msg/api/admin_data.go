@@ -65,6 +65,15 @@ func (s *Server) stream(c *staffCall, write func(ctx context.Context, w io.Write
 	return answered, nil
 }
 
+// exportLinks makes the links to files as readers of the board get them.
+func (s *Server) exportLinks(ctx context.Context) store.LinkFiles {
+	return func(board string, e *store.Event) {
+		if len(e.Files) > 0 {
+			s.linkFiles(board, s.isPublic(ctx, board), e)
+		}
+	}
+}
+
 func (s *Server) adminExportParticipant(ctx context.Context, c *staffCall) (any, error) {
 	who, err := c.person()
 	if err != nil {
@@ -74,7 +83,7 @@ func (s *Server) adminExportParticipant(ctx context.Context, c *staffCall) (any,
 		return nil, err
 	}
 	return s.stream(c, func(ctx context.Context, w io.Writer) error {
-		return s.Store.ExportParticipant(ctx, c.tenant, who, w)
+		return s.Store.ExportParticipant(ctx, c.tenant, who, w, s.exportLinks(ctx))
 	})
 }
 
@@ -83,7 +92,7 @@ func (s *Server) adminExport(ctx context.Context, c *staffCall) (any, error) {
 		return nil, err
 	}
 	return s.stream(c, func(ctx context.Context, w io.Writer) error {
-		return s.Store.ExportTenant(ctx, c.tenant, w)
+		return s.Store.ExportTenant(ctx, c.tenant, w, s.exportLinks(ctx))
 	})
 }
 

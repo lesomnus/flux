@@ -14,6 +14,7 @@ import (
 	"github.com/lesomnus/flux/msg/admin"
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/files"
 	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
@@ -45,6 +46,8 @@ type Config struct {
 	// Webhooks is told what happens. Somebody has to run it for anything to be
 	// delivered.
 	Webhooks *webhook.Sender
+	// Files is where what messages carry is kept. Without it no board takes files.
+	Files *files.Service
 }
 
 // Server is the handler of the whole protocol. Close it with [Server.Shutdown].
@@ -92,6 +95,7 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("GET /v1/ws", s.serveWS)
 	s.mux.HandleFunc("OPTIONS /v1/", preflight)
 	s.readRoutes()
+	s.fileRoutes()
 	s.adminRoutes()
 	return s
 }

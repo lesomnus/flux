@@ -151,6 +151,8 @@ type Totals struct {
 	Rooms        int64      `json:"rooms"`
 	Events       int64      `json:"events"`
 	Bytes        int64      `json:"bytes"`
+	Files        int64      `json:"files"`
+	FileBytes    int64      `json:"file_bytes"`
 	LastActivity *time.Time `json:"last_activity"`
 }
 
@@ -159,6 +161,8 @@ func (t *Totals) Add(o Totals) {
 	t.Rooms += o.Rooms
 	t.Events += o.Events
 	t.Bytes += o.Bytes
+	t.Files += o.Files
+	t.FileBytes += o.FileBytes
 	if o.LastActivity != nil && (t.LastActivity == nil || o.LastActivity.After(*t.LastActivity)) {
 		t.LastActivity = o.LastActivity
 	}
@@ -187,6 +191,14 @@ func (s *Store) BoardTotals(ctx context.Context, tenant, board string) ([]BoardT
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (t BoardTotals, err error) {
 		return t, row.Scan(t.dest(&t.Board)...)
 	})
+	if err != nil {
+		return nil, err
+	}
+	files, err := s.boardFileTotals(ctx, tenant, board)
+	for i := range out {
+		f := files[out[i].Board]
+		out[i].Files, out[i].FileBytes = f.Files, f.FileBytes
+	}
 	return utcTotals(out, func(t *BoardTotals) *Totals { return &t.Totals }), err
 }
 
@@ -216,7 +228,16 @@ func (s *Store) TenantTotals(ctx context.Context, cursor string, limit int) ([]T
 		return nil, "", explain(err)
 	}
 	out, next := cut(out, limit, func(t TenantTotals) string { return encodeCursor("tenants", t.Tenant) })
-	return utcTotals(out, func(t *TenantTotals) *Totals { return &t.Totals }), next, nil
+	tenants := make([]string, len(out))
+	for i := range out {
+		tenants[i] = out[i].Tenant
+	}
+	files, err := s.tenantFileTotals(ctx, tenants)
+	for i := range out {
+		f := files[out[i].Tenant]
+		out[i].Files, out[i].FileBytes = f.Files, f.FileBytes
+	}
+	return utcTotals(out, func(t *TenantTotals) *Totals { return &t.Totals }), next, err
 }
 
 func utcTotals[T any](ts []T, totals func(*T) *Totals) []T {

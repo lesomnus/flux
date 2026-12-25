@@ -6,6 +6,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -54,6 +55,13 @@ type (
 		Room  string `json:"room"`
 		Cause string `json:"cause"`
 		Event *Event `json:"event"`
+	}
+	exportFile struct {
+		Kind  string    `json:"kind"`
+		Board string    `json:"board"`
+		Room  string    `json:"room"`
+		File  File      `json:"file"`
+		At    time.Time `json:"at"`
 	}
 	exportRead struct {
 		Kind    string    `json:"kind"`
@@ -118,7 +126,8 @@ func scanStored(row pgx.CollectableRow, dest ...any) (storedEvent, error) {
 	return v, err
 }
 
-func (v *storedEvent) line() exportEvent {
+func (x *exporter) event(v *storedEvent) any {
+	x.link(v.Board, v.Event)
 	return exportEvent{"event", v.Board, v.Room, v.Event, v.original}
 }
 
@@ -150,16 +159,23 @@ func (s *Store) eventsOf(ctx context.Context, tenant, participant string, reacti
 	})
 }
 
+// LinkFiles gives the files of an event of a board their URLs.
+type LinkFiles func(board string, e *Event)
+
 // exporter writes the lines of one export.
 type exporter struct {
 	s      *Store
 	tenant string
 	enc    *json.Encoder
+	link   LinkFiles
 	lines  int
 }
 
-func (s *Store) exporter(w io.Writer, tenant, participant string) (*exporter, error) {
-	x := &exporter{s: s, tenant: tenant, enc: json.NewEncoder(w)}
+func (s *Store) exporter(w io.Writer, link LinkFiles, tenant, participant string) (*exporter, error) {
+	x := &exporter{s: s, tenant: tenant, enc: json.NewEncoder(w), link: link}
+	if link == nil {
+		x.link = func(string, *Event) {}
+	}
 	x.enc.SetEscapeHTML(false)
 	return x, x.put(exportHead{"export", tenant, participant, time.Now().UTC()})
 }
@@ -244,9 +260,9 @@ func (x *exporter) people(ctx context.Context, participant string) error {
 }
 
 // ExportParticipant writes everything stored about a participant, a JSON object a
-// line. The last line says that it is whole.
-func (s *Store) ExportParticipant(ctx context.Context, tenant, participant string, w io.Writer) error {
-	x, err := s.exporter(w, tenant, participant)
+// line. The last line says that it is whole. Without link files have no URLs.
+func (s *Store) ExportParticipant(ctx context.Context, tenant, participant string, w io.Writer, link LinkFiles) error {
+	x, err := s.exporter(w, link, tenant, participant)
 	if err != nil {
 		return err
 	}
@@ -256,7 +272,7 @@ func (s *Store) ExportParticipant(ctx context.Context, tenant, participant strin
 	for _, reactions := range []bool{false, true} {
 		err := export(x, func(after *storedEvent) ([]storedEvent, error) {
 			return s.eventsOf(ctx, tenant, participant, reactions, after, exportPage)
-		}, func(v *storedEvent) any { return v.line() })
+		}, x.event)
 		if err != nil {
 			return err
 		}
@@ -275,7 +291,32 @@ func (s *Store) ExportParticipant(ctx context.Context, tenant, participant strin
 			return nil, err
 		}
 		return pgx.CollectRows(rows, scanHeld)
-	}, func(h *HeldItem) any { return exportHeld{"held", h.Board, h.Room, h.Cause, h.Event} })
+	}, func(h *HeldItem) any {
+		x.link(h.Board, h.Event)
+		return exportHeld{"held", h.Board, h.Room, h.Cause, h.Event}
+	})
+	if err != nil {
+		return err
+	}
+	err = export(x, func(last *exportFile) ([]exportFile, error) {
+		id := uuid.Nil.String()
+		if last != nil {
+			id = last.File.ID
+		}
+		rows, err := s.pool.Query(ctx, `SELECT id::text, name, size, type, width, height, board, room, created_at FROM files
+			WHERE tenant = $1 AND sender_id = $2 AND id > $3 AND event_id IS NULL ORDER BY id LIMIT $4`,
+			tenant, participant, id, exportPage)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, func(row pgx.CollectableRow) (v exportFile, err error) {
+			f := &v.File
+			v.Kind = "file"
+			err = row.Scan(&f.ID, &f.Name, &f.Size, &f.Type, &f.Width, &f.Height, &v.Board, &v.Room, &v.At)
+			v.At = v.At.UTC()
+			return v, err
+		})
+	}, func(v *exportFile) any { return v })
 	if err != nil {
 		return err
 	}
@@ -366,8 +407,8 @@ func (s *Store) mentionedOn(ctx context.Context, tenant string) ([]string, error
 
 // ExportTenant writes the participants, rooms and events of a tenant, a JSON object a
 // line. The last line says that it is whole.
-func (s *Store) ExportTenant(ctx context.Context, tenant string, w io.Writer) error {
-	x, err := s.exporter(w, tenant, "")
+func (s *Store) ExportTenant(ctx context.Context, tenant string, w io.Writer, link LinkFiles) error {
+	x, err := s.exporter(w, link, tenant, "")
 	if err != nil {
 		return err
 	}
@@ -418,5 +459,5 @@ func (x *exporter) room(ctx context.Context, r RoomInfo) error {
 			v.Board, v.Room = r.Board, r.Room
 			return v, err
 		})
-	}, func(v *storedEvent) any { return v.line() })
+	}, x.event)
 }

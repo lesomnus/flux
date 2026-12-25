@@ -33,7 +33,8 @@ POST /v1/session
   "participant": { "id": "p_...", "kind": "anon" | "user", "name": "...", "roles": [] },
   "can_write": true,
   "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...",
-             "features": { "typing": true, "presence": true, "room_list": false } } }
+             "features": { "typing": true, "presence": true, "room_list": false, "files": true },
+             "files": { "max_bytes": 10485760, "max_count": 10, "types": ["image/*", "application/pdf"] } } }
 ```
 
 - `seed` and `user_token` are both optional. With neither, the session is a
@@ -54,6 +55,8 @@ POST /v1/session
   verify is 401; one good for another board or another tenant is 403.
 - `can_write` answers for the board's own policy. A room may override it, so what
   a room allows is in `GET R`.
+- `features.files` says whether messages of the board may carry files, and `files` what
+  this participant may attach; it is null when that is nothing. "Files" in section 5.
 - `name` names an anonymous participant only. Without it the server makes one from
   the subject (`anon-7f3a`). A participant the site vouches for is named by the
   token's `name` claim, or `user-7f3a`. Names are cut at 80 characters.
@@ -118,7 +121,7 @@ that the participant may write in the room.
 
 | type | fields a client sends | effect |
 | --- | --- | --- |
-| `m.message` | `body` (<= 16 KiB), `content` (any JSON, <= 64 KiB), `thread` (root id), `reply_to`, `mentions`, `mention_users` | a message |
+| `m.message` | `body` (<= 16 KiB), `content` (any JSON, <= 64 KiB), `thread` (root id), `reply_to`, `mentions`, `mention_users`, `files` | a message |
 | `m.reaction` | `target`, `key` (<= 64 bytes) | one per (sender, target, key); a second is `already` |
 | `m.edit` | `target` (the sender's own message), `body`, `content` | replaces what the target shows; the target's `edited_seq` is this event's seq |
 | `m.redaction` | `target` | the target shows nothing and is `redacted`; redacting a reaction takes it back |
@@ -162,6 +165,9 @@ message are the server's summary of those events, current as of the read.
   has 10 pins at most, and one more is `too_large`. A redacted message is pinned no
   longer, nor is one that retention removed, without an `m.unpin` of its own. Pins and
   unpins can be neither redacted nor reacted to.
+- `files` are what a message carries, absent on one that carries nothing. A message with
+  files needs no `body` or `content`. An edit does not change them, and a redaction removes
+  them. "Files" in section 5.
 - `held` is `true` on an event that waits for staff, and absent on all others. Section 5,
   "Held messages", says who sees what of it.
 - An event of a type nobody defined here is stored with whatever `target` it has. A
@@ -179,6 +185,8 @@ message are the server's summary of those events, current as of the read.
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
 | `GET R/held` | `{ "events" }`: what the caller sent to the room and is not in its log, the latest 50 first; below |
 | `POST R/events/{event}/report` | `{ "reason" }`, optional, 1000 bytes at most: asks staff to look at the event; below. Answers `{ "reported": true }` |
+| `POST R/files` | asks to upload a file, for a message to carry; "Files" below |
+| `GET R/files/{file}` | `{ "file" }`: a file of a message, with a new `url` |
 | `PUT R/read` | `{ "seq" }`; a participant's read-through position, which only moves forward and never past the head. Answers `{ "read_seq" }` |
 | `GET /v1/boards/{board}/counts?room=&room=` | how much is in each of the rooms named, below |
 | `GET /v1/boards/{board}/rooms?mine=1&order=recent\|name&cursor=&limit=` | rooms, below |
@@ -202,7 +210,7 @@ counted yet.
 `limit` is 50 when absent and at most 200. `floor_seq` is the oldest seq still
 kept (section 8); a reader asking below it gets what is left.
 
-A board with `public_read` answers the two `GET`s of a room, `counts` and `rooms` without
+A board with `public_read` answers the `GET`s of a room but `held`, `counts` and `rooms` without
 `mine` with no token, and marks them
 cacheable for a few seconds (`Cache-Control: public, max-age=2`). Nothing else is ever
 cacheable: a `GET` with a token is answered with `Cache-Control: private, no-store`,
@@ -230,8 +238,8 @@ with the same `id`. A redaction does not count against its room, so that a flood
 one can be cleaned.
 
 When a message is refused for what it says, the code is `invalid` and the error has a
-`reason` to tell the writer: `blocked_word`, `too_many_links` or `repeated`. Sending the
-same again is refused again.
+`reason` to tell the writer: `blocked_word`, `too_many_links` or `repeated`; for files
+`file_type` or `not_uploaded`. Sending the same again is refused again.
 
 ### Held messages
 
@@ -286,6 +294,67 @@ of one participant on a board, 10 at once.
 
 Nobody but staff hears of a report. What they do about it is a redaction, an `m.release`,
 or nothing that anybody sees.
+
+### Files
+
+A message may carry files where the board has the feature. Sending one takes three steps:
+
+```
+POST R/files
+{ "name": "cat.png", "size": 48213, "type": "image/png", "width": 640, "height": 480 }
+
+200
+{ "file": { "id": "5b1e...", "name": "cat.png", "size": 48213, "type": "image/png", "width": 640, "height": 480 },
+  "upload": { "method": "PUT", "url": "https://...", "headers": { "Content-Type": "image/png" },
+              "expires_at": "...", "expires_in": 900 } }
+```
+
+1. **Ask**, with the `size` in bytes. It takes a session that may write in the room.
+2. **Upload**: send the bytes, and nothing else, to `upload.url` with that `method` and exactly
+   those `headers`, and without the session token. Any 2xx is a success. The `url` is often
+   not of this server, so its errors may be of another form. It takes no other size than was
+   asked for. For another try ask anew, or use the same `url` until it expires.
+3. **Send** the message with `"files": [{ "id": "5b1e..." }]`, in the order to show them. Other
+   fields of the entries are ignored.
+
+The event has them in full, wherever it is read:
+
+```json
+"files": [ { "id": "5b1e...", "name": "cat.png", "size": 48213, "type": "image/png",
+             "width": 640, "height": 480, "url": "https://..." } ]
+```
+
+- **`url` is for a `src` or an `href`** as it is, and needs no token. On a board with
+  `public_read` it stays the same for as long as the message is there. On others **it
+  expires**, after half an hour to an hour by default, and whoever has it may use it until
+  then: somebody who was banned meanwhile, too, or somebody it was passed on to. Every read
+  has a fresh one, and so has `GET R/files/{file}`: ask that when an image does not load.
+  Do not keep a `url`, nor compare two. It is absent when the server has no place for files
+  any more.
+- It stops working when the message is redacted or removed. While the message is hidden,
+  `files` is absent for everybody but its sender and staff, and a `url` that others have
+  does not work.
+- It may answer with a redirect. Images (PNG, JPEG, GIF, WebP, AVIF), audio and video of the usual
+  types are shown by a browser; **everything else is downloaded**, as `application/octet-stream`.
+  That includes SVG, HTML and PDF, so an SVG does not show in an `<img>`.
+- `width` and `height` are to reserve the space of an image, and absent when nobody knew.
+  `type` and, as a rule, both of those **are what the sender said**: a hint, not a fact.
+- `name` is cut to its last path segment, and loses control characters. 255 bytes at most.
+- A file is good for one message, of the participant that asked and in the room it asked in;
+  anything else is `not_found`, or `already` when another message has it. One that was not
+  uploaded is `invalid` with the `reason` `not_uploaded`.
+- An upload that no message carries within a day is removed.
+- `too_large` is a file over `max_bytes` or a message with more than `max_count`; `invalid` with
+  the `reason` `file_type` a type that the board does not take; `forbidden` a board without the
+  feature, or a participant who may not; `rate_limited` too many of them, or 50 uploads
+  that no message carries yet. **Unless the board says otherwise only participants with the kind
+  `user` may**, so a visitor who did not sign in gets `forbidden` where they may write. Go by
+  `files` in the session.
+- The words of the blocklist are looked for in names. A file is never masked: it is refused
+  or held.
+
+flux stores the bytes as they come. It makes no thumbnails, does not take the place out of a
+photo, and looks for no viruses ([files.md](files.md)).
 
 ### Counts
 
@@ -710,6 +779,7 @@ function verify(secret, headers, rawBody) { // the bytes, before any JSON.parse
   and is tried again after 10 s, 1 min, 10 min and 1 h. Then it is given up.
 - **At least once, in no order.** The same delivery may come twice, and a later event before
   an earlier one: go by `seq`.
+- The `url` of a file in an event may have expired when a delivery comes late.
 - When 2000 wait for a webhook, further ones are dropped and counted in `dropped`.
 - A webhook that did nothing but fail for 6 hours is turned off: `disabled` with
   `disabled_by: "failing"`. `{ "disabled": false }` turns it on again. What waits for one
@@ -819,6 +889,7 @@ For a visitor who asks for what a site has of them, or wants it gone.
 { "kind": "grant", "grant": { ... } }
 { "kind": "event", "board": "...", "room": "...", "event": { ... }, "original": { "body", "content" } }
 { "kind": "held", "board": "...", "room": "...", "cause": "policy", "event": { ... } }
+{ "kind": "file", "board": "...", "room": "...", "file": { "id": "5b1e...", "name": "cat.png", ... }, "at": "..." }
 { "kind": "read", "board": "...", "room": "...", "read_seq": 40, "at": "..." }
 { "kind": "mention", "board": "...", "room": "...", "event_id": "0199c3f4-...", "seq": 12, "at": "..." }
 { "kind": "report", "board": "...", "room": "...", "event_id": "...", "reason": "...", "at": "...", "resolved_at": null }
@@ -830,6 +901,10 @@ For a visitor who asks for what a site has of them, or wants it gone.
 - `event` lines are what the participant wrote, wherever, of every type: messages, edits
   and reactions as well. `original` is there for a message that was edited, with the text
   from before the first edit. `event` in `held` has `redacted: true` where staff rejected it.
+- The `files` of an event have a `url` each, as everywhere, for the bytes: **fetch them while the
+  export is fresh**, since on a board without `public_read` it expires. `GET B/rooms/{room}/events` has new ones.
+  `file` lines are uploads that no message carries, which cannot be fetched and are gone
+  in a day.
 - `mention` names a message by somebody else that mentions them, without its text, which
   is not theirs. Bans and grants are those in force, and bans include mutes with the
   reasons that staff gave: read it before you hand it on.
@@ -851,8 +926,8 @@ again after that is harmless, and erases what was written since.
   staff with the `content` `{ "reason": "erased" }`, so counts and open pages follow, and the text goes
   as with any redaction. Everything they wrote, their own redactions and pins included,
   gets the sender `{ "id": "erased", "name": "erased" }` with the `kind` it had.
-- Their read positions, mentions, reports, waiting messages and the participant itself are
-  deleted. The same user or visitor who writes again is somebody new to flux, under the same id, which is
+- Their read positions, mentions, reports, waiting messages, uploads and the participant itself are
+  deleted. The bytes of files, sent or not, go within a minute. The same user or visitor who writes again is somebody new to flux, under the same id, which is
   derived: nothing of before is theirs.
 - **What stays**: replies to them and quotes of them, which others wrote, with the names
   and ids in the text and in `mentions`; the staff log, which has their id and the reasons staff gave;
@@ -873,7 +948,8 @@ again after that is harmless, and erases what was written since.
 { "kind": "event", "board": "...", "room": "post-1", "event": { ... } }
 ```
 
-A `room` has the fields of a room above, but for `effective`. It is no snapshot: what is
+A `room` has the fields of a room above, but for `effective`. Files are listed by the events that
+carry them, with a `url` as in the export of a participant; the bytes are not in it. It is no snapshot: what is
 written while it runs may be in it or not. Not in it are read positions, mentions,
 reports, messages that wait, blocklists, webhooks, usage and the staff log. There is no
 going on from the middle: one that broke off is started over.
@@ -881,8 +957,9 @@ going on from the middle: one that broke off is started over.
 `DELETE T/data` with `{ "tenant": "acme" }`, the same id as in the path once more, removes
 **everything** that the message server stores for the tenant: rooms, events, participants, bans, grants, blocklists,
 webhooks, usage and the staff log. It cannot be undone. It works for some 40 seconds and
-answers `{ "tenant": "acme", "done": false, "rooms": 1200, "events": 340000 }`, with what this
-call removed; call it again until `done`. The tenant need not be in the directory any
+answers `{ "tenant": "acme", "done": false, "rooms": 1200, "events": 340000, "files": 50 }`, with what this
+call removed; call it again until `done`. `files` is different: it is how many files are yet to be
+removed from their store, which the servers do on their own, in turns of 30 s. The tenant need not be in the directory any
 more, and its boards and keys there are left alone. While it is there people can go on
 writing, so take it out, or close it, first. Nobody's sockets are told.
 
@@ -894,20 +971,22 @@ writing, so take it out, or close it, first. Nobody's sockets are told.
 ```
 GET T/usage?from=&to=
 { "tenant": "acme", "from": "2026-12-01", "to": "2026-12-30",
-  "totals": { "rooms": 12, "events": 340, "bytes": 51200, "last_activity": "..." },
-  "boards": [ { "board": "acme-blog", "rooms": 12, "events": 340, "bytes": 51200, "last_activity": "..." } ],
+  "totals": { "rooms": 12, "events": 340, "bytes": 51200, "files": 9, "file_bytes": 812000, "last_activity": "..." },
+  "boards": [ { "board": "acme-blog", "rooms": 12, "events": 340, "bytes": 51200, "files": 9, "file_bytes": 812000, "last_activity": "..." } ],
   "days": [ { "day": "2026-12-25", "events": 20, "bytes": 3000, "active": 7 } ] }
 ```
 
 `totals` and `boards` are what is stored now, `days` what was written on each day, up to
 10 seconds behind:
 `active` is how many different participants wrote, and a day without events is left
-out. `boards` has the boards with rooms, and is absent when there are none.
-`GET B/usage` is the same of one board, with `board` next to `tenant` and without `boards`.
+out. `files` and `file_bytes` are the files that messages carry, by the size they were asked for
+with; `bytes` and `days` do not count them. `boards` has the boards with rooms, and is absent when there are none.
+`GET B/usage` is the same of one board, with `board` next to `tenant` and
+without `boards`.
 `GET /v1/admin/usage` has `from`, `to` and `days` only, summed over all tenants.
 
 `GET /v1/admin/tenants` lists
-`{ "tenant": "acme", "rooms", "events", "bytes", "last_activity" }` by id. A tenant
+`{ "tenant": "acme", "rooms", "events", "bytes", "files", "file_bytes", "last_activity" }` by id. A tenant
 without rooms is not in it, whatever the directory knows: the control plane's
 `TenantService/List` has them all.
 

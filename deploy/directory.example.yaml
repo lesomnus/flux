@@ -25,12 +25,15 @@ boards:
     tenant: demo
     preset: comments
     public_read: true
+    features: { files: true } # with compose.files.yaml
+    files: { upload: anyone } # to try it without signing in; users is the default
 
   - id: demo-chat
     tenant: demo
     preset: chat
     anonymity: tenant
-    features: { room_list: true }
+    features: { room_list: true, files: true }
+    files: { upload: anyone }
 
   - id: demo-news
     tenant: demo

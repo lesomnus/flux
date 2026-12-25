@@ -85,6 +85,9 @@ func (s *Store) Erase(ctx context.Context, tenant, participant string, until tim
 			return events, false, err
 		}
 	}
+	if done, err := s.dropFiles(ctx, until, `tenant = $1 AND sender_id = $2`, tenant, participant); err != nil || !done {
+		return events, false, err
+	}
 	// Last, since it is by the participant that staff would find that there is more.
 	_, err = s.pool.Exec(ctx, `DELETE FROM participants WHERE tenant = $1 AND id = $2`, tenant, participant)
 	s.ForgetParticipant(tenant, participant)
@@ -141,11 +144,29 @@ func (s *Store) eraseEvents(ctx context.Context, tenant, participant string, unt
 	return n, nil
 }
 
+// dropFiles hands files over to the cleaner of msg/files, whether a message carried
+// them or not. They get an event that is none, so that who has a link to upload one or
+// means to send it finds that it is not there, and keep the time they were asked for:
+// one that can still be uploaded has to be removed twice.
+func (s *Store) dropFiles(ctx context.Context, until time.Time, where string, args ...any) (bool, error) {
+	return s.inBatches(ctx, until, eraseBatch, `UPDATE files SET sender_id = '`+erased+`', name = '`+erased+`',
+		event_id = coalesce(event_id, '`+uuid.Nil.String()+`'), remove_at = least(remove_at, now())`,
+		`files`, where+` AND sender_id <> '`+erased+`'`, args...)
+}
+
 // deleteAll deletes the rows of a table in batches, and reports whether it got to the
 // end in time.
 func (s *Store) deleteAll(ctx context.Context, until time.Time, batch int, table, where string, args ...any) (bool, error) {
+	return s.inBatches(ctx, until, batch, `DELETE FROM `+table, table, where, args...)
+}
+
+// inBatches repeats a change of the rows of a table that fit the condition until there
+// are none, or until the time is up.
+func (s *Store) inBatches(ctx context.Context, until time.Time, batch int, change, table, where string, args ...any) (bool, error) {
 	q := &query{args: args}
-	sql := `DELETE FROM ` + table + ` WHERE ctid = ANY(ARRAY(SELECT ctid FROM ` + table + ` WHERE ` + where + ` LIMIT ` + q.arg(batch) + `))`
+	// By place, as not every table has a key of one column. A row that moves meanwhile is
+	// found the next time.
+	sql := change + ` WHERE ctid = ANY(ARRAY(SELECT ctid FROM ` + table + ` WHERE ` + where + ` LIMIT ` + q.arg(batch) + `))`
 	for {
 		if late(until) {
 			return false, nil
@@ -164,7 +185,10 @@ func (s *Store) deleteAll(ctx context.Context, until time.Time, batch int, table
 type Purged struct {
 	Rooms  int64 `json:"rooms"`
 	Events int64 `json:"events"`
-	Done   bool  `json:"done"`
+	// Files is how many are yet to be removed from their store by the cleaner of msg/files,
+	// which keeps a row of each until then.
+	Files int64 `json:"files"`
+	Done  bool  `json:"done"`
 }
 
 // PurgeTenant removes everything of a tenant, the staff log included. Like
@@ -179,7 +203,7 @@ func (s *Store) PurgeTenant(ctx context.Context, tenant string, until time.Time)
 		SELECT c.table_name::text FROM information_schema.columns c
 		JOIN information_schema.tables t USING (table_schema, table_name)
 		WHERE c.table_schema = current_schema() AND c.column_name = 'tenant' AND t.table_type = 'BASE TABLE'
-			AND c.table_name NOT IN ('rooms', 'webhooks') ORDER BY 1`)
+			AND c.table_name NOT IN ('rooms', 'webhooks', 'files') ORDER BY 1`)
 	if err != nil {
 		return out, err
 	}
@@ -201,12 +225,16 @@ func (s *Store) PurgeTenant(ctx context.Context, tenant string, until time.Time)
 		if err != nil {
 			return out, err
 		}
-		if !more {
-			out.Done = true
-			break
+		if more {
+			continue
 		}
+		// After the rooms, whose events hand most of them over already.
+		if out.Done, err = s.dropFiles(ctx, until, `tenant = $1`, tenant); err != nil {
+			return out, err
+		}
+		break
 	}
-	return out, nil
+	return out, s.pool.QueryRow(ctx, `SELECT count(*) FROM files WHERE tenant = $1`, tenant).Scan(&out.Files)
 }
 
 // purgeRooms removes a few rooms, or the oldest events of a large one. It reports

@@ -19,6 +19,7 @@ import (
 	"github.com/lesomnus/flux/msg/api"
 	"github.com/lesomnus/flux/msg/bus"
 	"github.com/lesomnus/flux/msg/bus/natsbus"
+	"github.com/lesomnus/flux/msg/files"
 	"github.com/lesomnus/flux/msg/metrics"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
@@ -68,6 +69,7 @@ type config struct {
 	natsURL        string
 	natsCreds      string
 	webhooksInside bool
+	files          filesConfig
 }
 
 // parseConfig reads the flags, whose defaults come from the environment.
@@ -107,7 +109,7 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	duration(&c.shutdownGrace, "shutdown-grace", "FLUX_SHUTDOWN_GRACE", 10*time.Second, "how long open requests and sockets get at the end")
 	fs.TextVar(&c.logLevel, "log-level", c.logLevel, "debug, info, warn or error ($FLUX_LOG_LEVEL)")
 	fs.StringVar(&c.logFormat, "log-format", env("FLUX_LOG_FORMAT", "text"), "text or json ($FLUX_LOG_FORMAT)")
-	errs = append(errs, c.soft.flags(fs, getenv))
+	errs = append(errs, c.soft.flags(fs, getenv), c.files.flags(fs, getenv))
 	fs.StringVar(&c.bus, "bus", env("FLUX_BUS", "local"), "what joins the servers of a deployment: local for a single one, or nats ($FLUX_BUS)")
 	fs.StringVar(&c.natsCreds, "nats-creds", env("FLUX_NATS_CREDS", ""), "NATS credentials file ($FLUX_NATS_CREDS)")
 	if v := getenv("FLUX_WEBHOOKS_PRIVATE"); v != "" {
@@ -143,7 +145,7 @@ func parseConfig(args []string, getenv func(string) string) (*config, error) {
 	if c.logFormat != "text" && c.logFormat != "json" {
 		errs = append(errs, fmt.Errorf("unknown log format %q", c.logFormat))
 	}
-	errs = append(errs, c.soft.check(), c.directory.check(getenv))
+	errs = append(errs, c.soft.check(), c.directory.check(getenv), c.files.check())
 	return c, errors.Join(errs...)
 }
 
@@ -195,11 +197,19 @@ func serve(ctx context.Context, args []string) error {
 	}
 	defer b.Close()
 
+	kept, err := c.files.open(ctx, secrets, log)
+	if err != nil {
+		return fmt.Errorf("files: %w", err)
+	}
+	if kept != nil {
+		go files.NewCleaner(st, kept, 0, log, reg).Run(ctx)
+	}
+
 	hooks := webhook.New(webhook.Config{Store: st, Log: log, Private: c.webhooksInside, Metrics: reg})
 	go hooks.Run(ctx)
 	app := api.New(api.Config{
 		Directory: dir, Admin: staff, Sessions: issuer, Store: st, Bus: b, Log: log, PresenceInterval: c.presenceEvery,
-		Limits: c.soft.limits, Metrics: reg, Webhooks: hooks,
+		Limits: c.soft.limits, Metrics: reg, Webhooks: hooks, Files: kept,
 	})
 	if c.soft.sweep {
 		go c.soft.sweeper(st, dir, log, reg).Run(ctx)
