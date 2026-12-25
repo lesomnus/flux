@@ -276,6 +276,89 @@ export interface TenantUsage extends Usage {
 	readonly boards: readonly (Totals & { readonly board: string })[];
 }
 
+/** What is counted for the analytics, of a UTC day or summed over some. */
+export interface Counts {
+	/** Replies among them, and those removed since. */
+	readonly messages: number;
+	readonly anonymousMessages: number;
+	readonly replies: number;
+	readonly reactions: number;
+	readonly files: number;
+	readonly fileBytes: number;
+	/** How many different users of the site wrote a message. */
+	readonly users: number;
+	/** How many different anonymous participants did. */
+	readonly anonymous: number;
+	/** Of `users`, those never seen before. */
+	readonly newUsers: number;
+	readonly newAnonymous: number;
+	/** Messages that began to wait for staff. */
+	readonly held: number;
+	readonly approved: number;
+	readonly rejected: number;
+	/** Reports that were made. */
+	readonly reported: number;
+	/** Messages whose reports staff set aside. */
+	readonly dismissed: number;
+	/** Messages removed by somebody else than who wrote them. */
+	readonly removed: number;
+	/** Messages removed by who wrote them, or at their request. */
+	readonly withdrawn: number;
+	/** The most sockets there were at the beginning of a minute. */
+	readonly peakSockets: number;
+}
+
+export interface AnalyticsDay extends Counts {
+	/** `YYYY-MM-DD` */
+	readonly day: string;
+}
+
+interface Counted {
+	readonly tenant?: string;
+	readonly board?: string;
+	readonly from: string;
+	readonly to: string;
+	/** Everything written before then is counted; null when nothing ever was. */
+	readonly asOf: string | null;
+}
+
+export interface Analytics extends Counted {
+	/** Days on which nothing was counted are left out. */
+	readonly days: readonly AnalyticsDay[];
+	/** The messages of all days: 7 days, Monday first, of 24 hours of UTC. */
+	readonly hours: readonly (readonly number[])[];
+}
+
+export interface BusyRoom {
+	readonly board: string;
+	readonly room: string;
+	readonly messages: number;
+	readonly reactions: number;
+}
+
+/** The rooms with the most messages, the first 50 of each day and board taken together. */
+export interface BusyRooms extends Counted {
+	readonly rooms: readonly BusyRoom[];
+}
+
+/** A user of the site. Anonymous participants are never listed. */
+export interface BusyWriter {
+	readonly participant: string;
+	/** The site's own id. */
+	readonly user: string;
+	readonly name: string;
+	readonly messages: number;
+}
+
+export interface BusyWriters extends Counted {
+	readonly writers: readonly BusyWriter[];
+}
+
+/** Tenants by how many messages they had. People are summed over the days. */
+export interface BusyTenants extends Counted {
+	readonly tenants: readonly (Counts & { readonly tenant: string })[];
+}
+
 /** A tenant that has rooms. */
 export interface TenantTotals extends Totals {
 	readonly tenant: string;
@@ -530,4 +613,10 @@ export interface ParticipantsQuery extends ListQuery {
 export interface UsageQuery extends CallOptions {
 	from?: string | Date;
 	to?: string | Date;
+}
+
+/** Days as of usage. */
+export interface TopQuery extends UsageQuery {
+	/** How many: 50 by default, 200 at most. */
+	limit?: number;
 }

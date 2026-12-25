@@ -6,10 +6,14 @@ import type {
 	AdminParticipant,
 	AdminRoom,
 	AdminRoomDetails,
+	Analytics,
 	Ban,
 	BanInput,
 	BansQuery,
 	BoardUsage,
+	BusyRooms,
+	BusyTenants,
+	BusyWriters,
 	CallOptions,
 	Delivery,
 	EventsQuery,
@@ -40,6 +44,7 @@ import type {
 	SubjectQuery,
 	TenantTotals,
 	TenantUsage,
+	TopQuery,
 	Usage,
 	UsageQuery,
 	Webhook,
@@ -138,6 +143,16 @@ export class FluxAdmin {
 	/** Operator only: what was written in the whole deployment, by day. */
 	usage(query: UsageQuery = {}): Promise<Usage> {
 		return this.#http.call({ path: '/usage', query: days(query), signal: query.signal });
+	}
+
+	/** Operator only: messages, people and moderation of all tenants, by day. */
+	analytics(query: UsageQuery = {}): Promise<Analytics> {
+		return this.#http.call({ path: '/analytics', query: days(query), signal: query.signal });
+	}
+
+	/** Operator only: the tenants with the most messages. */
+	busiestTenants(query: TopQuery = {}): Promise<BusyTenants> {
+		return this.#http.call({ path: '/analytics/tenants', query: { ...days(query), limit: query.limit }, signal: query.signal });
 	}
 
 	/** Operator only: how the process that answers is doing. With several, any one of them does. */
@@ -393,6 +408,21 @@ export class TenantAdmin {
 		return { ...u, boards: u.boards ?? [] };
 	}
 
+	/** Messages, people and moderation by day, about a minute behind. */
+	analytics(query: UsageQuery = {}): Promise<Analytics> {
+		return this.#http.call({ path: `${this.#path}/analytics`, query: days(query), signal: query.signal });
+	}
+
+	/** The rooms with the most messages. */
+	busiestRooms(query: TopQuery = {}): Promise<BusyRooms> {
+		return this.#http.call({ path: `${this.#path}/analytics/rooms`, query: { ...days(query), limit: query.limit }, signal: query.signal });
+	}
+
+	/** The users of the site who wrote the most messages. */
+	busiestWriters(query: TopQuery = {}): Promise<BusyWriters> {
+		return this.#http.call({ path: `${this.#path}/analytics/writers`, query: { ...days(query), limit: query.limit }, signal: query.signal });
+	}
+
 	/** Role `admin`. Every change that staff made, the latest first. */
 	log(query: ListQuery = {}): Pages<LogEntry> {
 		return list(this.#http, 'log', `${this.#path}/log`, query);
@@ -446,6 +476,21 @@ export class BoardAdmin {
 	/** What is stored, and what was written by day. */
 	usage(query: UsageQuery = {}): Promise<BoardUsage> {
 		return this.#http.call({ path: `${this.#path}/usage`, query: days(query), signal: query.signal });
+	}
+
+	/** Messages, people and moderation by day, about a minute behind. */
+	analytics(query: UsageQuery = {}): Promise<Analytics> {
+		return this.#http.call({ path: `${this.#path}/analytics`, query: days(query), signal: query.signal });
+	}
+
+	/** The rooms with the most messages. */
+	busiestRooms(query: TopQuery = {}): Promise<BusyRooms> {
+		return this.#http.call({ path: `${this.#path}/analytics/rooms`, query: { ...days(query), limit: query.limit }, signal: query.signal });
+	}
+
+	/** The users of the site who wrote the most messages. */
+	busiestWriters(query: TopQuery = {}): Promise<BusyWriters> {
+		return this.#http.call({ path: `${this.#path}/analytics/writers`, query: { ...days(query), limit: query.limit }, signal: query.signal });
 	}
 }
 

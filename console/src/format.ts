@@ -53,6 +53,16 @@ export function dayName(day: string | Date, zone = 'UTC'): string {
 	}
 }
 
+/** The short name of a day of the week, 0 is Monday. */
+export function weekday(n: number): string {
+	return new Date(Date.UTC(2024, 0, 1 + n)).toLocaleDateString(locale, { weekday: 'short', timeZone: 'UTC' });
+}
+
+/** A part of a whole, as a percentage. */
+export function percent(part: number, whole: number): string {
+	return (whole > 0 ? part / whole : 0).toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 });
+}
+
 /** An amount in the minor unit of a currency. */
 export function money(minor: number, currency: string): string {
 	try {

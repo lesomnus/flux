@@ -14,6 +14,7 @@ import { setGuided, wasGuided } from './guide.tsx';
 import { useLacks } from './billing.tsx';
 import { Blocklist } from './review.tsx';
 import { Rooms } from './rooms.tsx';
+import { BoardAnalytics } from './analytics.tsx';
 import { BoardUsage } from './usage.tsx';
 
 export function Boards() {
@@ -106,13 +107,15 @@ export function BoardPages({ id, tab }: { id: string; tab: string }) {
 				tabs={[
 					{ to: at, label: t.boards.overview },
 					...(can.editBoard || can.eraseBoard ? [{ to: `${at}/settings`, label: t.boards.settings }] : []),
-					...(admin && can.moderate ? [{ to: `${at}/rooms`, label: t.common.rooms }, { to: `${at}/blocklist`, label: t.blocklist.title }, { to: `${at}/usage`, label: t.usage.title }] : []),
+					...(admin && can.moderate ? [{ to: `${at}/rooms`, label: t.common.rooms }, { to: `${at}/blocklist`, label: t.blocklist.title }, { to: `${at}/analytics`, label: t.analytics.title }, { to: `${at}/usage`, label: t.usage.title }] : []),
 				]}
 			/>
 			{tab === 'rooms' ? (
 				<Rooms board={id} />
 			) : tab === 'blocklist' ? (
 				<Blocklist board={id} />
+			) : tab === 'analytics' ? (
+				<BoardAnalytics board={id} />
 			) : tab === 'usage' ? (
 				<BoardUsage board={id} />
 			) : (

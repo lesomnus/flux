@@ -5,6 +5,7 @@ import { AreaProvider, useApp, useArea } from './context.tsx';
 import { count } from './format.ts';
 import { chooseLanguage, type Language, languages, t, useLanguage } from './i18n/index.ts';
 import { useLoad } from './load.ts';
+import { AllAnalytics, TenantAnalytics } from './pages/analytics.tsx';
 import { BillingBanner, BillingOfAll, BillingPage } from './pages/billing.tsx';
 import { BoardPages, Boards, NewBoard } from './pages/boards.tsx';
 import { Changes } from './pages/changes.tsx';
@@ -22,7 +23,7 @@ import { Link, navigate, usePath, useSearch } from './router.tsx';
 import { Button, Empty, Loading, Note, Problem, Said, SelectField } from './ui/index.tsx';
 
 export function Console() {
-	const { me, can, info } = useApp();
+	const { me, can, info, admin } = useApp();
 	const path = usePath();
 	const own = { id: uuid(me.tenant), alias: me.tenantAlias, name: me.tenantName || me.tenantAlias };
 	const parts = path.split('/').filter(Boolean).map(decode);
@@ -37,15 +38,16 @@ export function Console() {
 	if (can.operate && first === 'tenants' && id) return <Opened key={id} id={id} parts={rest} />;
 	return (
 		<AreaProvider key={own.id} {...own} base="">
-			<Frame>{(can.operate && operatorPage(first, info.billing)) || <Area parts={parts} />}</Frame>
+			<Frame>{(can.operate && operatorPage(first, info.billing, !!admin)) || <Area parts={parts} />}</Frame>
 		</AreaProvider>
 	);
 }
 
-function operatorPage(page: string | undefined, billing: boolean): ReactNode {
+function operatorPage(page: string | undefined, billing: boolean, messages: boolean): ReactNode {
 	if (page === 'tenants') return <Tenants />;
 	if (page === 'deployment') return <Deployment />;
 	if (page === 'accounts' && billing) return <BillingOfAll />;
+	if (page === 'activity' && messages) return <AllAnalytics />;
 	return undefined;
 }
 
@@ -95,13 +97,13 @@ function Page({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 	if (page === 'changes' && can.seeChanges) return <Changes />;
 
 	// The rest is the message server's.
-	const theirs = page === 'boards' || ['participants', 'bans', 'roles', 'usage', 'log', 'held', 'reports', 'webhooks', 'data', 'search'].includes(page ?? '');
+	const theirs = page === 'boards' || ['participants', 'bans', 'roles', 'analytics', 'usage', 'log', 'held', 'reports', 'webhooks', 'data', 'search'].includes(page ?? '');
 	if (theirs && !admin) return <Note tone="warn" title={t.start.noServer}>{t.start.noServerHint}</Note>;
 	if (theirs && can.moderate) {
 		if (page === 'boards' && id) {
 			const name = q.get('name');
 			if (tab === 'room' && name) return <RoomPage key={name} board={id} name={name} />;
-			if (tab === 'rooms' || tab === 'usage' || tab === 'blocklist') return <BoardPages key={id} id={id} tab={tab} />;
+			if (tab === 'rooms' || tab === 'analytics' || tab === 'usage' || tab === 'blocklist') return <BoardPages key={id} id={id} tab={tab} />;
 		}
 		if (page === 'search') return <Search />;
 		if (page === 'held') return <Held />;
@@ -109,6 +111,7 @@ function Page({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 		if (page === 'participants') return id ? <ParticipantPage key={id} participant={id} /> : <Participants />;
 		if (page === 'bans') return <Bans />;
 		if (page === 'roles') return <Roles />;
+		if (page === 'analytics') return <TenantAnalytics />;
 		if (page === 'usage') return <TenantUsage />;
 		if (page === 'log' && can.administer) return <StaffLog />;
 		if (page === 'data' && can.administer) return <Data />;
@@ -123,7 +126,7 @@ function Page({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 
 /** What is around every page. `bare` is while it is not known whose pages they are. */
 function Frame({ children, opened, bare }: { children: ReactNode; opened?: boolean; bare?: boolean }) {
-	const { me, can, info } = useApp();
+	const { me, can, info, admin } = useApp();
 	const path = usePath();
 	const main = useRef<HTMLElement>(null);
 	const before = useRef(path);
@@ -148,6 +151,7 @@ function Frame({ children, opened, bare }: { children: ReactNode; opened?: boole
 						<Nav to="/tenants" also={!opened}>
 							{t.nav.tenants}
 						</Nav>
+						{admin && <Nav to="/activity">{t.nav.activity}</Nav>}
 						{info.billing && <Nav to="/accounts">{t.nav.accounts}</Nav>}
 						<Nav to="/deployment">{t.nav.servers}</Nav>
 					</nav>
@@ -220,6 +224,7 @@ function TenantNav() {
 					<Nav to={`${base}/participants`}>{t.nav.participants}</Nav>
 					<Nav to={`${base}/bans`}>{t.nav.bans}</Nav>
 					<Nav to={`${base}/roles`}>{t.nav.roles}</Nav>
+					<Nav to={`${base}/analytics`}>{t.nav.analytics}</Nav>
 					<Nav to={`${base}/usage`}>{t.nav.usage}</Nav>
 					{can.administer && <Nav to={`${base}/log`}>{t.nav.log}</Nav>}
 					{can.administer && <Nav to={`${base}/webhooks`}>{t.nav.webhooks}</Nav>}

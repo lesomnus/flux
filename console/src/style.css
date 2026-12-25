@@ -9,6 +9,7 @@
 	--soft: light-dark(#5c5c5a, #a8a8a6);
 	--accent: light-dark(#1b64be, #6aabf1);
 	--series: light-dark(#257de0, #338ced);
+	--series-2: light-dark(#f47230, #e76624);
 	--bad: light-dark(#b3261e, #f28b82);
 	--bad-fill: light-dark(#b3261e, #b3261e);
 	--bad-wash: light-dark(#fdf0ef, #321b1a);
@@ -224,6 +225,31 @@ summary { cursor: pointer; }
 .plot .grid { stroke: var(--line); stroke-width: 1; }
 .plot .bar { fill: var(--series); }
 .plot .band { fill: var(--raised); }
+.plot .line { fill: none; stroke: var(--of); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .dot { fill: var(--of); stroke: var(--surface); stroke-width: 2; }
+.plot .cross { stroke: var(--edge); stroke-width: 1; }
+.of0 { --of: var(--series); }
+.of1 { --of: var(--series-2); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--soft); }
+.legend li::before, .tip .key::before { content: ''; display: inline-block; width: 12px; height: 3px; border-radius: 2px; background: var(--of); margin-right: 6px; vertical-align: middle; }
+.heat0 { --heat: var(--raised); }
+.heat1 { --heat: light-dark(#cce3fd, #0e3d7e); }
+.heat2 { --heat: light-dark(#84b9f3, #1757ac); }
+.heat3 { --heat: light-dark(#338ced, #2370cd); }
+.heat4 { --heat: light-dark(#1b64be, #519ced); }
+.heat5 { --heat: light-dark(#0e3d7e, #b6d5f8); }
+.week { overflow-x: auto; }
+.week svg { min-width: 560px; }
+.week rect { fill: var(--heat); }
+.week rect.on { stroke: var(--ink); stroke-width: 2; }
+.scale { display: flex; align-items: center; gap: 2px; font-size: 13px; color: var(--soft); }
+.scale i { width: 18px; height: 10px; border-radius: 2px; background: var(--heat); }
+.scale span:first-child { margin-right: 6px; }
+.scale span:last-child { margin-left: 6px; }
+.bars th { font-size: 14px; font-weight: 400; color: var(--ink); white-space: normal; width: 38%; }
+.bars th, .bars td { border: 0; padding: 5px 8px 5px 0; vertical-align: middle; }
+.bars .run div { height: 14px; min-width: 1px; border-radius: 0 4px 4px 0; background: var(--series); }
+.bars .num { width: 28%; }
 .plot .none { position: absolute; inset: 35% 0 auto; text-align: center; color: var(--soft); }
 .plot .tip { position: absolute; top: 0; pointer-events: none; background: var(--ink); color: var(--surface); border-radius: 6px; padding: 3px 9px; font-size: 13px; white-space: nowrap; }
 .gate { max-width: 480px; margin: 12vh auto 0; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
