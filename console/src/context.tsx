@@ -2,6 +2,7 @@ import { createContext, type ReactNode, use } from 'react';
 import type { Admin } from './api/admin.ts';
 import { type Board, byId, type Control, covers, everything, type Me } from './api/control.ts';
 import { uuid } from './api/ids.ts';
+import { short } from './format.ts';
 import { type Loaded, useLoad } from './load.ts';
 
 /** `/console.json`: what the control plane tells the page before anybody signs in. */
@@ -83,6 +84,8 @@ export interface Area {
 	boards: Loaded<{ items: Board[]; more: boolean }>;
 	/** What a board is called, or its id when it is not (or no longer) known. */
 	boardName(id: string): string;
+	/** Whether it is certain that there is no such board any more. */
+	gone(id: string): boolean;
 }
 
 const AreaContext = createContext<Area | null>(null);
@@ -99,5 +102,6 @@ export function AreaProvider({ id, alias, name, base, children }: { id: string; 
 		everything((after) => control.board.list({ filters: [{ tenant: byId(id) }], size: 100, after })),
 	);
 	const names = new Map(boards.data?.items.map((b) => [uuid(b.id), b.name || b.alias]));
-	return <AreaContext value={{ id, alias, name, base, boards, boardName: (b) => names.get(b) ?? b }}>{children}</AreaContext>;
+	const gone = (b: string) => !!boards.data && !boards.data.more && !names.has(b);
+	return <AreaContext value={{ id, alias, name, base, boards, boardName: (b) => names.get(b) ?? (gone(b) ? `Deleted board ${short(b)}` : b), gone }}>{children}</AreaContext>;
 }

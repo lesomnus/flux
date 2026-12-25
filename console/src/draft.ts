@@ -122,7 +122,7 @@ export function toUpdate(from: Board, d: Draft): MessageInitShape<typeof BoardUp
 	const same = (a: unknown, b: unknown) => JSON.stringify(a, (_, x) => (typeof x === 'bigint' ? String(x) : x)) === JSON.stringify(b, (_, x) => (typeof x === 'bigint' ? String(x) : x));
 	if (!same(origins(d), origins(was))) v.origins = { items: origins(d) };
 	if (!same(retention(d), retention(was))) v.retention = retention(d);
-	if (!same(features(d), features(was))) v.features = features(d);
+	if (!same(features(d), features(was))) v.features = { ...from.features, ...features(d) }; // Replaced whole: one this form does not know stays.
 	if (!Object.keys(v).length) return undefined;
 	return { ...v, ref: { key: { case: 'id', value: from.id } }, dateUpdated: from.dateUpdated };
 }

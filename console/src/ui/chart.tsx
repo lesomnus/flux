@@ -7,8 +7,9 @@ export interface Bar {
 	value: number;
 }
 
-const W = 640;
-const H = 160;
+// About as wide as it is shown, so that its text is about as large as said.
+const W = 340;
+const H = 130;
 const left = 44;
 const bottom = 20;
 const top = 8;
@@ -36,7 +37,7 @@ export function Days({ title, bars, format = compact }: { title: string; bars: B
 	const tall = H - top - bottom;
 	const y = (v: number) => top + tall * (1 - v / max);
 	const pointed = at === undefined ? undefined : bars[at];
-	const every = Math.max(1, Math.ceil(bars.length / 6));
+	const every = Math.max(1, Math.ceil(bars.length / 4));
 	const total = bars.reduce((n, b) => n + b.value, 0);
 
 	return (

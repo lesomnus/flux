@@ -79,7 +79,7 @@ export function BoardUsage({ board }: { board: string }) {
 
 export function TenantUsage() {
 	const admin = useAdmin();
-	const { id, base, boardName } = useArea();
+	const { id, base, boardName, gone } = useArea();
 	const range = useRange();
 	const usage = useLoad(`usage of ${id} ${range.days}`, () => admin.tenantUsage(id, lastDays(range.days)));
 	return (
@@ -95,7 +95,7 @@ export function TenantUsage() {
 									{u.boards.map((b) => (
 										<tr key={b.board}>
 											<td className="name">
-												<Link to={`${base}/boards/${b.board}/usage`}>{boardName(b.board)}</Link>
+												{gone(b.board) ? <span title={b.board}>{boardName(b.board)}</span> : <Link to={`${base}/boards/${b.board}/usage`}>{boardName(b.board)}</Link>}
 											</td>
 											<td className="num">{count(b.rooms)}</td>
 											<td className="num">{count(b.events)}</td>

@@ -137,7 +137,7 @@ export function TenantOverview({ tenant }: { tenant: Loaded<Tenant> }) {
 				<Card title={closed ? 'Reopen the tenant' : 'Close the tenant'}>
 					<p>{closed ? 'Its boards and keys come back as they were.' : text.close}</p>
 					<div>
-						<Button look={closed ? 'primary' : 'danger'} onClick={() => setAsking(closed ? 'reopen' : 'close')}>
+						<Button onClick={() => setAsking(closed ? 'reopen' : 'close')}>
 							{closed ? 'Reopen…' : 'Close…'}
 						</Button>
 					</div>
@@ -145,7 +145,7 @@ export function TenantOverview({ tenant }: { tenant: Loaded<Tenant> }) {
 				<Card title="Replace the anonymous secret">
 					<p>What anonymous visitors get their identity from. Replace it only when it has leaked: every one of them becomes somebody else.</p>
 					<div>
-						<Button look="danger" onClick={() => setAsking('rotate')}>
+						<Button onClick={() => setAsking('rotate')}>
 							Replace the secret…
 						</Button>
 					</div>

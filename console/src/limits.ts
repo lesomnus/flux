@@ -47,7 +47,7 @@ export const text = {
 	grant: 'A role adds to those in the participant’s user token, and works in sessions that are open already.',
 	redact: 'The text is erased for everybody, for good. The message stays in its place as removed, and a cache may serve it for about 2 seconds more.',
 	usage: 'About 10 seconds behind. The bytes are of what was sent, removed messages included; the database takes several times as much.',
-	usageActive: 'Everybody who wrote anything on that day, a reaction included. A visitor who makes a new identity counts again.',
+	usageActive: 'An active participant is one who wrote that day, if only a reaction. A visitor who makes a new identity counts again.',
 	events: 'Counted from positions in the log, so a little too high where retention has removed reactions or edits.',
 	rate: 'A participant may send 120 events a minute to a board and a room takes 6000, each counted by every server on its own, so with several servers it can be that many times more.',
 	log: 'Kept for good. It holds what staff did at the message server; changes of boards and keys are in the trail of the control plane.',

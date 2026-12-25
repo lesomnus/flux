@@ -208,18 +208,18 @@ function Rename({ of, onClose, onDone }: { of: OperatorKey; onClose: () => void;
 
 export function signing(kid: string, alg: KeyAlg): string {
 	const shared = alg === KeyAlg.HS256;
-	const name = alg === KeyAlg.UNSPECIFIED ? 'EdDSA' : algs[alg];
-	return `import { ${shared ? '' : 'importPKCS8, '}SignJWT } from 'jose';
-
-const key = ${shared ? 'new TextEncoder().encode(process.env.FLUX_SECRET)' : `await importPKCS8(process.env.FLUX_PRIVATE_KEY, '${name}')`};
+	return `import { signUserToken } from '@lesomnus/flux-server';
 
 // Answered to the page of somebody who is signed in, as GET /api/flux-token.
 export const fluxToken = (user) =>
-  new SignJWT({ name: user.name, roles: user.isEditor ? ['writer'] : [] })
-    .setProtectedHeader({ alg: '${name}', kid: '${kid}' })
-    .setSubject(user.id)
-    .setExpirationTime('1h')
-    .sign(key);
+  signUserToken({
+    key: process.env.${shared ? 'FLUX_SECRET' : 'FLUX_PRIVATE_KEY'}${shared ? '' : ', // PEM'}${shared ? ',' : ''}
+    kid: '${kid}',
+    alg: '${alg === KeyAlg.UNSPECIFIED ? 'EdDSA' : algs[alg]}',
+    sub: String(user.id),
+    name: user.name,
+    roles: user.isEditor ? ['writer'] : [],
+  });
 `;
 }
 
@@ -227,7 +227,8 @@ function Signing({ keyed }: { keyed?: OperatorKey }) {
 	return (
 		<Card title="Sign a user token">
 			<p>In your backend, for a user who is signed in at your site. The SDK asks your page for it about once an hour, by the function given to it as userToken.</p>
-			<Snippet label="Node, with the jose library" code={signing(keyed ? uuid(keyed.id) : '<key id>', keyed?.alg ?? KeyAlg.EDDSA)} />
+			<Snippet label="Node, with @lesomnus/flux-server" code={signing(keyed ? uuid(keyed.id) : '<key id>', keyed?.alg ?? KeyAlg.EDDSA)} />
+			<p>In another language, any JWT library does: the header has alg and kid as above, and these are the claims.</p>
 			<Table label="Claims" head={['Claim', 'What it says']}>
 				{claims.map(([c, v]) => (
 					<tr key={c}>

@@ -168,7 +168,7 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 								<Button onClick={() => setAsking('close')}>Close…</Button>
 							)}
 							{can.administer && (
-								<Button look="danger" onClick={() => setAsking('delete')}>
+								<Button onClick={() => setAsking('delete')}>
 									Delete…
 								</Button>
 							)}

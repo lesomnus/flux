@@ -234,7 +234,7 @@ function Settings({ board, onSaved, reload }: { board: Board; onSaved: (b: Board
 				<Card title="Delete the board">
 					<p>Its id stops working for every site that uses it, within moments. This is not taken back.</p>
 					<div>
-						<Button look="danger" onClick={() => setErasing(true)}>
+						<Button onClick={() => setErasing(true)}>
 							Delete the board…
 						</Button>
 					</div>

@@ -12,8 +12,15 @@ import { BanDialog, GrantDialog, LiftDialog, RevokeDialog } from './moderate.tsx
 import { EventRow, roomPath } from './rooms.tsx';
 
 function Where({ board, room }: { board: string | null; room: string | null }) {
-	const { base, boardName } = useArea();
+	const { base, boardName, gone } = useArea();
 	if (!board) return <>All boards</>;
+	if (gone(board))
+		return (
+			<span title={board}>
+				{boardName(board)}
+				{room !== null && ` / ${room}`}
+			</span>
+		);
 	return (
 		<>
 			<Link to={`${base}/boards/${board}`}>{boardName(board)}</Link>
@@ -139,7 +146,7 @@ export function ParticipantPage({ participant }: { participant: string }) {
 				actions={
 					<>
 						{can.administer && <Button onClick={() => setOpen({ what: 'grant' })}>Give a role…</Button>}
-						<Button look="danger" onClick={() => setOpen({ what: 'ban' })}>
+						<Button onClick={() => setOpen({ what: 'ban' })}>
 							Ban or mute…
 						</Button>
 					</>
@@ -369,7 +376,7 @@ const actions: Record<string, string> = {
 function detail(v: Record<string, unknown> | null): string {
 	return Object.entries(v ?? {})
 		.filter(([, x]) => x !== null && x !== '')
-		.map(([k, x]) => `${k.replaceAll('_', ' ')}: ${typeof x === 'object' ? JSON.stringify(x) : x}`)
+		.map(([k, x]) => `${k.replaceAll('_', ' ')}: ${k.endsWith('_at') ? when(new Date(String(x))) : typeof x === 'object' ? JSON.stringify(x) : x}`)
 		.join(', ');
 }
 

@@ -217,7 +217,7 @@ function Theme() {
 				}
 			}}
 		>
-			<option value="">Colours of the system</option>
+			<option value="">As the system</option>
 			<option value="light">Light</option>
 			<option value="dark">Dark</option>
 		</select>

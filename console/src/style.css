@@ -66,8 +66,11 @@ main:focus { outline: none; }
 }
 
 .title { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.title > div:first-child { flex: 1 1 280px; min-width: 0; }
+.title .sub { max-width: 80ch; }
 .title .above { font-size: 13px; margin-bottom: 2px; color: var(--soft); }
 .title h1 .badge { vertical-align: 3px; margin-left: 4px; }
+.title .badge.plain { background: var(--line); }
 .actions, .buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .buttons { justify-content: flex-end; }
 .tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); overflow-x: auto; }
@@ -100,6 +103,7 @@ form { display: flex; flex-direction: column; gap: 18px; }
 form.plain { display: contents; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field > label, legend { font-weight: 600; }
+legend { padding: 0; }
 input:not([type='checkbox'], [type='radio']), select, textarea { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--edge); border-radius: 7px; padding: 6px 10px; min-height: 34px; width: 100%; }
 textarea { font-family: var(--mono); font-size: 13px; resize: vertical; }
 [aria-invalid] { border-color: var(--bad) !important; }
@@ -110,7 +114,7 @@ input[type='checkbox'], input[type='radio'] { width: 16px; height: 16px; margin:
 .choice { display: flex; gap: 10px; align-items: flex-start; }
 .choice label { font-weight: 550; }
 .withunit { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: end; }
-.filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.filters { display: flex; flex-direction: row; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 .filters .field { width: 200px; }
 .filters .field.wide { width: 300px; }
 .segments { display: inline-flex; border: 1px solid var(--edge); border-radius: 7px; overflow: hidden; }
@@ -137,6 +141,10 @@ td.name { overflow-wrap: anywhere; min-width: 140px; }
 .loading { color: var(--soft); }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px 24px; }
 .facts > div { min-width: 0; }
+.facts > div:has(.id) { grid-column: span 2; }
+@media (max-width: 800px) {
+	.facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .facts dt { font-size: 12px; font-weight: 600; color: var(--soft); }
 .facts dd { overflow-wrap: anywhere; }
 .id { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
