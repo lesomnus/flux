@@ -1064,7 +1064,8 @@ Participant ids in `mentions` are looked up in the `participant` lines as well.
 
 **Nobody is told of an import.** There are no webhooks, no frames to sockets, no mentions in anybody's
 list, no read positions and no held messages; policies, bans, blocklists, limits of links and rates are not
-looked at, and closed rooms take it. `files` are ignored. It is not in `days` of the usage, but in the totals.
+looked at, and closed rooms take it.
+`files` do not come along: a message without a `body` gets their names as one. It is not in `days` of the usage, but in the totals.
 
 **Retention applies afterwards.** Where the board has an age limit, the next sweep removes what is
 older; `expiring` says how many of the lines are.

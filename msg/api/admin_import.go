@@ -47,6 +47,8 @@ type importedLine struct {
 			Name string       `json:"name"`
 		} `json:"sender"`
 		Redacted bool `json:"redacted"`
+		// Files hides those of a send, which are uploads that are here.
+		Files []store.File `json:"files"`
 	} `json:"event"`
 	Original *struct {
 		Body    *string         `json:"body"`
@@ -54,8 +56,8 @@ type importedLine struct {
 	} `json:"original"`
 }
 
-// importer reads the lines of one call.
-type importer struct {
+// importReader reads the lines of one call.
+type importReader struct {
 	tenant *directory.Tenant
 	// users are the site's ids of users by the participant ids that `participant` lines give.
 	users map[string]string
@@ -120,7 +122,7 @@ func readImport(tenant *directory.Tenant, raw []byte) ([]store.ImportEvent, erro
 	var (
 		lines []numbered
 		place *importedLine
-		in    = importer{tenant: tenant, users: map[string]string{}}
+		in    = importReader{tenant: tenant, users: map[string]string{}}
 		n     int
 	)
 	for text := range bytes.Lines(raw) {
@@ -174,7 +176,7 @@ func checkUser(user string) error {
 	return nil
 }
 
-func (in *importer) event(l *importedLine) (store.ImportEvent, error) {
+func (in *importReader) event(l *importedLine) (store.ImportEvent, error) {
 	ev := l.Event
 	out := store.ImportEvent{TS: ev.TS.UTC().Truncate(time.Microsecond), Redacted: ev.Redacted}
 	switch {
@@ -203,7 +205,14 @@ func (in *importer) event(l *importedLine) (store.ImportEvent, error) {
 	case ev.Redacted:
 		ev.Body, ev.Content = new("-"), nil
 	}
-	ev.Files = nil
+	if len(ev.Files) > 0 && (ev.Body == nil || *ev.Body == "") {
+		// The files do not come along, and it may have been nothing else.
+		var names []string
+		for _, f := range ev.Files {
+			names = append(names, f.Name)
+		}
+		ev.Body = new(strings.ReplaceAll(strings.Join(names, ", "), "\x00", ""))
+	}
 	if out.Draft, err = ev.draft(); err != nil {
 		return out, err
 	}
@@ -225,7 +234,7 @@ func (in *importer) event(l *importedLine) (store.ImportEvent, error) {
 	return out, err
 }
 
-func (in *importer) sender(l *importedLine) (*session.Participant, error) {
+func (in *importReader) sender(l *importedLine) (*session.Participant, error) {
 	p := l.Event.Sender
 	known := participantPattern.MatchString(p.ID)
 	if !utf8.ValidString(p.ID) || strings.ContainsRune(p.ID, 0) || len(p.ID) > maxImportID {
@@ -263,7 +272,7 @@ func (in *importer) sender(l *importedLine) (*session.Participant, error) {
 	return session.ImportedParticipant(p.Kind, p.ID, p.Name), nil
 }
 
-func (in *importer) mentions(ids []string, sender string) ([]string, error) {
+func (in *importReader) mentions(ids []string, sender string) ([]string, error) {
 	if len(ids) > maxMentions {
 		return nil, refuse("too_large", "a message mentions 20 at most")
 	}

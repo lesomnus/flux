@@ -109,6 +109,15 @@ func TestImport(t *testing.T) {
 	}
 }
 
+func TestImportOfFiles(t *testing.T) {
+	e := startAdmin(t)
+	a := obj{"kind": "anon", "id": "a", "name": "A"}
+	e.importTo(200, "open", "files", ndjson(old(1, "m.message", a, "body", nil, "files", []obj{{"id": "x", "name": "a.png", "size": 1, "type": "image/png"}, {"name": "b.pdf"}})))
+	if ev := e.events("open", "files", "", "")[0].(obj); ev["body"] != "a.png, b.pdf" || ev["files"] != nil {
+		t.Error(ev)
+	}
+}
+
 func TestImportIsSearched(t *testing.T) {
 	e := startAdmin(t)
 	who := e.anon("found", "x")

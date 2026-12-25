@@ -34,11 +34,11 @@ func main() {
 		command = os.Args[1]
 	}
 	jobs := map[string]func(context.Context, []string, func(string) string, io.Writer) error{
-		"sweep": sweep, "reindex": refill, "export": export, "purge": purge,
+		"sweep": sweep, "reindex": refill, "export": export, "purge": purge, "import": importHistory,
 	}
 	job := jobs[command]
 	if command != "serve" && job == nil {
-		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep|reindex|export|purge [flags]")
+		fmt.Fprintln(os.Stderr, "usage: flux serve|sweep|reindex|export|purge|import [flags]")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
