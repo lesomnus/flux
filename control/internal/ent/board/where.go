@@ -96,6 +96,16 @@ func React(v int32) predicate.Board {
 	return predicate.Board(sql.FieldEQ(FieldReact, v))
 }
 
+// Pin applies equality check predicate on the "pin" field. It's identical to PinEQ.
+func Pin(v int32) predicate.Board {
+	return predicate.Board(sql.FieldEQ(FieldPin, v))
+}
+
+// UserIds applies equality check predicate on the "user_ids" field. It's identical to UserIdsEQ.
+func UserIds(v bool) predicate.Board {
+	return predicate.Board(sql.FieldEQ(FieldUserIds, v))
+}
+
 // DateUpdated applies equality check predicate on the "date_updated" field. It's identical to DateUpdatedEQ.
 func DateUpdated(v time.Time) predicate.Board {
 	return predicate.Board(sql.FieldEQ(FieldDateUpdated, v))
@@ -579,6 +589,76 @@ func DirectIsNil() predicate.Board {
 // DirectNotNil applies the NotNil predicate on the "direct" field.
 func DirectNotNil() predicate.Board {
 	return predicate.Board(sql.FieldNotNull(FieldDirect))
+}
+
+// PinEQ applies the EQ predicate on the "pin" field.
+func PinEQ(v int32) predicate.Board {
+	return predicate.Board(sql.FieldEQ(FieldPin, v))
+}
+
+// PinNEQ applies the NEQ predicate on the "pin" field.
+func PinNEQ(v int32) predicate.Board {
+	return predicate.Board(sql.FieldNEQ(FieldPin, v))
+}
+
+// PinIn applies the In predicate on the "pin" field.
+func PinIn(vs ...int32) predicate.Board {
+	return predicate.Board(sql.FieldIn(FieldPin, vs...))
+}
+
+// PinNotIn applies the NotIn predicate on the "pin" field.
+func PinNotIn(vs ...int32) predicate.Board {
+	return predicate.Board(sql.FieldNotIn(FieldPin, vs...))
+}
+
+// PinGT applies the GT predicate on the "pin" field.
+func PinGT(v int32) predicate.Board {
+	return predicate.Board(sql.FieldGT(FieldPin, v))
+}
+
+// PinGTE applies the GTE predicate on the "pin" field.
+func PinGTE(v int32) predicate.Board {
+	return predicate.Board(sql.FieldGTE(FieldPin, v))
+}
+
+// PinLT applies the LT predicate on the "pin" field.
+func PinLT(v int32) predicate.Board {
+	return predicate.Board(sql.FieldLT(FieldPin, v))
+}
+
+// PinLTE applies the LTE predicate on the "pin" field.
+func PinLTE(v int32) predicate.Board {
+	return predicate.Board(sql.FieldLTE(FieldPin, v))
+}
+
+// PinIsNil applies the IsNil predicate on the "pin" field.
+func PinIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldPin))
+}
+
+// PinNotNil applies the NotNil predicate on the "pin" field.
+func PinNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldPin))
+}
+
+// UserIdsEQ applies the EQ predicate on the "user_ids" field.
+func UserIdsEQ(v bool) predicate.Board {
+	return predicate.Board(sql.FieldEQ(FieldUserIds, v))
+}
+
+// UserIdsNEQ applies the NEQ predicate on the "user_ids" field.
+func UserIdsNEQ(v bool) predicate.Board {
+	return predicate.Board(sql.FieldNEQ(FieldUserIds, v))
+}
+
+// UserIdsIsNil applies the IsNil predicate on the "user_ids" field.
+func UserIdsIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldUserIds))
+}
+
+// UserIdsNotNil applies the NotNil predicate on the "user_ids" field.
+func UserIdsNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldUserIds))
 }
 
 // DateUpdatedEQ applies the EQ predicate on the "date_updated" field.

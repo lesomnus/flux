@@ -191,6 +191,8 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		PublicRead: b.PublicRead,
 		Write:      word(app.Who(b.Write).String()),
 		React:      word(app.Who(b.React).String()),
+		Pin:        named(app.Pinners(b.Pin), "PINNERS_"),
+		UserIds:    b.UserIds,
 		Origins:    b.Origins.GetItems(),
 		Retention: app.DirectoryRetention_builder{
 			MaxAgeSeconds: b.Retention.GetMaxAgeSeconds(),
@@ -349,6 +351,7 @@ func (d *directory) GetKey(ctx context.Context, req *app.DirectoryGetKeyRequest)
 		Alg:       algs[app.KeyAlg(k.Alg)],
 		PublicKey: k.PublicKey,
 		Secret:    secret,
+		Boards:    k.Boards,
 	}.Build(), nil
 }
 

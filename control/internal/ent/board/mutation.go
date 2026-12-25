@@ -40,6 +40,9 @@ type Mutation struct {
 	content       **control.Content
 	member_rooms  **control.MemberRooms
 	direct        **control.Direct
+	pin           *int32
+	addpin        *int32
+	user_ids      *bool
 	date_updated  *time.Time
 	date_erased   *time.Time
 	date_created  *time.Time
@@ -672,6 +675,99 @@ func (m *Mutation) ResetDirect() {
 	delete(m.exprs, FieldDirect)
 }
 
+// SetPin sets the "pin" field.
+func (m *Mutation) SetPin(i int32) {
+	m.pin = &i
+	m.addpin = nil
+	delete(m.clearedFields, FieldPin)
+	delete(m.exprs, FieldPin)
+}
+
+// Pin returns the value of the "pin" field in the mutation.
+func (m *Mutation) Pin() (r int32, exists bool) {
+	v := m.pin
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// AddPin adds i to the "pin" field.
+func (m *Mutation) AddPin(i int32) {
+	if m.addpin != nil {
+		*m.addpin += i
+	} else {
+		m.addpin = &i
+	}
+}
+
+// AddedPin returns the value that was added to the "pin" field in this mutation.
+func (m *Mutation) AddedPin() (r int32, exists bool) {
+	v := m.addpin
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearPin clears the value of the "pin" field.
+func (m *Mutation) ClearPin() {
+	m.pin = nil
+	m.addpin = nil
+	delete(m.exprs, FieldPin)
+	m.clearedFields[FieldPin] = struct{}{}
+}
+
+// PinCleared returns if the "pin" field was cleared in this mutation.
+func (m *Mutation) PinCleared() bool {
+	_, ok := m.clearedFields[FieldPin]
+	return ok
+}
+
+// ResetPin resets all changes to the "pin" field.
+func (m *Mutation) ResetPin() {
+	m.pin = nil
+	m.addpin = nil
+	delete(m.clearedFields, FieldPin)
+	delete(m.exprs, FieldPin)
+}
+
+// SetUserIds sets the "user_ids" field.
+func (m *Mutation) SetUserIds(b bool) {
+	m.user_ids = &b
+	delete(m.clearedFields, FieldUserIds)
+	delete(m.exprs, FieldUserIds)
+}
+
+// UserIds returns the value of the "user_ids" field in the mutation.
+func (m *Mutation) UserIds() (r bool, exists bool) {
+	v := m.user_ids
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearUserIds clears the value of the "user_ids" field.
+func (m *Mutation) ClearUserIds() {
+	m.user_ids = nil
+	delete(m.exprs, FieldUserIds)
+	m.clearedFields[FieldUserIds] = struct{}{}
+}
+
+// UserIdsCleared returns if the "user_ids" field was cleared in this mutation.
+func (m *Mutation) UserIdsCleared() bool {
+	_, ok := m.clearedFields[FieldUserIds]
+	return ok
+}
+
+// ResetUserIds resets all changes to the "user_ids" field.
+func (m *Mutation) ResetUserIds() {
+	m.user_ids = nil
+	delete(m.clearedFields, FieldUserIds)
+	delete(m.exprs, FieldUserIds)
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (m *Mutation) SetDateUpdated(t time.Time) {
 	m.date_updated = &t
@@ -842,7 +938,7 @@ func (m *Mutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *Mutation) Fields() []string {
-	fields := make([]string, 0, 22)
+	fields := make([]string, 0, 24)
 	if m.alias != nil || m.exprs[FieldAlias] != nil {
 		fields = append(fields, FieldAlias)
 	}
@@ -896,6 +992,12 @@ func (m *Mutation) Fields() []string {
 	}
 	if m.direct != nil || m.exprs[FieldDirect] != nil {
 		fields = append(fields, FieldDirect)
+	}
+	if m.pin != nil || m.exprs[FieldPin] != nil {
+		fields = append(fields, FieldPin)
+	}
+	if m.user_ids != nil || m.exprs[FieldUserIds] != nil {
+		fields = append(fields, FieldUserIds)
 	}
 	if m.date_updated != nil || m.exprs[FieldDateUpdated] != nil {
 		fields = append(fields, FieldDateUpdated)
@@ -959,6 +1061,10 @@ func (m *Mutation) Field(name string) (ent.Value, bool) {
 		return m.MemberRooms()
 	case FieldDirect:
 		return m.Direct()
+	case FieldPin:
+		return m.Pin()
+	case FieldUserIds:
+		return m.UserIds()
 	case FieldDateUpdated:
 		return m.DateUpdated()
 	case FieldDateErased:
@@ -1166,6 +1272,26 @@ func (m *Mutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetDirect(v)
 		return nil
+	case FieldPin:
+		v, ok := value.(int32)
+		if !ok {
+			if e, ok := value.(sql.Querier); ok {
+				return m.SetFieldExpr(name, e)
+			}
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPin(v)
+		return nil
+	case FieldUserIds:
+		v, ok := value.(bool)
+		if !ok {
+			if e, ok := value.(sql.Querier); ok {
+				return m.SetFieldExpr(name, e)
+			}
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserIds(v)
+		return nil
 	case FieldDateUpdated:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -1264,6 +1390,10 @@ func (m *Mutation) SetFieldExpr(name string, expr sql.Querier) error {
 		m.ResetMemberRooms()
 	case FieldDirect:
 		m.ResetDirect()
+	case FieldPin:
+		m.ResetPin()
+	case FieldUserIds:
+		m.ResetUserIds()
 	case FieldDateUpdated:
 		m.ResetDateUpdated()
 	case FieldDateErased:
@@ -1347,6 +1477,12 @@ func (m *Mutation) ExprFields() []string {
 	if _, ok := m.exprs[FieldDirect]; ok {
 		fields = append(fields, FieldDirect)
 	}
+	if _, ok := m.exprs[FieldPin]; ok {
+		fields = append(fields, FieldPin)
+	}
+	if _, ok := m.exprs[FieldUserIds]; ok {
+		fields = append(fields, FieldUserIds)
+	}
 	if _, ok := m.exprs[FieldDateUpdated]; ok {
 		fields = append(fields, FieldDateUpdated)
 	}
@@ -1372,6 +1508,9 @@ func (m *Mutation) AddedFields() []string {
 	if m.addreact != nil {
 		fields = append(fields, FieldReact)
 	}
+	if m.addpin != nil {
+		fields = append(fields, FieldPin)
+	}
 	return fields
 }
 
@@ -1388,6 +1527,8 @@ func (m *Mutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedWrite()
 	case FieldReact:
 		return m.AddedReact()
+	case FieldPin:
+		return m.AddedPin()
 	}
 	return nil, false
 }
@@ -1424,6 +1565,13 @@ func (m *Mutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddReact(v)
+		return nil
+	case FieldPin:
+		v, ok := value.(int32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPin(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Board numeric field %s", name)
@@ -1462,6 +1610,12 @@ func (m *Mutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(FieldDirect) {
 		fields = append(fields, FieldDirect)
+	}
+	if m.FieldCleared(FieldPin) {
+		fields = append(fields, FieldPin)
+	}
+	if m.FieldCleared(FieldUserIds) {
+		fields = append(fields, FieldUserIds)
 	}
 	if m.FieldCleared(FieldDateErased) {
 		fields = append(fields, FieldDateErased)
@@ -1512,6 +1666,12 @@ func (m *Mutation) ClearField(name string) error {
 		return nil
 	case FieldDirect:
 		m.ClearDirect()
+		return nil
+	case FieldPin:
+		m.ClearPin()
+		return nil
+	case FieldUserIds:
+		m.ClearUserIds()
 		return nil
 	case FieldDateErased:
 		m.ClearDateErased()
@@ -1580,6 +1740,12 @@ func (m *Mutation) ResetField(name string) error {
 		return nil
 	case FieldDirect:
 		m.ResetDirect()
+		return nil
+	case FieldPin:
+		m.ResetPin()
+		return nil
+	case FieldUserIds:
+		m.ResetUserIds()
 		return nil
 	case FieldDateUpdated:
 		m.ResetDateUpdated()

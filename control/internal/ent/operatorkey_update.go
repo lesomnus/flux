@@ -144,6 +144,9 @@ func (_u *OperatorKeyUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	if _u.mutation.SecretCleared() {
 		_spec.ClearField(entoperatorkey.FieldSecret, field.TypeBytes)
 	}
+	if _u.mutation.BoardsCleared() {
+		_spec.ClearField(entoperatorkey.FieldBoards, field.TypeJson)
+	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entoperatorkey.FieldDateUpdated, field.TypeTime, value)
 	}
@@ -328,6 +331,9 @@ func (_u *OperatorKeyUpdateOne) sqlSave(ctx context.Context) (_node *OperatorKey
 	}
 	if _u.mutation.SecretCleared() {
 		_spec.ClearField(entoperatorkey.FieldSecret, field.TypeBytes)
+	}
+	if _u.mutation.BoardsCleared() {
+		_spec.ClearField(entoperatorkey.FieldBoards, field.TypeJson)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entoperatorkey.FieldDateUpdated, field.TypeTime, value)

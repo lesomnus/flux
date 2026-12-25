@@ -316,6 +316,16 @@ func SecretNotNil() predicate.OperatorKey {
 	return predicate.OperatorKey(sql.FieldNotNull(FieldSecret))
 }
 
+// BoardsIsNil applies the IsNil predicate on the "boards" field.
+func BoardsIsNil() predicate.OperatorKey {
+	return predicate.OperatorKey(sql.FieldIsNull(FieldBoards))
+}
+
+// BoardsNotNil applies the NotNil predicate on the "boards" field.
+func BoardsNotNil() predicate.OperatorKey {
+	return predicate.OperatorKey(sql.FieldNotNull(FieldBoards))
+}
+
 // DateUpdatedEQ applies the EQ predicate on the "date_updated" field.
 func DateUpdatedEQ(v time.Time) predicate.OperatorKey {
 	return predicate.OperatorKey(sql.FieldEQ(FieldDateUpdated, v))

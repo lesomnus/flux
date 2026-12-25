@@ -45,6 +45,11 @@ message OperatorKey {
     (payday.field) = {secret: true}
   ];
 
+  // The boards of the tenant that it signs users in to, by their ids as UUID strings.
+  // None is every board, those made later among them. A board that is erased stays in
+  // the list, so a key that was limited never comes to be one of every board.
+  repeated string boards = 11 [(orm.field) = {immutable: true}];
+
   google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
   google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
   google.protobuf.Timestamp date_created = 15 [(orm.field) = {

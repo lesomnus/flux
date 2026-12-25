@@ -20,6 +20,9 @@ message OperatorKeyIssueRequest {
   // PEM of a SubjectPublicKeyInfo ("PUBLIC KEY"), for every alg but HS256, with
   // which it is refused: Ed25519, P-256, or RSA of 2048 bits and more.
   string public_key = 4;
+  // The boards that it is for: ids of boards of the tenant as UUID strings, 100 at
+  // most, and no prefixes. None is every board of the tenant.
+  repeated string boards = 5;
 }
 
 message OperatorKeyIssueResponse {

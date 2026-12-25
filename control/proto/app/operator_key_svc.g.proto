@@ -58,6 +58,7 @@ message OperatorKeyAddRequest {
   KeyAlg alg = 8 [features.field_presence = IMPLICIT];
   string public_key = 9 [features.field_presence = IMPLICIT];
   bytes secret = 10;
+  repeated string boards = 11;
   google.protobuf.Timestamp date_created = 15;
 }
 
@@ -79,6 +80,7 @@ message OperatorKeySelect {
   bool alg = 8;
   bool public_key = 9;
   bool secret = 10;
+  bool boards = 11;
   bool date_updated = 13;
   bool date_erased = 14;
   bool date_created = 15;
@@ -227,6 +229,9 @@ message OperatorKeyIssueRequest {
   // PEM of a SubjectPublicKeyInfo ("PUBLIC KEY"), for every alg but HS256, with
   // which it is refused: Ed25519, P-256, or RSA of 2048 bits and more.
   string public_key = 4;
+  // The boards that it is for: ids of boards of the tenant as UUID strings, 100 at
+  // most, and no prefixes. None is every board of the tenant.
+  repeated string boards = 5;
 }
 
 message OperatorKeyIssueResponse {

@@ -88,6 +88,8 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal("writers", v["write"])
 	u.Equal("anyone", v["react"])
 	u.Equal(true, v["publicRead"])
+	u.Equal("writers", v["pin"])
+	u.Equal(false, v["userIds"])
 	u.Equal([]any{"https://a.test"}, v["origins"])
 	u.Equal(map[string]any{"maxAgeSeconds": 60.0, "maxEvents": 10.0, "maxBytes": "1099511627776"}, v["retention"])
 	u.Equal(map[string]any{"typing": true, "presence": true, "roomList": true, "files": false, "search": false, "notifications": false}, v["features"])
@@ -117,7 +119,7 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	_, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
 	u.Equal(v["moderation"], v2["moderation"])
 	// And so is a board of before there was moderation, whose column is null.
-	_, err = u.s.Db.Exec("UPDATE board SET moderation = NULL, limits = NULL, files = NULL, notifications = NULL, content = NULL, member_rooms = NULL, direct = NULL")
+	_, err = u.s.Db.Exec("UPDATE board SET moderation = NULL, limits = NULL, files = NULL, notifications = NULL, content = NULL, member_rooms = NULL, direct = NULL, pin = NULL, user_ids = NULL")
 	u.NoError(err)
 	code, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
 	u.Equal(200, code)
@@ -127,11 +129,13 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(map[string]any{"level": "", "autoFollow": false, "windowSeconds": 0.0, "pauseSeconds": 0.0, "daily": 0.0, "snippet": false, "digestHour": 0.0}, v2["notifications"])
 	u.Equal(map[string]any{"format": "", "images": false, "previews": 0.0, "previewImages": "", "polls": "", "vote": "", "reactions": []any{}}, v2["content"])
 	u.Equal("", v2["access"])
+	u.Equal("", v2["pin"])
+	u.Equal(false, v2["userIds"])
 	u.Equal(map[string]any{"create": "", "max": 0.0}, v2["memberRooms"])
 	u.Equal(map[string]any{"from": "", "anonymous": false, "maxPeople": 0.0, "staff": ""}, v2["direct"])
 
 	_, err = u.app.Board().Update(as(t, "@acme/admin"), app.BoardUpdateRequest_builder{
-		Ref: by, Features: app.Features_builder{Files: true, Search: true, Notifications: true}.Build(),
+		Ref: by, Pin: new(app.Pinners_PINNERS_MODERATORS), UserIds: new(true), Features: app.Features_builder{Files: true, Search: true, Notifications: true}.Build(),
 		Files:         app.Files_builder{MaxBytes: 5 << 30, MaxCount: 1, Types: []string{"Image/PNG", "*/*"}, Upload: app.Who_WHO_ANYONE}.Build(),
 		Notifications: app.Notifications_builder{Level: app.NotifyLevel_NOTIFY_LEVEL_MENTIONS, AutoFollow: true, WindowSeconds: 5, Snippet: true, DigestHour: 23}.Build(),
 		MemberRooms:   app.MemberRooms_builder{Access: app.RoomAccess_ROOM_ACCESS_MEMBERS, Create: app.RoomMakers_ROOM_MAKERS_WRITERS, Max: 3}.Build(),
@@ -146,6 +150,8 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(map[string]any{"level": "mentions", "autoFollow": true, "windowSeconds": 5.0, "pauseSeconds": 600.0, "daily": 20.0, "snippet": true, "digestHour": 23.0}, v2["notifications"])
 	u.Equal(map[string]any{"format": "markdown", "images": true, "previews": 5.0, "previewImages": "proxy", "polls": "anyone", "vote": "writers", "reactions": []any{"👍", ":*:"}}, v2["content"])
 	u.Equal("members", v2["access"])
+	u.Equal("moderators", v2["pin"])
+	u.Equal(true, v2["userIds"])
 	u.Equal(map[string]any{"create": "writers", "max": 3.0}, v2["memberRooms"])
 	u.Equal(map[string]any{"from": "shared", "anonymous": true, "maxPeople": 2.0, "staff": "all"}, v2["direct"])
 
@@ -166,6 +172,7 @@ func TestTheDirectoryAnswersAKeyAcrossTenants(t *testing.T) {
 	u.Equal(k.GetKid(), v["kid"])
 	u.Equal(u.beta.String(), v["tenant"])
 	u.Equal("HS256", v["alg"])
+	u.Equal([]any{}, v["boards"])
 	secret, _ := base64.StdEncoding.DecodeString(v["secret"].(string))
 	u.Equal(k.GetSecret(), string(secret))
 

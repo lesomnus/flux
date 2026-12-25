@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -27,6 +28,8 @@ type OperatorKey struct {
 	PublicKey string `json:"public_key,omitempty"`
 	// Secret holds the value of the "secret" field.
 	Secret *[]byte `json:"secret,omitempty"`
+	// Boards holds the value of the "boards" field.
+	Boards []string `json:"boards,omitempty"`
 	// DateUpdated holds the value of the "date_updated" field.
 	DateUpdated time.Time `json:"date_updated,omitempty"`
 	// DateErased holds the value of the "date_erased" field.
@@ -66,7 +69,7 @@ func (*OperatorKey) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case entoperatorkey.FieldSecret:
+		case entoperatorkey.FieldSecret, entoperatorkey.FieldBoards:
 			values[i] = new([]byte)
 		case entoperatorkey.FieldAlg:
 			values[i] = new(sql.NullInt64)
@@ -120,6 +123,14 @@ func (_m *OperatorKey) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field secret", values[i])
 			} else if value != nil {
 				_m.Secret = value
+			}
+		case entoperatorkey.FieldBoards:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field boards", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.Boards); err != nil {
+					return fmt.Errorf("unmarshal field boards: %w", err)
+				}
 			}
 		case entoperatorkey.FieldDateUpdated:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -200,6 +211,9 @@ func (_m *OperatorKey) String() string {
 		builder.WriteString("secret=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("boards=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Boards))
 	builder.WriteString(", ")
 	builder.WriteString("date_updated=")
 	builder.WriteString(_m.DateUpdated.Format(time.ANSIC))

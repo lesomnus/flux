@@ -81,6 +81,13 @@ message Board {
   // Conversations between a few participants. Replaced whole by an Update that names it.
   Direct direct = 25;
 
+  // Who may pin messages and take pins away, of those who may write.
+  Pinners pin = 26 [(orm.field) = {default: "PINNERS_WRITERS"}];
+
+  // Whether whoever reads the board is told the site's own ids of its users: the `sub`
+  // of their tokens, with what they write (docs/security.md).
+  bool user_ids = 27 [(orm.field) = {default: "false"}];
+
   google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
   google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
   google.protobuf.Timestamp date_created = 15 [(orm.field) = {
@@ -163,6 +170,14 @@ enum Who {
   WHO_USERS = 2;
   // Only those a user token names as a writer: an announcement room.
   WHO_WRITERS = 3;
+}
+
+// Who may pin, of those who may write.
+enum Pinners {
+  PINNERS_UNSPECIFIED = 0;
+  // Writers and moderators.
+  PINNERS_WRITERS = 1;
+  PINNERS_MODERATORS = 2;
 }
 
 message Origins {

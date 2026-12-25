@@ -20,6 +20,8 @@ const (
 	FieldPublicKey = "public_key"
 	// FieldSecret holds the string denoting the secret field in the database.
 	FieldSecret = "secret"
+	// FieldBoards holds the string denoting the boards field in the database.
+	FieldBoards = "boards"
 	// FieldDateUpdated holds the string denoting the date_updated field in the database.
 	FieldDateUpdated = "date_updated"
 	// FieldDateErased holds the string denoting the date_erased field in the database.
@@ -48,6 +50,7 @@ var Columns = []string{
 	FieldAlg,
 	FieldPublicKey,
 	FieldSecret,
+	FieldBoards,
 	FieldDateUpdated,
 	FieldDateErased,
 	FieldDateCreated,

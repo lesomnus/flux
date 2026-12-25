@@ -60,4 +60,12 @@ func init() {
 	// boardDescDirect is the schema descriptor for direct field.
 	boardDescDirect := boardFields[18].Descriptor()
 	entboard.ValueScanner.Direct = boardDescDirect.ValueScanner.(field.TypeValueScanner[*control.Direct])
+	// boardDescPin is the schema descriptor for pin field.
+	boardDescPin := boardFields[19].Descriptor()
+	// entboard.DefaultPin holds the default value on creation for the pin field.
+	entboard.DefaultPin = boardDescPin.Default.(int32)
+	// boardDescUserIds is the schema descriptor for user_ids field.
+	boardDescUserIds := boardFields[20].Descriptor()
+	// entboard.DefaultUserIds holds the default value on creation for the user_ids field.
+	entboard.DefaultUserIds = boardDescUserIds.Default.(bool)
 }

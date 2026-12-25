@@ -133,6 +133,34 @@ func (_c *BoardCreate) SetDirect(v *control.Direct) *BoardCreate {
 	return _c
 }
 
+// SetPin sets the "pin" field.
+func (_c *BoardCreate) SetPin(v int32) *BoardCreate {
+	_c.mutation.SetPin(v)
+	return _c
+}
+
+// SetNillablePin sets the "pin" field if the given value is not nil.
+func (_c *BoardCreate) SetNillablePin(v *int32) *BoardCreate {
+	if v != nil {
+		_c.SetPin(*v)
+	}
+	return _c
+}
+
+// SetUserIds sets the "user_ids" field.
+func (_c *BoardCreate) SetUserIds(v bool) *BoardCreate {
+	_c.mutation.SetUserIds(v)
+	return _c
+}
+
+// SetNillableUserIds sets the "user_ids" field if the given value is not nil.
+func (_c *BoardCreate) SetNillableUserIds(v *bool) *BoardCreate {
+	if v != nil {
+		_c.SetUserIds(*v)
+	}
+	return _c
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_c *BoardCreate) SetDateUpdated(v time.Time) *BoardCreate {
 	_c.mutation.SetDateUpdated(v)
@@ -191,6 +219,7 @@ func (_c *BoardCreate) Mutation() *BoardMutation {
 
 // Save creates the Board in the database.
 func (_c *BoardCreate) Save(ctx context.Context) (*Board, error) {
+	_c.defaults()
 	return withHooks(ctx, _c.sqlSave, _c.mutation, _c.hooks)
 }
 
@@ -213,6 +242,22 @@ func (_c *BoardCreate) Exec(ctx context.Context) error {
 func (_c *BoardCreate) ExecX(ctx context.Context) {
 	if err := _c.Exec(ctx); err != nil {
 		panic(err)
+	}
+}
+
+// defaults sets the default values of the builder before save.
+func (_c *BoardCreate) defaults() {
+	if _, ok := _c.mutation.Pin(); !ok {
+		if _, ok := _c.mutation.FieldExpr(entboard.FieldPin); !ok {
+			v := entboard.DefaultPin
+			_c.mutation.SetPin(v)
+		}
+	}
+	if _, ok := _c.mutation.UserIds(); !ok {
+		if _, ok := _c.mutation.FieldExpr(entboard.FieldUserIds); !ok {
+			v := entboard.DefaultUserIds
+			_c.mutation.SetUserIds(v)
+		}
 	}
 }
 
@@ -450,6 +495,14 @@ func (_c *BoardCreate) createSpec() (*Board, *sqlgraph.CreateSpec, error) {
 		_spec.SetField(entboard.FieldDirect, field.TypeJson, vv)
 		_node.Direct = value
 	}
+	if value, ok := _c.mutation.Pin(); ok {
+		_spec.SetField(entboard.FieldPin, field.TypeInt32, value)
+		_node.Pin = value
+	}
+	if value, ok := _c.mutation.UserIds(); ok {
+		_spec.SetField(entboard.FieldUserIds, field.TypeBool, value)
+		_node.UserIds = value
+	}
 	if value, ok := _c.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)
 		_node.DateUpdated = value
@@ -526,6 +579,7 @@ func (_c *BoardCreateBulk) Save(ctx context.Context) ([]*Board, error) {
 	for i := range _c.builders {
 		func(i int, root context.Context) {
 			builder := _c.builders[i]
+			builder.defaults()
 			var mut Mutator = MutateFunc(func(ctx context.Context, m Mutation) (Value, error) {
 				mutation, ok := m.(*BoardMutation)
 				if !ok {

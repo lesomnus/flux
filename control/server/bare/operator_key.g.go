@@ -175,6 +175,9 @@ func (st OperatorKeyServiceServer) create(ctx context.Context, req *control.Oper
 	if req.HasSecret() {
 		q.SetSecret(req.GetSecret())
 	}
+	if u := req.GetBoards(); len(u) > 0 {
+		q.SetBoards(u)
+	}
 	q.SetDateUpdated(st.now())
 	if req.HasDateCreated() {
 		q.SetDateCreated(written(req.GetDateCreated().AsTime()))
@@ -322,6 +325,9 @@ func OperatorKeySelectedFields(m *control.OperatorKeySelect) []string {
 	if m.GetSecret() {
 		vs = append(vs, entOperatorKey.FieldSecret)
 	}
+	if m.GetBoards() {
+		vs = append(vs, entOperatorKey.FieldBoards)
+	}
 	if m.GetDateUpdated() {
 		vs = append(vs, entOperatorKey.FieldDateUpdated)
 	}
@@ -421,7 +427,7 @@ func OperatorKeyGetKey(ctx context.Context, db *ent.Client, ref *control.Operato
 var operatorKeyOrmEntity = ormpatch.MustEntityOf(control.File_app_operator_key_proto, "OperatorKey")
 
 var operatorKeyPatchColumns = entpatch.Columns{
-	1: entOperatorKey.FieldId, 2: entOperatorKey.TenantColumn, 5: entOperatorKey.FieldName, 8: entOperatorKey.FieldAlg, 9: entOperatorKey.FieldPublicKey, 10: entOperatorKey.FieldSecret, 13: entOperatorKey.FieldDateUpdated, 14: entOperatorKey.FieldDateErased, 15: entOperatorKey.FieldDateCreated}
+	1: entOperatorKey.FieldId, 2: entOperatorKey.TenantColumn, 5: entOperatorKey.FieldName, 8: entOperatorKey.FieldAlg, 9: entOperatorKey.FieldPublicKey, 10: entOperatorKey.FieldSecret, 11: entOperatorKey.FieldBoards, 13: entOperatorKey.FieldDateUpdated, 14: entOperatorKey.FieldDateErased, 15: entOperatorKey.FieldDateCreated}
 
 func (s OperatorKeyServiceServer) key(ctx context.Context, db *ent.Client, ref *control.OperatorKeyRef) (uuid.UUID, error) {
 	if ref.HasId() {

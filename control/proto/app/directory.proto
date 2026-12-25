@@ -96,6 +96,11 @@ message DirectoryBoard {
   string access = 21;
   DirectoryMemberRooms member_rooms = 22;
   DirectoryDirect direct = 23;
+  // Who may pin, of those who may write: writers, moderators. Empty for a board of before
+  // that was a choice, which is writers.
+  string pin = 24;
+  // Whether readers are told the site's own ids of its users.
+  bool user_ids = 25;
 }
 
 // What messages may have in them. Empty and 0 are for the message server's defaults.
@@ -207,6 +212,8 @@ message DirectoryKey {
   string public_key = 4;
   // The HMAC key of HS256; empty otherwise.
   bytes secret = 5;
+  // The ids of the boards that it is for. Empty is every board of the tenant.
+  repeated string boards = 6;
 }
 
 message DirectoryGetChangesRequest {

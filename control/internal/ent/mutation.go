@@ -1609,6 +1609,40 @@ func (m *BoardMutation) OldDirect(ctx context.Context) (v *control.Direct, err e
 	return oldValue.Direct, nil
 }
 
+// OldPin returns the old "pin" field's value of the Board entity.
+// If the Board object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BoardMutation) OldPin(ctx context.Context) (v int32, err error) {
+	if !m.Op().Is(OpUpdateOne) {
+		return v, errors.New("OldPin is only allowed on UpdateOne operations")
+	}
+	if _, exists := m.Id(); !exists || m.oldValue == nil {
+		return v, errors.New("OldPin requires an Id field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPin: %w", err)
+	}
+	return oldValue.Pin, nil
+}
+
+// OldUserIds returns the old "user_ids" field's value of the Board entity.
+// If the Board object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BoardMutation) OldUserIds(ctx context.Context) (v bool, err error) {
+	if !m.Op().Is(OpUpdateOne) {
+		return v, errors.New("OldUserIds is only allowed on UpdateOne operations")
+	}
+	if _, exists := m.Id(); !exists || m.oldValue == nil {
+		return v, errors.New("OldUserIds requires an Id field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserIds: %w", err)
+	}
+	return oldValue.UserIds, nil
+}
+
 // OldDateUpdated returns the old "date_updated" field's value of the Board entity.
 // If the Board object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
@@ -1718,6 +1752,10 @@ func (m *BoardMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldMemberRooms(ctx)
 	case entboard.FieldDirect:
 		return m.OldDirect(ctx)
+	case entboard.FieldPin:
+		return m.OldPin(ctx)
+	case entboard.FieldUserIds:
+		return m.OldUserIds(ctx)
 	case entboard.FieldDateUpdated:
 		return m.OldDateUpdated(ctx)
 	case entboard.FieldDateErased:
@@ -2491,6 +2529,23 @@ func (m *OperatorKeyMutation) OldSecret(ctx context.Context) (v *[]byte, err err
 	return oldValue.Secret, nil
 }
 
+// OldBoards returns the old "boards" field's value of the OperatorKey entity.
+// If the OperatorKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *OperatorKeyMutation) OldBoards(ctx context.Context) (v []string, err error) {
+	if !m.Op().Is(OpUpdateOne) {
+		return v, errors.New("OldBoards is only allowed on UpdateOne operations")
+	}
+	if _, exists := m.Id(); !exists || m.oldValue == nil {
+		return v, errors.New("OldBoards requires an Id field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBoards: %w", err)
+	}
+	return oldValue.Boards, nil
+}
+
 // OldDateUpdated returns the old "date_updated" field's value of the OperatorKey entity.
 // If the OperatorKey object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
@@ -2572,6 +2627,8 @@ func (m *OperatorKeyMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldPublicKey(ctx)
 	case entoperatorkey.FieldSecret:
 		return m.OldSecret(ctx)
+	case entoperatorkey.FieldBoards:
+		return m.OldBoards(ctx)
 	case entoperatorkey.FieldDateUpdated:
 		return m.OldDateUpdated(ctx)
 	case entoperatorkey.FieldDateErased:

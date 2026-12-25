@@ -30,6 +30,7 @@ type OperatorKeyAddRequest struct {
 	xxx_hidden_Alg         KeyAlg                 `protobuf:"varint,8,opt,name=alg,enum=flux.KeyAlg"`
 	xxx_hidden_PublicKey   string                 `protobuf:"bytes,9,opt,name=public_key,json=publicKey"`
 	xxx_hidden_Secret      []byte                 `protobuf:"bytes,10,opt,name=secret"`
+	xxx_hidden_Boards      []string               `protobuf:"bytes,11,rep,name=boards"`
 	xxx_hidden_DateCreated *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
@@ -104,6 +105,13 @@ func (x *OperatorKeyAddRequest) GetSecret() []byte {
 	return nil
 }
 
+func (x *OperatorKeyAddRequest) GetBoards() []string {
+	if x != nil {
+		return x.xxx_hidden_Boards
+	}
+	return nil
+}
+
 func (x *OperatorKeyAddRequest) GetDateCreated() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_DateCreated
@@ -116,7 +124,7 @@ func (x *OperatorKeyAddRequest) SetId(v []byte) {
 		v = []byte{}
 	}
 	x.xxx_hidden_Id = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
 func (x *OperatorKeyAddRequest) SetTenant(v *TenantRef) {
@@ -140,7 +148,11 @@ func (x *OperatorKeyAddRequest) SetSecret(v []byte) {
 		v = []byte{}
 	}
 	x.xxx_hidden_Secret = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
+func (x *OperatorKeyAddRequest) SetBoards(v []string) {
+	x.xxx_hidden_Boards = v
 }
 
 func (x *OperatorKeyAddRequest) SetDateCreated(v *timestamppb.Timestamp) {
@@ -202,6 +214,7 @@ type OperatorKeyAddRequest_builder struct {
 	Alg         KeyAlg
 	PublicKey   string
 	Secret      []byte
+	Boards      []string
 	DateCreated *timestamppb.Timestamp
 }
 
@@ -210,7 +223,7 @@ func (b0 OperatorKeyAddRequest_builder) Build() *OperatorKeyAddRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
 		x.xxx_hidden_Id = b.Id
 	}
 	x.xxx_hidden_Tenant = b.Tenant
@@ -218,9 +231,10 @@ func (b0 OperatorKeyAddRequest_builder) Build() *OperatorKeyAddRequest {
 	x.xxx_hidden_Alg = b.Alg
 	x.xxx_hidden_PublicKey = b.PublicKey
 	if b.Secret != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
 		x.xxx_hidden_Secret = b.Secret
 	}
+	x.xxx_hidden_Boards = b.Boards
 	x.xxx_hidden_DateCreated = b.DateCreated
 	return m0
 }
@@ -452,6 +466,7 @@ type OperatorKeySelect struct {
 	xxx_hidden_Alg         bool                   `protobuf:"varint,8,opt,name=alg"`
 	xxx_hidden_PublicKey   bool                   `protobuf:"varint,9,opt,name=public_key,json=publicKey"`
 	xxx_hidden_Secret      bool                   `protobuf:"varint,10,opt,name=secret"`
+	xxx_hidden_Boards      bool                   `protobuf:"varint,11,opt,name=boards"`
 	xxx_hidden_DateUpdated bool                   `protobuf:"varint,13,opt,name=date_updated,json=dateUpdated"`
 	xxx_hidden_DateErased  bool                   `protobuf:"varint,14,opt,name=date_erased,json=dateErased"`
 	xxx_hidden_DateCreated bool                   `protobuf:"varint,15,opt,name=date_created,json=dateCreated"`
@@ -528,6 +543,13 @@ func (x *OperatorKeySelect) GetSecret() bool {
 	return false
 }
 
+func (x *OperatorKeySelect) GetBoards() bool {
+	if x != nil {
+		return x.xxx_hidden_Boards
+	}
+	return false
+}
+
 func (x *OperatorKeySelect) GetDateUpdated() bool {
 	if x != nil {
 		return x.xxx_hidden_DateUpdated
@@ -551,7 +573,7 @@ func (x *OperatorKeySelect) GetDateCreated() bool {
 
 func (x *OperatorKeySelect) SetAll(v bool) {
 	x.xxx_hidden_All = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
 }
 
 func (x *OperatorKeySelect) SetTenant(v *TenantSelect) {
@@ -560,37 +582,42 @@ func (x *OperatorKeySelect) SetTenant(v *TenantSelect) {
 
 func (x *OperatorKeySelect) SetName(v bool) {
 	x.xxx_hidden_Name = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
 }
 
 func (x *OperatorKeySelect) SetAlg(v bool) {
 	x.xxx_hidden_Alg = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
 }
 
 func (x *OperatorKeySelect) SetPublicKey(v bool) {
 	x.xxx_hidden_PublicKey = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
 }
 
 func (x *OperatorKeySelect) SetSecret(v bool) {
 	x.xxx_hidden_Secret = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
+}
+
+func (x *OperatorKeySelect) SetBoards(v bool) {
+	x.xxx_hidden_Boards = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 10)
 }
 
 func (x *OperatorKeySelect) SetDateUpdated(v bool) {
 	x.xxx_hidden_DateUpdated = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
 }
 
 func (x *OperatorKeySelect) SetDateErased(v bool) {
 	x.xxx_hidden_DateErased = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
 }
 
 func (x *OperatorKeySelect) SetDateCreated(v bool) {
 	x.xxx_hidden_DateCreated = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
 }
 
 func (x *OperatorKeySelect) HasAll() bool {
@@ -635,25 +662,32 @@ func (x *OperatorKeySelect) HasSecret() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
 }
 
-func (x *OperatorKeySelect) HasDateUpdated() bool {
+func (x *OperatorKeySelect) HasBoards() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
-func (x *OperatorKeySelect) HasDateErased() bool {
+func (x *OperatorKeySelect) HasDateUpdated() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
 }
 
-func (x *OperatorKeySelect) HasDateCreated() bool {
+func (x *OperatorKeySelect) HasDateErased() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *OperatorKeySelect) HasDateCreated() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
 }
 
 func (x *OperatorKeySelect) ClearAll() {
@@ -685,18 +719,23 @@ func (x *OperatorKeySelect) ClearSecret() {
 	x.xxx_hidden_Secret = false
 }
 
-func (x *OperatorKeySelect) ClearDateUpdated() {
+func (x *OperatorKeySelect) ClearBoards() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Boards = false
+}
+
+func (x *OperatorKeySelect) ClearDateUpdated() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
 	x.xxx_hidden_DateUpdated = false
 }
 
 func (x *OperatorKeySelect) ClearDateErased() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
 	x.xxx_hidden_DateErased = false
 }
 
 func (x *OperatorKeySelect) ClearDateCreated() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
 	x.xxx_hidden_DateCreated = false
 }
 
@@ -709,6 +748,7 @@ type OperatorKeySelect_builder struct {
 	Alg         *bool
 	PublicKey   *bool
 	Secret      *bool
+	Boards      *bool
 	DateUpdated *bool
 	DateErased  *bool
 	DateCreated *bool
@@ -719,36 +759,40 @@ func (b0 OperatorKeySelect_builder) Build() *OperatorKeySelect {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.All != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
 		x.xxx_hidden_All = *b.All
 	}
 	x.xxx_hidden_Tenant = b.Tenant
 	if b.Name != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
 		x.xxx_hidden_Name = *b.Name
 	}
 	if b.Alg != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
 		x.xxx_hidden_Alg = *b.Alg
 	}
 	if b.PublicKey != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
 		x.xxx_hidden_PublicKey = *b.PublicKey
 	}
 	if b.Secret != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
 		x.xxx_hidden_Secret = *b.Secret
 	}
+	if b.Boards != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 10)
+		x.xxx_hidden_Boards = *b.Boards
+	}
 	if b.DateUpdated != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
 		x.xxx_hidden_DateUpdated = *b.DateUpdated
 	}
 	if b.DateErased != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
 		x.xxx_hidden_DateErased = *b.DateErased
 	}
 	if b.DateCreated != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
 		x.xxx_hidden_DateCreated = *b.DateCreated
 	}
 	return m0
@@ -1617,6 +1661,7 @@ type OperatorKeyIssueRequest struct {
 	xxx_hidden_Name        *string                `protobuf:"bytes,2,opt,name=name"`
 	xxx_hidden_Alg         KeyAlg                 `protobuf:"varint,3,opt,name=alg,enum=flux.KeyAlg"`
 	xxx_hidden_PublicKey   *string                `protobuf:"bytes,4,opt,name=public_key,json=publicKey"`
+	xxx_hidden_Boards      []string               `protobuf:"bytes,5,rep,name=boards"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1684,23 +1729,34 @@ func (x *OperatorKeyIssueRequest) GetPublicKey() string {
 	return ""
 }
 
+func (x *OperatorKeyIssueRequest) GetBoards() []string {
+	if x != nil {
+		return x.xxx_hidden_Boards
+	}
+	return nil
+}
+
 func (x *OperatorKeyIssueRequest) SetTenant(v *TenantRef) {
 	x.xxx_hidden_Tenant = v
 }
 
 func (x *OperatorKeyIssueRequest) SetName(v string) {
 	x.xxx_hidden_Name = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *OperatorKeyIssueRequest) SetAlg(v KeyAlg) {
 	x.xxx_hidden_Alg = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *OperatorKeyIssueRequest) SetPublicKey(v string) {
 	x.xxx_hidden_PublicKey = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *OperatorKeyIssueRequest) SetBoards(v []string) {
+	x.xxx_hidden_Boards = v
 }
 
 func (x *OperatorKeyIssueRequest) HasTenant() bool {
@@ -1760,6 +1816,9 @@ type OperatorKeyIssueRequest_builder struct {
 	// PEM of a SubjectPublicKeyInfo ("PUBLIC KEY"), for every alg but HS256, with
 	// which it is refused: Ed25519, P-256, or RSA of 2048 bits and more.
 	PublicKey *string
+	// The boards that it is for: ids of boards of the tenant as UUID strings, 100 at
+	// most, and no prefixes. None is every board of the tenant.
+	Boards []string
 }
 
 func (b0 OperatorKeyIssueRequest_builder) Build() *OperatorKeyIssueRequest {
@@ -1768,17 +1827,18 @@ func (b0 OperatorKeyIssueRequest_builder) Build() *OperatorKeyIssueRequest {
 	_, _ = b, x
 	x.xxx_hidden_Tenant = b.Tenant
 	if b.Name != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_Name = b.Name
 	}
 	if b.Alg != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_Alg = *b.Alg
 	}
 	if b.PublicKey != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_PublicKey = b.PublicKey
 	}
+	x.xxx_hidden_Boards = b.Boards
 	return m0
 }
 
@@ -2053,7 +2113,7 @@ var File_app_operator_key_svc_g_proto protoreflect.FileDescriptor
 
 const file_app_operator_key_svc_g_proto_rawDesc = "" +
 	"\n" +
-	"\x1capp/operator_key_svc.g.proto\x12\x04flux\x1a\x16app/operator_key.proto\x1a\x1eflux/payday/tenant_svc.g.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\"\x97\x02\n" +
+	"\x1capp/operator_key_svc.g.proto\x12\x04flux\x1a\x16app/operator_key.proto\x1a\x1eflux/payday/tenant_svc.g.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\"\xaf\x02\n" +
 	"\x15OperatorKeyAddRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\fB\x06\xea\x82\x16\x02\x10@R\x02id\x12'\n" +
 	"\x06tenant\x18\x02 \x01(\v2\x0f.flux.TenantRefR\x06tenant\x12\x19\n" +
@@ -2062,14 +2122,15 @@ const file_app_operator_key_svc_g_proto_rawDesc = "" +
 	"\n" +
 	"public_key\x18\t \x01(\tB\x05\xaa\x01\x02\b\x02R\tpublicKey\x12\x16\n" +
 	"\x06secret\x18\n" +
-	" \x01(\fR\x06secret\x12=\n" +
+	" \x01(\fR\x06secret\x12\x16\n" +
+	"\x06boards\x18\v \x03(\tR\x06boards\x12=\n" +
 	"\fdate_created\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\vdateCreated\"p\n" +
 	"\x15OperatorKeyGetRequest\x12&\n" +
 	"\x03ref\x18\x01 \x01(\v2\x14.flux.OperatorKeyRefR\x03ref\x12/\n" +
 	"\x06select\x18\x02 \x01(\v2\x17.flux.OperatorKeySelectR\x06select\"1\n" +
 	"\x0eOperatorKeyRef\x12\x18\n" +
 	"\x02id\x18\x01 \x01(\fB\x06\xea\x82\x16\x02\x10@H\x00R\x02idB\x05\n" +
-	"\x03key\"\x95\x02\n" +
+	"\x03key\"\xad\x02\n" +
 	"\x11OperatorKeySelect\x12\x10\n" +
 	"\x03all\x18\x01 \x01(\bR\x03all\x12*\n" +
 	"\x06tenant\x18\x02 \x01(\v2\x12.flux.TenantSelectR\x06tenant\x12\x12\n" +
@@ -2078,7 +2139,8 @@ const file_app_operator_key_svc_g_proto_rawDesc = "" +
 	"\n" +
 	"public_key\x18\t \x01(\bR\tpublicKey\x12\x16\n" +
 	"\x06secret\x18\n" +
-	" \x01(\bR\x06secret\x12!\n" +
+	" \x01(\bR\x06secret\x12\x16\n" +
+	"\x06boards\x18\v \x01(\bR\x06boards\x12!\n" +
 	"\fdate_updated\x18\r \x01(\bR\vdateUpdated\x12\x1f\n" +
 	"\vdate_erased\x18\x0e \x01(\bR\n" +
 	"dateErased\x12!\n" +
@@ -2111,13 +2173,14 @@ const file_app_operator_key_svc_g_proto_rawDesc = "" +
 	"\x14OperatorKeyWatchItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12'\n" +
 	"\x05value\x18\x02 \x01(\v2\x11.flux.OperatorKeyR\x05value\x12\x1d\n" +
-	"\x06action\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x06action\"\x95\x01\n" +
+	"\x06action\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x06action\"\xad\x01\n" +
 	"\x17OperatorKeyIssueRequest\x12'\n" +
 	"\x06tenant\x18\x01 \x01(\v2\x0f.flux.TenantRefR\x06tenant\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1e\n" +
 	"\x03alg\x18\x03 \x01(\x0e2\f.flux.KeyAlgR\x03alg\x12\x1d\n" +
 	"\n" +
-	"public_key\x18\x04 \x01(\tR\tpublicKey\"i\n" +
+	"public_key\x18\x04 \x01(\tR\tpublicKey\x12\x16\n" +
+	"\x06boards\x18\x05 \x03(\tR\x06boards\"i\n" +
 	"\x18OperatorKeyIssueResponse\x12#\n" +
 	"\x03key\x18\x01 \x01(\v2\x11.flux.OperatorKeyR\x03key\x12\x10\n" +
 	"\x03kid\x18\x02 \x01(\tR\x03kid\x12\x16\n" +

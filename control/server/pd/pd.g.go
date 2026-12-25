@@ -11311,6 +11311,8 @@ func resourceProjector(db *ent.Client, scope bare.Scope, guard resource.Guard, r
 				{Number: 10, Name: entBoard.FieldPublicRead, Type: 8, Nullable: false, Key: 0},
 				{Number: 11, Name: entBoard.FieldWrite, Type: 14, Nullable: false, Key: 0},
 				{Number: 12, Name: entBoard.FieldReact, Type: 14, Nullable: false, Key: 0},
+				{Number: 26, Name: entBoard.FieldPin, Type: 14, Nullable: false, Key: 0},
+				{Number: 27, Name: entBoard.FieldUserIds, Type: 8, Nullable: false, Key: 0},
 				{Number: 13, Name: entBoard.FieldDateUpdated, Type: 65, Nullable: false, Key: 0},
 				{Number: 14, Name: entBoard.FieldDateErased, Type: 65, Nullable: true, Key: 0},
 				{Number: 15, Name: entBoard.FieldDateCreated, Type: 65, Nullable: false, Key: 0},

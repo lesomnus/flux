@@ -445,6 +445,8 @@ type DirectoryBoard struct {
 	xxx_hidden_Access          string                  `protobuf:"bytes,21,opt,name=access"`
 	xxx_hidden_MemberRooms     *DirectoryMemberRooms   `protobuf:"bytes,22,opt,name=member_rooms,json=memberRooms"`
 	xxx_hidden_Direct          *DirectoryDirect        `protobuf:"bytes,23,opt,name=direct"`
+	xxx_hidden_Pin             string                  `protobuf:"bytes,24,opt,name=pin"`
+	xxx_hidden_UserIds         bool                    `protobuf:"varint,25,opt,name=user_ids,json=userIds"`
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -628,6 +630,20 @@ func (x *DirectoryBoard) GetDirect() *DirectoryDirect {
 	return nil
 }
 
+func (x *DirectoryBoard) GetPin() string {
+	if x != nil {
+		return x.xxx_hidden_Pin
+	}
+	return ""
+}
+
+func (x *DirectoryBoard) GetUserIds() bool {
+	if x != nil {
+		return x.xxx_hidden_UserIds
+	}
+	return false
+}
+
 func (x *DirectoryBoard) SetId(v string) {
 	x.xxx_hidden_Id = v
 }
@@ -717,6 +733,14 @@ func (x *DirectoryBoard) SetMemberRooms(v *DirectoryMemberRooms) {
 
 func (x *DirectoryBoard) SetDirect(v *DirectoryDirect) {
 	x.xxx_hidden_Direct = v
+}
+
+func (x *DirectoryBoard) SetPin(v string) {
+	x.xxx_hidden_Pin = v
+}
+
+func (x *DirectoryBoard) SetUserIds(v bool) {
+	x.xxx_hidden_UserIds = v
 }
 
 func (x *DirectoryBoard) HasRetention() bool {
@@ -863,6 +887,11 @@ type DirectoryBoard_builder struct {
 	Access      string
 	MemberRooms *DirectoryMemberRooms
 	Direct      *DirectoryDirect
+	// Who may pin, of those who may write: writers, moderators. Empty for a board of before
+	// that was a choice, which is writers.
+	Pin string
+	// Whether readers are told the site's own ids of its users.
+	UserIds bool
 }
 
 func (b0 DirectoryBoard_builder) Build() *DirectoryBoard {
@@ -891,6 +920,8 @@ func (b0 DirectoryBoard_builder) Build() *DirectoryBoard {
 	x.xxx_hidden_Access = b.Access
 	x.xxx_hidden_MemberRooms = b.MemberRooms
 	x.xxx_hidden_Direct = b.Direct
+	x.xxx_hidden_Pin = b.Pin
+	x.xxx_hidden_UserIds = b.UserIds
 	return m0
 }
 
@@ -1989,6 +2020,7 @@ type DirectoryKey struct {
 	xxx_hidden_Alg       string                 `protobuf:"bytes,3,opt,name=alg"`
 	xxx_hidden_PublicKey string                 `protobuf:"bytes,4,opt,name=public_key,json=publicKey"`
 	xxx_hidden_Secret    []byte                 `protobuf:"bytes,5,opt,name=secret"`
+	xxx_hidden_Boards    []string               `protobuf:"bytes,6,rep,name=boards"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -2053,6 +2085,13 @@ func (x *DirectoryKey) GetSecret() []byte {
 	return nil
 }
 
+func (x *DirectoryKey) GetBoards() []string {
+	if x != nil {
+		return x.xxx_hidden_Boards
+	}
+	return nil
+}
+
 func (x *DirectoryKey) SetKid(v string) {
 	x.xxx_hidden_Kid = v
 }
@@ -2076,6 +2115,10 @@ func (x *DirectoryKey) SetSecret(v []byte) {
 	x.xxx_hidden_Secret = v
 }
 
+func (x *DirectoryKey) SetBoards(v []string) {
+	x.xxx_hidden_Boards = v
+}
+
 type DirectoryKey_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2087,6 +2130,8 @@ type DirectoryKey_builder struct {
 	PublicKey string
 	// The HMAC key of HS256; empty otherwise.
 	Secret []byte
+	// The ids of the boards that it is for. Empty is every board of the tenant.
+	Boards []string
 }
 
 func (b0 DirectoryKey_builder) Build() *DirectoryKey {
@@ -2098,6 +2143,7 @@ func (b0 DirectoryKey_builder) Build() *DirectoryKey {
 	x.xxx_hidden_Alg = b.Alg
 	x.xxx_hidden_PublicKey = b.PublicKey
 	x.xxx_hidden_Secret = b.Secret
+	x.xxx_hidden_Boards = b.Boards
 	return m0
 }
 
@@ -2320,7 +2366,7 @@ const file_app_directory_proto_rawDesc = "" +
 	"\x19DirectoryGetTenantRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"*\n" +
 	"\x16DirectoryGetKeyRequest\x12\x10\n" +
-	"\x03kid\x18\x01 \x01(\tR\x03kid\"\xfa\x06\n" +
+	"\x03kid\x18\x01 \x01(\tR\x03kid\"\xa7\a\n" +
 	"\x0eDirectoryBoard\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06tenant\x18\x02 \x01(\tR\x06tenant\x12\x16\n" +
@@ -2349,7 +2395,9 @@ const file_app_directory_proto_rawDesc = "" +
 	"\acontent\x18\x14 \x01(\v2\x16.flux.DirectoryContentR\acontent\x12\x16\n" +
 	"\x06access\x18\x15 \x01(\tR\x06access\x12=\n" +
 	"\fmember_rooms\x18\x16 \x01(\v2\x1a.flux.DirectoryMemberRoomsR\vmemberRooms\x12-\n" +
-	"\x06direct\x18\x17 \x01(\v2\x15.flux.DirectoryDirectR\x06direct\"\xcd\x01\n" +
+	"\x06direct\x18\x17 \x01(\v2\x15.flux.DirectoryDirectR\x06direct\x12\x10\n" +
+	"\x03pin\x18\x18 \x01(\tR\x03pin\x12\x19\n" +
+	"\buser_ids\x18\x19 \x01(\bR\auserIds\"\xcd\x01\n" +
 	"\x10DirectoryContent\x12\x16\n" +
 	"\x06format\x18\x01 \x01(\tR\x06format\x12\x16\n" +
 	"\x06images\x18\x02 \x01(\bR\x06images\x12\x1a\n" +
@@ -2411,14 +2459,15 @@ const file_app_directory_proto_rawDesc = "" +
 	"\n" +
 	"restricted\x18\x04 \x01(\tR\n" +
 	"restricted\x12\x1a\n" +
-	"\bwebhooks\x18\x05 \x01(\bR\bwebhooks\"\x81\x01\n" +
+	"\bwebhooks\x18\x05 \x01(\bR\bwebhooks\"\x99\x01\n" +
 	"\fDirectoryKey\x12\x10\n" +
 	"\x03kid\x18\x01 \x01(\tR\x03kid\x12\x16\n" +
 	"\x06tenant\x18\x02 \x01(\tR\x06tenant\x12\x10\n" +
 	"\x03alg\x18\x03 \x01(\tR\x03alg\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x04 \x01(\tR\tpublicKey\x12\x16\n" +
-	"\x06secret\x18\x05 \x01(\fR\x06secret\"N\n" +
+	"\x06secret\x18\x05 \x01(\fR\x06secret\x12\x16\n" +
+	"\x06boards\x18\x06 \x03(\tR\x06boards\"N\n" +
 	"\x1aDirectoryGetChangesRequest\x120\n" +
 	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\x9a\x01\n" +
 	"\x10DirectoryChanges\x12\x16\n" +

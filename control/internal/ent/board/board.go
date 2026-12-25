@@ -50,6 +50,10 @@ const (
 	FieldMemberRooms = "member_rooms"
 	// FieldDirect holds the string denoting the direct field in the database.
 	FieldDirect = "direct"
+	// FieldPin holds the string denoting the pin field in the database.
+	FieldPin = "pin"
+	// FieldUserIds holds the string denoting the user_ids field in the database.
+	FieldUserIds = "user_ids"
 	// FieldDateUpdated holds the string denoting the date_updated field in the database.
 	FieldDateUpdated = "date_updated"
 	// FieldDateErased holds the string denoting the date_erased field in the database.
@@ -92,6 +96,8 @@ var Columns = []string{
 	FieldContent,
 	FieldMemberRooms,
 	FieldDirect,
+	FieldPin,
+	FieldUserIds,
 	FieldDateUpdated,
 	FieldDateErased,
 	FieldDateCreated,
@@ -109,6 +115,10 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// DefaultPin holds the default value on creation for the "pin" field.
+	DefaultPin int32
+	// DefaultUserIds holds the default value on creation for the "user_ids" field.
+	DefaultUserIds bool
 	// ValueScanner of all Board fields.
 	ValueScanner struct {
 		Origins       field.TypeValueScanner[*control.Origins]
@@ -170,6 +180,16 @@ func ByWrite(opts ...sql.OrderTermOption) OrderOption {
 // ByReact orders the results by the react field.
 func ByReact(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldReact, opts...).ToFunc()
+}
+
+// ByPin orders the results by the pin field.
+func ByPin(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPin, opts...).ToFunc()
+}
+
+// ByUserIds orders the results by the user_ids field.
+func ByUserIds(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUserIds, opts...).ToFunc()
 }
 
 // ByDateUpdated orders the results by the date_updated field.

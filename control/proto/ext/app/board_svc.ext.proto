@@ -35,4 +35,6 @@ message BoardUpdateRequest {
   Content content = 23;
   MemberRooms member_rooms = 24;
   Direct direct = 25;
+  Pinners pin = 26;
+  bool user_ids = 27;
 }

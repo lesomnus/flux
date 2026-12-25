@@ -15,7 +15,7 @@ func TestATenantReadsWhoChangedItsBoardsAndKeys(t *testing.T) {
 	b, err := u.app.Board().Add(acme, app.BoardAddRequest_builder{Alias: "blog"}.Build())
 	u.NoError(err)
 	_, err = u.app.Board().Update(acme, app.BoardUpdateRequest_builder{
-		Ref: app.BoardRef_builder{Id: b.GetId()}.Build(), PublicRead: new(true), Limits: app.Limits_builder{Room: "off"}.Build(),
+		Ref: app.BoardRef_builder{Id: b.GetId()}.Build(), PublicRead: new(true), UserIds: new(true), Pin: new(app.Pinners_PINNERS_MODERATORS), Limits: app.Limits_builder{Room: "off"}.Build(),
 	}.Build())
 	u.NoError(err)
 	k, err := u.app.OperatorKey().Issue(acme, app.OperatorKeyIssueRequest_builder{Alg: new(app.KeyAlg_KEY_ALG_HS256)}.Build())
@@ -39,8 +39,8 @@ func TestATenantReadsWhoChangedItsBoardsAndKeys(t *testing.T) {
 	who, err := u.app.Holder().Get(acme, app.HolderGetRequest_builder{Ref: app.HolderRef_builder{Id: vs[1].GetActorId()}.Build()}.Build())
 	u.NoError(err)
 	u.Equal("admin", who.GetAlias())
-	// By their numbers: public_read and limits, and the stamp.
-	u.Subset(vs[1].GetFields(), []uint32{10, 19})
+	// By their numbers: public_read, limits, pin and user_ids, and the stamp.
+	u.Subset(vs[1].GetFields(), []uint32{10, 19, 26, 27})
 	u.NotContains(vs[1].GetFields(), uint32(5))
 	u.WithinDuration(timestamppb.Now().AsTime(), vs[1].GetDateCreated().AsTime(), 60e9)
 	// A secret is not in it, though that there is one is.

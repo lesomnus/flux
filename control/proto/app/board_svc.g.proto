@@ -71,6 +71,8 @@ message BoardAddRequest {
   Content content = 23;
   MemberRooms member_rooms = 24;
   Direct direct = 25;
+  Pinners pin = 26;
+  bool user_ids = 27;
   google.protobuf.Timestamp date_created = 15;
 }
 
@@ -112,6 +114,8 @@ message BoardSelect {
   bool content = 23;
   bool member_rooms = 24;
   bool direct = 25;
+  bool pin = 26;
+  bool user_ids = 27;
   bool date_updated = 13;
   bool date_erased = 14;
   bool date_created = 15;
@@ -187,6 +191,8 @@ message BoardPatchRequest {
   // "leave it alone", so no value could have meant NULL. It wins
   // outright: setting both this and direct clears.
   bool direct_null = 51;
+  Pinners pin = 52;
+  bool user_ids = 54;
   // The version this update requires the stored date_updated to be.
   // It is a precondition, not a write: the update applies only if the row
   // still holds this value, and the server stamps the new version itself.
@@ -343,4 +349,6 @@ message BoardUpdateRequest {
   Content content = 23;
   MemberRooms member_rooms = 24;
   Direct direct = 25;
+  Pinners pin = 26;
+  bool user_ids = 27;
 }

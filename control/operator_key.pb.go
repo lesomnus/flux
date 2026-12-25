@@ -90,6 +90,7 @@ type OperatorKey struct {
 	xxx_hidden_Alg         KeyAlg                 `protobuf:"varint,8,opt,name=alg,enum=flux.KeyAlg"`
 	xxx_hidden_PublicKey   string                 `protobuf:"bytes,9,opt,name=public_key,json=publicKey"`
 	xxx_hidden_Secret      []byte                 `protobuf:"bytes,10,opt,name=secret"`
+	xxx_hidden_Boards      []string               `protobuf:"bytes,11,rep,name=boards"`
 	xxx_hidden_DateUpdated *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=date_updated,json=dateUpdated"`
 	xxx_hidden_DateErased  *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=date_erased,json=dateErased"`
 	xxx_hidden_DateCreated *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=date_created,json=dateCreated"`
@@ -164,6 +165,13 @@ func (x *OperatorKey) GetSecret() []byte {
 	return nil
 }
 
+func (x *OperatorKey) GetBoards() []string {
+	if x != nil {
+		return x.xxx_hidden_Boards
+	}
+	return nil
+}
+
 func (x *OperatorKey) GetDateUpdated() *timestamppb.Timestamp {
 	if x != nil {
 		return x.xxx_hidden_DateUpdated
@@ -213,6 +221,10 @@ func (x *OperatorKey) SetSecret(v []byte) {
 		v = []byte{}
 	}
 	x.xxx_hidden_Secret = v
+}
+
+func (x *OperatorKey) SetBoards(v []string) {
+	x.xxx_hidden_Boards = v
 }
 
 func (x *OperatorKey) SetDateUpdated(v *timestamppb.Timestamp) {
@@ -283,7 +295,11 @@ type OperatorKey_builder struct {
 	PublicKey string
 	// The shared secret of HS256, the bytes themselves. Never answered with but
 	// once, by the `Issue` that made it; it is in the database as it is.
-	Secret      []byte
+	Secret []byte
+	// The boards of the tenant that it signs users in to, by their ids as UUID strings.
+	// None is every board, those made later among them. A board that is erased stays in
+	// the list, so a key that was limited never comes to be one of every board.
+	Boards      []string
 	DateUpdated *timestamppb.Timestamp
 	DateErased  *timestamppb.Timestamp
 	DateCreated *timestamppb.Timestamp
@@ -299,6 +315,7 @@ func (b0 OperatorKey_builder) Build() *OperatorKey {
 	x.xxx_hidden_Alg = b.Alg
 	x.xxx_hidden_PublicKey = b.PublicKey
 	x.xxx_hidden_Secret = b.Secret
+	x.xxx_hidden_Boards = b.Boards
 	x.xxx_hidden_DateUpdated = b.DateUpdated
 	x.xxx_hidden_DateErased = b.DateErased
 	x.xxx_hidden_DateCreated = b.DateCreated
@@ -309,7 +326,7 @@ var File_app_operator_key_proto protoreflect.FileDescriptor
 
 const file_app_operator_key_proto_rawDesc = "" +
 	"\n" +
-	"\x16app/operator_key.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xa4\x05\n" +
+	"\x16app/operator_key.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xc4\x05\n" +
 	"\vOperatorKey\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\fB\v\xea\x82\x16\a\x10@(\x01\x82\x01\x00R\x02id\x12,\n" +
 	"\x06tenant\x18\x02 \x01(\v2\f.flux.TenantB\x06\xf2\x82\x16\x02@\x01R\x06tenant\x12\x12\n" +
@@ -318,7 +335,8 @@ const file_app_operator_key_proto_rawDesc = "" +
 	"\n" +
 	"public_key\x18\t \x01(\tB\x06\xea\x82\x16\x02@\x01R\tpublicKey\x12&\n" +
 	"\x06secret\x18\n" +
-	" \x01(\fB\x0e\xea\x82\x16\x048\x01@\x01\xaa\xc1\x16\x02\b\x01R\x06secret\x12F\n" +
+	" \x01(\fB\x0e\xea\x82\x16\x048\x01@\x01\xaa\xc1\x16\x02\b\x01R\x06secret\x12\x1e\n" +
+	"\x06boards\x18\v \x03(\tB\x06\xea\x82\x16\x02@\x01R\x06boards\x12F\n" +
 	"\fdate_updated\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x8a\x01\x00R\vdateUpdated\x12D\n" +
 	"\vdate_erased\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampB\a\xea\x82\x16\x03\x92\x01\x00R\n" +
 	"dateErased\x12H\n" +

@@ -48,6 +48,12 @@ func (_c *OperatorKeyCreate) SetSecret(v []byte) *OperatorKeyCreate {
 	return _c
 }
 
+// SetBoards sets the "boards" field.
+func (_c *OperatorKeyCreate) SetBoards(v []string) *OperatorKeyCreate {
+	_c.mutation.SetBoards(v)
+	return _c
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_c *OperatorKeyCreate) SetDateUpdated(v time.Time) *OperatorKeyCreate {
 	_c.mutation.SetDateUpdated(v)
@@ -220,6 +226,10 @@ func (_c *OperatorKeyCreate) createSpec() (*OperatorKey, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Secret(); ok {
 		_spec.SetField(entoperatorkey.FieldSecret, field.TypeBytes, value)
 		_node.Secret = &value
+	}
+	if value, ok := _c.mutation.Boards(); ok {
+		_spec.SetField(entoperatorkey.FieldBoards, field.TypeJson, value)
+		_node.Boards = value
 	}
 	if value, ok := _c.mutation.DateUpdated(); ok {
 		_spec.SetField(entoperatorkey.FieldDateUpdated, field.TypeTime, value)

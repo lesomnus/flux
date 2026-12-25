@@ -51,6 +51,12 @@ func (Board) Fields() []ent.Field {
 			Optional(),
 		field.Json("direct", &control.Direct{}).ValueScanner(entpb.ValueScanner[*control.Direct]{}).
 			Optional(),
+		field.Int32("pin").
+			Optional().
+			Default(1),
+		field.Bool("user_ids").
+			Optional().
+			Default(false),
 		field.Time("date_updated"),
 		field.Time("date_erased").
 			Nillable().

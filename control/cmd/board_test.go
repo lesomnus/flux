@@ -8,10 +8,12 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"slices"
 	"strings"
 	"testing"
 
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	app "github.com/lesomnus/flux/control"
 )
@@ -71,6 +73,7 @@ func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
 		"no scheme":     {Alias: "a", Origins: app.Origins_builder{Items: []string{"a.test"}}.Build()},
 		"a slash":       {Alias: "a", Origins: app.Origins_builder{Items: []string{"https://a.test/"}}.Build()},
 		"no such who":   {Alias: "a", Write: 99},
+		"no pinners":    {Alias: "a", Pin: new(app.Pinners(99))},
 		"a rate":        {Alias: "a", Limits: app.Limits_builder{Participant: "often"}.Build()},
 		"no such unit":  {Alias: "a", Limits: app.Limits_builder{Room: "10/d"}.Build()},
 		"a zero rate":   {Alias: "a", Limits: app.Limits_builder{Room: "0/m"}.Build()},
@@ -147,6 +150,21 @@ func TestAnUpdateChangesWhatItNames(t *testing.T) {
 	u.Error(err)
 	_, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Write: new(app.Who_WHO_UNSPECIFIED)}.Build())
 	u.code(codes.InvalidArgument, err)
+	_, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Pin: new(app.Pinners(99))}.Build())
+	u.code(codes.InvalidArgument, err)
+
+	v, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Pin: new(app.Pinners_PINNERS_MODERATORS), UserIds: new(true)}.Build())
+	u.NoError(err)
+	u.Equal(app.Pinners_PINNERS_MODERATORS, v.GetPin())
+	u.True(v.GetUserIds())
+	// Neither is touched by an update that does not name it, and `false` is a name.
+	v, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Name: new("Log")}.Build())
+	u.NoError(err)
+	u.Equal(app.Pinners_PINNERS_MODERATORS, v.GetPin())
+	u.True(v.GetUserIds())
+	v, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, UserIds: new(false)}.Build())
+	u.NoError(err)
+	u.False(v.GetUserIds())
 }
 
 func TestATenantSeesItsOwnBoardsAndKeysAlone(t *testing.T) {
@@ -270,4 +288,51 @@ func TestTheAnonymousSecretIsNobodysToRead(t *testing.T) {
 	u.code(codes.Unimplemented, err)
 	_, err = u.app.TenantSecret().Patch(ctx, app.TenantSecretPatchRequest_builder{Anonymous: []byte("mine")}.Build())
 	u.code(codes.Unimplemented, err)
+}
+
+func TestAKeyIsForTheBoardsItNames(t *testing.T) {
+	u := setup(t)
+	acme := as(t, "@acme/admin")
+	add := func(who, name string) *app.Board {
+		b, err := u.app.Board().Add(as(t, who), app.BoardAddRequest_builder{Alias: name}.Build())
+		u.NoError(err)
+		return b
+	}
+	blog, chat, gone, theirs := add("@acme/admin", "blog"), add("@acme/admin", "chat"), add("@acme/admin", "gone"), add("@beta/admin", "blog")
+	_, err := u.app.Board().Erase(acme, app.BoardRef_builder{Id: gone.GetId()}.Build())
+	u.NoError(err)
+	hs := new(app.KeyAlg_KEY_ALG_HS256)
+
+	a, b := str(blog.GetId()), str(chat.GetId())
+	k, err := u.app.OperatorKey().Issue(acme, app.OperatorKeyIssueRequest_builder{Alg: hs, Boards: []string{a, strings.ToUpper(b), a}}.Build())
+	u.NoError(err)
+	u.Equal([]string{a, b}, k.GetKey().GetBoards())
+	vs, err := u.app.OperatorKey().List(acme, &app.OperatorKeyListRequest{})
+	u.NoError(err)
+	u.Equal([]string{a, b}, vs.GetItems()[0].GetBoards())
+
+	d := u.directory()
+	_, v := d.get("GetKey", `{"kid":"`+k.GetKid()+`"}`)
+	u.Equal([]any{a, b}, v["boards"])
+
+	// One that is limited stays so when none of its boards is left.
+	for _, v := range []*app.Board{blog, chat} {
+		_, err = u.app.Board().Erase(acme, app.BoardRef_builder{Id: v.GetId()}.Build())
+		u.NoError(err)
+	}
+	_, v = d.get("GetKey", `{"kid":"`+k.GetKid()+`"}`)
+	u.Equal([]any{a, b}, v["boards"])
+
+	c := str(add("@acme/admin", "news").GetId())
+	for name, ids := range map[string][]string{
+		"an empty one": {""}, "a prefix": {c[:8] + "*"}, "every": {"*"}, "an alias": {"news"},
+		"another tenant's": {c, str(theirs.GetId())}, "one erased": {str(gone.GetId())},
+		"too many": slices.Repeat([]string{c}, 101),
+	} {
+		_, err := u.app.OperatorKey().Issue(acme, app.OperatorKeyIssueRequest_builder{Alg: hs, Boards: ids}.Build())
+		u.Equal(codes.InvalidArgument, status.Code(err), "%s: %v", name, err)
+	}
+	// Nor for whoever sees every tenant.
+	_, err = u.s.Ungated.OperatorKey().Issue(t.Context(), app.OperatorKeyIssueRequest_builder{Tenant: tref(u.acme), Alg: hs, Boards: []string{str(theirs.GetId())}}.Build())
+	u.code(codes.InvalidArgument, err)
 }

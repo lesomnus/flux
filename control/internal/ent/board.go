@@ -56,6 +56,10 @@ type Board struct {
 	MemberRooms *control.MemberRooms `json:"member_rooms,omitempty"`
 	// Direct holds the value of the "direct" field.
 	Direct *control.Direct `json:"direct,omitempty"`
+	// Pin holds the value of the "pin" field.
+	Pin int32 `json:"pin,omitempty"`
+	// UserIds holds the value of the "user_ids" field.
+	UserIds bool `json:"user_ids,omitempty"`
 	// DateUpdated holds the value of the "date_updated" field.
 	DateUpdated time.Time `json:"date_updated,omitempty"`
 	// DateErased holds the value of the "date_erased" field.
@@ -95,9 +99,9 @@ func (*Board) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case entboard.FieldPublicRead:
+		case entboard.FieldPublicRead, entboard.FieldUserIds:
 			values[i] = new(sql.NullBool)
-		case entboard.FieldPreset, entboard.FieldAnonymity, entboard.FieldWrite, entboard.FieldReact:
+		case entboard.FieldPreset, entboard.FieldAnonymity, entboard.FieldWrite, entboard.FieldReact, entboard.FieldPin:
 			values[i] = new(sql.NullInt64)
 		case entboard.FieldAlias, entboard.FieldName, entboard.FieldDesc:
 			values[i] = new(sql.NullString)
@@ -254,6 +258,18 @@ func (_m *Board) assignValues(columns []string, values []any) error {
 			} else {
 				_m.Direct = value
 			}
+		case entboard.FieldPin:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field pin", values[i])
+			} else if value.Valid {
+				_m.Pin = int32(value.Int64)
+			}
+		case entboard.FieldUserIds:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field user_ids", values[i])
+			} else if value.Valid {
+				_m.UserIds = value.Bool
+			}
 		case entboard.FieldDateUpdated:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field date_updated", values[i])
@@ -373,6 +389,12 @@ func (_m *Board) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("direct=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Direct))
+	builder.WriteString(", ")
+	builder.WriteString("pin=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Pin))
+	builder.WriteString(", ")
+	builder.WriteString("user_ids=")
+	builder.WriteString(fmt.Sprintf("%v", _m.UserIds))
 	builder.WriteString(", ")
 	builder.WriteString("date_updated=")
 	builder.WriteString(_m.DateUpdated.Format(time.ANSIC))

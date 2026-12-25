@@ -30,6 +30,9 @@ func (OperatorKey) Fields() []ent.Field {
 			Nillable().
 			Immutable().
 			Optional(),
+		field.Json("boards", []string{}).
+			Immutable().
+			Optional(),
 		field.Time("date_updated"),
 		field.Time("date_erased").
 			Nillable().

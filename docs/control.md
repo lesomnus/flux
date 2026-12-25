@@ -54,7 +54,9 @@ on PostgreSQL, and `FLUX_TEST_ROSTER=<path to a roster binary>` adds the tests o
 signing in, which put a real roster up as a process. That is a workaround for
 [roster#817](https://github.com/lesomnus/roster/issues/817), its server packages
 not building with the current payday: once they do, the tests are to use roster's
-own `rostertest` ([#4](https://github.com/lesomnus/flux/issues/4)).
+own `rostertest` ([#4](https://github.com/lesomnus/flux/issues/4)). On PostgreSQL,
+`FLUX_TEST_MESSAGE_SERVER=<path to a build of the root's ./cmd/flux>` adds one in which a real
+message server asks the directory for its boards and keys.
 
 ## What is kept
 
@@ -77,7 +79,9 @@ tenant's row is `NotFound`.
   | `preset` | `PRESET_COMMENTS`, `PRESET_CHAT` | comments |
   | `anonymity` | `ANONYMITY_TENANT`, `_BOARD`, `_SESSION`, `_OFF` | board |
   | `public_read` | | false |
+  | `user_ids` | whether whoever reads the board gets your own ids of your users, the `sub` of their tokens, with what they write. With `public_read` that is everybody: read [security.md](security.md) first | false |
   | `write`, `react` | `WHO_ANYONE`, `WHO_USERS`, `WHO_WRITERS` | anyone |
+  | `pin` | who pins, of those who may write: `PINNERS_WRITERS` (moderators too), `PINNERS_MODERATORS` | writers |
   | `origins.items` | `https://host[:port]`; empty is any | empty |
   | `retention` | `max_age_seconds`, `max_events`, `max_bytes`; 0 is no bound | none |
   | `features` | `typing`, `presence`, `room_list`, `files`, `search`, `notifications` | the first two on for chat and off for comments; the others off. `files` also takes a store at the message server ([files.md](files.md)); `search` about doubles what a message takes on disk ([search.md](search.md)) |
@@ -102,6 +106,12 @@ tenant's row is `NotFound`.
   the secret and answers it once. The HMAC key is the bytes of that text, the
   `fxs_` with them. A key's material never changes: to rotate, issue another,
   deploy it, erase the old.
+
+  `boards` of `Issue` limits a key to boards of its tenant, by their ids, 100 at most; what is not
+  the id of a board that the tenant has is refused, and so is a prefix with a `*`, which the directory file takes:
+  ids here are UUIDs, whose beginnings group nothing. **None is every board**, those made later too, so a program that
+  means to limit a key must see to it that its list is not empty. It cannot be changed: issue another key.
+  An erased board stays in the list, and a key whose boards are all erased signs in to none.
 - **Entitlement** and **TenantUsage**: what levyan granted a tenant, copied, and what the
   tenant used when it was last asked ([billing.md](billing.md)). Nobody writes them by hand.
 - **TenantSecret**: what anonymous participants are derived with, 32 random bytes
@@ -159,8 +169,10 @@ strings here, and not base64.
   "preset": "comments",
   "anonymity": "board",
   "publicRead": true,
+  "userIds": false,
   "write": "anyone",
   "react": "anyone",
+  "pin": "writers",
   "origins": ["https://www.example.com"],
   "retention": {"maxAgeSeconds": 0, "maxEvents": 0, "maxBytes": "0"},
   "features": {"typing": false, "presence": false, "roomList": false, "files": false, "search": false, "notifications": false},
@@ -180,7 +192,8 @@ strings here, and not base64.
 ```
 
 `preset` is `comments` or `chat`; `anonymity` is `tenant`, `board`, `session` or
-`off`; `write` and `react` are `anyone`, `users` or `writers`. An empty rate in `limits`
+`off`; `write` and `react` are `anyone`, `users` or `writers`, and `pin` is `writers` or `moderators`,
+an empty one being `writers`. An empty rate in `limits`
 is for the message server's default; `repeat` is never empty. `mode` is `none`,
 `hold_anonymous`, `hold_all` or `hold_links`, and `reports` is `anyone`, `users` or `off`. In `files`, 0, an empty
 list and an empty `upload` are the message server's defaults, as of a board from before there
@@ -204,11 +217,12 @@ is whether the tenant has them.
 **`GetKey`** `{"kid": "<kid>"}`
 
 ```json
-{"kid": "01a2ab0a-…", "tenant": "01a2ab09-…", "alg": "EdDSA", "publicKey": "-----BEGIN PUBLIC KEY-----\n…", "secret": ""}
+{"kid": "01a2ab0a-…", "tenant": "01a2ab09-…", "alg": "EdDSA", "publicKey": "-----BEGIN PUBLIC KEY-----\n…", "secret": "", "boards": []}
 ```
 
 `alg` is `EdDSA`, `ES256`, `RS256` or `HS256`. With HS256 `publicKey` is empty and
 `secret` is base64 of the HMAC key; with the others it is the other way round.
+`boards` are the ids of the boards that it is for, and empty is every board of the tenant.
 
 **`GetChanges`** `{"since": "<next of the answer before>"}`, or `{}` to begin
 

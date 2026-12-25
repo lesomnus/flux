@@ -346,8 +346,8 @@ With `FLUX_DIRECTORY=remote` tenants, boards and keys are those of the control p
 FLUX_DIRECTORY=remote FLUX_DIRECTORY_URL=http://control:18081 FLUX_DIRECTORY_TOKEN=... flux serve
 ```
 
-The `boards` of a key and `pin` of a board are of the directory file for now: flux takes them from a control
-plane, but ours does not send them, so each of its keys is for all boards of the tenant, and writers pin. A board's id is the UUID that the control plane shows. Each server remembers what it
+`pin` and `user_ids` of a board and the `boards` of a key are set there as in the file, but that a key names
+boards by their whole ids and not by a prefix with a `*`. A board's id is the UUID that the control plane shows. Each server remembers what it
 used and asks every `FLUX_DIRECTORY_INTERVAL` what changed, so requests do not wait for
 the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` without it.
 A server that starts meanwhile knows nothing, unless `FLUX_DIRECTORY_KEEP` is on: then every
@@ -366,7 +366,8 @@ secrets into the backups of the message database, if only for who has that key.
   sees every tenant. `boards` of such `staff` are ids of the control plane, UUIDs; a pass is always for
   the whole tenant.
 - What a control plane does not know of a board, one of an earlier version, is the default:
-  the rates above, no `room_list`, no `user_ids`, no `moderation`, and no [private rooms](private-rooms.md).
+  the rates above, no `room_list`, no `user_ids`, no `moderation`, and no [private rooms](private-rooms.md);
+  writers pin, and a key is for all boards of its tenant.
 - A board there has its `features`, `files` and `search` among them, and the rules for its
   files, `maxBytes`, `maxCount`, `types` and `upload`, where what is absent is the
   default. Files take a store here as well, `FLUX_FILES`.

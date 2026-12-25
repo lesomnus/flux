@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file app/operator_key.proto.
  */
 export const file_app_operator_key: GenFile = /*@__PURE__*/
-  fileDesc("ChZhcHAvb3BlcmF0b3Jfa2V5LnByb3RvEgRmbHV4ItQECgtPcGVyYXRvcktleRIXCgJpZBgBIAEoDEIL6oIWBxBAKAGCAQASJAoGdGVuYW50GAIgASgLMgwuZmx1eC5UZW5hbnRCBvKCFgJAARIMCgRuYW1lGAUgASgJEiEKA2FsZxgIIAEoDjIMLmZsdXguS2V5QWxnQgbqghYCQAESGgoKcHVibGljX2tleRgJIAEoCUIG6oIWAkABEh4KBnNlY3JldBgKIAEoDEIO6oIWBDgBQAGqwRYCCAESOQoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA4oBABI4CgtkYXRlX2VyYXNlZBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCB+qCFgOSAQASOwoMZGF0ZV9jcmVhdGVkGA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIJ6oIWBUABggEAOuYByvwVZRIMggEAigEAkgEAmgEAGjMSC3RlbmFudF9wYWdlGgoKBnRlbmFudBACGhAKDGRhdGVfY3JlYXRlZBAPGgYKAmlkEAEaIBIEcGFnZRoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABirsWeQgIMjMKEgoQCgxkYXRlX2NyZWF0ZWQQDwoICgYKAmlkEAEaBQoDcmVmGggKBnRlbmFudCAUKGQ6AHI+CjwKOk9wZXJhdG9yS2V5U2VydmljZS5Jc3N1ZSBtYWtlcyBvbmUsIGhhdmluZyBjaGVja2VkIHRoZSBrZXkqbQoGS2V5QWxnEhcKE0tFWV9BTEdfVU5TUEVDSUZJRUQQABIRCg1LRVlfQUxHX0VERFNBEAESEQoNS0VZX0FMR19FUzI1NhACEhEKDUtFWV9BTEdfUlMyNTYQAxIRCg1LRVlfQUxHX0hTMjU2EARCJ1ogZ2l0aHViLmNvbS9sZXNvbW51cy9mbHV4L2NvbnRyb2ySAwIIAmIIZWRpdGlvbnNw6Ac", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
+  fileDesc("ChZhcHAvb3BlcmF0b3Jfa2V5LnByb3RvEgRmbHV4IuwECgtPcGVyYXRvcktleRIXCgJpZBgBIAEoDEIL6oIWBxBAKAGCAQASJAoGdGVuYW50GAIgASgLMgwuZmx1eC5UZW5hbnRCBvKCFgJAARIMCgRuYW1lGAUgASgJEiEKA2FsZxgIIAEoDjIMLmZsdXguS2V5QWxnQgbqghYCQAESGgoKcHVibGljX2tleRgJIAEoCUIG6oIWAkABEh4KBnNlY3JldBgKIAEoDEIO6oIWBDgBQAGqwRYCCAESFgoGYm9hcmRzGAsgAygJQgbqghYCQAESOQoMZGF0ZV91cGRhdGVkGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIH6oIWA4oBABI4CgtkYXRlX2VyYXNlZBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCB+qCFgOSAQASOwoMZGF0ZV9jcmVhdGVkGA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIJ6oIWBUABggEAOuYByvwVZRIMggEAigEAkgEAmgEAGjMSC3RlbmFudF9wYWdlGgoKBnRlbmFudBACGhAKDGRhdGVfY3JlYXRlZBAPGgYKAmlkEAEaIBIEcGFnZRoQCgxkYXRlX2NyZWF0ZWQQDxoGCgJpZBABirsWeQgIMjMKEgoQCgxkYXRlX2NyZWF0ZWQQDwoICgYKAmlkEAEaBQoDcmVmGggKBnRlbmFudCAUKGQ6AHI+CjwKOk9wZXJhdG9yS2V5U2VydmljZS5Jc3N1ZSBtYWtlcyBvbmUsIGhhdmluZyBjaGVja2VkIHRoZSBrZXkqbQoGS2V5QWxnEhcKE0tFWV9BTEdfVU5TUEVDSUZJRUQQABIRCg1LRVlfQUxHX0VERFNBEAESEQoNS0VZX0FMR19FUzI1NhACEhEKDUtFWV9BTEdfUlMyNTYQAxIRCg1LRVlfQUxHX0hTMjU2EARCJ1ogZ2l0aHViLmNvbS9sZXNvbW51cy9mbHV4L2NvbnRyb2ySAwIIAmIIZWRpdGlvbnNw6Ac", [file_flux_payday_tenant, file_google_protobuf_timestamp, file_orm, file_payday]);
 
 /**
  * OperatorKey is what a customer's backend signs user tokens with.
@@ -69,6 +69,15 @@ export type OperatorKey = Message<"flux.OperatorKey"> & {
    * @generated from field: bytes secret = 10;
    */
   secret: Uint8Array;
+
+  /**
+   * The boards of the tenant that it signs users in to, by their ids as UUID strings.
+   * None is every board, those made later among them. A board that is erased stays in
+   * the list, so a key that was limited never comes to be one of every board.
+   *
+   * @generated from field: repeated string boards = 11;
+   */
+  boards: string[];
 
   /**
    * @generated from field: google.protobuf.Timestamp date_updated = 13;

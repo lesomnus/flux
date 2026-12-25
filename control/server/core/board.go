@@ -65,6 +65,9 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if req.GetReact() == app.Who_WHO_UNSPECIFIED {
 		req.SetReact(app.Who_WHO_ANYONE)
 	}
+	if req.GetPin() == app.Pinners_PINNERS_UNSPECIFIED {
+		req.SetPin(app.Pinners_PINNERS_WRITERS)
+	}
 	if req.GetRetention() == nil {
 		req.SetRetention(&app.Retention{})
 	}
@@ -97,7 +100,7 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if err := alias(req.GetAlias()); err != nil {
 		return nil, err
 	}
-	if err := s.settings(req.GetPreset(), req.GetAnonymity(), req.GetWrite(), req.GetReact(), req.GetRetention()); err != nil {
+	if err := s.settings(req.GetPreset(), req.GetAnonymity(), req.GetWrite(), req.GetReact(), req.GetPin(), req.GetRetention()); err != nil {
 		return nil, err
 	}
 	if err := labels(req.GetName(), req.GetDesc()); err != nil {
@@ -164,7 +167,7 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 	}
 
 	// What is not named passes the check as its default.
-	preset, anonymity, write, react := app.Preset_PRESET_COMMENTS, app.Anonymity_ANONYMITY_BOARD, app.Who_WHO_ANYONE, app.Who_WHO_ANYONE
+	preset, anonymity, write, react, pin := app.Preset_PRESET_COMMENTS, app.Anonymity_ANONYMITY_BOARD, app.Who_WHO_ANYONE, app.Who_WHO_ANYONE, app.Pinners_PINNERS_WRITERS
 	if req.HasPreset() {
 		preset = req.GetPreset()
 		p.SetPreset(preset)
@@ -181,11 +184,18 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 		react = req.GetReact()
 		p.SetReact(react)
 	}
-	if err := s.settings(preset, anonymity, write, react, req.GetRetention()); err != nil {
+	if req.HasPin() {
+		pin = req.GetPin()
+		p.SetPin(pin)
+	}
+	if err := s.settings(preset, anonymity, write, react, pin, req.GetRetention()); err != nil {
 		return nil, err
 	}
 	if req.HasPublicRead() {
 		p.SetPublicRead(req.GetPublicRead())
+	}
+	if req.HasUserIds() {
+		p.SetUserIds(req.GetUserIds())
 	}
 	if v := req.GetRetention(); v != nil {
 		p.SetRetention(v)
@@ -269,7 +279,7 @@ func features(v *app.Features, preset app.Preset) *app.Features {
 	return o
 }
 
-func (s coreBoard) settings(preset app.Preset, anonymity app.Anonymity, write, react app.Who, r *app.Retention) error {
+func (s coreBoard) settings(preset app.Preset, anonymity app.Anonymity, write, react app.Who, pin app.Pinners, r *app.Retention) error {
 	if !named(app.Preset_name, int32(preset)) {
 		return invalid("preset: no such preset")
 	}
@@ -281,6 +291,9 @@ func (s coreBoard) settings(preset app.Preset, anonymity app.Anonymity, write, r
 	}
 	if !named(app.Who_name, int32(react)) {
 		return invalid("react: nobody such")
+	}
+	if !named(app.Pinners_name, int32(pin)) {
+		return invalid("pin: nobody such")
 	}
 	if r.GetMaxBytes() < 0 {
 		return invalid("retention.max_bytes: negative")

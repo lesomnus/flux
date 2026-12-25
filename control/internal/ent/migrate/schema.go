@@ -177,6 +177,8 @@ var (
 		{Name: "content", Type: field.TypeJson, Nullable: true},
 		{Name: "member_rooms", Type: field.TypeJson, Nullable: true},
 		{Name: "direct", Type: field.TypeJson, Nullable: true},
+		{Name: "pin", Type: field.TypeInt32, Nullable: true, Default: 1},
+		{Name: "user_ids", Type: field.TypeBool, Nullable: true, Default: false},
 		{Name: "date_updated", Type: field.TypeTime},
 		{Name: "date_erased", Type: field.TypeTime, Nullable: true},
 		{Name: "date_created", Type: field.TypeTime, Nullable: true},
@@ -190,7 +192,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "board_tenant_tenant",
-				Columns:    []*schema.Column{BoardColumns[22]},
+				Columns:    []*schema.Column{BoardColumns[24]},
 				RefColumns: []*schema.Column{TenantColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -199,17 +201,17 @@ var (
 			{
 				Name:    "board_tenant_page",
 				Unique:  false,
-				Columns: []*schema.Column{BoardColumns[22], BoardColumns[21], BoardColumns[0]},
+				Columns: []*schema.Column{BoardColumns[24], BoardColumns[23], BoardColumns[0]},
 			},
 			{
 				Name:    "board_page",
 				Unique:  false,
-				Columns: []*schema.Column{BoardColumns[21], BoardColumns[0]},
+				Columns: []*schema.Column{BoardColumns[23], BoardColumns[0]},
 			},
 			{
 				Name:    "board_slug",
 				Unique:  true,
-				Columns: []*schema.Column{BoardColumns[1], BoardColumns[22]},
+				Columns: []*schema.Column{BoardColumns[1], BoardColumns[24]},
 				Annotation: &entsql.IndexAnnotation{
 					Where: "date_erased IS NULL",
 				},
@@ -304,6 +306,7 @@ var (
 		{Name: "alg", Type: field.TypeInt32},
 		{Name: "public_key", Type: field.TypeString},
 		{Name: "secret", Type: field.TypeBytes, Nullable: true},
+		{Name: "boards", Type: field.TypeJson, Nullable: true},
 		{Name: "date_updated", Type: field.TypeTime},
 		{Name: "date_erased", Type: field.TypeTime, Nullable: true},
 		{Name: "date_created", Type: field.TypeTime, Nullable: true},
@@ -317,7 +320,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "operatorkey_tenant_tenant",
-				Columns:    []*schema.Column{OperatorkeyColumns[8]},
+				Columns:    []*schema.Column{OperatorkeyColumns[9]},
 				RefColumns: []*schema.Column{TenantColumns[0]},
 				OnDelete:   schema.NoAction,
 			},
@@ -326,12 +329,12 @@ var (
 			{
 				Name:    "operatorkey_tenant_page",
 				Unique:  false,
-				Columns: []*schema.Column{OperatorkeyColumns[8], OperatorkeyColumns[7], OperatorkeyColumns[0]},
+				Columns: []*schema.Column{OperatorkeyColumns[9], OperatorkeyColumns[8], OperatorkeyColumns[0]},
 			},
 			{
 				Name:    "operatorkey_page",
 				Unique:  false,
-				Columns: []*schema.Column{OperatorkeyColumns[7], OperatorkeyColumns[0]},
+				Columns: []*schema.Column{OperatorkeyColumns[8], OperatorkeyColumns[0]},
 			},
 		},
 	}

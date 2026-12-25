@@ -22,6 +22,8 @@ type Mutation struct {
 	addalg        *int32
 	public_key    *string
 	secret        *[]byte
+	boards        *[]string
+	appendboards  []string
 	date_updated  *time.Time
 	date_erased   *time.Time
 	date_created  *time.Time
@@ -156,6 +158,55 @@ func (m *Mutation) SecretCleared() bool {
 func (m *Mutation) ResetSecret() {
 	m.secret = nil
 	delete(m.clearedFields, FieldSecret)
+}
+
+// SetBoards sets the "boards" field.
+func (m *Mutation) SetBoards(s []string) {
+	m.boards = &s
+	m.appendboards = nil
+	delete(m.clearedFields, FieldBoards)
+}
+
+// Boards returns the value of the "boards" field in the mutation.
+func (m *Mutation) Boards() (r []string, exists bool) {
+	v := m.boards
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// AppendBoards adds s to the "boards" field.
+func (m *Mutation) AppendBoards(s []string) {
+	m.appendboards = append(m.appendboards, s...)
+}
+
+// AppendedBoards returns the list of values that were appended to the "boards" field in this mutation.
+func (m *Mutation) AppendedBoards() ([]string, bool) {
+	if len(m.appendboards) == 0 {
+		return nil, false
+	}
+	return m.appendboards, true
+}
+
+// ClearBoards clears the value of the "boards" field.
+func (m *Mutation) ClearBoards() {
+	m.boards = nil
+	m.appendboards = nil
+	m.clearedFields[FieldBoards] = struct{}{}
+}
+
+// BoardsCleared returns if the "boards" field was cleared in this mutation.
+func (m *Mutation) BoardsCleared() bool {
+	_, ok := m.clearedFields[FieldBoards]
+	return ok
+}
+
+// ResetBoards resets all changes to the "boards" field.
+func (m *Mutation) ResetBoards() {
+	m.boards = nil
+	m.appendboards = nil
+	delete(m.clearedFields, FieldBoards)
 }
 
 // SetDateUpdated sets the "date_updated" field.
@@ -328,7 +379,7 @@ func (m *Mutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *Mutation) Fields() []string {
-	fields := make([]string, 0, 8)
+	fields := make([]string, 0, 9)
 	if m.name != nil || m.exprs[FieldName] != nil {
 		fields = append(fields, FieldName)
 	}
@@ -340,6 +391,9 @@ func (m *Mutation) Fields() []string {
 	}
 	if m.secret != nil {
 		fields = append(fields, FieldSecret)
+	}
+	if m.boards != nil {
+		fields = append(fields, FieldBoards)
 	}
 	if m.date_updated != nil || m.exprs[FieldDateUpdated] != nil {
 		fields = append(fields, FieldDateUpdated)
@@ -375,6 +429,8 @@ func (m *Mutation) Field(name string) (ent.Value, bool) {
 		return m.PublicKey()
 	case FieldSecret:
 		return m.Secret()
+	case FieldBoards:
+		return m.Boards()
 	case FieldDateUpdated:
 		return m.DateUpdated()
 	case FieldDateErased:
@@ -441,6 +497,16 @@ func (m *Mutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSecret(v)
+		return nil
+	case FieldBoards:
+		v, ok := value.([]string)
+		if !ok {
+			if e, ok := value.(sql.Querier); ok {
+				return m.SetFieldExpr(name, e)
+			}
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBoards(v)
 		return nil
 	case FieldDateUpdated:
 		v, ok := value.(time.Time)
@@ -511,6 +577,8 @@ func (m *Mutation) SetFieldExpr(name string, expr sql.Querier) error {
 	case FieldPublicKey:
 		return fmt.Errorf("field %s cannot be assigned an expression: it is immutable, and an expression is written only by an update", name)
 	case FieldSecret:
+		return fmt.Errorf("field %s cannot be assigned an expression: it is immutable, and an expression is written only by an update", name)
+	case FieldBoards:
 		return fmt.Errorf("field %s cannot be assigned an expression: it is immutable, and an expression is written only by an update", name)
 	case FieldDateUpdated:
 		m.ResetDateUpdated()
@@ -597,6 +665,9 @@ func (m *Mutation) ClearedFields() []string {
 	if m.FieldCleared(FieldSecret) {
 		fields = append(fields, FieldSecret)
 	}
+	if m.FieldCleared(FieldBoards) {
+		fields = append(fields, FieldBoards)
+	}
 	if m.FieldCleared(FieldDateErased) {
 		fields = append(fields, FieldDateErased)
 	}
@@ -619,6 +690,9 @@ func (m *Mutation) ClearField(name string) error {
 	switch name {
 	case FieldSecret:
 		m.ClearSecret()
+		return nil
+	case FieldBoards:
+		m.ClearBoards()
 		return nil
 	case FieldDateErased:
 		m.ClearDateErased()
@@ -645,6 +719,9 @@ func (m *Mutation) ResetField(name string) error {
 		return nil
 	case FieldSecret:
 		m.ResetSecret()
+		return nil
+	case FieldBoards:
+		m.ResetBoards()
 		return nil
 	case FieldDateUpdated:
 		m.ResetDateUpdated()

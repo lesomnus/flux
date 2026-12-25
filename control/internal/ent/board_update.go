@@ -290,6 +290,53 @@ func (_u *BoardUpdate) ClearDirect() *BoardUpdate {
 	return _u
 }
 
+// SetPin sets the "pin" field.
+func (_u *BoardUpdate) SetPin(v int32) *BoardUpdate {
+	_u.mutation.ResetPin()
+	_u.mutation.SetPin(v)
+	return _u
+}
+
+// SetNillablePin sets the "pin" field if the given value is not nil.
+func (_u *BoardUpdate) SetNillablePin(v *int32) *BoardUpdate {
+	if v != nil {
+		_u.SetPin(*v)
+	}
+	return _u
+}
+
+// AddPin adds value to the "pin" field.
+func (_u *BoardUpdate) AddPin(v int32) *BoardUpdate {
+	_u.mutation.AddPin(v)
+	return _u
+}
+
+// ClearPin clears the value of the "pin" field.
+func (_u *BoardUpdate) ClearPin() *BoardUpdate {
+	_u.mutation.ClearPin()
+	return _u
+}
+
+// SetUserIds sets the "user_ids" field.
+func (_u *BoardUpdate) SetUserIds(v bool) *BoardUpdate {
+	_u.mutation.SetUserIds(v)
+	return _u
+}
+
+// SetNillableUserIds sets the "user_ids" field if the given value is not nil.
+func (_u *BoardUpdate) SetNillableUserIds(v *bool) *BoardUpdate {
+	if v != nil {
+		_u.SetUserIds(*v)
+	}
+	return _u
+}
+
+// ClearUserIds clears the value of the "user_ids" field.
+func (_u *BoardUpdate) ClearUserIds() *BoardUpdate {
+	_u.mutation.ClearUserIds()
+	return _u
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_u *BoardUpdate) SetDateUpdated(v time.Time) *BoardUpdate {
 	_u.mutation.SetDateUpdated(v)
@@ -602,6 +649,27 @@ func (_u *BoardUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.DirectCleared() {
 		_spec.ClearField(entboard.FieldDirect, field.TypeJson)
 	}
+	if value, ok := _u.mutation.Pin(); ok {
+		_spec.SetField(entboard.FieldPin, field.TypeInt32, value)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldPin); ok {
+		_spec.SetField(entboard.FieldPin, field.TypeInt32, e)
+	}
+	if value, ok := _u.mutation.AddedPin(); ok {
+		_spec.AddField(entboard.FieldPin, field.TypeInt32, value)
+	}
+	if _u.mutation.PinCleared() {
+		_spec.ClearField(entboard.FieldPin, field.TypeInt32)
+	}
+	if value, ok := _u.mutation.UserIds(); ok {
+		_spec.SetField(entboard.FieldUserIds, field.TypeBool, value)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldUserIds); ok {
+		_spec.SetField(entboard.FieldUserIds, field.TypeBool, e)
+	}
+	if _u.mutation.UserIdsCleared() {
+		_spec.ClearField(entboard.FieldUserIds, field.TypeBool)
+	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)
 	}
@@ -899,6 +967,53 @@ func (_u *BoardUpdateOne) SetDirect(v *control.Direct) *BoardUpdateOne {
 // ClearDirect clears the value of the "direct" field.
 func (_u *BoardUpdateOne) ClearDirect() *BoardUpdateOne {
 	_u.mutation.ClearDirect()
+	return _u
+}
+
+// SetPin sets the "pin" field.
+func (_u *BoardUpdateOne) SetPin(v int32) *BoardUpdateOne {
+	_u.mutation.ResetPin()
+	_u.mutation.SetPin(v)
+	return _u
+}
+
+// SetNillablePin sets the "pin" field if the given value is not nil.
+func (_u *BoardUpdateOne) SetNillablePin(v *int32) *BoardUpdateOne {
+	if v != nil {
+		_u.SetPin(*v)
+	}
+	return _u
+}
+
+// AddPin adds value to the "pin" field.
+func (_u *BoardUpdateOne) AddPin(v int32) *BoardUpdateOne {
+	_u.mutation.AddPin(v)
+	return _u
+}
+
+// ClearPin clears the value of the "pin" field.
+func (_u *BoardUpdateOne) ClearPin() *BoardUpdateOne {
+	_u.mutation.ClearPin()
+	return _u
+}
+
+// SetUserIds sets the "user_ids" field.
+func (_u *BoardUpdateOne) SetUserIds(v bool) *BoardUpdateOne {
+	_u.mutation.SetUserIds(v)
+	return _u
+}
+
+// SetNillableUserIds sets the "user_ids" field if the given value is not nil.
+func (_u *BoardUpdateOne) SetNillableUserIds(v *bool) *BoardUpdateOne {
+	if v != nil {
+		_u.SetUserIds(*v)
+	}
+	return _u
+}
+
+// ClearUserIds clears the value of the "user_ids" field.
+func (_u *BoardUpdateOne) ClearUserIds() *BoardUpdateOne {
+	_u.mutation.ClearUserIds()
 	return _u
 }
 
@@ -1243,6 +1358,27 @@ func (_u *BoardUpdateOne) sqlSave(ctx context.Context) (_node *Board, err error)
 	}
 	if _u.mutation.DirectCleared() {
 		_spec.ClearField(entboard.FieldDirect, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Pin(); ok {
+		_spec.SetField(entboard.FieldPin, field.TypeInt32, value)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldPin); ok {
+		_spec.SetField(entboard.FieldPin, field.TypeInt32, e)
+	}
+	if value, ok := _u.mutation.AddedPin(); ok {
+		_spec.AddField(entboard.FieldPin, field.TypeInt32, value)
+	}
+	if _u.mutation.PinCleared() {
+		_spec.ClearField(entboard.FieldPin, field.TypeInt32)
+	}
+	if value, ok := _u.mutation.UserIds(); ok {
+		_spec.SetField(entboard.FieldUserIds, field.TypeBool, value)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldUserIds); ok {
+		_spec.SetField(entboard.FieldUserIds, field.TypeBool, e)
+	}
+	if _u.mutation.UserIdsCleared() {
+		_spec.ClearField(entboard.FieldUserIds, field.TypeBool)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

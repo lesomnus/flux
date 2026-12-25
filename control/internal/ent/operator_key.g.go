@@ -25,6 +25,7 @@ func (e *OperatorKey) Proto() *control.OperatorKey {
 	if e.Secret != nil {
 		x.SetSecret(*e.Secret)
 	}
+	x.SetBoards(e.Boards)
 	x.SetDateUpdated(timestamppb.New(e.DateUpdated))
 	if e.DateErased != nil {
 		x.SetDateErased(timestamppb.New(*e.DateErased))
