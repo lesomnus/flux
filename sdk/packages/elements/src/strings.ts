@@ -125,6 +125,23 @@ export const en = {
 	notifyDenied: 'This browser blocks notifications of this site. Its settings can change that.',
 	notifyInstall: 'To get notifications here, add this site to the Home Screen and open it from there.',
 
+	notMember: 'This is only for its members.',
+	members: 'Members',
+	owner: 'Owner',
+	removeMember: 'Remove',
+	removeSure: 'Remove from here?',
+	leave: 'Leave',
+	leaveSure: 'Leave this?',
+	block: 'Block',
+	unblock: 'Unblock',
+	blocked: 'You cannot write to each other.',
+	blockedNow: 'You blocked {name}.',
+	blockedMessage: 'From somebody you blocked.',
+	directs: 'Conversations',
+	noDirects: 'No conversations yet.',
+	unread: 'unread',
+	back: 'Back',
+
 	signIn: 'Sign in to write here.',
 	readOnly: 'You can read here, but not write.',
 	restricted: 'Writing is paused on this site for now. You can go on reading.',
@@ -146,6 +163,7 @@ export const en = {
 	errNetwork: 'The server cannot be reached.',
 	errTooLarge: 'This is too long.',
 	errForbidden: 'This is not allowed.',
+	errDirect: 'You cannot begin a conversation with them.',
 	errOther: 'Something went wrong.',
 };
 
@@ -278,6 +296,23 @@ export const ko: Strings = {
 	notifyDenied: '브라우저가 이 사이트의 알림을 막고 있어요. 브라우저 설정에서 바꿀 수 있어요.',
 	notifyInstall: '알림을 받으려면 이 사이트를 홈 화면에 추가하고 거기에서 열어 주세요.',
 
+	notMember: '멤버만 볼 수 있어요.',
+	members: '멤버',
+	owner: '관리자',
+	removeMember: '내보내기',
+	removeSure: '내보낼까요?',
+	leave: '나가기',
+	leaveSure: '나갈까요?',
+	block: '차단',
+	unblock: '차단 해제',
+	blocked: '서로 메시지를 보낼 수 없어요.',
+	blockedNow: '{name} 님을 차단했어요.',
+	blockedMessage: '차단한 사람의 메시지예요.',
+	directs: '대화',
+	noDirects: '아직 대화가 없어요.',
+	unread: '읽지 않음',
+	back: '뒤로',
+
 	signIn: '로그인하면 쓸 수 있어요.',
 	readOnly: '읽기만 할 수 있어요.',
 	restricted: '지금은 이 사이트에 글을 쓸 수 없어요. 읽는 것은 그대로 할 수 있어요.',
@@ -299,6 +334,7 @@ export const ko: Strings = {
 	errNetwork: '서버에 연결할 수 없어요.',
 	errTooLarge: '내용이 너무 길어요.',
 	errForbidden: '할 수 없는 동작이에요.',
+	errDirect: '이 사람과 대화를 시작할 수 없어요.',
 	errOther: '문제가 생겼어요.',
 };
 

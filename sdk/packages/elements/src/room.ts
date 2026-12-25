@@ -18,6 +18,7 @@ import { FluxElement } from './base.ts';
 import { Bell } from './bell.ts';
 import { Composer, picture } from './composer.ts';
 import { type Child, h, type VNode } from './dom.ts';
+import { letter } from './people.ts';
 import { PollCards } from './poll.ts';
 import { card, emoji, type Looks, pickable, picker, rich } from './rich.ts';
 import type { Strings } from './strings.ts';
@@ -37,6 +38,7 @@ const REASONS: Record<string, keyof Strings> = {
 	too_large: 'errTooLarge',
 	forbidden: 'errForbidden',
 	restricted: 'restricted',
+	not_member: 'notMember',
 };
 const PICTURE_PX = 300;
 /** A screen reader is told no more often what came in, and of so many at once each by itself. */
@@ -205,7 +207,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	#refusal(code: Restriction['code'], until: string | null): string {
-		if (code === 'restricted') return this.t(code);
+		if (code === 'restricted' || code === 'blocked') return this.t(code);
 		const time = until && this.when(until, { dateStyle: 'medium', timeStyle: 'short' });
 		return time ? this.t(`${code}Until`, { time }) : this.t(code);
 	}
@@ -221,7 +223,27 @@ export abstract class RoomElement extends FluxElement {
 			return h('div', { key: 'notice', class: 'notice', part: 'notice' }, h('slot', { name: 'sign-in' }, this.t('signIn')));
 		}
 		const why = closed ? this.t('closed') : restriction ? this.#refusal(restriction.code, restriction.until) : this.t('readOnly');
-		return h('p', { key: 'notice', class: 'notice', part: 'notice', role: 'status' }, why);
+		return h('p', { key: 'notice', class: 'notice', part: 'notice', role: 'status' }, why, this.beside(restriction));
+	}
+
+	/** @internal What goes with the reason why there is no form. */
+	protected beside(_: Restriction | null): Child {
+		return null;
+	}
+
+	/** @internal What is there in place of a room that is not for the visitor. */
+	protected shut(): VNode {
+		return h(
+			'div',
+			{ key: 'shut', id: 'shut', class: 'notice', part: 'notice', role: 'status', tabindex: -1 },
+			h('p', null, this.t('notMember')),
+			this.session.participant?.kind !== 'user' && h('slot', { name: 'sign-in' }),
+		);
+	}
+
+	/** @internal Whether the visitor is not let in. */
+	protected get isShut(): boolean {
+		return this.state.error?.code === 'not_member';
 	}
 
 	/** @internal Something that messages are drawn with is another. */
@@ -257,7 +279,7 @@ export abstract class RoomElement extends FluxElement {
 	protected people(): Participant[] {
 		const me = this.session.participant?.id;
 		const found = new Map<string, Participant>();
-		for (const { sender } of this.shown()) if (sender?.name && sender.kind !== 'system' && sender.id !== me && !isErased(sender)) found.set(sender.id, sender);
+		for (const { sender } of this.shown()) if (sender?.name && sender.kind !== 'system' && sender.id !== me && !isErased(sender) && !this.flux?.blocks.has(sender.id)) found.set(sender.id, sender);
 		return [...found.values()];
 	}
 
@@ -320,10 +342,7 @@ export abstract class RoomElement extends FluxElement {
 		if (m.sender?.avatar && /^https:/.test(m.sender.avatar)) {
 			return h('img', { class: 'avatar', part: 'avatar', src: m.sender.avatar, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
 		}
-		let hue = 0;
-		for (const c of m.sender?.id ?? '') hue = (hue * 31 + c.charCodeAt(0)) % 360;
-		const letter = isErased(m.sender) ? '–' : ([...name][0] ?? '?').toUpperCase();
-		return h('span', { class: 'avatar', part: 'avatar', 'aria-hidden': 'true', style: { '--hue': String(hue) } }, letter);
+		return letter(m.sender?.id ?? '', name, isErased(m.sender));
 	}
 
 	/** @internal Who, and when as `time` says it. */
@@ -348,6 +367,7 @@ export abstract class RoomElement extends FluxElement {
 		if (m.status === 'rejected') return [state(this.t('rejected')), this.button('dismiss', () => this.inRoom?.discard(m.id))];
 		if (m.redacted) return state(this.t('deleted'));
 		if (m.hidden && !m.mine) return state(this.t('hidden'));
+		if (m.blocked) return h('div', { key: 'state', class: 'row' }, state(this.t('blockedMessage')), this.button('unblock', () => this.act(this.flux?.blocks.unblock(m.sender!.id))));
 		return [
 			m.body && h('div', { key: 'body', class: 'body', part: 'body', dir: 'auto' }, rich(m.body, this.#looks)),
 			m.poll && this.#polls.view(m, m.poll),
@@ -431,7 +451,7 @@ export abstract class RoomElement extends FluxElement {
 
 	/** @internal The reactions that a message has, and with `all` those one can add. */
 	protected chips(m: Message, all: boolean): Child[] {
-		if (m.redacted || m.status !== 'sent') return [];
+		if (m.redacted || m.blocked || m.status !== 'sent') return [];
 		const only = this.state.content?.reactions;
 		const taken = (key: string) => !only || only.includes(key) || (only.includes(':*:') && /^:\w+:$/.test(key));
 		const wanted = (this.getAttribute('reactions') ?? '👍 ❤️ 😂 🎉').split(/\s+/).filter((k) => k && taken(k));
@@ -490,7 +510,7 @@ export abstract class RoomElement extends FluxElement {
 
 	/** @internal What can be done with a message that is there. */
 	protected actions(m: Message, reply?: () => void): Child[] {
-		if (m.redacted || m.status !== 'sent') return [];
+		if (m.redacted || m.blocked || m.status !== 'sent') return [];
 		const { canWrite, canPin, pins } = this.state;
 		const pinned = pins.some((p) => p.id === m.id);
 		const erase = () => {

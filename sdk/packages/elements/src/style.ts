@@ -170,6 +170,21 @@ time { color: var(--_muted); font-size: .867em; }
 .dots { position: absolute; inset-block-start: 2px; inset-inline-end: 8px; opacity: .55; color: var(--_muted); }
 .message:hover > .dots, .dots:focus-visible, .dots[aria-expanded='true'] { opacity: 1; }
 .log .text { padding-inline-end: 34px; }
+.members { border-block-end: 1px solid var(--_border); background: var(--_surface); padding: 8px 14px; max-block-size: 45%; overflow-y: auto; }
+.members ul { display: grid; gap: 6px; margin-block-end: 6px; }
+.members .avatar { inline-size: 24px; block-size: 24px; font-size: 11px; }
+#shut { margin: auto; text-align: center; }
+.directs { border: 1px solid var(--_border); border-radius: var(--_radius); overflow: hidden; }
+.directs .head { padding: 8px 14px; border-block-end: 1px solid var(--_border); font-weight: 600; }
+.directs .back { display: inline-flex; align-items: center; gap: 4px; }
+.directs .back svg { inline-size: 18px; block-size: 18px; }
+.directs .back:dir(rtl) svg { transform: scaleX(-1); }
+.directs > :is(.notice, .error) { margin: 10px; }
+.directs flux-chat::part(chat) { border: 0; border-radius: 0; }
+.direct { display: flex; align-items: center; gap: 10px; inline-size: 100%; padding: 8px 14px; text-align: start; }
+.direct:hover, .direct[aria-current] { background: var(--_surface); }
+.direct .name { max-inline-size: none; min-inline-size: 0; }
+.count { background: var(--_accent); color: var(--_on-accent); border-radius: 99px; padding: 0 7px; font-size: .8em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rule { display: flex; align-items: center; gap: 10px; color: var(--_muted); font-size: .8em; margin-block: 8px; }
 .rule::before, .rule::after { content: ''; flex: 1; border-block-start: 1px solid var(--_border); }
 .rule.new { color: var(--_danger); font-weight: 600; }

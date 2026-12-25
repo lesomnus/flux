@@ -2,11 +2,12 @@ import type { FluxError, FluxEvent } from '@lesomnus/flux';
 import { FluxChat } from './chat.ts';
 import { FluxComments } from './comments.ts';
 import { FluxCount } from './count.ts';
+import { FluxDirects } from './directs.ts';
 
 export { configure, type Defaults, FluxElement } from './base.ts';
 export type { PushLike } from './bell.ts';
 export { en, ko, type Strings } from './strings.ts';
-export { FluxChat, FluxComments, FluxCount };
+export { FluxChat, FluxComments, FluxCount, FluxDirects };
 
 /** What the elements dispatch. They bubble, out of shadow trees too. */
 export interface FluxElementEvents {
@@ -16,6 +17,8 @@ export interface FluxElementEvents {
 	'flux-error': CustomEvent<{ error: FluxError }>;
 	/** The number of comments is known, or is another one. */
 	'flux-count': CustomEvent<{ count: number }>;
+	/** A conversation was chosen in `<flux-directs>`. With `preventDefault()` it is up to the page to show it. */
+	'flux-open': CustomEvent<{ room: string }>;
 }
 
 declare global {
@@ -23,6 +26,7 @@ declare global {
 		'flux-comments': FluxComments;
 		'flux-chat': FluxChat;
 		'flux-count': FluxCount;
+		'flux-directs': FluxDirects;
 	}
 	interface HTMLElementEventMap extends FluxElementEvents {}
 }
@@ -32,6 +36,7 @@ for (const [name, element] of [
 	['flux-comments', FluxComments],
 	['flux-chat', FluxChat],
 	['flux-count', FluxCount],
+	['flux-directs', FluxDirects],
 ] as const) {
 	if (registry && !registry.get(name)) registry.define(name, element);
 }

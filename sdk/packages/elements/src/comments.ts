@@ -199,6 +199,7 @@ export class FluxComments extends RoomElement {
 
 	/** @internal */
 	protected view(): Child[] {
+		if (this.isShut) return [this.shut()];
 		const list = this.#list!.getSnapshot();
 		const n = this.#counts?.getSnapshot().counts[0]?.messages;
 		if (n !== undefined && n !== this.#told) this.tell('flux-count', { count: (this.#told = n) });

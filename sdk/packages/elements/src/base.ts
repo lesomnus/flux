@@ -250,7 +250,7 @@ export abstract class FluxElement extends Base {
 			if (!this.isConnected) return;
 			const url = this.getAttribute('url') ?? defaults.url;
 			const board = this.getAttribute('board') ?? defaults.board;
-			if (url && board && this.getAttribute('room')) {
+			if (url && board && (this.getAttribute('room') || !this.needsRoom)) {
 				const { userToken } = this;
 				const name = this.getAttribute('name') ?? defaults.name;
 				try {
@@ -261,8 +261,9 @@ export abstract class FluxElement extends Base {
 					this.halt();
 					this.tell('flux-error', { error });
 				}
-			} else {
-				console.warn(`<${this.localName}> needs the attributes url, board and room, or configure() for the first two`);
+			} else if (!(url && board) || this.getAttribute('room') === null) {
+				// An empty room is one that is chosen later.
+				console.warn(`<${this.localName}> needs the attributes url, board${this.needsRoom ? ' and room' : ''}, or configure() for the first two`);
 			}
 			this.update();
 		});
@@ -278,6 +279,10 @@ export abstract class FluxElement extends Base {
 	/** @internal Whether any client of the board will do. */
 	protected get shares(): boolean {
 		return false;
+	}
+	/** @internal */
+	protected get needsRoom(): boolean {
+		return true;
 	}
 	/** @internal Whether it follows the room, which takes a session in any case. */
 	protected get follows(): boolean {
