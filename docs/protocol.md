@@ -1613,6 +1613,7 @@ blocks or at who may begin it, only that the board has conversations. A block st
   Search by staff and the events of a participant leave conversations out.
 - `all`: like any room.
 
-Either way each look at a conversation is `read_direct` in the log, reports and messages that wait are shown with their
-text, and exports and webhooks have everything. **flux is not end-to-end encrypted**: who runs the server or has its database can
+Either way reports and messages that wait are shown with their text, and exports and webhooks have everything.
+Whatever answers staff with messages of a conversation, whichever part of it, first writes `read_direct` to the log, once in 10 minutes for the
+same member of the staff and conversation; [private-rooms.md](private-rooms.md) goes through the calls. **flux is not end-to-end encrypted**: who runs the server or has its database can
 read every conversation.
