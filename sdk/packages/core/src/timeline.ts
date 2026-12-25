@@ -38,7 +38,11 @@ export interface TimelineOptions {
 	maxCatchUp?: number;
 	/** When it holds more events than this it forgets the oldest tenth; they can be paged in again. 10000 by default. */
 	maxEvents?: number;
-	/** How long to wait for a late event before asking for it over HTTP, in ms. 100 by default. */
+	/**
+	 * How long a live event that is missing may be late before it is asked for over HTTP, in ms;
+	 * up to half as much again is added by chance. 150 by default. What the server says was
+	 * missed, as after a reconnect, is read at once.
+	 */
 	gapDelay?: number;
 }
 
@@ -86,6 +90,8 @@ export class Timeline implements Store<TimelineSnapshot> {
 	#floor = 0;
 	/** The newest seq heard of. */
 	#target = 0;
+	/** What is to be read up to without waiting for it to come by itself. */
+	#due = 0;
 	/** hi when the subscription was asked for. */
 	#asked = 0;
 	/** What the server said unasked before it answered the subscription. */
@@ -102,7 +108,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 	/** @internal */
 	constructor(host: TimelineHost, opts: TimelineOptions) {
 		this.#host = host;
-		this.#opts = { pageSize: 50, maxCatchUp: 2_000, maxEvents: 10_000, gapDelay: 100, ...opts };
+		this.#opts = { pageSize: 50, maxCatchUp: 2_000, maxEvents: 10_000, gapDelay: 150, ...opts };
 		this.#store = new Derived(() => this.#compute(), FRAME_MS);
 		this.getSnapshot = this.#store.getSnapshot;
 		this.subscribe = this.#store.subscribe;
@@ -214,9 +220,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 		} else if (head - this.#hi > this.#opts.maxCatchUp) {
 			this.#skipTo(head);
 		} else {
-			this.#target = Math.max(this.#target, head);
-			if (this.#hi >= this.#target) this.#set('live', null);
-			else void this.#fill();
+			this.#catchUp(head);
 		}
 	}
 
@@ -238,8 +242,8 @@ export class Timeline implements Store<TimelineSnapshot> {
 			this.#skipTo(head);
 			return;
 		}
-		this.#target = Math.max(this.#target, head);
-		this.#fillSoon();
+		if (this.#hi === null) this.#due = Math.max(this.#due, head);
+		else if (head > this.#hi) this.#catchUp(head);
 	}
 
 	/** @internal Staff deleted the room: it is empty, and its next event has seq 1. */
@@ -257,8 +261,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 				this.#gapTimer = undefined;
 				const page = await this.#host.read({ after: 0, limit: 1 }).catch(() => null);
 				if (gen !== this.#gen) return;
-				this.#target = Math.max(this.#target, page?.head ?? 0);
-				void this.#fill();
+				this.#catchUp(Math.max(this.#target, page?.head ?? 0));
 			},
 			this.#opts.gapDelay + Math.random() * LOOK_SPREAD_MS,
 		);
@@ -306,10 +309,26 @@ export class Timeline implements Store<TimelineSnapshot> {
 	#fillSoon(): void {
 		if (this.#hi === null || this.#hi >= this.#target) return;
 		if (!this.#live || this.#filling || this.#gapTimer !== undefined) return;
-		this.#gapTimer = setTimeout(() => {
-			this.#gapTimer = undefined;
-			void this.#fill();
-		}, this.#opts.gapDelay);
+		const from = this.#hi;
+		this.#gapTimer = setTimeout(
+			() => {
+				this.#gapTimer = undefined;
+				// What was missing has come since, and what is missing now has its own time.
+				if (this.#hi !== from) this.#fillSoon();
+				else this.#catchUp(this.#target);
+			},
+			this.#opts.gapDelay * (1 + Math.random() / 2),
+		);
+	}
+
+	/** The log is known to reach `head`: reads up to there at once, if it is not all here. */
+	#catchUp(head: number): void {
+		if (this.#hi === null) return;
+		this.#target = Math.max(this.#target, head);
+		this.#due = Math.max(this.#due, head);
+		if (this.#hi < this.#due) return void this.#fill();
+		this.#set('live', null);
+		this.#fillSoon();
 	}
 
 	#compute(): TimelineSnapshot {
@@ -350,7 +369,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 		this.#state = new TimelineState();
 		this.#lo = 0;
 		this.#hi = null;
-		this.#target = 0;
+		this.#target = this.#due = 0;
 		this.#ahead.clear();
 		this.#store.invalidate();
 	}
@@ -391,8 +410,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 				this.#target = Math.max(head, this.#hi, this.#target, ...this.#ahead.keys());
 				this.#drain();
 				this.#store.invalidate();
-				if (this.#hi >= this.#target) this.#set('live', null);
-				else void this.#fill();
+				this.#catchUp(head);
 				return;
 			} catch (e) {
 				if (gen !== this.#gen) return;
@@ -401,14 +419,16 @@ export class Timeline implements Store<TimelineSnapshot> {
 		}
 	}
 
-	/** Reads what is missing up to the newest seq heard of. */
+	/** Reads what is missing of what is due. What is heard of meanwhile may still come by itself. */
 	async #fill(): Promise<void> {
-		if (this.#filling || !this.#live || this.#hi === null || this.#hi >= this.#target) return;
+		if (this.#filling || !this.#live || this.#hi === null) return;
+		clearTimeout(this.#gapTimer);
+		this.#gapTimer = undefined;
 		this.#filling = true;
 		const gen = this.#gen;
 		let stale = 0;
 		let attempt = 0;
-		while (this.#hi < this.#target) {
+		while (this.#hi < this.#due) {
 			const from: number = this.#hi;
 			let page: FluxEvent[];
 			let at: number | null;
@@ -449,6 +469,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 		}
 		this.#filling = false;
 		this.#set('live', null);
+		this.#fillSoon();
 	}
 
 	/** After a failed read: waits to try again, or gives up and says false. */

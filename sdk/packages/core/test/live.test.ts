@@ -159,6 +159,55 @@ describe('gaps', () => {
 		expect(net.requests.length).toBe(before);
 	});
 
+	it('costs no request when events come two by two the wrong way round', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const { flux, net } = t.client();
+		const b = flux.room(name);
+		await a.send('first'); // and it knows which life of the room this is
+		await live(b);
+		const heard: number[] = [];
+		b.onEvent((e) => heard.push(e.seq));
+		let n = 0;
+		net.onDelivery = () => {
+			if (++n % 2 === 0) queueMicrotask(() => net.releaseReversed());
+			return 'hold';
+		};
+		const before = net.requests.length;
+		for (let i = 0; i < 20; i++) await a.send(`${i}`);
+		await until(() => heard.length === 20);
+		await new Promise((r) => setTimeout(r, 400));
+		expect(heard).toEqual(Array.from({ length: 20 }, (_, i) => i + 2));
+		expect(net.requests.slice(before)).toEqual([]);
+	});
+
+	it('gives each gap a time of its own', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const { flux, net } = t.client({ timeline: { gapDelay: 300 } });
+		const b = flux.room(name);
+		await a.send('first');
+		await live(b);
+		let n = 0;
+		net.onDelivery = () => (n++, 'hold');
+		const send = async (many: number) => {
+			for (let i = 0; i < many; i++) await a.send(`${i}`);
+		};
+		// Held: 2, 3 and 4, 5. Of each pair the later one comes first, and the other 200 ms after it.
+		await send(4);
+		await until(() => n === 4);
+		const before = net.requests.length;
+		net.release(1);
+		await new Promise((r) => setTimeout(r, 200));
+		net.release(2); // 5, while 2 is on its way
+		net.release(0);
+		await new Promise((r) => setTimeout(r, 200));
+		expect(shown(b)).toHaveLength(3);
+		net.release(0);
+		await until(() => shown(b).length === 5);
+		expect(net.requests.slice(before)).toEqual([]);
+	});
+
 	it('asks again when a cache answers with an old page', async () => {
 		const name = freshRoom();
 		const a = t.client().flux.room(name);

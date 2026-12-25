@@ -72,6 +72,27 @@ describe('a head told unasked', () => {
 		expect(b.timeline.getSnapshot()).toMatchObject({ status: 'live', headSeq: 4 });
 	});
 
+	it('is read up to at once, without the time that late events get', async () => {
+		const name = freshRoom();
+		const a = client().room(name);
+		const b = client({ timeline: { gapDelay: 60_000 } }).room(name);
+		await a.send('0');
+		await b.subscribe().ready;
+		server.dropDeliveries(1);
+		await a.send('1');
+		await a.send('2');
+		await pause();
+		expect(shown(b)).toEqual(['0']);
+		server.tellHead('chat', name);
+		await until(() => shown(b).length === 3, 'the rest', 1_000);
+		// The same after a reconnect.
+		server.dropDeliveries(1);
+		await a.send('3');
+		await a.send('4');
+		server.cutSockets();
+		await until(() => shown(b).length === 5, 'the rest', 1_000);
+	});
+
 	it('costs no read when nothing is missing', async () => {
 		const name = freshRoom();
 		const room = client().room(name);
