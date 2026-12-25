@@ -4,7 +4,11 @@
 import { createFlux, type Flux, type InitialRoom } from '@lesomnus/flux';
 import { making } from './base.ts';
 import { FluxComments } from './comments.ts';
-import { type Child, flatten } from './dom.ts';
+import * as files from './files.ts';
+import { have } from './later.ts';
+import { type Child, flatten } from './node.ts';
+import * as poll from './poll.ts';
+import * as rich from './rich.ts';
 import { en, fill, ko, type Strings } from './strings.ts';
 import { css } from './style.ts';
 
@@ -19,6 +23,9 @@ export interface StillOptions {
 	/** Of the page's Content-Security-Policy, for the styles. */
 	nonce?: string | undefined;
 }
+
+// Nothing can come later here.
+have({ files, poll, rich });
 
 class Still extends FluxComments {
 	readonly #flux: Flux;
@@ -38,7 +45,7 @@ class Still extends FluxComments {
 	override get flux(): Flux {
 		return this.#flux;
 	}
-	protected override get initial(): InitialRoom {
+	override get initial(): InitialRoom {
 		return this.#data;
 	}
 	override get language(): string {

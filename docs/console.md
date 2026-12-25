@@ -31,19 +31,20 @@ their convenience: the two servers refuse it in any case.
 | Getting started | comes up once when there is no board, and can be skipped: make a board, copy its snippet, add a key if you have users to sign in, write in the very tag that visitors get, comments or chat by the kind of the board, and see the message arrive as staff see it. A board's overview leads back to it |
 | Boards | make one, change every setting of it, files, search, formatting, previews of links, polls, allowed reactions, [rooms for members and conversations](private-rooms.md) among them, copy its id and the snippet that embeds it (a tag, React or plain JavaScript), delete it |
 | Rooms of a board | look one up by the beginning of its name; set one up, for announcements, for members only or neither, before anybody writes; list the conversations alone |
-| A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; pin and unpin; open the files of a message; its own rule for who writes, who reacts and what waits, with one button for announcements; close, reopen, delete; close a poll, take the previews off a message, and, for administrators, [write as the site](content.md#messages-of-the-site) |
+| A room | read it, removed messages as removed; remove a message; ban or mute who wrote it; pin and unpin; open the files of a message; its own rule for who writes, who reacts and what waits, with one button for announcements; its slow mode; close, reopen, delete; close a poll, take the previews off a message, and, for administrators, [write as the site](content.md#messages-of-the-site) |
 | Members of a room | who reads it and from where, the name it shows; who is in it, added a line each by the site's own user id or a participant id, or taken out. Administrators only, but moderators see who is in a room for members |
-| A conversation | who is in it. Its messages come only after a click, as that is in the staff log, and only what was reported where the board says so. To begin one there is only the [API](protocol.md#10-rooms-for-members) |
+| A conversation | who is in it. Its messages come only after a click, as that is in the staff log, and only what was reported where the board says so. Administrators begin one from the page of a participant or the rooms of the board, between two participants or more: staff are none themselves, so they add their own user id at the site or [write as the site](content.md#messages-of-the-site) |
 | Emoji | of one board, or of all boards of the tenant: add one, give it another image, delete it |
+| Guard of a board | [what it does against abuse](moderation.md#against-abuse): slow mode, a daily limit, newcomers, flood detection, a challenge for anonymous visitors, a check of your own, each with what it cannot do. Each is saved on its own, says whether it was set here or is the default of the deployment, and goes back to that. The secret of a check is shown once |
 | Blocklist of a board | add words, many at once; say what each does; delete them |
 | Import | administrators only, from the rooms of a board or a room: takes one room of a file, an export of flux or [lines like it](protocol.md#moving-in), into a room, and says how much was imported, was there already, is about nothing in the room, or is older than the board keeps. The files of Disqus, WordPress and others are read by the [command](import.md) alone, which the page shows |
-| Waiting messages | what waits for approval and why; approve or reject one or many |
+| Waiting messages | what waits for approval and why; approve or reject one or many; only those of one cause. Under “From a shadow ban” is what shadow-banned participants sent, which waits for nobody and is not in the number |
 | Reports | the reported messages with their reasons; dismiss the reports or remove the message |
 | Search | find messages by pieces of words, on the boards that have search ([search.md](search.md)), by board, room and who wrote them |
 | Webhooks | add one and get its secret, shown once; turn it off and on, send a test, see the deliveries of the last day; how to check a signature |
 | Keys | issue one from a public key, or an HS256 secret that is shown once; rename, revoke; how to sign a user token |
-| Participants | find one by name, by participant id or by the site's own user id; what they wrote, their bans and roles. The page of a user id is there before they ever wrote. Export what there is about them, or erase it |
-| Bans and mutes | make one for all boards, a board or a room, with an end or without; lift it |
+| Participants | find one by name, by participant id or by the site's own user id; what they wrote, their bans and roles. The page of a user id is there before they ever wrote. Remove everything they wrote, on all boards or one, all of it or the last hour, day or week, and ban or mute them with it. Export what there is about them, or erase it |
+| Bans and mutes | make one for all boards, a board or a room, with an end or without; lift it. A [shadow ban](moderation.md#shadow-bans) is for all boards or one, and the dialog says what it does not hide |
 | Roles | give or take away writer and moderator, by participant or by the site's own user id |
 | Analytics | messages, people, replies, reactions, connections by day, when in the week messages are written, what waited, was reported or removed, the busiest rooms and the users who wrote the most: of all boards, and on a board's own page of that board. 7, 30 or 90 days, or a year. Every chart has a table, and each part is saved as CSV ([analytics.md](analytics.md)) |
 | Usage | events, active participants and bytes a day, and totals by board, those of files apart |
@@ -59,14 +60,17 @@ a minute.
 A moderator (`flux-moderator`) has no keys, no webhooks, nothing of the bill, no staff log, no change history,
 no exports and no erasing, and no way to change a
 board or a room's rule, to delete a room or to give a role, though they see who has
-one. They read, search, approve, reject, remove, pin, ban and mute, keep the blocklists, and close
-and reopen rooms.
+one. They read, search, approve, reject, remove, pin, ban and mute, remove everything of a participant, keep
+the blocklists, set the slow mode of a room, and close and reopen rooms. They see the guard of a board and do not change it.
 
 ![Getting started](console/start.png)
 ![Trying a chat](console/start-chat.png)
 ![A room](console/room.png)
 ![Search](console/search.png)
 ![Waiting messages](console/held.png)
+![Guard of a board](console/guard.png)
+![A shadow ban](console/shadow.png)
+![Removing everything of a participant](console/remove-all.png)
 ![Reports](console/reports.png)
 ![Analytics](console/analytics.png)
 ![Import](console/import.png)
@@ -80,6 +84,7 @@ In Korean:
 
 ![요금제와 사용량](console/ko-billing.png)
 ![보드 설정](console/ko-board-settings.png)
+![보호](console/ko-guard.png)
 ![승인 대기](console/ko-held.png)
 ![메시지 검색](console/ko-search.png)
 ![참여자](console/ko-participant.png)
@@ -93,6 +98,8 @@ In Korean:
   done, showing how much went. Closing the dialog stops it, and it can be gone on with. The
   dialog lists what stays, as the [protocol](protocol.md) has it: what others quoted, bans and
   roles, the staff log, webhooks that were sent, and backups.
+- **Remove everything they wrote** is not that: it takes what they sent, for after an attack, and leaves
+  the participant. Closing the dialog stops it as well; gone on with in the same dialog it does not ban a second time.
 - **Export everything**, under Data, is the same for the whole tenant. Boards and keys are not
   in it, and files are links.
 - **Remove this tenant's messages** is the operator's, by typing the tenant's id. Closing a
@@ -156,9 +163,10 @@ The page comes with a `Content-Security-Policy` that lets it run its own scripts
 only, call its own origin and the message server's, WebSockets included, and show images
 of those, of `console.files` and of files about to be sent (`blob:`). It cannot be framed.
 
-The build has the tags in it, `/flux-elements.iife.js` and `/flux-elements.js`, for anybody
-to load, so the snippet of a board works on any page as it was copied. For a real site,
-copy the file to the site: then the comments do not depend on the control plane being up,
+The build has the tags in it, `/flux-elements.iife.js` and `/flux-elements.js` with the parts
+that these load from next to them, for anybody to load (`Access-Control-Allow-Origin: *` on
+`/flux-elements.*` alone), so the snippet of a board works on any page as it was copied. For a
+real site, copy `/flux-elements.all.iife.js`, which is all of it in one file, to the site: then the comments do not depend on the control plane being up,
 and an upgrade does not change them unasked. A CDN will do once the packages are on npm.
 
 ## Working on it

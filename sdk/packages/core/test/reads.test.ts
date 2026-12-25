@@ -1,7 +1,7 @@
 // Counts, lists of rooms, unread, mentions and pins, against whichever server there is.
 import type { Mention } from '@lesomnus/flux';
 import { freshRoom, until } from '@lesomnus/flux-testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { setup } from './harness.ts';
 
 const t = setup();
@@ -178,7 +178,8 @@ describe('mentions', () => {
 
 		await flux.room(live).markRead(1);
 		await until(() => list.getSnapshot().mentions[1]!.read);
-		expect(await flux.mentions()).toMatchObject({ mentions: [{ read: false }, { read: true }], next: null });
+		// The server hears of it over the socket, a moment after this.
+		await vi.waitFor(async () => expect(await flux.mentions()).toMatchObject({ mentions: [{ read: false }, { read: true }], next: null }));
 		await writer.room(live).redact(sent);
 		await until(() => list.getSnapshot().mentions.length === 1);
 		stop();

@@ -76,6 +76,9 @@ p { margin: 0; }
 .uploads li { display: flex; align-items: center; gap: 6px; background: var(--_surface); border-radius: calc(var(--_radius) / 2); padding: 4px 4px 4px 8px; max-inline-size: 100%; }
 .uploads img { inline-size: 32px; block-size: 32px; object-fit: cover; border-radius: 4px; }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 180px; }
+[aria-disabled="true"] { opacity: .5; cursor: default; }
+.checks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 6px; }
+p.wide { margin: 0; padding: 4px 6px; }
 progress { inline-size: 64px; block-size: 6px; accent-color: var(--_accent); }
 
 .message { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; }
@@ -129,7 +132,8 @@ time { color: var(--_muted); font-size: .867em; }
 .new-poll input[type='text'], .new-poll select { font: inherit; color: inherit; background: var(--_bg); border: 1px solid var(--_border); border-radius: calc(var(--_radius) / 2); padding: 5px 8px; min-inline-size: 0; }
 .composer .new-poll .row { justify-content: flex-start; gap: 6px 12px; }
 .new-poll label { display: inline-flex; align-items: center; gap: 5px; }
-.pending { opacity: .6; }
+.pending { color: var(--_muted); }
+.pending .avatar, .pending .files { opacity: .6; }
 .state { color: var(--_muted); font-size: .867em; font-style: italic; }
 .chip { border: 1px solid var(--_border); border-radius: 99px; padding: 0 9px; min-block-size: 26px; font-size: .867em; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed='true'] { border-color: var(--_accent); background: color-mix(in srgb, var(--_accent) 14%, transparent); }

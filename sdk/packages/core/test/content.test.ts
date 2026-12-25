@@ -140,6 +140,23 @@ describe('polls', () => {
 		await user.vote(poll, 0);
 	});
 
+	it('are asked for again when the results did not come', async (ctx) => {
+		const { fake } = t.target;
+		if (!fake) return ctx.skip('no server fails when told');
+		const room = await live(rich().flux.room(freshRoom()));
+		const poll = await room.send({ ...lunch, poll: { ...lunch.poll, results: 'closed' } });
+		const other = rich().flux.room(room.name);
+		await other.vote(poll, 0);
+		await until(() => last(room)!.poll!.voters === 1);
+		await room.closePoll(poll);
+		await until(() => last(room)!.poll!.closed);
+		fake.failRequests(1, 404, 'not_found');
+		await until(() => last(room)!.poll!.votes?.join() === '1,0,0');
+		const asked = fake.requests.length;
+		await new Promise((r) => setTimeout(r, 100));
+		expect(fake.requests.length).toBe(asked);
+	});
+
 	it('close by the clock, without an event', async () => {
 		const { flux } = rich();
 		const room = await live(flux.room(freshRoom()));

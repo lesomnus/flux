@@ -520,7 +520,7 @@ describe('review', () => {
 			f.held = [held(11, 'Hello'), held(12, 'See https://x.test', 'links'), held(13, 'Rude word', 'filter')];
 		});
 		await screen.findByText('Hello');
-		for (const why of ['Held by the settings', 'Has a link', 'Has a blocked word']) expect(screen.getByText(why)).toBeTruthy();
+		for (const why of ['Held by the settings', 'Has a link', 'Has a blocked word']) expect(within(document.querySelector('ol.events') as HTMLElement).getByText(why)).toBeTruthy();
 		expect(within(screen.getByRole('navigation')).getByTitle('3 to look at').textContent).toBe('3');
 
 		const picks = screen.getAllByRole('checkbox', { name: /Select the message/ });

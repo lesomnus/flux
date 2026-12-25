@@ -11,6 +11,7 @@ import { type FollowPage, type NotificationLevel, type NotificationPrefs, Notifi
 import type { PagedOptions } from './paged.ts';
 import { Room } from './room.ts';
 import type { RoomList, RoomListOptions } from './room-list.ts';
+import type { CaptchaParams, ProofSnapshot } from './proof.ts';
 import { type SessionKeeper, Sessions, type SessionSnapshot } from './session.ts';
 import { Connection, type ConnectionSnapshot, type SocketOptions, type WebSocketConstructor } from './socket.ts';
 import type { SearchList, SearchOptions, SearchPage, SearchQuery } from './search.ts';
@@ -61,6 +62,18 @@ export interface FluxOptions {
 	activity?: Store<Activity>;
 	/** Keeps the session of an anonymous visitor for the next start of the app. Nothing does by default. */
 	sessionKeeper?: SessionKeeper;
+	/**
+	 * Gets the token of a captcha, where the board asks anonymous visitors for one before they write: it
+	 * shows the widget of `provider` with `siteKey`, and resolves to what the widget gives. It is called at
+	 * most once at a time. Without it those visitors cannot write there. Proof of work needs nothing of the site.
+	 */
+	captcha?: (params: CaptchaParams) => string | Promise<string>;
+	/**
+	 * Where the script is that does proof of work, for a page whose Content-Security-Policy allows no worker
+	 * of `blob:`. It must be of the page's own origin. False has no worker: the page then does it in pieces
+	 * between other things, as it does wherever a worker cannot be had.
+	 */
+	proofWorker?: string | false;
 	/** How the socket is kept. */
 	socket?: SocketOptions;
 	/** How timelines are kept. */
@@ -77,6 +90,11 @@ export class Flux {
 	readonly board: string;
 	/** Who this client is. Filled when something first needs a session, or by {@link Flux.open}. */
 	readonly session: Store<SessionSnapshot>;
+	/**
+	 * What the board asks an anonymous visitor to prove before they write, and how far that is. A write
+	 * begins it by itself and waits for it; {@link Flux.prove} does it ahead.
+	 */
+	readonly proof: Store<ProofSnapshot>;
 	/** How the socket is doing. */
 	readonly connection: Store<ConnectionSnapshot>;
 
@@ -110,6 +128,8 @@ export class Flux {
 			userToken: typeof userToken === 'string' ? () => userToken : userToken,
 			name: options.name,
 			keeper: options.sessionKeeper,
+			captcha: options.captcha,
+			proofWorker: options.proofWorker,
 		});
 		const retryDelay = options.retryDelay ?? 500;
 		const api = new Api(http, sessions, { retryDelay, bare: options.publicRead ?? false });
@@ -147,6 +167,7 @@ export class Flux {
 		this.blocks = blocks;
 		this.emoji = new EmojiList(api, options.board);
 		this.session = sessions.state;
+		this.proof = sessions.proof;
 		this.connection = socket.state;
 		this.#sessions = sessions;
 		this.#socket = socket;
@@ -409,6 +430,15 @@ export class Flux {
 	async renew(): Promise<SessionSnapshot> {
 		await this.#sessions.renew();
 		return this.session.getSnapshot();
+	}
+
+	/**
+	 * Proves now what the board asks for, rather than at the first write: when the visitor begins to type,
+	 * say. It does nothing where nothing is asked, and all that need it wait for the same one. When the
+	 * signals of all who wait have fired, it stops.
+	 */
+	prove(options: { signal?: AbortSignal } = {}): Promise<void> {
+		return this.#sessions.prove(options.signal);
 	}
 
 	/**

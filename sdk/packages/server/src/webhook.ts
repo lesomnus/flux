@@ -24,6 +24,9 @@ export type WebhookKind =
 	| 'notify.digest'
 	| 'webhook.test';
 
+/** Why a message waits, as `cause` in the `data` of `message.held` has it. `shadow` is of somebody shadow banned: nobody waits for it. */
+export type HeldCause = 'policy' | 'links' | 'filter' | 'newcomer' | 'flood' | 'hook' | 'reports' | 'shadow' | (string & {});
+
 /** What `data` of a webhook has besides, and each of the `items` of a digest, when it is about a room for members. */
 export interface WebhookPrivacy {
 	/** Not everybody who reads the board may see it: do not post it where they do. */

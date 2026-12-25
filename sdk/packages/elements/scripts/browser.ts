@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createFlux, type Flux } from '@lesomnus/flux';
-import { at, browser, browserName, close, fake, open, problems, script, token } from './site.ts';
+import { at, browser, browserName, close, fake, loaded, open, problems, script, token } from './site.ts';
 
 const shots = process.env['FLUX_SHOTS'] ?? at(browserName === 'chromium' ? '../docs' : `../dist/${browserName}`);
 /** For the pictures that are only to be looked at. */
@@ -584,6 +584,125 @@ step('a chat of thousands');
 	script.change = (js) => js;
 }
 step('colours of an older browser');
+// What a page loads, and when.
+{
+	const names = () => loaded.splice(0).map((f) => f.replace(/^flux-elements\.|\.js$/g, '')).join(' ');
+	await who('blog', 'plain', 'Ada').flux.room('plain').send('Nothing but words.');
+	names();
+	const plain = await open('<flux-comments board="blog" room="plain"></flux-comments>');
+	await plain.getByText('Nothing but words.').waitFor();
+	await plain.waitForTimeout(200);
+	assert.equal(names(), 'iife', 'plain comments take the first file alone');
+	await plain.locator('flux-comments').getByRole('button', { name: 'Emoji' }).click();
+	await plain.locator('flux-comments').getByRole('button', { name: '👍' }).first().waitFor();
+	assert.equal(names(), 'rich');
+	await plain.context().close();
+
+	const chat = await open('<flux-chat board="chat" room="plain"></flux-chat>');
+	await chat.getByLabel('Write a message').waitFor();
+	await chat.waitForTimeout(200);
+	assert.equal(names(), 'iife chat bell', 'its board has notifications');
+	await chat.context().close();
+
+	// One file, for who wants one.
+	script.file = 'flux-elements.all.iife.js';
+	const all = await open(`<flux-comments board="rich" room="rich-en"></flux-comments><flux-chat board="chat" room="lobby-en"></flux-chat>`);
+	await all.locator('flux-chat li.message').nth(5).waitFor();
+	await all.locator('flux-comments pre').first().waitFor();
+	assert.equal(names(), 'all.iife');
+	await all.context().close();
+	script.file = 'flux-elements.iife.js';
+
+	// A site that copied one file of them says so, and what can be read is read.
+	const alone = await open('<p></p>');
+	await alone.route('**/flux-elements.*', (r: any) => (r.request().url().includes('.iife.') ? r.continue() : r.abort()));
+	await alone.evaluate(() => {
+		for (const [tag, board, room] of [['flux-comments', 'rich', 'rich-en'], ['flux-chat', 'chat', 'plain']] as const) {
+			const el = document.createElement(tag);
+			el.setAttribute('board', board);
+			el.setAttribute('room', room);
+			document.body.append(el);
+		}
+	});
+	await alone.locator('flux-comments').getByText('**polls**').waitFor();
+	await alone.locator('flux-chat').getByRole('alert').waitFor();
+	assert.ok(problems.length > 0 && problems.every((p) => /could not be loaded|ERR_FAILED|NetworkError|access control|Failed to load|importing/i.test(p)), problems.join('\n'));
+	problems.length = 0;
+	await alone.unroute('**/flux-elements.*');
+	names();
+	if (browserName === 'chromium') {
+		await alone.locator('flux-chat').getByRole('button', { name: 'Try again' }).click();
+		await alone.getByLabel('Write a message').waitFor();
+	}
+	names();
+	await alone.context().close();
+}
+step('files loaded as they are needed');
+
+// What keeps strangers off. The strict policy allows a worker of the page's own origin only.
+for (const lang of ['en', 'ko'] as const) {
+	const write = { en: ['Write a comment', 'Write a message', 'Cancel'], ko: ['댓글을 입력하세요', '메시지를 입력하세요', '취소'] }[lang];
+	const pow = await open(`<flux-comments board="pow" room="r-${lang}"></flux-comments>`, {}, lang);
+	let workers = 0;
+	pow.on('worker', () => workers++);
+	await pow.getByLabel(write[0]!).fill('hello');
+	await pow.locator('flux-comments progress').waitFor();
+	await accessible(pow, `proof of work ${lang}`);
+	await pow.locator('flux-comments').screenshot({ path: `${more}/pow-${lang}.png` });
+	await pow.keyboard.press('Control+Enter');
+	await pow.locator('flux-comments .body', { hasText: 'hello' }).waitFor({ timeout: 60_000 });
+	await pow.locator('flux-comments progress').waitFor({ state: 'detached', timeout: 60_000 });
+	assert.equal(workers, 1, 'it is done in a worker');
+	await pow.context().close();
+
+	const captcha = await open(`<flux-chat board="captcha" room="r-${lang}"></flux-chat>`, {}, lang);
+	await captcha.evaluate(() =>
+		(window as any).FluxElements.configure({
+			captcha: ({ container }: { container: HTMLElement }) =>
+				new Promise<string>((solve) => {
+					const b = document.createElement('button');
+					b.textContent = 'I am a person';
+					b.onclick = () => solve('good');
+					container.append(b);
+				}),
+		}),
+	);
+	await captcha.getByLabel(write[1]!).fill('hello');
+	await captcha.keyboard.press('Enter');
+	const person = captcha.getByRole('button', { name: 'I am a person' });
+	await person.waitFor();
+	await captcha.locator('flux-chat').getByRole('button', { name: write[2]! }).waitFor();
+	await accessible(captcha, `a captcha ${lang}`);
+	await captcha.locator('flux-chat').screenshot({ path: `${more}/captcha-${lang}.png` });
+	await person.click();
+	await captcha.locator('flux-chat .body', { hasText: 'hello' }).waitFor();
+	await person.waitFor({ state: 'detached' });
+	await captcha.context().close();
+
+	const slow = await open(`<flux-chat board="slow" room="r-${lang}"></flux-chat>`, {}, lang);
+	await slow.getByLabel(write[1]!).fill('one');
+	await slow.keyboard.press('Enter');
+	await slow.locator('flux-chat button[aria-disabled=true]').waitFor();
+	await slow.getByLabel(write[1]!).fill('two');
+	await accessible(slow, `slow mode ${lang}`);
+	await slow.locator('flux-chat').screenshot({ path: `${more}/slow-${lang}.png` });
+	await slow.context().close();
+}
+// In one file there is no worker that the policy allows, so the page does it itself.
+{
+	script.file = 'flux-elements.all.iife.js';
+	const page = await open('<flux-comments board="quick" room="r"></flux-comments>');
+	await page.getByLabel('Write a comment').fill('hello');
+	await page.keyboard.press('Control+Enter');
+	await page.locator('flux-comments .body', { hasText: 'hello' }).waitFor();
+	await page.waitForTimeout(200);
+	assert.ok(problems.every((p) => /worker|blob:|Content.Security.Policy|script-src/i.test(p)), problems.join('\n'));
+	problems.length = 0;
+	await page.context().close();
+	script.file = 'flux-elements.iife.js';
+}
+step('proof of work, a captcha and slow mode');
+
 // Right to left, narrow, and what a page with accounts says.
 {
 	const page = await open('<flux-comments board="members" room="r"></flux-comments><br><flux-chat board="chat" room="lobby-en"></flux-chat>', { viewport: { width: 340, height: 900 } }, 'ar', 'rtl');

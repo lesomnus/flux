@@ -15,6 +15,7 @@ import { useLacks } from './billing.tsx';
 import { Blocklist } from './review.tsx';
 import { Rooms } from './rooms.tsx';
 import { BoardEmoji } from './emoji.tsx';
+import { GuardTab } from './guard.tsx';
 import { BoardAnalytics } from './analytics.tsx';
 import { BoardUsage } from './usage.tsx';
 
@@ -113,11 +114,13 @@ export function BoardPages({ id, tab }: { id: string; tab: string }) {
 				tabs={[
 					{ to: at, label: t.boards.overview },
 					...(can.editBoard || can.eraseBoard ? [{ to: `${at}/settings`, label: t.boards.settings }] : []),
-					...(admin && can.moderate ? [{ to: `${at}/rooms`, label: t.common.rooms }, { to: `${at}/blocklist`, label: t.blocklist.title }, { to: `${at}/emoji`, label: t.emoji.title }, { to: `${at}/analytics`, label: t.analytics.title }, { to: `${at}/usage`, label: t.usage.title }] : []),
+					...(admin && can.moderate ? [{ to: `${at}/rooms`, label: t.common.rooms }, { to: `${at}/guard`, label: t.guard.title }, { to: `${at}/blocklist`, label: t.blocklist.title }, { to: `${at}/emoji`, label: t.emoji.title }, { to: `${at}/analytics`, label: t.analytics.title }, { to: `${at}/usage`, label: t.usage.title }] : []),
 				]}
 			/>
 			{tab === 'rooms' ? (
 				<Rooms board={id} />
+			) : tab === 'guard' ? (
+				<GuardTab board={id} />
 			) : tab === 'blocklist' ? (
 				<Blocklist board={id} />
 			) : tab === 'emoji' ? (
@@ -199,7 +202,7 @@ export function Embed({ board: b }: { board: Board }) {
 			{way === 'tag' && (
 				<>
 					<Snippet label={t.boards.withTag} code={tagSnippet(url, id, b)} />
-					<p className="hint">{t.boards.tagFile(<a href={elementsFile} download>{elementsFile.slice(1)}</a>)}</p>
+					<p className="hint">{t.boards.tagFile(<a href={wholeFile} download>{wholeFile.slice(1)}</a>)}</p>
 				</>
 			)}
 			{way === 'react' && <Snippet label={t.boards.withReact} code={reactSnippet(url, id, b)} />}
@@ -253,6 +256,8 @@ const options = (url: string, id: string, b: Board, indent: string) =>
 
 /** The tags of @lesomnus/flux-elements, which the console's own server has at this path (`npm run elements`). */
 export const elementsFile = '/flux-elements.iife.js';
+/** The same in one file, to copy; the other one loads what is next to it. */
+const wholeFile = '/flux-elements.all.iife.js';
 export const tagOf = (b: Board) => (b.preset === Preset.CHAT ? 'flux-chat' : 'flux-comments');
 
 export function tagSnippet(url: string, id: string, b: Board): string {

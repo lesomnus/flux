@@ -106,7 +106,8 @@ main:focus { outline: none; }
 .button:disabled { opacity: 0.5; cursor: default; }
 .aslink { font: inherit; font-size: 13px; border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
 form { display: flex; flex-direction: column; gap: 18px; }
-form.plain { display: contents; }
+form.plain, fieldset.plain { display: contents; }
+form > ul.hint { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field > label, legend { font-weight: 600; }
 legend { padding: 0; }

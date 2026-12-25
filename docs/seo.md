@@ -26,7 +26,7 @@ app.get('/posts/:slug', async (req, res) => {
 });
 ```
 
-[`examples/ssr`](../sdk/examples/ssr/src/server.ts) is this with nothing but Node.
+The script loads [other files](../sdk/README.md#tags-to-paste) next to it. [`examples/ssr`](../sdk/examples/ssr/src/server.ts) is this with nothing but Node.
 
 | it gives | |
 | --- | --- |

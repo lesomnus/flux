@@ -1,5 +1,5 @@
 import type { Message, Poll, PollDraft, Vote } from '@lesomnus/flux';
-import { type Child, h, type VNode } from './dom.ts';
+import { type Child, h, type VNode } from './node.ts';
 import type { RoomElement } from './room.ts';
 
 const MAX = 20;

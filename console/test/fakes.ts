@@ -19,7 +19,7 @@ import { HolderService } from '../gen/flux/payday/holder_svc_pb.js';
 import { type Tenant, TenantSchema } from '../gen/flux/payday/tenant_pb.js';
 import { TenantService } from '../gen/flux/payday/tenant_svc_pb.js';
 import { bytes, uuid } from '../src/api/ids.ts';
-import { counts } from './wire.ts';
+import { counts, guard } from './wire.ts';
 import type { Ban, Delivery, Event, Filter, Found, Grant, Held, LogEntry, Reported, Room, Webhook } from './wire.ts';
 
 export const acme = '01a2ab09-95f6-8347-b601-6d4d73677de3';
@@ -54,6 +54,8 @@ export interface Fakes {
 	bans: Ban[];
 	grants: Grant[];
 	log: LogEntry[];
+	/** What the guard of the blog is by the directory, and what staff set. */
+	guard: { of: typeof guard; set: Record<string, unknown> };
 	held: Held[];
 	reports: Reported[];
 	filters: Filter[];
@@ -98,10 +100,11 @@ export function room(name: string, v: Partial<Room> = {}): Room {
 		direct: null,
 		...v,
 		access: v.access ?? null,
+		slow_mode: v.slow_mode ?? null,
 		write,
 		react,
 		moderation,
-		effective: { write: write ?? 'anyone', react: react ?? 'anyone', moderation: moderation ?? 'none', access: v.access ?? 'open' },
+		effective: { write: write ?? 'anyone', react: react ?? 'anyone', moderation: moderation ?? 'none', slow_mode: v.slow_mode ?? 0, access: v.access ?? 'open' },
 	};
 }
 
@@ -142,6 +145,7 @@ export function fakes(as: As = 'admin'): Fakes {
 		log: [],
 		held: [],
 		reports: [],
+		guard: { of: guard, set: {} },
 		filters: [],
 		webhooks: [],
 		deliveries: [],
@@ -270,7 +274,7 @@ export function fakes(as: As = 'admin'): Fakes {
 		const call = `${init.method} ${path}`;
 		const named = (name: string) => f.rooms.find((r) => r.room === name);
 		let m: RegExpExecArray | null;
-		if (call === `GET /tenants/${acme}/held`) return json(200, { held: f.held });
+		if (call === `GET /tenants/${acme}/held`) return json(200, { held: f.held.filter((h) => (url.searchParams.get('cause') ? h.cause === url.searchParams.get('cause') : h.cause !== 'shadow')) });
 		if ((m = /^POST \/tenants\/[^/]+\/held\/(approve|reject)$/.exec(call))) {
 			const results = (body.ids as number[]).map((id) => (f.held.some((h) => h.id === id) ? { id } : { id, error: { code: 'not_found', message: 'it does not wait' } }));
 			f.held = f.held.filter((h) => !body.ids.includes(h.id));
@@ -292,6 +296,21 @@ export function fakes(as: As = 'admin'): Fakes {
 		if ((m = /\/events\/([^/]+)\/dismiss$/.exec(call))) {
 			f.reports = f.reports.filter((r) => r.event.id !== m?.[1]);
 			return json(200, { event: null });
+		}
+		if (path === `/boards/${blog}/guard`) {
+			const [set, before] = [f.guard.set, { ...f.guard.set }];
+			for (const [k, v] of Object.entries((body ?? {}) as Record<string, unknown>)) {
+				if (v === null) delete set[k];
+				else set[k] = typeof v === 'object' ? { ...(guard[k as keyof typeof guard] as object), ...v } : v;
+			}
+			const now = { ...f.guard.of, ...set };
+			const first = !before.hook && body?.hook?.url && !body.hook.secret;
+			return json(200, { set: Object.keys(set).sort(), guard: { ...now, hook: { ...now.hook, has_secret: !!(now.hook as { url: string }).url, ...(first ? { secret: 'whs_once' } : {}) } } });
+		}
+		if (call === `POST /boards/${blog}/direct`) return json(200, { room: '~dm-1', created: true, people: [] });
+		if (call.endsWith('/purge')) {
+			await new Promise((r) => setTimeout(r, 200));
+			return json(200, { participant_id: ann, events: 300, done: --f.steps <= 0, ban: null });
 		}
 		if (call === `GET /boards/${blog}/filters`) return json(200, { filters: f.filters });
 		if (call === `POST /boards/${blog}/filters`) {

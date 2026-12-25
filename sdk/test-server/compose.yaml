@@ -10,6 +10,8 @@ services:
       POSTGRES_PASSWORD: flux
       POSTGRES_DB: flux
     tmpfs: /var/lib/postgresql/data
+    volumes:
+      - ./remote.sql:/docker-entrypoint-initdb.d/remote.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "flux"]
       interval: 1s
@@ -71,14 +73,15 @@ services:
       - "127.0.0.1:${FLUX_SDK_TEST_PORT_2:-18472}:8080"
 
   # One whose boards come from a control plane, which packages/core/test/restricted.test.ts
-  # plays: a file cannot say that a tenant is restricted.
+  # plays: a file cannot say that a tenant is restricted. It has a database of its own: it does
+  # not know the boards of the others, and would drop or put off their notifications.
   flux-remote:
     <<: *flux
     profiles: [remote]
     ports:
       - "127.0.0.1:${FLUX_SDK_TEST_PORT_3:-18473}:8080"
     environment:
-      FLUX_DATABASE_URL: postgres://flux:flux@postgres:5432/flux?sslmode=disable&pool_max_conns=20
+      FLUX_DATABASE_URL: postgres://flux:flux@postgres:5432/remote?sslmode=disable&pool_max_conns=20
       FLUX_SESSION_SECRETS: test:only-for-tests-0123456789abcdef-0123
       FLUX_DIRECTORY: remote
       FLUX_DIRECTORY_URL: http://host.docker.internal:${FLUX_SDK_TEST_CONTROL_PORT:-18474}

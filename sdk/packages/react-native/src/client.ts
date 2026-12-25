@@ -4,7 +4,7 @@ import { appActivity, type AppStateLike, type NetInfoLike, setActivity } from '.
 import { type AsyncStorageLike, Identity, type SecureStoreLike, type StorageErrorListener } from './identity.ts';
 
 /** What {@link createNativeFlux} takes: what `createFlux` does, and what only the app can give. */
-export interface NativeFluxOptions extends Omit<FluxOptions, 'storage' | 'activity' | 'sessionKeeper'> {
+export interface NativeFluxOptions extends Omit<FluxOptions, 'storage' | 'activity' | 'sessionKeeper' | 'proofWorker'> {
 	/**
 	 * Where the visitor is remembered: AsyncStorage. With null an anonymous visitor is
 	 * somebody new each time the app starts.

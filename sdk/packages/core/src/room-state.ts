@@ -1,6 +1,6 @@
-import type { FluxError } from './errors.ts';
+import { type FluxError, isPaced, type WaitReason } from './errors.ts';
 import type { SessionSnapshot } from './session.ts';
-import { Derived, type Store } from './store.ts';
+import { Derived, type Store, Value } from './store.ts';
 import {
 	allows,
 	type BoardContent,
@@ -49,6 +49,18 @@ export interface RoomSnapshot {
 	 * read again, and that is at the end of it and when a write is refused.
 	 */
 	readonly restriction: Restriction | null;
+	/** Seconds between two messages of one participant; 0 for none, and for who is exempt. */
+	readonly slowMode: number;
+	/** That the visitor has to wait before the next message, and until when. {@link Room.wait} counts it down. */
+	readonly wait: RoomWait | null;
+}
+
+/** That the visitor may not write a message yet. Reactions and edits do not wait. */
+export interface RoomWait {
+	/** `slow_mode`, or `daily`: they wrote as many in 24 hours as the board takes. */
+	readonly reason: WaitReason;
+	/** When it is over, by the clock here, in ms. */
+	readonly until: number;
 }
 
 /** Readers of a room that staff changed ask again within this time, in ms, not all at once. */
@@ -83,6 +95,10 @@ export class RoomState implements Store<RoomSnapshot> {
 	#reread: ReturnType<typeof setTimeout> | undefined;
 	#end: ReturnType<typeof setTimeout> | undefined;
 	#disposed = false;
+	#wait: RoomWait | null = null;
+	#tick: ReturnType<typeof setTimeout> | undefined;
+	/** Whole seconds left. */
+	readonly left = new Value(0);
 
 	constructor(
 		session: Store<SessionSnapshot>,
@@ -117,6 +133,7 @@ export class RoomState implements Store<RoomSnapshot> {
 				this.#info = { ...outcome, readSeq: Math.max(outcome.readSeq, as === null ? 0 : this.#readSeq) };
 				this.#as = as;
 				this.#error = null;
+				if (as !== null) this.#told(outcome);
 				if (as !== null || outcome.refused) this.#restrict(outcome.refused ?? this.#unexplained(outcome, as));
 			}
 			if (this.#restriction?.code === 'restricted') this.#lookAgain();
@@ -153,6 +170,43 @@ export class RoomState implements Store<RoomSnapshot> {
 		return this.#info;
 	}
 
+	/** The next message waits for `seconds` from now. */
+	#paced(seconds: number, reason: WaitReason): void {
+		this.#wait = seconds > 0 ? { reason, until: Date.now() + seconds * 1_000 } : null;
+		this.#count();
+		this.invalidate();
+	}
+
+	/**
+	 * What a read said. Another server than the one that took the last message says 0, so that ends nothing
+	 * but where there is no slow mode any more.
+	 */
+	#told({ slowMode, slowWait }: RoomInfo): void {
+		if (this.#wait?.reason === 'daily') return;
+		if (slowMode === 0) this.#paced(0, 'slow_mode');
+		// It is told in whole seconds: one that is known is as good.
+		else if (Date.now() + slowWait * 1_000 > (this.#wait?.until ?? 0) + 1_000) this.#paced(slowWait, 'slow_mode');
+	}
+
+	#count(): void {
+		clearTimeout(this.#tick);
+		const ms = Math.max(0, (this.#wait?.until ?? 0) - Date.now());
+		if (ms === 0 && this.#wait) {
+			this.#wait = null;
+			this.invalidate();
+		}
+		this.left.set(Math.ceil(ms / 1_000));
+		if (ms === 0 || this.#disposed) return;
+		this.#tick = setTimeout(() => this.#count(), ms % 1_000 || 1_000);
+		// A program is not kept running for it.
+		(this.#tick as { unref?: () => void }).unref?.();
+	}
+
+	/** Whether slow mode is not for the visitor. */
+	get #exempt(): boolean {
+		return this.#session.getSnapshot().participant?.roles?.some((r) => r === 'writer' || r === 'moderator') ?? false;
+	}
+
 	/** The room is not for the visitor any more. An answer that is on its way is of before. */
 	shut(error: FluxError): void {
 		this.#applied = ++this.#reads;
@@ -185,6 +239,7 @@ export class RoomState implements Store<RoomSnapshot> {
 		const empty = { headSeq: 0, floorSeq: 1, readSeq: 0, messages: 0, pins: [] };
 		this.#info = { ...this.#info, ...policy, ...(deleted ? empty : {}) };
 		this.#as = null;
+		if (!policy.slowMode && this.#wait?.reason === 'slow_mode') this.#paced(0, 'slow_mode');
 		this.invalidate();
 		this.reread();
 	}
@@ -235,6 +290,9 @@ export class RoomState implements Store<RoomSnapshot> {
 	/** The server refused something. */
 	refused(error: FluxError): void {
 		const { code } = error;
+		if (isPaced(error)) return this.#paced((error.retryAfter ?? 1_000) / 1_000, error.reason as WaitReason);
+		// Nothing here is another way than it was: they have to prove something.
+		if (code === 'forbidden' && error.reason === 'challenge') return;
 		if (code === 'muted' || code === 'banned') this.#restrict({ code, until: error.until ?? null });
 		else if (code === 'restricted') {
 			this.#restrict({ code, until: null, reason: error.reason ?? null });
@@ -251,6 +309,7 @@ export class RoomState implements Store<RoomSnapshot> {
 
 	/** The server took something, which it does of nobody it restricts, but for what is taken back on a site that is. */
 	wrote(type: string): void {
+		if (type === 'm.message' && this.#info?.slowMode && !this.#exempt) this.#paced(this.#info.slowMode, 'slow_mode');
 		if (!this.#restriction || ((this.#restriction.code === 'restricted' || this.#restriction.code === 'blocked') && type === 'm.redaction')) return;
 		this.#restrict(null);
 		this.reread(0);
@@ -259,6 +318,7 @@ export class RoomState implements Store<RoomSnapshot> {
 	viewerChanged(): void {
 		this.#readSeq = 0;
 		this.#restrict(null);
+		this.#paced(0, 'slow_mode');
 		this.reread(0);
 	}
 
@@ -266,6 +326,7 @@ export class RoomState implements Store<RoomSnapshot> {
 		this.#disposed = true;
 		clearTimeout(this.#reread);
 		clearTimeout(this.#end);
+		clearTimeout(this.#tick);
 	}
 
 	#restrict(r: Restriction | null): void {
@@ -315,6 +376,8 @@ export class RoomState implements Store<RoomSnapshot> {
 			canPin: canWrite && may('writers', info?.canPin),
 			pins: info ? this.#pins(info).map(this.#veil) : none,
 			restriction,
+			slowMode: this.#exempt ? 0 : (info?.slowMode ?? 0),
+			wait: this.#wait,
 		};
 	}
 }
@@ -334,5 +397,7 @@ export function stateOf(info: RoomInfo): RoomSnapshot {
 		content: info.content,
 		pins: info.pins,
 		restriction: null,
+		slowMode: info.slowMode,
+		wait: null,
 	};
 }

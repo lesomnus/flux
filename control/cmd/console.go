@@ -122,6 +122,11 @@ func console(c Config) (pages, info http.Handler, err error) {
 		h.Set("Content-Security-Policy", policy)
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Content-Type-Options", "nosniff")
+		if strings.HasPrefix(r.URL.Path, "/flux-elements.") {
+			// The script of a snippet loads the files next to it as modules, which a
+			// browser gives to the page of another site only with this.
+			h.Set("Access-Control-Allow-Origin", "*")
+		}
 		next.ServeHTTP(w, r)
 	})
 

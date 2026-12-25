@@ -38,10 +38,24 @@ install. They are ESM only.
 | ![comments](packages/elements/docs/comments-en-light.png) | ![chat in the dark, in Korean](packages/elements/docs/chat-ko-dark.png) |
 | ![live comments, with a button for two new ones](packages/elements/docs/comments-live-light.png) | ![a search in the chat](packages/elements/docs/search-en-light.png) |
 
-The script is `dist/flux-elements.iife.js` of `@lesomnus/flux-elements`, one file with the
-client in it, 58 kB with gzip. `dist/flux-elements.js` is the same as a module;
-`import '@lesomnus/flux-elements'` in a bundler shares the client with the rest of the
-page's code. [`examples/embed`](examples/embed/index.html) is a page with all three.
+The script is `dist/flux-elements.iife.js` of `@lesomnus/flux-elements`. It has the client and
+plain comments in it, and loads the rest from the files next to it once something needs them, so **copy
+all of `dist/flux-elements.*.js`**. With gzip:
+
+| a page | loads |
+| --- | --- |
+| counts, or comments in plain words | 51 kB |
+| comments with links, emoji or markup | 55 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
+| a chat | 56 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB |
+| all there is | 70 kB |
+| `dist/flux-elements.all.iife.js`, the same in **one file** | 65 kB |
+
+Take the one file where you want to copy a single one, pin it with `integrity`, or allow
+scripts by `nonce` alone, which lets no script load another. From another origin than the page's the others
+need `Access-Control-Allow-Origin`, since they are modules; the console sends it. `dist/flux-elements.js` is
+the first file as a module, for `<script type="module">`. In a bundler
+`import '@lesomnus/flux-elements'`: it shares the client with the rest of the page's code, and makes files of
+its own of what is loaded later. [`examples/embed`](examples/embed/index.html) is a page with all three tags.
 
 | attribute | |
 | --- | --- |
@@ -66,6 +80,11 @@ document.querySelector('flux-chat').renew(); // the visitor signed in or out
 addEventListener('flux-message', (e) => count(e.detail.event, e.detail.mine));
 addEventListener('flux-error', (e) => report(e.detail.error.code));
 ```
+
+Where the board has a [challenge](#what-keeps-strangers-off), the form says that it is being checked that one is no
+robot, from the first letter typed. For a captcha give `configure()` a `captcha`, as `createFlux` has it, with
+one thing more: `container`, an empty element in your page, inside the tag, to put the widget into. It shows above the text,
+in the slot `captcha`.
 
 `userToken` and `strings` are properties of each element, too, as are `live` and `plain`
 for frameworks that set those, and `flux` on it is its client. `flux-count`, with `{ count }`, says when the number changes. A
@@ -170,7 +189,10 @@ anything again or moving anything: [docs/seo.md](../docs/seo.md).
   Chrome 97, Firefox 104 or Safari 15.4 at least, which nobody tried.
 - The texts are there in English and Korean; for another language pass `strings`.
 - A Content-Security-Policy has to let the script in, and flux in `connect-src` (with
-  `wss:`) and `img-src` (with `blob:`, for files being sent). Styles and Trusted Types need nothing.
+  `wss:`) and `img-src` (with `blob:`, for files being sent). Styles need nothing. Proof of work runs in a worker from
+  a file next to the script when that is of the page's origin, and else in one from `blob:`; where
+  `worker-src` (or `script-src`) allows neither, the page does it itself, in pieces, and the browser notes
+  the refusal in its console. With Trusted Types and a list of `trusted-types`, the policy for the worker is `flux`.
 
 ## Start
 
@@ -546,6 +568,68 @@ the other rooms go on.
 The data of somebody who left may be erased. What they wrote is redacted then, and its
 `sender` is nobody: `isErased(message.sender)` tells, and the word to show is yours.
 
+## What keeps strangers off
+
+A board can ask something of visitors before they write, or have them wait
+([docs/moderation.md](../docs/moderation.md#against-abuse) is for whoever decides about it).
+
+**A challenge** is for anonymous visitors, once a session. **Proof of work** needs nothing of you: the first
+write does it, in a worker, and is sent when it is done. `flux.prove()` does it ahead, say when somebody begins to
+type, and with `signal` can be given up. `flux.proof` is a store with `status` (`none`, `needed`, `working`, `failed`), `kind`,
+`progress` (0 to 1: 0.6 at the average, and ever slower when luck is bad) and `error`; `useSend` has it as `proof`.
+
+**A captcha** needs its widget in your page. `captcha` shows it and resolves to its token:
+
+```ts
+// Turnstile, with <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
+const captcha = ({ siteKey, signal }: CaptchaParams) =>
+	new Promise<string>((resolve, reject) => {
+		const box = document.querySelector<HTMLElement>('#captcha')!;
+		const id = turnstile.render(box, {
+			sitekey: siteKey,
+			callback: resolve,
+			'error-callback': () => reject(new Error('turnstile failed')),
+		});
+		signal.addEventListener('abort', () => (turnstile.remove(id), reject(signal.reason)));
+	});
+createFlux({ url, board, captcha });
+```
+
+```js
+// hCaptcha in the tags, with <script src="https://js.hcaptcha.com/1/api.js?render=explicit" defer></script>
+FluxElements.configure({
+	captcha: ({ siteKey, container }) =>
+		new Promise((resolve, reject) => {
+			hcaptcha.render(container, { sitekey: siteKey, callback: resolve, 'error-callback': (code) => reject(new Error(code)) });
+		}),
+});
+```
+
+These two follow the documentation of the services and **were not run against them**: the tests have a
+widget of their own. A page with a Content-Security-Policy has to let the service in, too: for Turnstile
+`https://challenges.cloudflare.com` in `script-src` and `frame-src`, for hCaptcha `https://hcaptcha.com
+https://*.hcaptcha.com` in those and in `style-src` and `connect-src`.
+
+**Slow mode** and a number of messages a day: `room.wait` is a store with the seconds until one may write again,
+0 when one may, and `useSend` has it as `wait`. `room.state` has `slowMode`, the seconds between two messages, and
+`wait`, `{ reason, until }` with the reason `slow_mode` or `daily`. A write that is sent
+nevertheless fails at once with `rate_limited`, that `reason` and `retryAfter`: it is not tried again by itself.
+
+```tsx
+const { send, wait, proof } = useSend(post);
+<button disabled={wait > 0}>{wait > 0 ? `${wait} s` : 'Send'}</button>
+{proof.status === 'working' && <progress value={proof.progress} />}
+```
+
+| `reason` of a refusal | |
+| --- | --- |
+| `challenge` | nothing was proven, or it failed. The next write tries anew |
+| `newcomer_link` | who is new here cannot send links yet |
+| `rejected` | the site's own check said no; `message` is what it says to the visitor |
+| `slow_mode`, `daily` | see above |
+
+A message may be held as well. Its sender sees that it waits, and is not told why.
+
 ## The site's backend
 
 `npx flux-keygen --kid acme-2026 --out flux.pem` makes a key and prints what to put
@@ -618,6 +702,18 @@ for await (const { room, event, reports } of acme.reports()) await admin.board('
 await admin.board('blog').addFilters(['바보', 'free*money'], 'mask'); // or 'hold', 'reject'
 await admin.board('blog').room('post-42').set({ moderation: 'hold_all' });
 ```
+
+Against abuse ([what each does](../docs/moderation.md#against-abuse)):
+
+```ts
+await admin.board('blog').setGuard({ slowMode: 5, challenge: { kind: 'pow' }, dailyMessages: null }); // null: the default again
+await admin.board('blog').room('post-42').set({ slowMode: 30 });
+await acme.shadowBan({ participant, board: 'blog', reason: 'troll' });
+for await (const { event, cause } of acme.held({ cause: 'flood' })) console.log(cause, event.body);
+const { events } = await acme.purgeParticipant(participant, { since: anHourAgo, ban: { kind: 'ban' }, onProgress: console.log });
+```
+
+`purgeParticipant` asks again until all is removed. When it breaks off, call it again.
 
 Rooms for members and conversations:
 
@@ -808,7 +904,8 @@ which also takes the pictures above, looks for obstacles with axe, and goes thro
 It needs Playwright, which is not among the
 dependencies: `PLAYWRIGHT` is the path of its `index.mjs`, or `npm install --no-save playwright`. `BROWSER` is
 `firefox` or `webkit` for another browser. `npm run ssr -w @lesomnus/flux-elements` opens pages that were
-drawn on a server, with JavaScript and without. `node packages/elements/scripts/long.ts` measures a chat with thousands of messages.
+drawn on a server, with JavaScript and without. `node packages/elements/scripts/long.ts` measures a chat with thousands of messages,
+and `node packages/elements/scripts/proof.ts` how long proof of work takes.
 
 `npm run browser -w @lesomnus/flux-push` tries push messages the same way. With `BROWSER=firefox` and
 `FLUX_TEST_URL` at a server that has the board `notified`, one goes through Mozilla's push service, for which it

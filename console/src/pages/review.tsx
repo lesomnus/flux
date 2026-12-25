@@ -1,8 +1,8 @@
 // What staff decide on: messages that wait, those that were reported, and the
 // words that a board does not want.
 
-import { useEffect, useState } from 'react';
-import type { FilterAction, HeldItem, HeldResult, ReportedEvent } from '@lesomnus/flux-admin';
+import { type ReactNode, useEffect, useState } from 'react';
+import type { FilterAction, HeldCause, HeldItem, HeldResult, ReportedEvent } from '@lesomnus/flux-admin';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useArea } from '../context.tsx';
 import { count } from '../format.ts';
@@ -29,7 +29,7 @@ function useFresh(list: Paged<unknown>, busy: boolean) {
 	});
 }
 
-function BoardFilter() {
+function BoardFilter({ children }: { children?: ReactNode }) {
 	const { boards, boardName } = useArea();
 	const [q, setQ] = useSearch();
 	const board = q.get('board') ?? '';
@@ -44,6 +44,7 @@ function BoardFilter() {
 					</option>
 				))}
 			</SelectField>
+			{children}
 			{q.get('room') && (
 				<Button small onClick={() => setQ({ room: '' })}>
 					{t.review.leaveRoom(q.get('room') ?? '')}
@@ -71,13 +72,16 @@ type Asked = { what: 'reject'; ids: number[] } | { what: 'ban'; item: HeldItem }
 export function Held() {
 	const admin = useAdmin();
 	const { id, matters } = useArea();
-	const [q] = useSearch();
+	const [q, setQ] = useSearch();
 	const board = q.get('board') ?? '';
 	const room = q.get('room') ?? '';
+	const cause = (q.get('cause') ?? '') as HeldCause | '';
+	const participant = q.get('participant') ?? '';
+	const shadow = cause === 'shadow';
 	const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
 	const [asked, setAsked] = useState<Asked>();
 	const [failed, setFailed] = useState<HeldResult[]>([]);
-	const list = usePages(`held ${id} ${board} ${room}`, (cursor) => admin.tenant(id).held({ board: board || undefined, room: room || undefined, cursor, limit: pageSize }).page());
+	const list = usePages(`held ${id} ${board} ${room} ${cause} ${participant}`, (cursor) => admin.tenant(id).held({ board: board || undefined, room: room || undefined, cause: cause || undefined, participant: participant || undefined, cursor, limit: pageSize }).page());
 	const items = list.items ?? [];
 	const ids = items.map((h) => h.id).filter((h) => chosen.has(h));
 
@@ -103,10 +107,14 @@ export function Held() {
 		if (!next.delete(h)) next.add(h);
 		setChosen(next);
 	};
+	const choose = (v: Record<string, string>) => {
+		setChosen(new Set());
+		setQ(v);
+	};
 	const all = items.length > 0 && ids.length === items.length;
 	return (
 		<>
-			<Title sub={t.review.sub}>{t.review.title}</Title>
+			<Title sub={shadow ? t.review.shadowSub : t.review.sub}>{t.review.title}</Title>
 			<Problem error={approve.error} />
 			{failed.length > 0 && (
 				<Note tone="warn" title={t.review.failed(failed.length, count(failed.length))}>
@@ -119,7 +127,23 @@ export function Held() {
 			)}
 			<Card
 				flush
-				tools={<BoardFilter />}
+				tools={
+					<BoardFilter>
+						<SelectField label={t.review.cause} value={cause} onChange={(e) => choose({ cause: e.target.value })}>
+							<option value="">{t.review.anyCause}</option>
+							{Object.entries(t.review.causes).map(([v, label]) => (
+								<option key={v} value={v}>
+									{label}
+								</option>
+							))}
+						</SelectField>
+						{participant && (
+							<Button small onClick={() => choose({ participant: '' })}>
+								{t.review.everybody}
+							</Button>
+						)}
+					</BoardFilter>
+				}
 				actions={
 					<Button small onClick={list.reload} busy={list.loading}>
 						{t.common.refresh}
@@ -128,7 +152,7 @@ export function Held() {
 			>
 				<Problem error={list.error} retry={list.reload} />
 				{!list.items && !list.error && <Loading />}
-				{list.items?.length === 0 && <Empty title={t.review.empty}>{t.review.emptyHint}</Empty>}
+				{list.items?.length === 0 && <Empty title={shadow ? t.review.shadowEmpty : cause || participant ? t.review.noneSuch : t.review.empty}>{shadow ? '' : t.review.emptyHint}</Empty>}
 				{items.length > 0 && (
 					<>
 						<div className="bulk">
@@ -180,7 +204,7 @@ export function Held() {
 				)}
 				<More of={list} />
 			</Card>
-			<p className="hint">{t.review.limits}</p>
+			<p className="hint">{shadow ? t.review.shadowLimits : t.review.limits}</p>
 			{asked?.what === 'reject' && (
 				<ReasonDialog title={t.review.rejectTitle(asked.ids.length, count(asked.ids.length))} act={t.review.reject} onClose={() => setAsked(undefined)} does={(reason) => decide(asked.ids, (v) => admin.tenant(id).reject(v, { reason }), t.review.rejected)}>
 					{t.review.rejectWarn}

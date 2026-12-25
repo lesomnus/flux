@@ -43,6 +43,23 @@ export class Api {
 	}
 
 	/**
+	 * Makes a write that the board may ask a proof for, and once more when it was refused for the lack of
+	 * one. It goes around the tries of the write, so that nobody is shown a captcha for each of them.
+	 */
+	async proven<T>(write: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+		// What keeps a session from being opened is for the tries of the write.
+		await this.sessions.get().catch(() => {});
+		if (this.sessions.current) await this.sessions.prove(signal);
+		try {
+			return await write();
+		} catch (e) {
+			if (!isFluxError(e, 'forbidden') || e.reason !== 'challenge') throw e;
+			await this.sessions.prove(signal, true);
+			return write();
+		}
+	}
+
+	/**
 	 * Reads. With `mine` the answer has something about the caller, who is named
 	 * when a session is open; with `session` it is about nothing else, and one is
 	 * opened.

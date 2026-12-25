@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Anonymity, DirectFrom, DirectStaff } from '../../gen/app/board_pb.js';
+import { Anonymity, DirectStaff } from '../../gen/app/board_pb.js';
 import type { AdminEvent, AdminPoll, AdminRoom, AdminRoomDetails, LinkPreview, Moderation, Policy as Who } from '@lesomnus/flux-admin';
 import { Failure, failure } from '../api/failure.ts';
 import { uuid } from '../api/ids.ts';
@@ -11,7 +11,8 @@ import { navigate, useSearch } from '../router.tsx';
 import { Badge, Button, Card, Check, Choices, Confirm, Dialog, Empty, Facts, Link, LinkButton, More, Note, Problem, Read, say, Segments, SelectField, Table, TextArea, TextField, Time, Title } from '../ui/index.tsx';
 import { Bars } from '../ui/chart.tsx';
 import { Files } from '../ui/files.tsx';
-import { Access, directPrefix, Members } from './members.tsx';
+import { SlowMode, slowText } from './guard.tsx';
+import { Access, directPrefix, hasTalks, Members, TalkDialog } from './members.tsx';
 import { BanDialog, RedactDialog } from './moderate.tsx';
 
 export const roomPath = (base: string, board: string, room: string) => `${base}/boards/${board}/room?name=${encodeURIComponent(room)}`;
@@ -32,10 +33,12 @@ export function Rooms({ board }: { board: string }) {
 	const { base, boards } = useArea();
 	const [q, setQ] = useSearch();
 	const prefix = q.get('prefix') ?? '';
-	const talks = (boards.data?.items.find((b) => uuid(b.id) === board)?.direct?.from || DirectFrom.OFF) !== DirectFrom.OFF;
+	const of = boards.data?.items.find((b) => uuid(b.id) === board);
+	const talks = !!of && hasTalks(of);
 	const order = q.get('order') === 'name' ? 'name' : 'recent';
 	const [typed, setTyped] = useState(prefix);
 	const [setting, setSetting] = useState(false);
+	const [talking, setTalking] = useState(false);
 	const rooms = usePages(`rooms ${board} ${order} ${prefix}`, (cursor) => admin.board(board).rooms({ order, prefix: prefix || undefined, cursor }).page());
 	return (
 		<>
@@ -81,6 +84,7 @@ export function Rooms({ board }: { board: string }) {
 					can.administer && (
 						<>
 							<LinkButton to={importPath(base, board)}>{t.imports.title}</LinkButton>
+							{talks && <Button onClick={() => setTalking(true)}>{t.talk.ask}</Button>}
 							<Button onClick={() => setSetting(true)}>{t.rooms.setUp}</Button>
 						</>
 					)
@@ -111,6 +115,7 @@ export function Rooms({ board }: { board: string }) {
 				<More of={rooms} />
 			</Card>
 			{setting && <SetUp board={board} onClose={() => setSetting(false)} />}
+			{talking && <TalkDialog board={board} onClose={() => setTalking(false)} />}
 		</>
 	);
 }
@@ -118,7 +123,7 @@ export function Rooms({ board }: { board: string }) {
 function RoomBadges({ room: r }: { room: AdminRoom }) {
 	return (
 		<>
-			{r.direct !== null ? <Badge tone="info">{t.rooms.conversationOf(r.direct)}</Badge> : r.effective.access === 'members' && <Badge tone="info">{t.members.only}</Badge>} {r.closed && <Badge tone="warn">{t.rooms.closed}</Badge>} {announcement(r) && <Badge tone="info">{t.rooms.writersOnly}</Badge>}
+			{r.direct !== null ? <Badge tone="info">{t.rooms.conversationOf(r.direct)}</Badge> : r.effective.access === 'members' && <Badge tone="info">{t.members.only}</Badge>} {r.closed && <Badge tone="warn">{t.rooms.closed}</Badge>} {announcement(r) && <Badge tone="info">{t.rooms.writersOnly}</Badge>} {r.effective.slowMode > 0 && <Badge>{t.guard.slow}</Badge>}
 		</>
 	);
 }
@@ -237,6 +242,7 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 									[t.boards.mayWrite, whoOf(r.effective.write, r.write)],
 									[t.boards.mayReact, whoOf(r.effective.react, r.react)],
 									[t.boards.moderation, r.moderation ? t.modes[r.effective.moderation] : t.who.followsBoard(t.modes[r.effective.moderation])],
+									[t.guard.slow, r.slowMode === null ? t.who.followsBoard(slowText(r.effective.slowMode)) : slowText(r.slowMode)],
 									[t.rooms.oldest, r.floorSeq > r.headSeq ? t.rooms.nothingKept : r.floorSeq === 1 ? t.rooms.fromStart : t.rooms.fromEvent(count(r.floorSeq))],
 								]}
 							/>
@@ -244,6 +250,7 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 							{r.closed && <Note tone="warn">{t.rooms.closedHint}</Note>}
 						</Card>
 						{can.administer && <Policy key={`${r.write} ${r.react} ${r.moderation}`} room={r} onSaved={changed} />}
+						<Pace key={`slow ${r.slowMode}`} room={r} onSaved={changed} />
 						{can.administer && r.direct === null && <Access key={`${r.access} ${r.history} ${r.title}`} room={r} onSaved={changed} />}
 						{(can.administer || r.effective.access === 'members') && <Members room={r} />}
 						<Pins board={board} room={name} pins={r.pins} onChange={room.reload} />
@@ -403,6 +410,36 @@ function Policy({ room, onSaved }: { room: AdminRoom; onSaved: (r: AdminRoom) =>
 			<Problem error={save.error} />
 			<p className="hint">
 				{t.rooms.policyHint}
+			</p>
+		</Card>
+	);
+}
+
+/** Slow mode, which a moderator may change as well. */
+function Pace({ room, onSaved }: { room: AdminRoom; onSaved: (r: AdminRoom) => void }) {
+	const admin = useAdmin();
+	const [slow, setSlow] = useState(room.slowMode);
+	const save = useAction(async () => {
+		onSaved(await admin.board(room.board).room(room.room).set({ slowMode: slow }));
+		say(t.common.saved);
+	});
+	return (
+		<Card title={t.guard.slow}>
+			<form
+				className="filters"
+				onSubmit={(e) => {
+					e.preventDefault();
+					save.run();
+				}}
+			>
+				<SlowMode value={slow} onChange={setSlow} inherits />
+				<Button type="submit" busy={save.busy} disabled={slow === room.slowMode}>
+					{t.guard.save(t.guard.slow)}
+				</Button>
+			</form>
+			<Problem error={save.error} />
+			<p className="hint">
+				{t.guard.slowHint} {t.guard.perServer}
 			</p>
 		</Card>
 	);

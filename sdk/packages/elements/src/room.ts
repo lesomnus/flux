@@ -1,32 +1,35 @@
 import {
-	type FileInfo,
 	type FileLimits,
 	type Flux,
 	type FluxError,
 	type InitialRoom,
+	type FileInfo,
 	isErased,
 	isFluxError,
 	type Message,
 	type Participant,
+	type Poll,
 	type Restriction,
 	type Room,
 	type RoomSnapshot,
 	type SessionSnapshot,
 } from '@lesomnus/flux';
-import { toText } from '@lesomnus/flux-content';
 import { FluxElement } from './base.ts';
-import { Bell } from './bell.ts';
-import { Composer, picture } from './composer.ts';
-import { type Child, h, type VNode } from './dom.ts';
-import { letter } from './people.ts';
-import { PollCards } from './poll.ts';
-import { card, emoji, type Looks, pickable, picker, rich } from './rich.ts';
+import type { Bell } from './bell.ts';
+import { Composer } from './composer.ts';
+import type { Attachments } from './files.ts';
+import { type Child, h, letter, type VNode } from './node.ts';
+import type { PollCards } from './poll.ts';
+import type { Looks } from './rich.ts';
 import type { Strings } from './strings.ts';
 
 const REASONS: Record<string, keyof Strings> = {
 	blocked_word: 'errBlockedWord',
 	too_many_links: 'errTooManyLinks',
 	repeated: 'errRepeated',
+	newcomer_link: 'errNewcomerLink',
+	challenge: 'errChallenge',
+	proof: 'errChallenge',
 	reaction_not_allowed: 'errReaction',
 	file_type: 'errFileType',
 	file_size: 'errFileSize',
@@ -40,7 +43,6 @@ const REASONS: Record<string, keyof Strings> = {
 	restricted: 'restricted',
 	not_member: 'notMember',
 };
-const PICTURE_PX = 300;
 /** A screen reader is told no more often what came in, and of so many at once each by itself. */
 const SPEAK_MS = 5_000;
 const SPEAK = 3;
@@ -50,20 +52,21 @@ export abstract class RoomElement extends FluxElement {
 	/** @internal Not `room`: React sets what an element has a property for in place of the attribute. */
 	inRoom: Room | null = null;
 	/** @internal */
-	protected state!: RoomSnapshot;
+	state!: RoomSnapshot;
 	/** @internal */
-	protected session!: SessionSnapshot;
+	session!: SessionSnapshot;
 	/** @internal The form for new messages. */
-	protected main!: Composer;
+	main!: Composer;
 	/** @internal The message whose text is being changed. */
-	protected editing: { id: string; form: Composer } | null = null;
+	editing: { id: string; form: Composer } | null = null;
 	/** @internal The message whose further actions are shown. */
-	protected opened: string | null = null;
+	opened: string | null = null;
 	/** @internal Counts what a drawn message shows besides itself. */
-	protected version = 0;
-	/** @internal */
-	protected readonly bell = new Bell(this);
-	readonly #polls = new PollCards(this);
+	version = 0;
+	/** @internal Where the board tells of what is new, to who can be told. */
+	bell: Bell | null = null;
+	#polls: PollCards | null = null;
+	#files: Attachments | null = null;
 	/** The message for which any emoji is looked for. */
 	#picking: string | null = null;
 	/** The one that is asked about before it is deleted. */
@@ -75,23 +78,21 @@ export abstract class RoomElement extends FluxElement {
 	#hush: ReturnType<typeof setTimeout> | undefined;
 	#in = '';
 	readonly #reported = new Set<string>();
-	/** Files whose links did not load: what is there instead. */
-	readonly #links = new Map<string, { was: string; url: string | null }>();
 
 	/** @internal */
-	protected abstract makeMain(): Composer;
+	abstract makeMain(): Composer;
 	/** @internal Every message that is shown. */
-	protected abstract shown(): Iterable<Message>;
+	abstract shown(): Iterable<Message>;
 
 	/** @internal What a server read already. */
-	protected get initial(): InitialRoom | null {
+	get initial(): InitialRoom | null {
 		return null;
 	}
 	/** @internal And whether nothing of it needs to be read again. */
-	protected fresh = false;
+	fresh = false;
 
 	/** @internal */
-	protected start(flux: Flux): void {
+	start(flux: Flux): void {
 		const name = this.getAttribute('room')!;
 		const room = flux.room(name);
 		this.main ??= this.makeMain();
@@ -100,9 +101,9 @@ export abstract class RoomElement extends FluxElement {
 		this.#in = place;
 		this.inRoom = room;
 		this.editing = this.opened = this.#sure = this.#problem = this.#picking = null;
-		this.#polls.clear();
+		this.#polls = null;
 		this.#reported.clear();
-		this.#links.clear();
+		this.#files = null;
 		this.main.uploads = room.uploadList();
 		this.onStop(() => (this.main.uploads = null));
 		this.onStop(() => {
@@ -110,28 +111,41 @@ export abstract class RoomElement extends FluxElement {
 			this.#hush = undefined;
 			this.#came = [];
 		});
-		this.bell.start(flux, room);
-		this.onStop(() => this.bell.stop());
+		this.onStop(() => {
+			this.bell?.stop();
+			this.bell = null;
+		});
 		void this.push; // so that a browser that was turned on before stays so
 		this.watch(room.state);
 		this.watch(flux.session);
+		this.watch(flux.proof);
+		this.watch(room.wait);
+		this.writes();
 		this.onStop(flux.emoji.subscribe(() => this.redraw()));
 		this.fresh = this.initial !== null && room.prime(this.initial);
 		if (!this.fresh) room.info().catch(() => {}); // the state has the error
 	}
 
 	/** @internal */
-	protected override beforeDraw(): void {
+	override beforeDraw(): void {
 		const had = this.shadowRoot?.activeElement ?? null;
 		this.#had = had && { row: had.closest<HTMLElement>('.message') };
 		if (!this.inRoom) return;
 		this.state = this.inRoom.state.getSnapshot();
 		this.session = this.flux?.session.getSnapshot() ?? this.session;
-		this.bell.look();
+		const { board, participant } = this.session;
+		if (!this.bell && this.flux && board?.features.notifications && participant) {
+			const bell = this.use('bell');
+			if (bell) {
+				this.bell = new bell.Bell(this);
+				this.bell.start(this.flux, this.inRoom);
+			}
+		}
+		this.bell?.look();
 	}
 
 	/** @internal */
-	protected override drawn(): void {
+	override drawn(): void {
 		// What had the focus is gone, such as a button that was pressed: the keyboard goes on near it.
 		if (this.#had && !this.shadowRoot!.activeElement) (this.#had.row?.isConnected ? this.#had.row : this.resting())?.focus({ preventScroll: true });
 		this.main?.fit();
@@ -139,7 +153,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal Where the focus goes when what had it is gone, and its message too. */
-	protected resting(): HTMLElement | null {
+	resting(): HTMLElement | null {
 		return null;
 	}
 
@@ -149,8 +163,53 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal The visitor is about to write: who they are is needed then, and what they may attach. */
-	interested(): void {
+	interested(form: Composer): void {
+		this.#asking = form;
+		this.writes();
 		if (this.flux?.session.getSnapshot().status === 'idle') this.flux.open().catch(() => {});
+	}
+
+	/** @internal They write: work that is asked of the device is begun, to be done by the time they send it. */
+	begun(): void {
+		const { flux } = this;
+		flux?.open().then(
+			() => {
+				if (flux.proof.getSnapshot().kind === 'pow') flux.prove().catch(() => {});
+			},
+			() => {},
+		);
+	}
+
+	/** Where the visitor wrote last. */
+	#asking: Composer | null = null;
+
+	/** @internal That it is being checked who writes, in the form that asked for it or else in the first. */
+	checks(form: Composer | null): Child {
+		const asking = this.state.canWrite ? (this.#asking && this.byId(this.#asking.options.id) ? this.#asking : this.main) : null;
+		const { status, kind, progress } = this.flux?.proof.getSnapshot() ?? {};
+		if (status !== 'working' || asking !== form) return null;
+		return h(
+			'div',
+			{ key: 'checks', class: 'wide checks small', part: 'checking' },
+			h('span', { id: 'checking', role: 'status' }, this.t(kind === 'pow' ? 'checking' : 'checkingCaptcha')),
+			kind === 'pow'
+				? h('progress', { value: progress, 'aria-labelledby': 'checking' })
+				: [h('slot', { name: 'captcha' }), this.dismiss && this.button('cancel', () => this.dismiss?.())],
+		);
+	}
+
+	/** @internal How long the visitor has to wait before the next message, in words; null when they need not. */
+	get waits(): string | null {
+		const left = this.inRoom?.wait.getSnapshot() ?? 0;
+		return left > 0 ? this.t(this.state.wait?.reason === 'daily' ? 'dailyWait' : 'slowWait', { time: this.lasts(left) }) : null;
+	}
+
+	/** @internal What to know of slow mode. */
+	paces(): Child {
+		const { slowMode } = this.state;
+		const text = this.waits ?? (slowMode > 0 && this.t('slowMode', { time: this.lasts(slowMode) }));
+		// It would be read out every second.
+		return text && h('p', { key: 'paces', class: 'wide muted small', part: 'pace' }, text);
 	}
 
 	/** @internal Tells the page of an error. */
@@ -186,7 +245,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal Has a screen reader say what others wrote, or in a busy room how much it was: `many` with `{n}`. */
-	protected arrived(text: string, many: keyof Strings): void {
+	arrived(text: string, many: keyof Strings): void {
 		this.#came.push(text.slice(0, 300));
 		if (this.#hush !== undefined) return;
 		const speak = () => {
@@ -203,6 +262,8 @@ export abstract class RoomElement extends FluxElement {
 	explain(error: FluxError | null): string {
 		if (!error) return this.t('errOther');
 		if (error.code === 'muted' || error.code === 'banned') return this.#refusal(error.code, error.until ?? null);
+		// The site has something to say about it.
+		if (error.reason === 'rejected') return error.message;
 		return this.t(REASONS[error.reason ?? ''] ?? REASONS[error.code] ?? 'errOther');
 	}
 
@@ -213,7 +274,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal The form, or why there is none. */
-	protected form(): Child {
+	form(): Child {
 		const { info, canWrite, closed, restriction } = this.state;
 		if (canWrite) return this.main.view();
 		if (!info) return null;
@@ -227,12 +288,12 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal What goes with the reason why there is no form. */
-	protected beside(_: Restriction | null): Child {
+	beside(_: Restriction | null): Child {
 		return null;
 	}
 
 	/** @internal What is there in place of a room that is not for the visitor. */
-	protected shut(): VNode {
+	shut(): VNode {
 		return h(
 			'div',
 			{ key: 'shut', id: 'shut', class: 'notice', part: 'notice', role: 'status', tabindex: -1 },
@@ -242,12 +303,12 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal Whether the visitor is not let in. */
-	protected get isShut(): boolean {
+	get isShut(): boolean {
 		return this.state.error?.code === 'not_member';
 	}
 
 	/** @internal Something that messages are drawn with is another. */
-	redraw(): void {
+	override redraw(): void {
 		this.version++;
 		this.update();
 	}
@@ -268,15 +329,16 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal What went wrong last, and what a screen reader is told. */
-	protected notes(): Child {
+	notes(): Child {
 		return [
 			this.#problem && h('p', { key: 'problem', class: 'error small', part: 'error', role: 'alert' }, this.explain(this.#problem)),
+			this.checks(null),
 			h('div', { key: 'said', class: 'sr', 'aria-live': 'polite' }, h('span', { key: String(this.#said.n) }, this.#said.text)),
 		];
 	}
 
 	/** @internal Whoever wrote something that is shown, to be mentioned. */
-	protected people(): Participant[] {
+	people(): Participant[] {
 		const me = this.session.participant?.id;
 		const found = new Map<string, Participant>();
 		for (const { sender } of this.shown()) if (sender?.name && sender.kind !== 'system' && sender.id !== me && !isErased(sender) && !this.flux?.blocks.has(sender.id)) found.set(sender.id, sender);
@@ -302,21 +364,36 @@ export abstract class RoomElement extends FluxElement {
 		};
 	}
 
+	/** Whether there may be more to a text than what it says. */
+	#marked(body: string): boolean {
+		return this.state.content?.format === 'markdown' || /https?:\/\/|<@|:\w+:/i.test(body);
+	}
+
+	#poll(m: Message, poll: Poll): Child {
+		const part = this.use('poll');
+		return part && (this.#polls ??= new part.PollCards(this)).view(m, poll);
+	}
+
+	#file(f: FileInfo): Child {
+		const part = this.use('files');
+		return part ? (this.#files ??= new part.Attachments(this)).view(f) : h('span', { key: f.id, class: 'file muted' }, f.name);
+	}
+
 	/** @internal A text in one line, without its marks. */
 	plain(body: string): string {
-		const { name, content } = this.#looks;
-		return toText(body, { format: content?.format ?? 'plain', name, urls: false });
+		return this.#marked(body) ? (this.use('rich')?.plain(body, this.#looks) ?? body) : body;
 	}
 
 	/** @internal A reaction, or what is picked: its image where it has one. */
 	key(key: string): Child {
 		const name = /^:(\w+):$/.exec(key)?.[1];
-		return name ? emoji(name, this.#emoji(name)) : key;
+		return name ? (this.use('rich')?.emoji(name, this.#emoji(name)) ?? key) : key;
 	}
 
 	/** @internal What can be put into a text. */
-	inserts(id: string, pick: (key: string) => void): VNode {
-		return picker(id, this.t('emoji'), pickable(this.#own(), null), (k) => this.key(k), (key) => this.t('insert', { key }), pick);
+	inserts(id: string, pick: (key: string) => void): Child {
+		const { picker, pickable } = this.use('rich') ?? {};
+		return picker && pickable && picker(id, this.t('emoji'), pickable(this.#own(), null), (k) => this.key(k), (key) => this.t('insert', { key }), pick);
 	}
 
 	#own(): readonly { name: string }[] {
@@ -332,12 +409,17 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal */
-	protected nameOf(p: Participant | null): string {
+	erased(p: Participant | null): boolean {
+		return isErased(p);
+	}
+
+	/** @internal */
+	nameOf(p: Participant | null): string {
 		return isErased(p) ? this.t('erased') : p?.name || this.t('someone');
 	}
 
 	/** @internal */
-	protected avatar(m: Message): VNode {
+	avatar(m: Message): VNode {
 		const name = this.nameOf(m.sender);
 		if (m.sender?.avatar && /^https:/.test(m.sender.avatar)) {
 			return h('img', { class: 'avatar', part: 'avatar', src: m.sender.avatar, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
@@ -346,7 +428,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal Who, and when as `time` says it. */
-	protected head(m: Message, time: string): VNode {
+	head(m: Message, time: string): VNode {
 		return h(
 			'div',
 			{ class: 'row' },
@@ -360,7 +442,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal The text, or what is there in its place. */
-	protected body(m: Message): Child {
+	body(m: Message): Child {
 		if (this.editing?.id === m.id) return this.editing.form.view();
 		const state = (text: string) => h('p', { key: 'state', class: 'state' }, text);
 		// It has no text any more, and counts as redacted.
@@ -369,15 +451,15 @@ export abstract class RoomElement extends FluxElement {
 		if (m.hidden && !m.mine) return state(this.t('hidden'));
 		if (m.blocked) return h('div', { key: 'state', class: 'row' }, state(this.t('blockedMessage')), this.button('unblock', () => this.act(this.flux?.blocks.unblock(m.sender!.id))));
 		return [
-			m.body && h('div', { key: 'body', class: 'body', part: 'body', dir: 'auto' }, rich(m.body, this.#looks)),
-			m.poll && this.#polls.view(m, m.poll),
+			m.body && h('div', { key: 'body', class: 'body', part: 'body', dir: 'auto' }, this.#marked(m.body) ? (this.use('rich')?.rich(m.body, this.#looks) ?? m.body) : m.body),
+			m.poll && this.#poll(m, m.poll),
 			m.files.length > 0 &&
 				h(
 					'div',
 					{ key: 'files', class: 'files', part: 'files' },
 					m.files.map((f) => this.#file(f)),
 				),
-			m.previews.length > 0 && h('div', { key: 'previews', class: 'previews', part: 'previews' }, m.previews.map(card)),
+			m.previews.length > 0 && h('div', { key: 'previews', class: 'previews', part: 'previews' }, m.previews.map((p) => this.use('rich')?.card(p))),
 			m.hidden && state(this.t('hiddenMine')),
 			m.status === 'held' && [state(this.t('held')), this.button('withdraw', () => this.act(this.inRoom?.redact(m)))],
 			m.status === 'pending' && [
@@ -395,62 +477,13 @@ export abstract class RoomElement extends FluxElement {
 		];
 	}
 
-	#file(f: FileInfo): VNode {
-		const kept = this.#links.get(f.id);
-		const url = kept && kept.was === f.url ? kept.url : f.url;
-		if (!url) return h('span', { key: f.id, class: 'file muted' }, this.t('fileGone', { name: f.name }));
-		if (!picture.test(f.type)) {
-			return h(
-				'a',
-				{ key: f.id, class: 'file', part: 'file', href: url, download: f.name, title: this.t('download', { name: f.name }) },
-				h('span', { class: 'name' }, f.name),
-				h('span', { class: 'muted small' }, this.#size(f.size)),
-			);
-		}
-		// The space is kept, so nothing jumps when it is loaded.
-		const [w, hi] = [f.width ?? 0, f.height ?? 0];
-		const width = w && hi ? Math.round(Math.min(w, PICTURE_PX, (PICTURE_PX * w) / hi)) : 0;
-		return h(
-			'a',
-			{ key: f.id, href: url, target: '_blank', rel: 'noopener noreferrer' },
-			h('img', {
-				part: 'image',
-				src: url,
-				alt: f.name,
-				loading: 'lazy',
-				width: w || null,
-				height: hi || null,
-				style: width ? { width: `${width}px` } : { 'max-height': `${PICTURE_PX}px` },
-				onerror: () => this.#another(f, kept?.was === f.url),
-			}),
-		);
-	}
-
-	/** The link of a file did not load: it may have expired. One new one is tried. */
-	#another(f: FileInfo, tried: boolean): void {
-		if (!f.url || f.upload) return;
-		const keep = (url: string | null) => {
-			this.#links.set(f.id, { was: f.url!, url });
-			this.version++;
-			this.update();
-		};
-		if (tried) return keep(null);
-		this.inRoom?.fileUrl(f.id).then(keep, () => keep(null));
-	}
-
-	#size(bytes: number): string {
-		const mega = bytes >= 1_000_000;
-		const n = Math.max(0.1, bytes / (mega ? 1_000_000 : 1_000));
-		return this.number(n, { style: 'unit', unit: mega ? 'megabyte' : 'kilobyte', maximumFractionDigits: 1 });
-	}
-
 	/** @internal */
 	button(text: keyof Strings, onclick: () => void, more: Record<string, unknown> = {}): VNode {
 		return h('button', { key: text, type: 'button', class: 'link', part: 'button', onclick, ...more }, this.t(text));
 	}
 
 	/** @internal The reactions that a message has, and with `all` those one can add. */
-	protected chips(m: Message, all: boolean): Child[] {
+	chips(m: Message, all: boolean): Child[] {
 		if (m.redacted || m.blocked || m.status !== 'sent') return [];
 		const only = this.state.content?.reactions;
 		const taken = (key: string) => !only || only.includes(key) || (only.includes(':*:') && /^:\w+:$/.test(key));
@@ -479,6 +512,8 @@ export abstract class RoomElement extends FluxElement {
 			);
 		});
 		if (!all) return chips;
+		const { picker, pickable } = this.use('rich') ?? {};
+		if (!picker || !pickable) return chips;
 		const any = pickable(this.#own(), only).filter((k) => !keys.includes(k));
 		if (any.length === 0) return chips;
 		const open = this.#picking === m.id;
@@ -509,7 +544,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal What can be done with a message that is there. */
-	protected actions(m: Message, reply?: () => void): Child[] {
+	actions(m: Message, reply?: () => void): Child[] {
 		if (m.redacted || m.blocked || m.status !== 'sent') return [];
 		const { canWrite, canPin, pins } = this.state;
 		const pinned = pins.some((p) => p.id === m.id);
@@ -569,6 +604,7 @@ export abstract class RoomElement extends FluxElement {
 		const form = new Composer(this, {
 			id: `edit-${m.id}`,
 			label: () => this.t('edit'),
+			free: true,
 			button: () => this.t('save'),
 			enter: this.main.options.enter ?? false,
 			text: m.body,

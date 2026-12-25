@@ -40,11 +40,15 @@ interface Entry {
 	reading: boolean;
 	/** Something was heard while it was read, which the answer may lack. */
 	again: boolean;
+	/** How often a poll that is over was read without its results. */
+	missed: number;
 }
 
 /** Everybody hears of a vote whose options are not told at once, and asks once for several, in ms. */
 const ASK_MS = 2_000;
 const ASK_SPREAD_MS = 2_000;
+/** The clock here may be ahead of the server's, or the answer lost: the results of a poll that is over are asked for so often. */
+const ASK_TIMES = 5;
 
 /**
  * @internal The polls of a room, for its timeline and its lists alike: how each was when it was
@@ -143,7 +147,7 @@ export class Polls {
 	#entry(id: string): Entry {
 		let e = this.#entries.get(id);
 		if (!e) {
-			e = { poll: null, asOf: 0, mine: undefined, heard: new Map(), closed: false, view: null, timer: undefined, at: 0, reading: false, again: false };
+			e = { poll: null, asOf: 0, mine: undefined, heard: new Map(), closed: false, view: null, timer: undefined, at: 0, reading: false, again: false, missed: 0 };
 			this.#entries.set(id, e);
 		}
 		return e;
@@ -217,6 +221,8 @@ export class Polls {
 			else if (poll.closed) e.closed = true;
 			this.#touch(id);
 		}
+		const v = this.view(id);
+		if (v?.poll.closed && !v.poll.votes && ++e.missed < ASK_TIMES) e.again = true;
 		if (e.again) {
 			e.again = false;
 			this.#ask(id, ASK_MS + Math.random() * ASK_SPREAD_MS);

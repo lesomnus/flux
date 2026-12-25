@@ -4,10 +4,12 @@ import {
 	type Json,
 	type Message,
 	type MessageDraft,
+	type ProofSnapshot,
 	type Target,
 } from '@lesomnus/flux';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFlux } from './context.ts';
+import { useStore } from './use-store.ts';
 
 /**
  * What a room can be told. None of these reject, so they can be event handlers:
@@ -29,14 +31,25 @@ export interface Writer {
 	sending: boolean;
 	/**
 	 * Why the last write failed; null once one succeeded. Its `reason` says that a
-	 * message was refused for what it says: `blocked_word`, `too_many_links`, `repeated`.
+	 * message was refused for what it says: `blocked_word`, `too_many_links`, `repeated`,
+	 * `newcomer_link`, or `rejected` with a `message` of the site.
 	 */
 	error: FluxError | null;
+	/**
+	 * Whole seconds until the next message may be sent, counting down; 0 when it may. It is slow mode, or as
+	 * many messages as the board takes in a day: `error.reason` says so when one was refused.
+	 */
+	wait: number;
+	/** What an anonymous visitor has to prove before the first write. A write does it by itself: show `progress` while the status is `working`. */
+	proof: ProofSnapshot;
 }
 
 /** Writing to a room. The functions are the same ones on every render. */
 export function useSend(name: string): Writer {
-	const room = useFlux().room(name);
+	const flux = useFlux();
+	const room = flux.room(name);
+	const wait = useStore(room.wait);
+	const proof = useStore(flux.proof);
 	const [state, setState] = useState<{ busy: number; error: FluxError | null }>({ busy: 0, error: null });
 	const current = useRef(room);
 	useEffect(() => {
@@ -71,5 +84,5 @@ export function useSend(name: string): Writer {
 		};
 	}, [room]);
 
-	return { ...actions, sending: state.busy > 0, error: state.error };
+	return { ...actions, sending: state.busy > 0, error: state.error, wait, proof };
 }

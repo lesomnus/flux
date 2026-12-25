@@ -9,6 +9,8 @@ export default {
 	resolve: {
 		alias: [
 			{ find: '@lesomnus/flux-elements/static', replacement: at('../elements/src/static.ts') },
+			// What is loaded later in a page is not for here.
+			{ find: /^\.\/parts\.ts$/, replacement: at('../elements/src/parts.none.ts') },
 			{ find: /^@lesomnus\/flux-content$/, replacement: at('../content/src/index.ts') },
 			{ find: /^@lesomnus\/flux$/, replacement: at('../core/src/index.ts') },
 		],
@@ -19,6 +21,7 @@ export default {
 		sourcemap: true,
 		minify: false,
 		ssr: true,
+		rolldownOptions: { output: { codeSplitting: false } },
 		lib: { entry: at('src/render.ts'), formats: ['es'], fileName: () => 'render.js' },
 	},
 } satisfies UserConfig;

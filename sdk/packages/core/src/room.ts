@@ -62,6 +62,8 @@ interface WireRoom extends WireFacts {
 	pins?: WireEvent[];
 	read_seq?: number | null;
 	refused?: Restriction | null;
+	slow_mode?: number;
+	slow_wait?: number;
 	content?: WireContent | null;
 }
 
@@ -205,6 +207,8 @@ export class Room {
 	 * write is refused, and when the visitor becomes somebody else.
 	 */
 	readonly state: Store<RoomSnapshot>;
+	/** Whole seconds until the visitor may write the next message here, counting down; 0 when they may. `state.wait` has why. */
+	readonly wait: Store<number>;
 
 	readonly #host: RoomHost;
 	readonly #state: RoomState;
@@ -264,6 +268,7 @@ export class Room {
 			this.#veil,
 		);
 		this.state = this.#state;
+		this.wait = this.#state.left;
 		this.#polls = new Polls({
 			read: (id) => this.#pollOf(id),
 			me: () => host.sessions.participant,
@@ -370,6 +375,8 @@ export class Room {
 			pins: (w.pins ?? []).map((e) => this.#message(decodeEvent(e))),
 			readSeq: w.read_seq ?? 0,
 			refused: w.refused ?? null,
+			slowMode: w.slow_mode ?? 0,
+			slowWait: w.slow_wait ?? 0,
 			...factsOf(w),
 			content: contentOf(w.content),
 		};
@@ -733,8 +740,10 @@ export class Room {
 		const { api, retryDelay } = this.#host;
 		const path = `${this.#path}/events/${encodeURIComponent(idOf(target))}/report`;
 		try {
-			await retrying(3, retryDelay, undefined, api.http.closing, () =>
-				api.authed((token) => api.http.once({ method: 'POST', path, body: reason ? { reason } : {}, token })),
+			await api.proven(() =>
+				retrying(3, retryDelay, undefined, api.http.closing, () =>
+					api.authed((token) => api.http.once({ method: 'POST', path, body: reason ? { reason } : {}, token })),
+				),
 			);
 			return true;
 		} catch (e) {
@@ -1333,7 +1342,7 @@ export class Room {
 			);
 			return decodeEvent(w.event);
 		};
-		return retrying(sendAttempts, retryDelay, undefined, this.#host.api.http.closing, async (n) => {
+		const write = () => retrying(sendAttempts, retryDelay, undefined, this.#host.api.http.closing, async (n) => {
 			try {
 				return await attempt(n);
 			} catch (e) {
@@ -1346,6 +1355,8 @@ export class Room {
 				return stored;
 			}
 		});
+		// What was written may be taken back by anybody.
+		return event.type === 'm.redaction' ? write() : api.proven(write);
 	}
 
 	#get<T>(

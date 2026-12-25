@@ -116,6 +116,7 @@ it('makes a poll, votes, votes anew and closes it', async () => {
 	const room = freshRoom();
 	const { ui, root } = comments('rich', room, 'live');
 	fireEvent.click(await ui.findByRole('button', { name: 'Add a poll' }));
+	await ui.findByLabelText('Option 1');
 	fireEvent.click(ui.getByRole('button', { name: 'Post' }));
 	await ui.findByText('A poll needs a question and two options.');
 	const option = async (n: number, value: string) => fireEvent.input(await ui.findByLabelText(`Option ${n}`), { target: { value } });

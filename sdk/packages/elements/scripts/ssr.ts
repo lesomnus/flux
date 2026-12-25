@@ -96,7 +96,7 @@ const said = ['See https://example.com/docs for more.\nIt has two lines.', '<b>A
 	let served: string[] = [];
 	const page = await visit(`${plain.url}/posts/hello`, {}, async (p) => {
 		// Somebody writes before the script is there.
-		await p.route('**/flux-elements.js', async (route: any) => {
+		await p.route('**/flux-elements.iife.js', async (route: any) => {
 			served = asked();
 			await p.locator('flux-comments textarea').fill('typed early');
 			await p.evaluate(() => {
@@ -161,12 +161,12 @@ const said = ['See https://example.com/docs for more.\nIt has two lines.', '<b>A
 	flux.close();
 	const { html } = await renderComments({ url: fake.url, board: 'rich', room: 'rich' });
 	const server = createServer((_, res) => {
-		res.setHeader('Content-Type', 'text/html').end(`<!doctype html><meta charset="utf-8"><title>t</title>${html}<script src="${plain.url}/flux-elements.js" defer></script>`);
+		res.setHeader('Content-Type', 'text/html').end(`<!doctype html><meta charset="utf-8"><title>t</title>${html}<script src="${plain.url}/flux-elements.iife.js" defer></script>`);
 	});
 	await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
 	const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 	const page = await visit(url, {}, async (p) => {
-		await p.route('**/flux-elements.js', async (route: any) => {
+		await p.route('**/flux-elements.iife.js', async (route: any) => {
 			await p.evaluate(() => {
 				(window as any).was = [...document.querySelector('flux-comments')!.shadowRoot!.querySelectorAll('.message *')];
 			});

@@ -1,4 +1,4 @@
-import { asFluxError, FluxError, type WireError, wireError } from './errors.ts';
+import { asFluxError, FluxError, isPaced, type WireError, wireError } from './errors.ts';
 import { backoff, closedError, sleep } from './util.ts';
 
 /** @internal */
@@ -119,7 +119,7 @@ export async function retrying<T>(
 			return await fn(attempt);
 		} catch (e) {
 			const err = asFluxError(e);
-			if (!err.retryable || attempt + 1 >= attempts || (err.retryAfter ?? 0) > MAX_WAIT_MS) throw err;
+			if (!err.retryable || isPaced(err) || attempt + 1 >= attempts || (err.retryAfter ?? 0) > MAX_WAIT_MS) throw err;
 			await sleep(Math.max(err.retryAfter ?? 0, backoff(attempt, minDelay, 10_000)), signal, closing);
 		}
 	}
