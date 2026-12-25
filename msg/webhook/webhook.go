@@ -37,12 +37,15 @@ const (
 	BanCreated     = "ban.created"
 	RoomClosed     = "room.closed"
 	RoomDeleted    = "room.deleted"
+	// Notify and NotifyDigest are for one participant each. msg/push makes them.
+	Notify       = "notify"
+	NotifyDigest = "notify.digest"
 	// Test is sent when staff ask for it, and cannot be chosen.
 	Test = "webhook.test"
 )
 
 // Kinds are those a webhook can be for.
-var Kinds = []string{MessageCreated, MessageHeld, ReportOpened, MentionCreated, BanCreated, RoomClosed, RoomDeleted}
+var Kinds = []string{MessageCreated, MessageHeld, ReportOpened, MentionCreated, BanCreated, RoomClosed, RoomDeleted, Notify, NotifyDigest}
 
 const (
 	timeout = 5 * time.Second
@@ -117,13 +120,14 @@ func New(c Config) *Sender {
 		off:   c.Metrics.Counter("flux_webhooks_disabled_total", "Webhooks turned off since they kept failing."),
 		store: c.Store, log: c.Log, private: c.Private, retries: c.Retries, withheld: c.Withheld,
 		nudge: make(chan struct{}, 1), busy: map[int64]struct{}{},
-		client: newClient(c.Private, batch),
-		asking: newClient(c.Private, maxAsked),
+		client: NewClient(c.Private, timeout, batch),
+		asking: NewClient(c.Private, timeout, maxAsked),
 	}
 }
 
-// newClient connects to what is on the internet, or with private to anything.
-func newClient(private bool, perHost int) *http.Client {
+// NewClient makes a client for endpoints that somebody else chose. It connects only to
+// addresses of the internet, unless private, and follows no redirect.
+func NewClient(private bool, timeout time.Duration, idlePerHost int) *http.Client {
 	d := &net.Dialer{Timeout: timeout}
 	if !private {
 		d.Control = guard
@@ -133,7 +137,7 @@ func newClient(private bool, perHost int) *http.Client {
 		// No proxy: the guard would see its address and not the endpoint's.
 		Transport: &http.Transport{
 			DialContext: d.DialContext, TLSHandshakeTimeout: timeout, ForceAttemptHTTP2: true,
-			MaxIdleConns: 256, MaxIdleConnsPerHost: perHost, IdleConnTimeout: 30 * time.Second,
+			MaxIdleConns: 256, MaxIdleConnsPerHost: idlePerHost, IdleConnTimeout: 30 * time.Second,
 			MaxResponseHeaderBytes: 16 << 10,
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

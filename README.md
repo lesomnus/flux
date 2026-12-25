@@ -83,6 +83,8 @@ What is there, beside rooms, threads, reactions, edits, pins, mentions and unrea
   turns them on.
 - **Webhooks**, and **personal data**: export and erasure of a person, export and removal of
   a tenant ([the protocol](docs/protocol.md#personal-data)).
+- **Notifications** for who is not looking: push messages in the browser, webhooks and a daily
+  digest ([docs/notifications.md](docs/notifications.md)). Off until a board turns them on.
 - **Numbers**: [docs/bench.md](docs/bench.md) has what one server does and where it stops, on
   a shared arm64 board.
 - **Security**: [docs/security.md](docs/security.md) has a review of the code, what it left
@@ -90,7 +92,7 @@ What is there, beside rooms, threads, reactions, edits, pins, mentions and unrea
 
 What is not, or was not tried:
 
-- The packages of the SDK are not on npm, and have no licence yet.
+- The packages of the SDK are not on npm yet.
 - There is no end-to-end encryption, and flux sends no e-mail or push: a site can, from a
   webhook.
 - There are compose files for development, and nothing for deploying it yet.
@@ -111,3 +113,7 @@ scripts/test.sh                       # the message server; needs Docker
 (cd sdk && npm ci && npm test)        # the SDK
 (cd console && npm ci && npm test)    # the consoles
 ```
+
+## Licence
+
+Apache License 2.0: see [LICENSE](LICENSE).

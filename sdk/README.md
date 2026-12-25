@@ -9,6 +9,7 @@ no components and no CSS.
 | `@lesomnus/flux` | the client; no dependencies. Browsers and Node 22 or later |
 | `@lesomnus/flux-react` | hooks over it, for React 18 or later |
 | [`@lesomnus/flux-elements`](#tags-to-paste) | `<flux-comments>`, `<flux-chat>` and `<flux-count>`, for any page. No framework |
+| [`@lesomnus/flux-push`](#notifications) | push messages, with the service worker that shows them |
 | [`@lesomnus/flux-server`](#the-sites-backend) | signs who a user is; for the site's backend, on Node 22 or later |
 | [`@lesomnus/flux-admin`](#administration) | rooms, roles, bans, usage; for a backend or a console. No dependencies |
 
@@ -318,6 +319,29 @@ one page, `{ results, complete, next }`, and `flux.searchList()` is the store be
 
 More is in [search.md](../docs/search.md).
 
+## Notifications
+
+On a board with the feature `notifications` a visitor who is away is told of mentions, of replies and of
+the rooms they follow. [docs/notifications.md](../docs/notifications.md) has what a site has to do, and
+`examples/push` a page without a framework.
+
+```tsx
+function FollowButton({ room }: { room: string }) {
+	const { following, available, setFollowing } = useFollow(room);
+	if (!available) return null;
+	return <button onClick={() => setFollowing(!following)}>{following ? 'Unfollow' : 'Follow'}</button>;
+}
+
+function Settings() {
+	const { prefs, setLevel } = useNotificationPrefs(); // off, mentions, all; null for the board's own
+	return prefs && <Choice value={prefs.level} onChange={setLevel} />;
+}
+```
+
+Without React: `room.following()`, `room.follow()`, `room.unfollow()`, `flux.follows()`,
+`flux.notificationPrefs()` and `flux.setNotificationLevel()`. Two components that ask about the same room do not
+hear of each other, and with `autoFollow` the first message in a room follows it at the server: call `refresh()`.
+
 ## Moderation
 
 What staff can set up is in [moderation.md](../docs/moderation.md). A page has to do with
@@ -618,6 +642,10 @@ It needs Playwright, which is not among the
 dependencies: `PLAYWRIGHT` is the path of its `index.mjs`, or `npm install --no-save playwright`. `BROWSER` is
 `firefox` or `webkit` for another browser. `node packages/elements/scripts/long.ts` measures a chat with thousands of messages.
 
+`npm run browser -w @lesomnus/flux-push` tries push messages the same way. With `BROWSER=firefox` and
+`FLUX_TEST_URL` at a server that has the board `notified`, one goes through Mozilla's push service, for which it
+needs the internet.
+
 To see the examples, `npm run build`, start `npm run fake`, and then
-`npm run dev -w flux-example-comments`, or `-chat`, `-embed`, `-vue`, `-svelte`.
+`npm run dev -w flux-example-comments`, or `-chat`, `-embed`, `-vue`, `-svelte`, `-push`.
 Their `.env.example` says what can be set.

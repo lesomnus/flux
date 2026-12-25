@@ -38,5 +38,8 @@ func (c *config) careless() (what []string) {
 	if c.webhooksInside {
 		what = append(what, "FLUX_WEBHOOKS_PRIVATE is on: the staff of any tenant can have this server call addresses of its own network")
 	}
+	if c.push.inside {
+		what = append(what, "FLUX_PUSH_PRIVATE is on: any visitor can have this server call addresses of its own network")
+	}
 	return what
 }
