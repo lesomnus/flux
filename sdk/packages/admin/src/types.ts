@@ -71,10 +71,10 @@ export interface RoomMember {
 
 export type MemberRole = 'member' | 'owner';
 
-/** Whom to add and to take out, 1000 at most together: participants by id, or `user:` and the site's own id. */
+/** Whom to add and to take out, 1000 at most together: participants by id, or users by the site's own. */
 export interface MemberChange {
-	add?: readonly string[];
-	remove?: readonly string[];
+	add?: readonly (string | { readonly user: string })[];
+	remove?: readonly (string | { readonly user: string })[];
 	/** Of all in `add`. Without it those new are members, and the others keep theirs. */
 	role?: MemberRole;
 }
@@ -162,6 +162,16 @@ export type ExportLine =
 	| { readonly kind: 'follow'; readonly board: string; readonly room: string; readonly following: boolean; readonly at: string }
 	/** A browser that push messages go to: only at whose service, since the address is a secret. */
 	| { readonly kind: 'push'; readonly board: string; readonly service: string; readonly at: string }
+	| {
+			readonly kind: 'member';
+			readonly board: string;
+			readonly room: string;
+			readonly participantId: string;
+			readonly role: MemberRole;
+			readonly joinedAt: string;
+	  }
+	/** Whom a participant blocks. */
+	| { readonly kind: 'block'; readonly participantId: string; readonly blockedId: string; readonly at: string }
 	| { readonly kind: 'end'; readonly lines: number };
 
 /** What a purge removed. */
@@ -517,7 +527,7 @@ export type LogEntry =
 	| Logged<'import', { readonly events: number }>
 	| Logged<'delete_room', { readonly headSeq: number }>
 	| Logged<'redact' | 'reject' | 'dismiss', { readonly reason: string }>
-	| Logged<'set_members', MemberChange>
+	| Logged<'set_members', { readonly add?: readonly string[]; readonly remove?: readonly string[]; readonly role?: MemberRole }>
 	| Logged<'open_direct', { readonly people: readonly string[] }>
 	| Logged<'read_direct' | 'pin' | 'unpin' | 'approve' | 'export' | 'erase' | 'post' | 'remove_previews' | 'close_poll', null>
 	| Logged<'set_emoji' | 'delete_emoji', { readonly name: string }>

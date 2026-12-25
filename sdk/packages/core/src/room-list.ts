@@ -7,6 +7,8 @@ export interface RoomListOptions extends PagedOptions {
 	mine?: boolean;
 	/** `recent`, the default, has the last active first. */
 	order?: 'recent' | 'name';
+	/** Only conversations, or with false only what is none. With `mine`, or of the unread. */
+	direct?: boolean;
 }
 
 /** What a {@link RoomList} holds. */
@@ -26,6 +28,7 @@ const MISSING_GAP_MS = 10_000;
 export class RoomList extends Paged<RoomListing, RoomListSnapshot> {
 	readonly #which: 'all' | 'mine' | 'unread';
 	readonly #order: 'recent' | 'name';
+	readonly #direct: boolean | undefined;
 	readonly #isMe: (id: string | undefined) => boolean;
 	readonly #asked = new Map<string, number>();
 
@@ -38,6 +41,7 @@ export class RoomList extends Paged<RoomListing, RoomListSnapshot> {
 		super(host, options);
 		this.#which = which;
 		this.#order = options.order ?? 'recent';
+		this.#direct = options.direct;
 		this.#isMe = host.isMe;
 	}
 
@@ -60,7 +64,14 @@ export class RoomList extends Paged<RoomListing, RoomListSnapshot> {
 			if (live) this.#missing(h);
 			return;
 		}
-		if ('read' in h) {
+		if ('members' in h) return;
+		if ('role' in h) {
+			// What was heard before a read says nothing about what it found.
+			if (!live) return;
+			// One that everybody sees stays where all are.
+			if (h.role === null && !(this.#which === 'all' && was.access === 'open')) this.items = this.items.filter((r) => r !== was);
+			this.soon();
+		} else if ('read' in h) {
 			this.#swap(was, readTo(was, h.read));
 		} else if ('event' in h) {
 			const { event: e } = h;
@@ -94,6 +105,11 @@ export class RoomList extends Paged<RoomListing, RoomListSnapshot> {
 
 	/** Something came of a room that is not here, and may belong here. */
 	#missing(h: Happening): void {
+		if ('members' in h || (this.#direct && !h.room.startsWith('~'))) return;
+		if ('role' in h) {
+			if (h.role !== null) this.soon();
+			return;
+		}
 		const now = Date.now();
 		const joined = 'read' in h ? this.#which === 'mine' : 'event' in h && this.#isMe(h.event.sender?.id);
 		if (!joined && !('event' in h)) return;

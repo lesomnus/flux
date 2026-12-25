@@ -82,6 +82,15 @@ func contentPolicy(b *directory.Board, allowed func(directory.Access) bool) any 
 	return out
 }
 
+// allowed is [session.Session.Allowed]. Without a participant it is about an anonymous
+// one, which a reader is about to be, as nobody opens a session only to read.
+func (q *request) allowed(a directory.Access) bool {
+	if q.participant() == nil {
+		return a == directory.AccessAnyone
+	}
+	return q.sess.Allowed(a)
+}
+
 // extra checks what few events have, and is nil when there is nothing of it.
 func (e *clientEvent) extra() (*store.Extra, error) {
 	switch e.Type {

@@ -370,6 +370,61 @@ describe('reconnecting', () => {
 	});
 });
 
+describe('close()', () => {
+	/** A server that opens sessions, and answers all else as told. */
+	const stub = (answer: (init: RequestInit | undefined) => Promise<Response>) => {
+		const asked: string[] = [];
+		const board = { id: 'b', features: {}, write: 'anyone', react: 'anyone' };
+		const fetch: typeof globalThis.fetch = async (url, init) => {
+			asked.push(`${init?.method} ${new URL(String(url)).pathname}`);
+			if (!String(url).endsWith('/session')) return answer(init);
+			return Response.json({ token: 't', expires_in: 3600, expires_at: new Date(Date.now() + 3_600_000).toISOString(), participant: null, board });
+		};
+		return { flux: t.client({ fetch }).flux, asked };
+	};
+	const hang = (init: RequestInit | undefined) =>
+		new Promise<Response>((_, no) => init?.signal?.addEventListener('abort', () => no(new DOMException('x', 'AbortError'))));
+	/** Timers that would keep a process. */
+	const timers = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+
+	it('ends what is being read, and leaves no timer', async () => {
+		const before = timers();
+		const { flux, asked } = stub(hang);
+		const reads = [flux.room('r').messages(), flux.rooms(), flux.room('r').info()].map((p) => p.catch((e) => e));
+		await until(() => asked.length === 4);
+		flux.close();
+		for (const e of await Promise.all(reads)) expect(e).toMatchObject({ code: 'closed', retryable: false });
+		expect(timers()).toBeLessThanOrEqual(before);
+		await expect(flux.rooms()).rejects.toMatchObject({ code: 'closed' });
+		expect(asked).toHaveLength(4);
+	});
+
+	it('does not wait to try again', async () => {
+		const { flux, asked } = stub(async () => new Response('{}', { status: 503, headers: { 'Retry-After': '20' } }));
+		const read = flux.room('r').messages().catch((e) => e);
+		await until(() => asked.length === 2);
+		await new Promise((r) => setTimeout(r, 20));
+		flux.close();
+		expect(await read).toMatchObject({ code: 'closed' });
+	});
+
+	it('lets a message go that is on its way', async () => {
+		let answer!: (r: Response) => void;
+		let cut = false;
+		const { flux, asked } = stub((init) => {
+			init?.signal?.addEventListener('abort', () => (cut = true));
+			return new Promise((r) => (answer = r));
+		});
+		const sent = flux.room('r').send('bye').catch((e) => e);
+		await until(() => asked.some((a) => a.endsWith('/events')));
+		flux.close();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(cut).toBe(false);
+		answer(Response.json({ event: { id: 'x', seq: 1, type: 'm.message', ts: new Date().toISOString(), sender: { id: 'p', kind: 'anon', name: '' }, body: 'bye' } }));
+		expect(await sent).toMatchObject({ body: 'bye' });
+	});
+});
+
 describe('typing and presence', () => {
 	it('shows who else types, until they stop or send', async () => {
 		const name = freshRoom();

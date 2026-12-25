@@ -108,7 +108,9 @@ jobs:
       - run: npm run browser -w @lesomnus/flux-elements
         env:
           FLUX_SHOTS: ${{ runner.temp }}/shots
+      # Also when the one above failed, which says nothing of this.
       - run: npm run ssr -w @lesomnus/flux-elements
+        if: success() || failure()
       - uses: actions/upload-artifact@v4
         if: always()
         with:

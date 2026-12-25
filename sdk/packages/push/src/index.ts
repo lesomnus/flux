@@ -21,7 +21,7 @@ export interface PushTarget {
 	/** The id of the message, and its seq. */
 	readonly event: string;
 	readonly seq: number;
-	readonly reason: 'mention' | 'reply' | 'follow';
+	readonly reason: 'mention' | 'reply' | 'follow' | 'direct';
 }
 
 /** What {@link createPush} takes. */

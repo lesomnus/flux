@@ -1,6 +1,6 @@
 import type { FluxError } from './errors.ts';
 import { Upload } from './files.ts';
-import type { EventDraft, FileInfo, FluxEvent, Message, Participant } from './types.ts';
+import type { EventDraft, FileInfo, FluxEvent, Message, Participant, Poll } from './types.ts';
 
 /** @internal */
 export type Attached = Upload | { readonly id: string };
@@ -40,13 +40,25 @@ export function outgoingView(o: Outgoing, me: Participant | null): Message {
 		edited: false,
 		redacted: o.status === 'rejected',
 		hidden: false,
+		blocked: false,
 		reactions: {},
 		myReactions: [],
 		replyCount: 0,
 		score: 0,
+		poll: o.event ? o.event.poll : asked(o),
+		myVote: null,
+		previews: o.event?.previews ?? [],
+		silent: o.event?.silent ?? o.draft.silent ?? false,
+		expiresAt: o.event?.expiresAt ?? null,
 		status: o.status,
 		error: o.error,
 	});
+}
+
+function asked({ draft: { poll } }: Outgoing): Poll | null {
+	if (!poll) return null;
+	const { options, multiple = false, named = false, results = 'always' } = poll;
+	return { options, multiple, named, results, closesAt: null, closed: false, votes: null, voters: 0 };
 }
 
 function fileOf(f: Attached): FileInfo {

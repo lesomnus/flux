@@ -21,6 +21,7 @@ import (
 // hub knows which sockets of this process are subscribed to which rooms. It has
 // one bus subscription per room that has any.
 type hub struct {
+	looks    looks
 	bus      bus.Bus
 	store    *store.Store // whose memory of what staff change is dropped
 	boards   directory.Directory

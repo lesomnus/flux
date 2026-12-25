@@ -169,7 +169,7 @@ function markup(children: Child[], rules: string[], selected?: unknown): string 
 				inside = `\n${escape(String(v))}`;
 			} else if (k === 'value' && tag === 'select') {
 				continue;
-			} else if (urls.has(k) && !/^https?:\/\//i.test(String(v))) {
+			} else if (urls.has(k) && !(k === 'href' ? /^(https?:\/\/|mailto:)/i : /^https?:\/\//i).test(String(v))) {
 				continue;
 			} else {
 				out += v === true ? ` ${k}` : ` ${k}="${escape(String(v))}"`;

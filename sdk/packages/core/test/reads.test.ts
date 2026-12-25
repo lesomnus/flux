@@ -145,7 +145,7 @@ describe('rooms', () => {
 		await b.room(name).markRead(5); // over the socket
 		await until(() => list.getSnapshot().rooms[0]!.unread === 0);
 		await a.room(name).markRead(2);
-		await until(async () => (await a.room(name).info()).readSeq === 5);
+		await expect.poll(async () => (await a.room(name).info()).readSeq, { timeout: 8_000 }).toBe(5);
 		expect(list.getSnapshot().rooms[0]!.readSeq).toBe(5);
 	});
 });

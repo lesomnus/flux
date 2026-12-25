@@ -8,7 +8,10 @@ const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 // `import`, one for a plain <script>. The console builds with this too, with a Vite of its
 // own (`npm run elements` there), so nothing here may import what sdk/node_modules has.
 export default {
-	resolve: { alias: { '@lesomnus/flux': at('../core/src/index.ts') } },
+	resolve: { alias: [
+			{ find: /^@lesomnus\/flux$/, replacement: at('../core/src/index.ts') },
+			{ find: /^@lesomnus\/flux-content$/, replacement: at('../content/src/index.ts') },
+		] },
 	build: {
 		target: 'es2022',
 		emptyOutDir: false,

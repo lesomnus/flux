@@ -1,9 +1,11 @@
+import { EmojiList } from './emoji.ts';
 import { type InitialCounts, isFresh } from './initial.ts';
 import { Api } from './api.ts';
-import { BoardReads, type MentionPage, type PageQuery, type RoomPage, type RoomsQuery } from './board.ts';
+import { BoardReads, type MentionPage, type PageQuery, type RoomPage, type RoomsQuery, type UnreadQuery } from './board.ts';
 import type { CountList } from './counts.ts';
 import { FluxError } from './errors.ts';
 import { Http } from './http.ts';
+import { Blocks, call, type Member, type Membership, memberOf, nameOf, type PersonRef, type RoomDraft, type WireMember } from './people.ts';
 import type { MentionList, MentionListOptions } from './mention-list.ts';
 import { type FollowPage, type NotificationLevel, type NotificationPrefs, Notifications } from './notifications.ts';
 import type { PagedOptions } from './paged.ts';
@@ -78,9 +80,18 @@ export class Flux {
 	/** How the socket is doing. */
 	readonly connection: Store<ConnectionSnapshot>;
 
+	/** The board's own emoji, for `:name:` in texts and reactions. Nothing is read before its `load()`. */
+	readonly emoji: EmojiList;
+	/** Whom the visitor blocks. */
+	readonly blocks: Blocks;
+
+	readonly #api: Api;
+	readonly #path: string;
+	readonly #belongs = new Set<(m: Membership) => void>();
 	readonly #sessions: Sessions;
 	readonly #socket: Connection;
 	readonly #reads: BoardReads;
+	readonly #http: Http;
 	readonly #notifications: Notifications;
 	readonly #rooms = new Map<string, Room>();
 	readonly #make: (name: string) => Room;
@@ -102,7 +113,9 @@ export class Flux {
 		});
 		const retryDelay = options.retryDelay ?? 500;
 		const api = new Api(http, sessions, { retryDelay, bare: options.publicRead ?? false });
-		const reads = new BoardReads(api, options.board, options.activity);
+		const path = `/v1/boards/${encodeURIComponent(options.board)}`;
+		const blocks = new Blocks(api, path);
+		const reads = new BoardReads(api, options.board, blocks, options.activity);
 		const notifications = new Notifications(api, options.board);
 		const socket = new Connection(
 			`${base.replace(/^http/, 'ws')}/v1/ws`,
@@ -117,7 +130,10 @@ export class Flux {
 				onStanding: (room) => {
 					for (const r of room === null ? this.#rooms.values() : [this.#rooms.get(room)]) r?.standingChanged();
 					reads.reconnected();
+					// Somebody blocks somebody of a conversation, and it may be this visitor in another tab.
+					if (room !== null) blocks.stale();
 				},
+				onMembership: (m) => this.#membership(m),
 			},
 			options.WebSocket ?? (globalThis.WebSocket as WebSocketConstructor | undefined),
 			options.socket ?? {},
@@ -125,6 +141,11 @@ export class Flux {
 		);
 
 		this.board = options.board;
+		this.#http = http;
+		this.#api = api;
+		this.#path = path;
+		this.blocks = blocks;
+		this.emoji = new EmojiList(api, options.board);
 		this.session = sessions.state;
 		this.connection = socket.state;
 		this.#sessions = sessions;
@@ -148,15 +169,28 @@ export class Flux {
 				search: (room, q, query) => reads.search(q, room, query),
 				counted: (count) => reads.counter.prime(count),
 				notifications,
+				blocks,
+				membership: (room, role) => reads.membership(room, role),
+				membersChanged: (room) => reads.membersChanged(room),
+				memberList: (room, options) => reads.memberList(room, options),
 			});
+		blocks.subscribe(() => {
+			for (const room of this.#rooms.values()) room.blocksChanged();
+		});
 
 		let me = sessions.participant?.id;
+		let token = sessions.current?.token;
 		sessions.state.subscribe(() => {
 			for (const room of this.#rooms.values()) room.sessionChanged();
-			if (me === sessions.participant?.id) return;
+			const another = me !== sessions.participant?.id;
 			me = sessions.participant?.id;
-			for (const room of this.#rooms.values()) room.viewerChanged();
-			reads.viewerChanged();
+			if (another) {
+				blocks.viewerChanged();
+				for (const room of this.#rooms.values()) room.viewerChanged();
+				reads.viewerChanged();
+			}
+			if (token === (token = sessions.current?.token)) return;
+			for (const room of this.#rooms.values()) room.renewed();
 		});
 		let opened = false;
 		let up = false;
@@ -180,6 +214,49 @@ export class Flux {
 		let room = this.#rooms.get(name);
 		if (!room) this.#rooms.set(name, (room = this.#make(name)));
 		return room;
+	}
+
+	// Rooms for members.
+
+	/**
+	 * Makes a room for members, which the visitor owns: where the board has `memberRooms`. It is not tried
+	 * again when no answer comes, since there may be a room then.
+	 */
+	async createRoom({ people = [], ...draft }: RoomDraft = {}): Promise<Room> {
+		const { room } = await call<{ room: string }>(this.#api, 'POST', `${this.#path}/rooms`, { ...draft, people: people.map(nameOf) }, true);
+		this.#membership({ room, role: 'owner', direct: false });
+		return this.room(room);
+	}
+
+	/**
+	 * Finds the conversation of the visitor with some people, or begins it: where the board has `direct`.
+	 * The same people have the same one. `forbidden` when one of them blocks another.
+	 */
+	async openDirect(people: readonly PersonRef[]): Promise<{ room: Room; created: boolean; people: readonly Member[] }> {
+		const w = await call<{ room: string; created: boolean; people: WireMember[] }>(this.#api, 'POST', `${this.#path}/direct`, { people: people.map(nameOf) });
+		this.#membership({ room: w.room, role: 'member', direct: true });
+		return { room: this.room(w.room), created: w.created, people: w.people.map(memberOf) };
+	}
+
+	/**
+	 * Hears that the visitor was made a member of a room, was given another role in it or was taken out,
+	 * by itself, an owner or the site. It keeps the socket open, and may come twice. What came while the
+	 * socket was away is not told: `rooms({ mine: true })` has it.
+	 */
+	onMembership(listener: (m: Membership) => void): () => void {
+		const entry = (m: Membership) => listener(m);
+		this.#belongs.add(entry);
+		const release = this.connect();
+		return () => {
+			this.#belongs.delete(entry);
+			release();
+		};
+	}
+
+	#membership(m: Membership): void {
+		this.#rooms.get(m.room)?.membership(m.role);
+		this.#reads.membership(m.room, m.role);
+		for (const fn of [...this.#belongs]) fn(m);
 	}
 
 	// About the board.
@@ -216,13 +293,17 @@ export class Flux {
 		return { rooms: items, next };
 	}
 
-	/** The same as a self-paging store. Nothing is read before its `load()`. It is read again only when `poll` says so. */
+	/**
+	 * The same as a self-paging store. Nothing is read before its `load()`. It is read again only when `poll`
+	 * says so; with `mine` and `direct`, the visitor's conversations, that is every 30 seconds while
+	 * somebody listens, since of one that is not live nobody tells what is said in it.
+	 */
 	roomList(options: RoomListOptions = {}): RoomList {
 		return this.#reads.roomList(options.mine ? 'mine' : 'all', options);
 	}
 
 	/** Reads one page of the rooms the visitor is in that have something new, the last active first. */
-	async unread(query: PageQuery = {}): Promise<RoomPage> {
+	async unread(query: UnreadQuery = {}): Promise<RoomPage> {
 		const { items, next } = await this.#reads.rooms('unread', query);
 		return { rooms: items, next };
 	}
@@ -232,7 +313,7 @@ export class Flux {
 	 * told, so while somebody listens it reads again every 30 seconds, or as `poll`
 	 * says, and when the visitor comes back to the page.
 	 */
-	unreadList(options: PagedOptions = {}): RoomList {
+	unreadList(options: PagedOptions & { direct?: boolean } = {}): RoomList {
 		return this.#reads.roomList('unread', options);
 	}
 
@@ -330,8 +411,12 @@ export class Flux {
 		return this.session.getSnapshot();
 	}
 
-	/** Closes the socket and stops every timer. The client cannot be used after. */
+	/**
+	 * Closes the socket and stops every timer. The client cannot be used after: what was being read or
+	 * waited to be tried again fails with `closed`. A write that is on its way gets there, or not, as it was.
+	 */
 	close(): void {
+		this.#http.close();
 		this.#sessions.close();
 		this.#socket.dispose();
 		for (const room of this.#rooms.values()) room.dispose();

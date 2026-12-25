@@ -238,7 +238,7 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "can_write", "can_react", "can_pin", "read_seq", "refused", "slow_mode", "slow_wait", "access", "history", "title", "role", "direct" }`. `access` and what follows it are in section 10. From `can_write` to `refused` they are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `slow_mode` is how many seconds everybody waits between two messages in the room, 0 for not at all, and `slow_wait` how many the caller still has to, 0 for those who are exempt. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
+| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "content", "can_write", "can_react", "can_pin", "read_seq", "refused", "slow_mode", "slow_wait", "access", "history", "title", "role", "direct" }`. `access` and what follows it are in section 10. From `can_write` to `refused` they are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `slow_mode` is how many seconds everybody waits between two messages in the room, 0 for not at all, and `slow_wait` how many the caller still has to, 0 for those who are exempt. `content` is that of the session's answer (section 3), so that a reader without a session knows how to show the messages; its `polls` then say what an anonymous participant may do. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
@@ -1757,6 +1757,7 @@ blocks or at who may begin it, only that the board has conversations. A block st
   Search by staff and the events of a participant leave conversations out.
 - `all`: like any room.
 
-Either way each look at a conversation is `read_direct` in the log, reports and messages that wait are shown with their
-text, and exports and webhooks have everything. **flux is not end-to-end encrypted**: who runs the server or has its database can
+Either way reports and messages that wait are shown with their text, and exports and webhooks have everything.
+Whatever answers staff with messages of a conversation, whichever part of it, first writes `read_direct` to the log, once in 10 minutes for the
+same member of the staff and conversation; [private-rooms.md](private-rooms.md) goes through the calls. **flux is not end-to-end encrypted**: who runs the server or has its database can
 read every conversation.

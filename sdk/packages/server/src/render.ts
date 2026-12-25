@@ -1,3 +1,4 @@
+import { toText } from '@lesomnus/flux-content';
 import { bareTag, countText, drawStill, inScript, type Strings } from '@lesomnus/flux-elements/static';
 
 /** What everybody may read of a room, for `initial` of the hooks of flux-react and of `room.list()`. It passes through JSON. */
@@ -129,11 +130,13 @@ export async function renderComments(options: RenderCommentsOptions): Promise<Re
 /** The object of schema.org with the comments below it. */
 function describe(data: CommentsData, subject: Record<string, unknown> = {}): Record<string, unknown> {
 	const threads = data.threads as Record<string, WirePage>;
+	const format = (data.info as { content?: { format?: 'plain' | 'markdown' } }).content?.format ?? 'plain';
+	const read = (body: string) => (format === 'plain' ? body : toText(body, { format, urls: false, name: () => 'someone' }));
 	const one = (e: Wire): Record<string, unknown> | null => {
 		const below = (threads[e.id]?.events ?? []).map(one).filter((c) => c !== null);
 		const more = below.length > 0 ? { comment: below } : {};
 		const counted = (e.reply_count ?? 0) > 0 ? { commentCount: e.reply_count } : {};
-		const text = e.body || (e.files ?? []).map((f) => f.name).join(', ');
+		const text = (e.body && read(e.body)) || (e.files ?? []).map((f) => f.name).join(', ');
 		if (e.redacted || e.held || !text) {
 			// It is there for the replies alone.
 			return below.length > 0 ? { '@type': 'Comment', creativeWorkStatus: 'Deleted', datePublished: e.ts, ...counted, ...more } : null;
@@ -143,7 +146,7 @@ function describe(data: CommentsData, subject: Record<string, unknown> = {}): Re
 			'@type': 'Comment',
 			text,
 			datePublished: e.ts,
-			author: { '@type': 'Person', name: e.sender?.name || 'Anonymous' },
+			author: { '@type': e.sender?.kind === 'system' ? 'Organization' : 'Person', name: e.sender?.name || 'Anonymous' },
 			...(likes > 0
 				? { interactionStatistic: { '@type': 'InteractionCounter', interactionType: 'https://schema.org/LikeAction', userInteractionCount: likes } }
 				: {}),

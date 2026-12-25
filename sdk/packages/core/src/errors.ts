@@ -5,6 +5,8 @@
  * - `muted`: staff let the participant write nothing here, `until` some time.
  * - `banned`: the same, and the participant gets no session or live updates either.
  * - `restricted`: the site takes nothing from anybody for now, and it is not the writer's doing. `reason` has why.
+ * - `not_member`: the room is for its members, and the visitor is not one, or not any more. A room that
+ *   nobody made says the same where its name begins with `~`.
  * - `network`: no answer came: the connection failed or timed out.
  * - `aborted`: the caller's `AbortSignal` fired.
  * - `closed`: the client was closed with `flux.close()`.
@@ -16,6 +18,7 @@ export type FluxErrorCode =
 	| 'banned'
 	| 'muted'
 	| 'restricted'
+	| 'not_member'
 	| 'not_found'
 	| 'already'
 	| 'too_large'
@@ -26,7 +29,7 @@ export type FluxErrorCode =
 	| 'closed';
 
 /**
- * Why a message was refused for what it says or carries. A later server may have
+ * Why a message was refused for what it says or carries, or a reaction (`reaction_not_allowed`). A later server may have
  * more of these. The SDK makes `file_size`, `file_count` and `file_empty` itself.
  */
 export type RefusalReason =
@@ -38,6 +41,7 @@ export type RefusalReason =
 	| 'file_count'
 	| 'file_empty'
 	| 'not_uploaded'
+	| 'reaction_not_allowed'
 	| (string & {});
 
 /**
@@ -101,6 +105,7 @@ const wireCodes = new Set<string>([
 	'banned',
 	'muted',
 	'restricted',
+	'not_member',
 	'not_found',
 	'already',
 	'too_large',

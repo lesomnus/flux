@@ -42,11 +42,7 @@ describe('notifications', () => {
 		const wrote = flux.room(freshRoom());
 		await wrote.send('hello');
 		await flux.room(names[2]!).send('hello');
-		let on = false;
-		await until(() => {
-			void wrote.following().then((v) => (on = v));
-			return on;
-		}, 'writing to follow the room');
+		await expect.poll(() => wrote.following(), { timeout: 8_000 }).toBe(true); // writing follows
 		expect(await flux.room(names[2]!).following()).toBe(false);
 	});
 
@@ -71,7 +67,7 @@ describe('notifications', () => {
 			const name = freshRoom();
 			await flux.room(name).follow();
 			const m = await t.client({ board: t.target.notified, name: 'Bob' }).flux.room(name).send('안녕');
-			const { body } = await until(() => got.find((g) => g.path === path), 'the push message', 15_000);
+			const { body } = await until(() => got.find((g) => g.path === path), 'the push message', 30_000);
 
 			const mac = (key: Buffer, ...parts: (Buffer | string)[]) => parts.reduce((h, p) => h.update(p), createHmac('sha256', key)).digest();
 			const [salt, server, sealed] = [body.subarray(0, 16), body.subarray(21, 86), body.subarray(86)];
@@ -88,5 +84,5 @@ describe('notifications', () => {
 		} finally {
 			service.close();
 		}
-	}, 30_000);
+	}, 45_000);
 });

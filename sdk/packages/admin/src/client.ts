@@ -172,7 +172,8 @@ export class FluxAdmin {
 /** A participant: its id, or the site's own id of a user. */
 export type ParticipantRef = string | { readonly user: string };
 
-const refOf = (who: ParticipantRef): string => segment(typeof who === 'string' ? who : `user:${who.user}`);
+const wireRef = (who: ParticipantRef): string => (typeof who === 'string' ? who : `user:${who.user}`);
+const refOf = (who: ParticipantRef): string => segment(wireRef(who));
 
 /** Something that waits: its id, or the item itself. */
 export type HeldRef = number | { readonly id: number };
@@ -515,11 +516,11 @@ export class BoardAdmin {
 	}
 
 	/**
-	 * Role `admin`. Finds or begins the conversation of these people, all of them, by id or as
-	 * `user:` and the site's own. `forbidden` on a board that has none.
+	 * Role `admin`. Finds or begins the conversation of these people, all of them.
+	 * `forbidden` on a board that has none.
 	 */
-	openDirect(people: readonly string[], { signal }: CallOptions = {}): Promise<Conversation> {
-		return this.#http.call({ method: 'POST', path: `${this.#path}/direct`, body: { people }, signal });
+	openDirect(people: readonly ParticipantRef[], { signal }: CallOptions = {}): Promise<Conversation> {
+		return this.#http.call({ method: 'POST', path: `${this.#path}/direct`, body: { people: people.map(wireRef) }, signal });
 	}
 
 	/** One room, by its name. Calls nobody by itself, and the room need not exist. */
@@ -603,8 +604,9 @@ export class RoomAdmin {
 	 * Role `admin`. Adds people to the room and takes others out. In a room that is `open` it
 	 * means nothing until its `access` changes.
 	 */
-	setMembers(change: MemberChange, { signal }: CallOptions = {}): Promise<MembersChanged> {
-		return this.#http.call({ method: 'POST', path: `${this.#path}/members`, body: change, signal });
+	setMembers({ add, remove, role }: MemberChange, { signal }: CallOptions = {}): Promise<MembersChanged> {
+		const body = { add: add?.map(wireRef), remove: remove?.map(wireRef), role };
+		return this.#http.call({ method: 'POST', path: `${this.#path}/members`, body, signal });
 	}
 
 	/** The messages with their summaries, as readers see them. Of a conversation it is in the staff log that you looked. */

@@ -14,6 +14,7 @@ export const styles = StyleSheet.create({
 	button: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: '#eee' },
 	on: { backgroundColor: '#cfe3ff' },
 	input: { flex: 1, minWidth: 160, borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 8, fontSize: 16 },
+	option: { alignSelf: 'stretch', marginVertical: 2 },
 	image: { borderRadius: 8, backgroundColor: '#eee' },
 });
 
@@ -40,7 +41,9 @@ export function Button({ title, label, on = false, disabled = false, onPress }: 
 	);
 }
 
-export const nameOf = (p: Participant | null): string => (isErased(p) ? 'someone who left' : p?.name || 'someone');
+/** The site gives its own messages any name, so what is no person says so. */
+export const nameOf = (p: Participant | null): string =>
+	isErased(p) ? 'someone who left' : `${p?.name || 'someone'}${p?.kind === 'system' ? ' (automated)' : ''}`;
 
 /** Why something was refused, in the app's own words. */
 export function explain({ code, reason, message }: FluxError): string {

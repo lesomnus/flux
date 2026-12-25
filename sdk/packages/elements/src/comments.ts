@@ -92,7 +92,7 @@ export class FluxComments extends RoomElement {
 			room.onEvent((event) => {
 				if (event.type !== 'm.message' || event.sender?.id === this.session.participant?.id) return;
 				this.tell('flux-message', { event, mine: false });
-				this.arrived(`${this.nameOf(event.sender)}: ${event.body}`, 'newComments');
+				this.arrived(`${this.called(event.sender)}: ${this.plain(event.body ?? '')}`, 'newComments');
 			}),
 		);
 	}
@@ -128,6 +128,7 @@ export class FluxComments extends RoomElement {
 			label: () => this.t('writeComment'),
 			button: () => this.t('post'),
 			people: () => this.people(),
+			polls: true,
 			submit: (draft) => this.#send(draft),
 		});
 	}
@@ -160,7 +161,8 @@ export class FluxComments extends RoomElement {
 					label: () => this.t('writeReply'),
 					button: () => this.t('reply'),
 					people: () => this.people(),
-					above: () => made.to && h('p', { class: 'muted small' }, this.t('replyingTo', { name: this.nameOf(made.to.sender) })),
+					polls: true,
+					above: () => made.to && h('p', { class: 'muted small' }, this.t('replyingTo', { name: this.called(made.to.sender) })),
 					cancel: () => {
 						made.writing = false;
 						made.to = null;
@@ -197,6 +199,7 @@ export class FluxComments extends RoomElement {
 
 	/** @internal */
 	protected view(): Child[] {
+		if (this.isShut) return [this.shut()];
 		const list = this.#list!.getSnapshot();
 		const n = this.#counts?.getSnapshot().counts[0]?.messages;
 		if (n !== undefined && n !== this.#told) this.tell('flux-count', { count: (this.#told = n) });

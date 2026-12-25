@@ -227,6 +227,7 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		"closed": room.Closed, "can_write": mayWrite, "can_react": mayReact, "can_pin": mayPin,
 		"messages": room.Messages, "last_activity": activity, "pins": pins,
 		"moderation": moderationOf(q.board, &room), "refused": refused, "slow_mode": slow, "slow_wait": wait,
+		"content": contentPolicy(q.board, q.allowed),
 	})
 }
 

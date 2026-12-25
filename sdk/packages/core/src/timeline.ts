@@ -1,7 +1,7 @@
 import { asFluxError, FluxError } from './errors.ts';
 import { type Outgoing, outgoingView, weave } from './outbox.ts';
 import { Derived, type Store } from './store.ts';
-import { TimelineState } from './timeline-state.ts';
+import { type Known, TimelineState } from './timeline-state.ts';
 import type { FluxEvent, Message, Participant } from './types.ts';
 import { backoff, sleep } from './util.ts';
 
@@ -54,8 +54,9 @@ export interface LogPage {
 }
 
 /** @internal What a timeline needs of its room. */
-export interface TimelineHost {
+export interface TimelineHost extends Known {
 	read(q: { after?: number; before?: number; limit: number }): Promise<LogPage>;
+	closing: AbortSignal;
 	me(): Participant | null;
 	isMe(id: string | undefined): boolean;
 	outbox: Map<string, Outgoing>;
@@ -67,6 +68,8 @@ export interface TimelineHost {
 	reveal(id: string, seq: number): void;
 	/** The room was deleted and began again: what was known of it is void. */
 	restarted(): void;
+	/** A message as the visitor sees it, who may block its sender. */
+	veil(m: Message): Message;
 }
 
 const FILL_PAGE = 200;
@@ -83,7 +86,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 	readonly #opts: Required<TimelineOptions>;
 	readonly #store: Derived<TimelineSnapshot>;
 
-	#state = new TimelineState();
+	#state: TimelineState;
 	#status: TimelineSnapshot['status'] = 'idle';
 	#error: FluxError | null = null;
 	/** Events in (lo, hi] are held. hi is null until the first page is in. */
@@ -110,6 +113,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 	/** @internal */
 	constructor(host: TimelineHost, opts: TimelineOptions) {
 		this.#host = host;
+		this.#state = new TimelineState(host);
 		this.#opts = { pageSize: 50, maxCatchUp: 2_000, maxEvents: 10_000, gapDelay: 150, ...opts };
 		this.#store = new Derived(() => this.#compute(), FRAME_MS);
 		this.getSnapshot = this.#store.getSnapshot;
@@ -171,6 +175,12 @@ export class Timeline implements Store<TimelineSnapshot> {
 
 	#reveal(events: FluxEvent[]): void {
 		for (const e of this.#state.blanks(events)) this.#host.reveal(e.id, e.seq);
+	}
+
+	/** @internal Something is known of a message that is not in the log. */
+	touch(id: string): void {
+		this.#state.touch(id);
+		this.#store.invalidate();
 	}
 
 	/** @internal A message as it was read again. */
@@ -277,6 +287,13 @@ export class Timeline implements Store<TimelineSnapshot> {
 		if (this.#live) void this.#load(head);
 	}
 
+	/** @internal The room is not for the visitor any more: nothing of it is kept. */
+	shut(error: FluxError): void {
+		this.#reset();
+		this.#early = null;
+		this.down('error', error);
+	}
+
 	/** @internal The socket is gone, or nobody is subscribed any more. */
 	down(status: 'reconnecting' | 'idle' | 'error', error: FluxError | null = null): void {
 		this.#live = false;
@@ -343,7 +360,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 		}
 		if (rejected.length > 0) weave(messages, rejected, 'old', this.#hi === null || this.#hasMore());
 		return {
-			messages,
+			messages: messages.map(this.#host.veil),
 			status: this.#status,
 			error: this.#error,
 			hasMore: this.#hasMore(),
@@ -368,7 +385,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 		this.#filling = false;
 		clearTimeout(this.#gapTimer);
 		this.#gapTimer = undefined;
-		this.#state = new TimelineState();
+		this.#state = new TimelineState(this.#host);
 		this.#lo = 0;
 		this.#hi = null;
 		this.#target = this.#due = 0;
@@ -457,7 +474,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 				// Nothing after `from`, yet an event past it was announced: either a
 				// cache answered with an old page, or all of it has been removed.
 				if (stale++ < STALE_TRIES) {
-					await sleep(100 * 2 ** stale);
+					await this.#sleep(100 * 2 ** stale);
 					if (gen !== this.#gen) return;
 				} else if (at !== null) {
 					// The server keeps saying that the head is behind what was heard of:
@@ -475,6 +492,11 @@ export class Timeline implements Store<TimelineSnapshot> {
 		this.#fillSoon();
 	}
 
+	/** Shorter when the client is closed, which ends what waited. */
+	#sleep(ms: number): Promise<void> {
+		return sleep(ms, undefined, this.#host.closing).catch(() => {});
+	}
+
 	/** After a failed read: waits to try again, or gives up and says false. */
 	async #wait(e: unknown, attempt: number, gen: number): Promise<boolean> {
 		const error = asFluxError(e);
@@ -483,7 +505,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 			this.#set('error', error);
 			return false;
 		}
-		await sleep(backoff(attempt, 1_000, 30_000));
+		await this.#sleep(backoff(attempt, 1_000, 30_000));
 		return gen === this.#gen;
 	}
 
@@ -512,7 +534,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 
 	#trim(): void {
 		const keep = this.#state.events.slice(-Math.ceil(this.#opts.maxEvents * 0.9));
-		this.#state = new TimelineState();
+		this.#state = new TimelineState(this.#host);
 		this.#state.add(keep, 'end');
 		this.#lo = keep[0]!.seq - 1;
 	}

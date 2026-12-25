@@ -69,3 +69,18 @@ services:
     <<: *flux
     ports:
       - "127.0.0.1:${FLUX_SDK_TEST_PORT_2:-18472}:8080"
+
+  # One whose boards come from a control plane, which packages/core/test/restricted.test.ts
+  # plays: a file cannot say that a tenant is restricted.
+  flux-remote:
+    <<: *flux
+    profiles: [remote]
+    ports:
+      - "127.0.0.1:${FLUX_SDK_TEST_PORT_3:-18473}:8080"
+    environment:
+      FLUX_DATABASE_URL: postgres://flux:flux@postgres:5432/flux?sslmode=disable&pool_max_conns=20
+      FLUX_SESSION_SECRETS: test:only-for-tests-0123456789abcdef-0123
+      FLUX_DIRECTORY: remote
+      FLUX_DIRECTORY_URL: http://host.docker.internal:${FLUX_SDK_TEST_CONTROL_PORT:-18474}
+      FLUX_DIRECTORY_TOKEN: only-for-tests-directory-token
+      FLUX_DIRECTORY_INTERVAL: 200ms

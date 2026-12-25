@@ -29,6 +29,11 @@ export interface UserTokenOptions {
 	/** What to call them. Without it they are `user-7f3a` or the like. */
 	name?: string | undefined;
 	roles?: readonly UserRole[] | undefined;
+	/**
+	 * Rooms for members that it lets the user in to, 50 at most of 2048 bytes together. It cannot be taken back
+	 * before the session it opens ends, up to an hour later; `setMembers` of `@lesomnus/flux-admin` can.
+	 */
+	rooms?: readonly string[] | undefined;
 	/** Makes the token good for this board only. */
 	board?: string | undefined;
 	/**
@@ -48,7 +53,7 @@ export interface UserTokenOptions {
  * ```
  */
 export function signUserToken(options: UserTokenOptions): string {
-	const { key, kid, alg, sub, name, roles, board, expiresIn = 600 } = options;
+	const { key, kid, alg, sub, name, roles, rooms, board, expiresIn = 600 } = options;
 	if (!kid) throw new TypeError('kid is missing');
 	// A number that slipped through from a database would be refused by flux.
 	if (typeof sub !== 'string' || sub === '' || Buffer.byteLength(sub) > 255 || sub.includes('\0')) {
@@ -59,8 +64,12 @@ export function signUserToken(options: UserTokenOptions): string {
 		if (role !== 'writer' && role !== 'moderator') throw new TypeError(`${JSON.stringify(role)} is not a role`);
 	}
 
+	if (rooms && (rooms.length > 50 || rooms.reduce((n, r) => n + Buffer.byteLength(r), 0) > 2048)) {
+		throw new TypeError('rooms are 50 at most, of 2048 bytes together');
+	}
+
 	const signer = signerOf(alg, key);
-	const claims = { sub, exp: Math.floor(Date.now() / 1000 + expiresIn), name, roles, board };
+	const claims = { sub, exp: Math.floor(Date.now() / 1000 + expiresIn), name, roles, rooms, board };
 	const input = `${encode({ alg, typ: 'JWT', kid })}.${encode(claims)}`;
 	return `${input}.${signer(Buffer.from(input)).toString('base64url')}`;
 }
