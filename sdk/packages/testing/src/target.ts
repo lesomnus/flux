@@ -29,7 +29,7 @@ export interface TestTarget {
 	rich: string;
 	/** The only reactions are 👍 and the board's own emoji; its polls are for users to vote in. */
 	picky: string;
-	/** Anybody makes rooms for members, two of their own at most, and conversations of up to 3; staff read all of them. It has a list of rooms. */
+	/** Anybody makes rooms for members, two of their own at most, and conversations of up to 3; staff read all of them. It has a list of rooms, and shows the site's ids of its users. */
 	circle: string;
 	/** Rooms are for members unless they say otherwise. Users begin conversations with whom they share a room. */
 	closed: string;
@@ -101,7 +101,7 @@ export async function startTarget(): Promise<TestTarget> {
 			{ id: names.notified, preset: 'chat', notifications: { autoFollow: true } },
 			{ id: names.rich, preset: 'chat', publicRead: true, content: { format: 'markdown', images: true, previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
 			{ id: names.picky, preset: 'chat', content: { polls: { create: 'anyone', vote: 'users' }, reactions: ['👍', ':*:'] } },
-			{ id: names.circle, preset: 'chat', roomList: true, search: true, memberRooms: { create: 'anyone', max: 2 }, direct: { from: 'users', anonymous: true, maxPeople: 3, staff: 'all' } },
+			{ id: names.circle, preset: 'chat', roomList: true, search: true, userIds: true, memberRooms: { create: 'anyone', max: 2 }, direct: { from: 'users', anonymous: true, maxPeople: 3, staff: 'all' } },
 			{ id: names.closed, preset: 'chat', publicRead: true, access: 'members', direct: { from: 'shared' } },
 			{ id: names.pow, preset: 'chat', files: { upload: 'anyone' }, guard: { challenge: { kind: 'pow', difficulty: 10 } } },
 			{ id: names.captcha, preset: 'chat', guard: { challenge: { kind: 'captcha', provider: 'turnstile', siteKey: 'site' } } },

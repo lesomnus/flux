@@ -27,6 +27,7 @@ export const fake = await new FakeServer({
 		{ id: 'captcha', preset: 'chat', guard: { challenge: { kind: 'captcha', provider: 'turnstile', siteKey: 'site' } } },
 		{ id: 'slow', preset: 'chat', guard: { slowMode: 20 } },
 		{ id: 'members', preset: 'comments', publicRead: true, write: 'users' },
+		{ id: 'known', preset: 'comments', publicRead: true, userIds: true },
 	],
 	keys: { test: secret },
 }).start();
@@ -36,7 +37,7 @@ export const token = (sub: string, name: string, roles: string[] = []) =>
 
 let html = '';
 /** Changes the script before it is served, to try what an older browser would do. */
-export const script = { change: (js: string) => js, files: ['flux-elements.iife.js'] };
+export const script = { change: (js: string) => js, files: ['flux-elements.iife.js'], /** For `img-src`, next to flux itself. */ images: '' };
 /** What the pages loaded of it, in the order they did. */
 export const loaded: string[] = [];
 const site = createServer(async (req, res) => {
@@ -47,8 +48,12 @@ const site = createServer(async (req, res) => {
 		if (js === null) return void res.writeHead(404).end();
 		return void res.setHeader('Content-Type', 'text/javascript').end(script.change(js));
 	}
+	// The profiles of the site: a picture of everybody but of who has none.
+	const person = /^\/people\/(\w+)\.svg$/.exec(req.url!)?.[1];
+	if (person === 'ghost') return void res.writeHead(404).end();
+	if (person) return void res.setHeader('Content-Type', 'image/svg+xml').end('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48" fill="#0a7d5a"/></svg>');
 	// The strictest policy that a page with it can have.
-	const csp = `default-src 'none'; script-src 'self'; style-src 'self'; connect-src ${fake.url} ${fake.url.replace('http', 'ws')}; img-src ${fake.url} blob:; require-trusted-types-for 'script'`;
+	const csp = `default-src 'none'; script-src 'self'; style-src 'self'; connect-src ${fake.url} ${fake.url.replace('http', 'ws')}; img-src ${fake.url} blob: ${script.images}; require-trusted-types-for 'script'`;
 	res.setHeader('Content-Security-Policy', csp).setHeader('Content-Type', 'text/html; charset=utf-8').end(html);
 });
 await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));

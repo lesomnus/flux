@@ -9,6 +9,8 @@ export interface Props {
 	/** Called once with the new element. */
 	ref?: (el: any) => void;
 	style?: Record<string, string>;
+	/** What the page gave to be in it, in place of children. */
+	node?: Node;
 	[name: string]: unknown;
 }
 
@@ -63,5 +65,5 @@ export function asPeople(el: FluxElement, people: readonly Member[], me: string 
 	// Whoever is gone left it, or was erased.
 	if (others.length === 0) return [el.t('erased'), letter('', '', true)];
 	const names = others.map((p) => p.name || el.t('someone'));
-	return [names.join(', '), letter(others[0]!.id, names[0]!)];
+	return [names.join(', '), el.picture(others[0]!, names[0]!)];
 }

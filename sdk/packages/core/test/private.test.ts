@@ -234,3 +234,37 @@ describe('who is blocked', () => {
 		expect(list.getSnapshot().messages[1]).toMatchObject({ blocked: false, body: 'look at me' });
 	});
 });
+
+describe('the site\'s own ids', () => {
+	it('come with what its users write, on a board that shows them', async () => {
+		const [ann, bob] = [await person('Ann'), await person('Bob')];
+		const anon = t.client({ board: t.target.circle }).flux;
+		expect(ann.flux.session.getSnapshot().participant).toMatchObject({ id: ann.id, user: ann.sub });
+		expect((await anon.open()).participant).not.toHaveProperty('user');
+
+		const name = freshRoom();
+		const watched = await live(bob.flux.room(name));
+		const sent = await ann.flux.room(name).send('mine');
+		expect(sent.sender).toMatchObject({ id: ann.id, kind: 'user', user: ann.sub });
+		await until(() => last(watched)?.sender?.user === ann.sub);
+		await anon.room(name).send('nobody that the site knows');
+		await until(() => last(watched)?.sender?.kind === 'anon');
+		expect(last(watched)!.sender).not.toHaveProperty('user');
+		expect((await anon.room(name).messages({ order: 'old' })).messages.map((m) => m.sender?.user)).toEqual([ann.sub, undefined]);
+
+		const { room } = await ann.flux.openDirect([{ user: bob.sub }]);
+		const people = (await room.info()).direct!.people;
+		expect(people.find((p) => p.id === ann.id)).toMatchObject({ user: ann.sub });
+	});
+
+	it('do not elsewhere', async () => {
+		const sub = `Ann-${randomUUID()}`;
+		const { flux } = t.client({ userToken: t.target.userToken(sub, { name: 'Ann' }) });
+		const room = flux.room(freshRoom());
+		const m = await room.send('mine');
+		expect(m.sender!.kind).toBe('user');
+		expect(m.sender).not.toHaveProperty('user');
+		expect((await room.messages()).messages[0]!.sender).not.toHaveProperty('user');
+		expect(flux.session.getSnapshot().participant).not.toHaveProperty('user');
+	});
+});

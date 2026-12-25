@@ -94,7 +94,8 @@ p.wide { margin: 0; padding: 4px 6px; }
 progress { inline-size: 64px; block-size: 6px; accent-color: var(--_accent); }
 
 .message { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; }
-.avatar { inline-size: 32px; block-size: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: light-dark(#ffffff, #10131a); background: light-dark(hsl(var(--hue) 45% 42%), hsl(var(--hue) 45% 72%)); user-select: none; }
+.avatar { inline-size: 32px; block-size: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; overflow: hidden; object-fit: cover; color: light-dark(#ffffff, #10131a); background: light-dark(hsl(var(--hue) 45% 42%), hsl(var(--hue) 45% 72%)); user-select: none; }
+.avatar > * { max-inline-size: 100%; max-block-size: 100%; }
 .who { font-weight: 600; overflow-wrap: anywhere; }
 .badge { font-size: .8em; border: 1px solid var(--_border); border-radius: 99px; padding: 0 7px; color: var(--_muted); }
 time { color: var(--_muted); font-size: .867em; }

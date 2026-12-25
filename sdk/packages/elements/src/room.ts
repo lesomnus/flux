@@ -18,7 +18,7 @@ import { FluxElement } from './base.ts';
 import type { Bell } from './bell.ts';
 import { Composer } from './composer.ts';
 import type { Attachments } from './files.ts';
-import { type Child, h, letter, type VNode } from './node.ts';
+import { type Child, h, type VNode } from './node.ts';
 import type { PollCards } from './poll.ts';
 import type { Looks } from './rich.ts';
 import type { Strings } from './strings.ts';
@@ -420,11 +420,7 @@ export abstract class RoomElement extends FluxElement {
 
 	/** @internal */
 	avatar(m: Message): VNode {
-		const name = this.nameOf(m.sender);
-		if (m.sender?.avatar && /^https:/.test(m.sender.avatar)) {
-			return h('img', { class: 'avatar', part: 'avatar', src: m.sender.avatar, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
-		}
-		return letter(m.sender?.id ?? '', name, isErased(m.sender));
+		return this.picture(m.sender, this.nameOf(m.sender));
 	}
 
 	/** @internal Who, and when as `time` says it. */

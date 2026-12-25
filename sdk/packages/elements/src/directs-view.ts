@@ -81,10 +81,11 @@ export class DirectsView {
 				// It would not look for it out here.
 				lang: this.#host.language,
 				room,
-				exportparts: 'chat, header, title, log, message, author, body, composer, input, button, notice',
+				exportparts: 'chat, header, title, log, message, author, avatar, body, composer, input, button, notice',
 				ref: (el: FluxElement) => {
 					el.userToken = this.#host.userToken;
 					el.strings = this.#host.strings;
+					el.avatarFor = this.#host.avatarFor;
 				},
 			}),
 		];

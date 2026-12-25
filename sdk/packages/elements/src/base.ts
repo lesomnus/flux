@@ -1,12 +1,22 @@
-import { type CaptchaParams, createFlux, type Flux, type FluxOptions, type Store } from '@lesomnus/flux';
+import { type CaptchaParams, createFlux, type Flux, type FluxOptions, isErased, type Member, type Participant, type Store } from '@lesomnus/flux';
 import type { PushLike } from './bell.ts';
 import { fill, isKorean, languageOf, localeOf } from './count-text.ts';
 import { adopt, patch } from './dom.ts';
 import { isMissing, load, part } from './later.ts';
-import type { Child, Props } from './node.ts';
+import { type Child, h, letter, type Props, type VNode } from './node.ts';
 import { type Part, type Parts, worker } from './parts.ts';
 import { en, ko, type Strings } from './strings.ts';
 import { css, dresser } from './style.ts';
+
+/** Who wrote something, as `avatarFor` is asked about them. */
+export type Author = Pick<Participant, 'id' | 'kind' | 'name' | 'user'>;
+/** An address of a picture, or what to show in its place; nothing is the picture that the elements make. */
+export type Avatar = string | Node | null | undefined | void;
+/**
+ * Finds the picture of somebody. `user` is the site's own id of them, which only boards with `user_ids` tell. It is asked
+ * once for each person and element.
+ */
+export type AvatarFor = (author: Author) => Avatar | Promise<Avatar>;
 
 /** What every element of a page falls back to when it does not say it itself. */
 export interface Defaults {
@@ -19,6 +29,8 @@ export interface Defaults {
 	name?: string;
 	/** Texts to use in place of the built-in ones. */
 	strings?: Partial<Strings>;
+	/** The pictures of who writes, from the site's own profiles. */
+	avatarFor?: AvatarFor | undefined;
 	/**
 	 * Push messages for who presses the bell, made of `@lesomnus/flux-push`:
 	 * `(flux) => createPush(flux, { … })`. Without it the bell only follows the room, for boards
@@ -120,6 +132,16 @@ function seen(): boolean {
 /** Gives a shadow root its looks; what is returned goes into it. */
 const dress = dresser(css);
 
+/** An address that an `<img>` may have, whatever a profile says. */
+function pictureUrl(v: string): string | null {
+	try {
+		const { protocol, href } = new URL(v, document.baseURI);
+		return v && (/^https?:$/.test(protocol) || /^data:image\//i.test(href)) ? href : null;
+	} catch {
+		return null;
+	}
+}
+
 /** Making one takes longer than all else about a message. */
 const formats = new Map<string, Intl.DateTimeFormat>();
 
@@ -143,7 +165,7 @@ export abstract class FluxElement extends Base {
 		return [...this.sources, 'lang', 'theme', 'label', 'reactions', 'plain'];
 	}
 	/** @internal What is a property that a script may set before the element is defined. */
-	static readonly settable: readonly string[] = ['userToken', 'strings'];
+	static readonly settable: readonly string[] = ['userToken', 'strings', 'avatarFor'];
 
 	readonly #body!: HTMLElement;
 	/** What a server put next to the body, such as the styles. They go once it is drawn here. */
@@ -156,6 +178,12 @@ export abstract class FluxElement extends Base {
 	/** The same object for as long as it is not set: what is drawn is compared by it. */
 	#strings: Partial<Strings> = {};
 	#after: (() => void)[] = [];
+	#avatarFor: AvatarFor | undefined;
+	/** What `#asked` said, by person; null is nothing, or not yet. */
+	readonly #avatars = new Map<string, string | Node | null>();
+	#asked: AvatarFor | undefined;
+	/** Pictures that did not load. */
+	readonly #broken = new Set<string>();
 
 	constructor() {
 		super();
@@ -190,6 +218,65 @@ export abstract class FluxElement extends Base {
 	set strings(v: Partial<Strings>) {
 		this.#strings = v ?? {};
 		this.update();
+	}
+
+	/** Finds the pictures of who writes: see {@link AvatarFor}. Another function has all of them asked for anew. */
+	get avatarFor(): AvatarFor | undefined {
+		return this.#avatarFor ?? defaults.avatarFor;
+	}
+	set avatarFor(v: AvatarFor | undefined) {
+		if (v === this.#avatarFor) return;
+		this.#avatarFor = v;
+		this.redraw();
+	}
+
+	/** What the page has for somebody. */
+	#given({ id, kind, name, user }: Author): string | Node | null {
+		const by = this.avatarFor;
+		if (by !== this.#asked) {
+			this.#avatars.clear();
+			this.#broken.clear();
+		}
+		this.#asked = by;
+		if (!by) return null;
+		// Boards may begin to tell of `user` while this is there.
+		const key = JSON.stringify([id, user]);
+		const had = this.#avatars.get(key);
+		if (had !== undefined) return had;
+		const keep = (v: Avatar) => {
+			const kept = typeof v === 'string' ? pictureUrl(v) : v instanceof Node ? v : null;
+			this.#avatars.set(key, kept);
+			return kept;
+		};
+		keep(null);
+		try {
+			const v = by({ id, kind, name, ...(user === undefined ? {} : { user }) });
+			if (typeof (v as Promise<Avatar> | null)?.then !== 'function') return keep(v as Avatar);
+			(v as Promise<Avatar>).then((found) => {
+				if (by === this.#asked && keep(found)) this.redraw();
+			}).catch((error: unknown) => console.warn(error));
+		} catch (error) {
+			console.warn(error);
+		}
+		return null;
+	}
+
+	/** @internal The picture of somebody: what the page has, that of a bot, or else the first letter of the name. */
+	picture(who: Participant | Member | null, name: string): VNode {
+		const erased = isErased(who as Participant | null);
+		const bot = who && 'avatar' in who && /^https:/.test(who.avatar ?? '') ? who.avatar! : null;
+		// Of who was never here there is nothing to ask by.
+		const node = who?.kind && !erased ? (this.#given(who as Author) ?? bot) : null;
+		const src = typeof node === 'string' && this.#broken.has(node) ? null : node;
+		if (typeof src === 'string') {
+			const onerror = () => {
+				this.#broken.add(src);
+				this.redraw();
+			};
+			return h('img', { class: 'avatar', part: 'avatar', onerror, src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+		}
+		// Without a hue there is no colour behind it.
+		return src ? h('span', { class: 'avatar', part: 'avatar', 'aria-hidden': 'true', style: { '--hue': '' }, node: src }) : letter(who?.id ?? '', name, erased);
 	}
 
 	/** The client this element uses, for what it does not do itself; null while it is not in a page or not set up. */
