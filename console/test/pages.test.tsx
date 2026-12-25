@@ -6,7 +6,7 @@ import { BillingFeaturesSchema, BillingStatementSchema, BillingUseSchema } from 
 import { Anonymity, FeaturesSchema, OriginsSchema, RetentionSchema, Who } from '../gen/app/board_pb.js';
 import { uuid } from '../src/api/ids.ts';
 import { Start } from '../src/start.tsx';
-import { acme, ann, type As, blog, type Fakes, fakes, message } from './fakes.ts';
+import { acme, ann, type As, blog, type Fakes, fakes, message, room } from './fakes.ts';
 
 function open(path: string, as: As = 'admin', change: (f: Fakes) => void = () => {}) {
 	const f = fakes(as);
@@ -111,6 +111,19 @@ describe('boards', () => {
 		await user.click(screen.getByRole('button', { name: 'Save' }));
 		await screen.findByText('Saved.');
 		expect(f.did[0]?.[1]).toMatchObject({ features: { notifications: true }, notifications: { level: 2, windowSeconds: 300, pauseSeconds: 600, daily: 20, snippet: false } });
+	});
+	it('says that conversations are not encrypted, and what staff read', async () => {
+		const { f, user } = open(`/boards/${blog}/settings`);
+		const from = within(await screen.findByRole('group', { name: 'Who may begin a conversation' }));
+		expect(screen.queryByText('Conversations are not end-to-end encrypted')).toBeNull();
+		await user.click(from.getByLabelText('Users who share a room for members'));
+		await screen.findByText('Conversations are not end-to-end encrypted');
+		expect((screen.getByLabelText('Only what was reported') as HTMLInputElement).checked).toBe(true);
+		await user.click(within(screen.getByRole('group', { name: 'Who gets to read a room' })).getByLabelText('Members only'));
+		await screen.findByText(/All rooms that do not say “open” themselves close/);
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByText('Saved.');
+		expect(f.did[0]?.[1]).toMatchObject({ memberRooms: { access: 2, create: 1, max: 20 }, direct: { from: 3, anonymous: false, maxPeople: 8, staff: 1 } });
 	});
 	it('says what previews and votes of anyone mean', async () => {
 		const { f, user } = open(`/boards/${blog}/settings`);
@@ -229,6 +242,58 @@ describe('richer messages', () => {
 		await user.click(dialog().getByRole('button', { name: 'Send' }));
 		await screen.findByText('We are closed today');
 		expect(f.did).toEqual([['post', { id: expect.any(String), body: 'We are closed today', as: { name: 'Shop news' } }]]);
+	});
+});
+
+describe('rooms for members', () => {
+	it('are closed, named and filled by administrators', async () => {
+		const { f, user } = open(`/boards/${blog}/room?name=post-1`);
+		await user.type(await screen.findByLabelText('Name to show'), 'Plans');
+		await user.selectOptions(screen.getByLabelText('Who may read'), 'Members only');
+		await user.selectOptions(screen.getByLabelText('New members read'), 'From when they joined');
+		await user.click(screen.getByRole('button', { name: 'Save access and name' }));
+		await screen.findByRole('heading', { name: /Plans/ });
+		expect(f.asked).toContain(`PATCH /boards/${blog}/rooms/post-1 ${JSON.stringify({ access: 'members', history: 'since_join', title: 'Plans' })}`);
+
+		await user.click(await screen.findByRole('button', { name: 'Add members…' }));
+		await user.click(dialog().getByRole('button', { name: 'Add' }));
+		expect(f.asked.filter((v) => v.startsWith('POST'))).toEqual([]);
+		await user.type(dialog().getByLabelText('Who'), `42{enter}user:7{enter} ${ann} {enter}42`);
+		await user.click(dialog().getByLabelText('As owners'));
+		await user.click(dialog().getByRole('button', { name: 'Add' }));
+		await screen.findByText('Added: 3');
+		expect(f.asked).toContain(`POST /boards/${blog}/rooms/post-1/members ${JSON.stringify({ add: ['user:42', 'user:7', ann], role: 'owner' })}`);
+		await user.click(within(await screen.findByRole('row', { name: new RegExp(ann) })).getByRole('button', { name: 'Take out' }));
+		await screen.findByText('Not a member any more.');
+		expect(f.asked).toContain(`POST /boards/${blog}/rooms/post-1/members ${JSON.stringify({ remove: [ann] })}`);
+	});
+	it('show moderators who is in them, and nothing to change', async () => {
+		open(`/boards/${blog}/room?name=crew`, 'moderator', (f) => {
+			f.rooms.push(room('crew', { access: 'members' }));
+			f.members = [{ id: ann, kind: 'user', name: 'Ann', role: 'owner', joined_at: '2026-12-25T00:00:00Z' }];
+		});
+		await screen.findByRole('row', { name: /Ann.*Owner/ });
+		for (const name of ['Add members…', 'Take out']) expect(screen.queryByRole('button', { name })).toBeNull();
+		expect(screen.queryByLabelText('Name to show')).toBeNull();
+	});
+	it('that are conversations are read only when asked, and only what was reported', async () => {
+		const { f, user } = open(`/boards/${blog}/room?name=~dm-x&view=log`, 'admin', (f) => {
+			f.rooms.push(room('~dm-x', { access: 'members', history: 'since_join', direct: 2 }));
+			f.members = [{ id: ann, kind: 'user', name: 'Ann', role: 'member', joined_at: '2026-12-25T00:00:00Z' }];
+			f.events = [message(1, 'Hello'), message(2, 'You are rude'), message(3, '', { type: 'm.reaction', body: null, key: '👎' })];
+			f.onlyReported = true;
+		});
+		await screen.findByText('Conversation of 2');
+		await screen.findByRole('row', { name: /Ann/ });
+		for (const name of ['Add members…', 'Take out']) expect(screen.queryByRole('button', { name })).toBeNull();
+		const looks = () => f.asked.filter((v) => /\/events/.test(v));
+		expect(looks()).toEqual([]);
+		await user.click(screen.getByRole('button', { name: 'Show what was reported' }));
+		await screen.findByText(/The rest of the conversation is not shown/);
+		// A read that names a place is not in the staff log, so this one names none.
+		expect(looks()).toEqual([`GET /boards/${blog}/rooms/~dm-x/events?view=messages`]);
+		expect([...document.querySelectorAll('.event .body')].map((e) => e.textContent)).toEqual(['You are rude', 'Hello']);
+		expect(screen.queryByRole('button', { name: 'All events' })).toBeNull();
 	});
 });
 

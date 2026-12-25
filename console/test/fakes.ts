@@ -47,6 +47,10 @@ export interface Fakes {
 	bill: Partial<TenantBilling>;
 	rooms: Room[];
 	events: Event[];
+	/** Who is in any room for members. */
+	members: { id: string; kind: 'anon' | 'user' | null; name: string | null; role: string; joined_at: string }[];
+	/** Whether staff read of conversations only what was reported. */
+	onlyReported: boolean;
 	bans: Ban[];
 	grants: Grant[];
 	log: LogEntry[];
@@ -89,11 +93,15 @@ export function room(name: string, v: Partial<Room> = {}): Room {
 		closed: false,
 		created_at: '2026-12-01T00:00:00Z',
 		last_activity: '2026-12-25T00:00:00Z',
+		history: 'all',
+		title: '',
+		direct: null,
 		...v,
+		access: v.access ?? null,
 		write,
 		react,
 		moderation,
-		effective: { write: write ?? 'anyone', react: react ?? 'anyone', moderation: moderation ?? 'none' },
+		effective: { write: write ?? 'anyone', react: react ?? 'anyone', moderation: moderation ?? 'none', access: v.access ?? 'open' },
 	};
 }
 
@@ -127,6 +135,8 @@ export function fakes(as: As = 'admin'): Fakes {
 		bill: { reachable: true },
 		rooms: [room('post-1'), room('news/2027', { write: 'writers', react: 'anyone' })],
 		events: [message(1, 'First!'), message(2, 'Buy my pills', { sender: { id: ann, kind: 'anon', name: 'spammer' } })],
+		members: [],
+		onlyReported: false,
 		bans: [],
 		grants: [],
 		log: [],
@@ -333,7 +343,13 @@ export function fakes(as: As = 'admin'): Fakes {
 			Object.assign(e, { redacted: true, body: null });
 			return json(200, { event: message(9, '', { type: 'm.redaction' }) });
 		}
-		if ((m = /^GET \/boards\/[^/]+\/rooms\/(.+)\/events$/.exec(call))) return json(200, { events: [...f.events].reverse(), head_seq: 2, floor_seq: 1 });
+		if ((m = /^GET \/boards\/[^/]+\/rooms\/(.+)\/events$/.exec(call))) return json(200, { events: f.onlyReported ? f.events : [...f.events].reverse(), head_seq: 2, floor_seq: 1, ...(f.onlyReported ? { only_reported: true } : {}) });
+		if (/^GET .*\/members$/.test(call)) return json(200, { members: f.members });
+		if (/^POST .*\/members$/.test(call)) {
+			const added = (body.add as string[] | undefined) ?? [];
+			f.members = [...f.members.filter((v) => !body.remove?.includes(v.id)), ...added.map((id) => ({ id, kind: null, name: null, role: body.role ?? 'member', joined_at: new Date().toISOString() }))];
+			return json(200, { added, removed: body.remove ?? [] });
+		}
 		if ((m = /^(GET|PATCH|DELETE) \/boards\/[^/]+\/rooms\/(.+)$/.exec(call))) {
 			const name = m[2] ?? '';
 			if (m[1] === 'PATCH') {

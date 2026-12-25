@@ -1,6 +1,6 @@
 // The choices that more than one page gives, in the language in use.
 
-import { Anonymity, BodyFormat, ModerationMode, NotifyLevel, Pollers, Preset, PreviewImages, Reporters, Who } from '../gen/app/board_pb.js';
+import { Anonymity, BodyFormat, DirectFrom, DirectStaff, ModerationMode, NotifyLevel, Pollers, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../gen/app/board_pb.js';
 import { compact } from './format.ts';
 import { t } from './i18n/index.ts';
 import type { Option } from './ui/index.tsx';
@@ -59,6 +59,30 @@ export const pollers = (): Option<Pollers>[] => [
 	{ value: Pollers.WRITERS, label: t.who.writers },
 	{ value: Pollers.USERS, label: t.who.users },
 	{ value: Pollers.ANYONE, label: t.who.anyone },
+];
+
+export const accesses = (): Option<RoomAccess>[] => [
+	{ value: RoomAccess.OPEN, label: t.members.open, hint: t.members.openHint },
+	{ value: RoomAccess.MEMBERS, label: t.members.only, hint: t.members.onlyHint },
+];
+
+export const makers = (): Option<RoomMakers>[] => [
+	{ value: RoomMakers.OFF, label: t.form.pollsOff, hint: t.form.makersOffHint },
+	{ value: RoomMakers.WRITERS, label: t.who.writers },
+	{ value: RoomMakers.USERS, label: t.who.users },
+	{ value: RoomMakers.ANYONE, label: t.who.anyone },
+];
+
+export const beginners = (): Option<DirectFrom>[] => [
+	{ value: DirectFrom.OFF, label: t.form.directOff },
+	{ value: DirectFrom.STAFF, label: t.form.directByStaff, hint: t.form.directByStaffHint },
+	{ value: DirectFrom.SHARED, label: t.form.directShared, hint: t.form.directSharedHint },
+	{ value: DirectFrom.USERS, label: t.who.users, hint: t.form.directUsersHint },
+];
+
+export const staffReads = (): Option<DirectStaff>[] => [
+	{ value: DirectStaff.REPORTED, label: t.form.staffReported, hint: t.form.staffReportedHint },
+	{ value: DirectStaff.ALL, label: t.form.staffAll, hint: t.form.staffAllHint },
 ];
 
 /** What participants are told of who did not choose. */

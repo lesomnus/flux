@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anonymity, type Board, BodyFormat, ModerationMode, Pollers, Preset, PreviewImages, Reporters, Who } from '../../gen/app/board_pb.js';
+import { Anonymity, type Board, BodyFormat, DirectFrom, DirectStaff, ModerationMode, Pollers, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../../gen/app/board_pb.js';
 import { byId, dateOf, mostRows } from '../api/control.ts';
 import { uuid } from '../api/ids.ts';
 import { useApp, useArea } from '../context.tsx';
@@ -7,7 +7,7 @@ import { ageUnits, byteUnits, type Draft, draftOf, fileDefaults, type Mistakes, 
 import { count, duration, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction, useLoad } from '../load.ts';
-import { anonymities, formats, labelOf, levels, modes, pictures, pollers, presets, rateText, reporters, uploaders, whos } from '../options.ts';
+import { accesses, anonymities, beginners, formats, labelOf, levels, makers, modes, pictures, pollers, presets, rateText, reporters, staffReads, uploaders, whos } from '../options.ts';
 import { navigate } from '../router.tsx';
 import { Badge, Button, Card, Check, Choices, Confirm, Empty, Facts, Id, Link, LinkButton, Note, Problem, Read, say, Segments, SelectField, Snippet, Table, Tabs, TextArea, TextField, Time, Title } from '../ui/index.tsx';
 import { setGuided, wasGuided } from './guide.tsx';
@@ -160,6 +160,8 @@ function Overview({ board: b }: { board: Board }) {
 						[t.boards.moderation, moderationText(b)],
 						[t.boards.features, [b.features?.typing && t.boards.typing, b.features?.presence && t.boards.presence, b.features?.roomList && t.boards.roomList, b.features?.search && t.common.search, b.features?.notifications && t.form.notifications].filter(Boolean).join(', ') || t.common.none],
 						[t.form.content, contentText(b)],
+						[t.form.rooms, roomsText(b)],
+						[t.form.direct, directText(b)],
 						[t.form.files, b.features?.files ? t.boards.filesOf(size(Number(b.files?.maxBytes || fileDefaults.size * byteUnits.MiB)), count(b.files?.maxCount || fileDefaults.count), labelOf(uploaders(), b.files?.upload || Who.USERS)) : t.common.off],
 						[t.boards.changed, <Time key="t" at={dateOf(b.dateUpdated)} />],
 					]}
@@ -230,6 +232,16 @@ function contentText({ content: c }: Board): string {
 	]
 		.filter(Boolean)
 		.join(', ');
+}
+
+function roomsText({ memberRooms: m }: Board): string {
+	const may = m?.create || RoomMakers.OFF;
+	return [labelOf(accesses(), m?.access || RoomAccess.OPEN), may === RoomMakers.OFF ? '' : t.boards.makeRooms(labelOf(makers(), may))].filter(Boolean).join(', ');
+}
+
+function directText({ direct: d }: Board): string {
+	const from = d?.from || DirectFrom.OFF;
+	return from === DirectFrom.OFF ? t.form.directOff : `${labelOf(beginners(), from)}, ${t.boards.staffRead(labelOf(staffReads(), d?.staff || DirectStaff.REPORTED))}`;
 }
 
 const asksToken = (b: Board) => b.anonymity === Anonymity.OFF || b.write !== Who.ANYONE;
@@ -384,7 +396,7 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 	// What was on before can be turned off, and on again until it is saved.
 	const gate = (feature: 'files' | 'search') => ({ disabled: !!lacks(feature) && !from[feature] });
 	const holding = from.mode !== ModerationMode.NONE;
-	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat' | 'fileSize' | 'fileCount' | 'fileTypes' | 'window' | 'pause' | 'daily' | 'reactions') => ({
+	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat' | 'fileSize' | 'fileCount' | 'fileTypes' | 'window' | 'pause' | 'daily' | 'reactions' | 'ownRooms' | 'directPeople') => ({
 		value: d[k],
 		error: wrong[k],
 		onChange: (e: { target: { value: string } }) => set({ [k]: e.target.value }),
@@ -502,6 +514,25 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 					</>
 				)}
 				<TextField label={t.form.reactions} hint={t.form.reactionsHint} placeholder={t.common.any} {...type('reactions')} />
+			</Card>
+			<Card title={t.form.rooms}>
+				<Choices legend={t.form.access} hint={t.form.accessHint} options={accesses()} value={d.access} onChange={(access) => set({ access })} />
+				{!fresh && d.access !== from.access && <Note tone="warn">{d.access === RoomAccess.MEMBERS ? t.form.accessCloses : t.form.accessOpens}</Note>}
+				<Choices legend={t.form.makers} hint={t.form.makersHint} options={makers()} value={d.makers} onChange={(makers) => set({ makers })} />
+				{d.makers !== RoomMakers.OFF && <TextField label={t.form.ownRooms} inputMode="numeric" {...type('ownRooms')} />}
+			</Card>
+			<Card title={t.form.direct}>
+				<Choices legend={t.form.directFrom} hint={t.form.directHint} options={beginners()} value={d.directFrom} onChange={(directFrom) => set({ directFrom })} />
+				{d.directFrom !== DirectFrom.OFF && (
+					<>
+						<Note tone="warn" title={t.form.notEncrypted}>
+							{t.form.notEncryptedWhy}
+						</Note>
+						<Choices legend={t.form.staffRead} options={staffReads()} value={d.directStaff} onChange={(directStaff) => set({ directStaff })} />
+						<Check label={t.form.directAnonymous} hint={t.form.directAnonymousHint} checked={d.directAnonymous} onChange={(e) => set({ directAnonymous: e.target.checked })} />
+						<TextField label={t.form.directPeople} inputMode="numeric" hint={t.form.directPeopleHint} {...type('directPeople')} />
+					</>
+				)}
 			</Card>
 			<Card title={t.form.files}>
 				<Check label={t.form.filesOn} hint={lacks('files') ?? t.form.filesHint} {...gate('files')} checked={d.files} onChange={(e) => set({ files: e.target.checked })} />

@@ -70,7 +70,8 @@ async function visitor(board: string, seed: string, name: string) {
 		const res = await fetch(`${messages}/v1/boards/${board}/notifications`, { headers: { authorization: `Bearer ${s.body.token}` } });
 		return { status: res.status, body: await res.json() };
 	};
-	return { id: s.body.participant.id as string, notifications, upload, send, read, pins, report };
+	const converse = (people: string[]) => post(`/v1/boards/${board}/direct`, { people }, s.body.token);
+	return { id: s.body.participant.id as string, converse, notifications, upload, send, read, pins, report };
 }
 
 /** What an operator of levyan types there. */
@@ -206,6 +207,9 @@ try {
 	await alice.getByLabel('No pictures').check();
 	await alice.getByRole('group', { name: 'Who may make polls' }).getByLabel('Anyone').check();
 	await alice.getByRole('group', { name: 'Who may vote' }).getByLabel('Anyone').check();
+	await alice.getByRole('group', { name: 'Who may begin a conversation' }).getByLabel('Signed-in users').check();
+	await alice.getByText('Conversations are not end-to-end encrypted').waitFor();
+	await alice.getByLabel('Let anonymous visitors take part').check();
 	await alice.getByRole('button', { name: 'Save' }).click();
 	await alice.getByText('Saved.').waitFor();
 	await alice.reload();
@@ -284,6 +288,53 @@ try {
 	await alice.getByRole('link', { name: 'Staff log' }).click();
 	for (const row of [/Closed a poll/, /Wrote as the site/, /Added an emoji.*Name: party/]) await alice.getByRole('row', { name: row }).first().waitFor();
 	console.log('ok: she closes a poll, writes as the site and adds an emoji, and the log has it');
+
+	// A room for members, that one visitor is let in to; a conversation, of which staff read what was reported.
+	await alice.goto(`${at}/rooms`);
+	await alice.getByRole('button', { name: 'Set up a room' }).click();
+	await alice.getByRole('dialog').getByLabel('Name').fill('crew');
+	await alice.getByRole('dialog').getByLabel('Members only').check();
+	await alice.getByRole('button', { name: 'Set up the room' }).click();
+	await alice.getByRole('button', { name: 'Add members…' }).click();
+	await alice.getByLabel('Who', { exact: true }).fill(`${jo.id}\nnobody-yet`);
+	await alice.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+	await alice.getByRole('row', { name: /^Jo/ }).waitFor();
+	await alice.getByRole('row', { name: /Never here/ }).waitFor();
+	assert.equal((await jo.send('crew', { body: 'Only we read this' })).status, 200);
+	const outside = await spam.send('crew', { body: 'let me in' });
+	assert.deepEqual([outside.status, outside.body.error?.code], [403, 'not_member']);
+	await alice.getByLabel('Name to show').fill('The crew');
+	await alice.getByRole('button', { name: 'Save access and name' }).click();
+	await alice.getByRole('heading', { name: 'The crew' }).waitFor();
+	await alice.getByRole('button', { name: 'Refresh' }).click();
+	await alice.getByText('Only we read this').waitFor();
+	await shot(alice, 'room-members', true);
+	await alice.getByRole('row', { name: /^Jo/ }).getByRole('button', { name: 'Take out' }).click();
+	await alice.getByText('Not a member any more.').waitFor();
+	assert.equal((await jo.send('crew', { body: 'still here?' })).body.error?.code, 'not_member');
+
+	const talk = await jo.converse([spam.id]);
+	assert.equal(talk.status, 200, JSON.stringify(talk.body));
+	await jo.send(talk.body.room, { body: 'Please stop selling watches' });
+	const threat = await spam.send(talk.body.room, { body: 'Or else what?' });
+	assert.equal(threat.status, 200, JSON.stringify(threat.body));
+	await alice.goto(`${at}/rooms`);
+	await alice.getByRole('button', { name: 'Conversations' }).click();
+	await alice.getByRole('row', { name: /Conversation of 2/ }).getByRole('link').click();
+	await alice.getByRole('row', { name: /best-deals/ }).waitFor();
+	await alice.getByRole('button', { name: 'Show what was reported' }).click();
+	await alice.getByText('No message of this conversation has an open report').waitFor();
+	assert.equal((await jo.report(talk.body.room, threat.body.event.id, 'abuse')).status, 200);
+	await alice.getByRole('button', { name: 'Refresh' }).click();
+	await alice.getByText('Or else what?').waitFor();
+	await shot(alice, 'conversation', true);
+	await alice.getByRole('link', { name: 'Staff log' }).click();
+	for (const row of [/Looked into a conversation/, /Changed the members/]) await alice.getByRole('row', { name: row }).first().waitFor();
+	rollup();
+	await alice.goto(`${at}/analytics`);
+	await alice.getByRole('link', { name: 'post-1' }).first().waitFor();
+	assert.equal(await alice.getByText('~dm-').count(), 0);
+	console.log('ok: she lets a visitor in to a room and out again, and reads of a conversation what was reported');
 	await alice.goto(`${at}/rooms`);
 
 	// A name with slashes in it survives a reload.

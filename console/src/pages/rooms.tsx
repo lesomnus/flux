@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Anonymity } from '../../gen/app/board_pb.js';
-import type { AdminEvent, AdminPoll, AdminRoom, LinkPreview, Moderation, Policy as Who } from '@lesomnus/flux-admin';
+import { Anonymity, DirectFrom, DirectStaff } from '../../gen/app/board_pb.js';
+import type { AdminEvent, AdminPoll, AdminRoom, AdminRoomDetails, LinkPreview, Moderation, Policy as Who } from '@lesomnus/flux-admin';
 import { Failure, failure } from '../api/failure.ts';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
@@ -11,6 +11,7 @@ import { navigate, useSearch } from '../router.tsx';
 import { Badge, Button, Card, Check, Choices, Confirm, Dialog, Empty, Facts, Link, LinkButton, More, Note, Problem, Read, say, Segments, SelectField, Table, TextArea, TextField, Time, Title } from '../ui/index.tsx';
 import { Bars } from '../ui/chart.tsx';
 import { Files } from '../ui/files.tsx';
+import { Access, directPrefix, Members } from './members.tsx';
 import { BanDialog, RedactDialog } from './moderate.tsx';
 
 export const roomPath = (base: string, board: string, room: string) => `${base}/boards/${board}/room?name=${encodeURIComponent(room)}`;
@@ -28,9 +29,10 @@ const announcement = (r: AdminRoom) => r.effective.write === 'writers';
 export function Rooms({ board }: { board: string }) {
 	const admin = useAdmin();
 	const { can } = useApp();
-	const { base } = useArea();
+	const { base, boards } = useArea();
 	const [q, setQ] = useSearch();
 	const prefix = q.get('prefix') ?? '';
+	const talks = (boards.data?.items.find((b) => uuid(b.id) === board)?.direct?.from || DirectFrom.OFF) !== DirectFrom.OFF;
 	const order = q.get('order') === 'name' ? 'name' : 'recent';
 	const [typed, setTyped] = useState(prefix);
 	const [setting, setSetting] = useState(false);
@@ -59,6 +61,20 @@ export function Rooms({ board }: { board: string }) {
 							value={order}
 							onChange={(v) => setQ({ order: v === 'recent' ? '' : v })}
 						/>
+						{(talks || prefix === directPrefix) && (
+							<Segments
+								label={t.rooms.which}
+								options={[
+									{ value: 'all', label: t.rooms.allRooms },
+									{ value: 'direct', label: t.rooms.conversations },
+								]}
+								value={prefix === directPrefix ? 'direct' : 'all'}
+								onChange={(v) => {
+									setTyped('');
+									setQ({ prefix: v === 'direct' ? directPrefix : '' });
+								}}
+							/>
+						)}
 					</form>
 				}
 				actions={
@@ -79,7 +95,7 @@ export function Rooms({ board }: { board: string }) {
 							{rooms.items.map((r) => (
 								<tr key={r.room}>
 									<td className="name">
-										<Link to={roomPath(base, board, r.room)}>{r.room}</Link> <RoomBadges room={r} />
+										<Link to={roomPath(base, board, r.room)}>{r.title || r.room}</Link> {r.title && <span className="hint">{r.room}</span>} <RoomBadges room={r} />
 									</td>
 									<td className="num">{count(r.events)}</td>
 									<td className="num">{size(r.bytes)}</td>
@@ -102,7 +118,7 @@ export function Rooms({ board }: { board: string }) {
 function RoomBadges({ room: r }: { room: AdminRoom }) {
 	return (
 		<>
-			{r.closed && <Badge tone="warn">{t.rooms.closed}</Badge>} {announcement(r) && <Badge tone="info">{t.rooms.writersOnly}</Badge>}
+			{r.direct !== null ? <Badge tone="info">{t.rooms.conversationOf(r.direct)}</Badge> : r.effective.access === 'members' && <Badge tone="info">{t.members.only}</Badge>} {r.closed && <Badge tone="warn">{t.rooms.closed}</Badge>} {announcement(r) && <Badge tone="info">{t.rooms.writersOnly}</Badge>}
 		</>
 	);
 }
@@ -111,10 +127,10 @@ function SetUp({ board, onClose }: { board: string; onClose: () => void }) {
 	const admin = useAdmin();
 	const { base } = useArea();
 	const [name, setName] = useState('');
-	const [kind, setKind] = useState<'announcement' | 'open'>('announcement');
+	const [kind, setKind] = useState<'announcement' | 'members' | 'open'>('announcement');
 	const [wrong, setWrong] = useState('');
 	const act = useAction(async () => {
-		await admin.board(board).room(name).set(kind === 'announcement' ? { write: 'writers', react: 'anyone' } : { write: null, react: null });
+		await admin.board(board).room(name).set(kind === 'announcement' ? { write: 'writers', react: 'anyone' } : kind === 'members' ? { access: 'members' } : { write: null, react: null });
 		say(t.rooms.wasSetUp);
 		navigate(roomPath(base, board, name));
 	});
@@ -134,6 +150,7 @@ function SetUp({ board, onClose }: { board: string; onClose: () => void }) {
 					legend={t.common.kind}
 					options={[
 						{ value: 'announcement' as const, label: t.rooms.announcements, hint: t.rooms.announcementsHint },
+						{ value: 'members' as const, label: t.members.only, hint: t.members.setUpHint },
 						{ value: 'open' as const, label: t.who.asBoard },
 					]}
 					value={kind}
@@ -155,7 +172,8 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 	const admin = useAdmin();
 	const { can } = useApp();
 	const { base, boardName, boards } = useArea();
-	const eachSession = boards.data?.items.find((b) => uuid(b.id) === board)?.anonymity === Anonymity.SESSION;
+	const of = boards.data?.items.find((b) => uuid(b.id) === board);
+	const eachSession = of?.anonymity === Anonymity.SESSION;
 	const room = useLoad(`room ${board} ${name}`, () => admin.board(board).room(name).get());
 	const [asking, setAsking] = useState<'close' | 'delete' | 'post'>();
 	const [posted, setPosted] = useState(0);
@@ -202,7 +220,7 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 					)
 				}
 			>
-				{name}
+				{r?.title || name}
 			</Title>
 			<Read of={room}>
 				{(r) => (
@@ -214,6 +232,8 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 									[t.common.events, count(r.events)],
 									[t.common.content, size(r.bytes)],
 									[t.common.lastActive, <Time key="t" at={r.lastActivity} />],
+									...(r.title ? [[t.common.name, <code key="n">{name}</code>] as [string, React.ReactNode]] : []),
+									[t.members.readers, r.access ? t.members[r.access === 'open' ? 'open' : 'only'] : t.who.followsBoard(t.members[r.effective.access === 'open' ? 'open' : 'only'])],
 									[t.boards.mayWrite, whoOf(r.effective.write, r.write)],
 									[t.boards.mayReact, whoOf(r.effective.react, r.react)],
 									[t.boards.moderation, r.moderation ? t.modes[r.effective.moderation] : t.who.followsBoard(t.modes[r.effective.moderation])],
@@ -224,9 +244,15 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 							{r.closed && <Note tone="warn">{t.rooms.closedHint}</Note>}
 						</Card>
 						{can.administer && <Policy key={`${r.write} ${r.react} ${r.moderation}`} room={r} onSaved={changed} />}
+						{can.administer && r.direct === null && <Access key={`${r.access} ${r.history} ${r.title}`} room={r} onSaved={changed} />}
+						{(can.administer || r.effective.access === 'members') && <Members room={r} />}
 						<Pins board={board} room={name} pins={r.pins} onChange={room.reload} />
 						{eachSession && <Note tone="warn" title={t.moderate.sessionTitle}>{t.moderate.sessionHint}</Note>}
-						<Events key={posted} board={board} room={name} head={r.headSeq} pins={r.pins} onChange={room.reload} />
+						{r.direct !== null ? (
+							<Conversation key={posted} board={board} room={r} all={of?.direct?.staff === DirectStaff.ALL} onChange={room.reload} />
+						) : (
+							<Events key={posted} board={board} room={name} head={r.headSeq} pins={r.pins} onChange={room.reload} />
+						)}
 					</>
 				)}
 			</Read>
@@ -267,6 +293,7 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 					}}
 				>
 					<p>{t.rooms.deleteWarn}</p>
+					{r?.access === 'members' && r.direct === null && <Note tone="warn">{t.members.deleteWarn}</Note>}
 				</Confirm>
 			)}
 		</>
@@ -423,15 +450,37 @@ function Pins({ board, room, pins, onChange }: { board: string; room: string; pi
 
 type Opened = { what: 'redact' | 'previews' | 'poll'; event: AdminEvent } | { what: 'ban' | 'mute'; event: AdminEvent };
 
-function Events({ board, room, head, pins, onChange }: { board: string; room: string; head: number; pins: readonly AdminEvent[]; onChange: () => void }) {
+/** Nobody reads along by opening a page: it takes a click, which is in the staff log. */
+function Conversation({ board, room, all, onChange }: { board: string; room: AdminRoomDetails; all: boolean; onChange: () => void }) {
+	const [reading, setReading] = useState(false);
+	if (reading) return <Events board={board} room={room.room} head={room.headSeq} pins={room.pins} onChange={onChange} direct />;
+	return (
+		<Card title={t.rooms.messages}>
+			<p>{all ? t.rooms.directAll : t.rooms.directReported}</p>
+			<p className="hint">{t.rooms.directLogged}</p>
+			<Button onClick={() => setReading(true)}>{all ? t.rooms.directRead : t.rooms.directReadReported}</Button>
+		</Card>
+	);
+}
+
+/** What says something of another event, and is no message. */
+const relations = ['m.reaction', 'm.redaction', 'm.edit', 'm.vote', 'm.preview', 'm.poll_close', 'm.hold', 'm.release', 'm.pin', 'm.unpin'];
+
+function Events({ board, room, head, pins, onChange, direct }: { board: string; room: string; head: number; pins: readonly AdminEvent[]; onChange: () => void; direct?: boolean }) {
 	const admin = useAdmin();
 	const [q, setQ] = useSearch();
-	const log = q.get('view') === 'log';
+	const log = !direct && q.get('view') === 'log';
 	const thread = q.get('thread') ?? '';
 	const [open, setOpen] = useState<Opened>();
+	const [onlyReported, setOnlyReported] = useState(false);
 	const events = usePages(`events ${board} ${room} ${log} ${thread}`, async (cursor) => {
 		const at = admin.board(board).room(room);
-		if (!log) return at.messages({ cursor, ...(thread ? { thread, order: 'old' } : {}) }).page();
+		if (!log) {
+			const page = await at.messages({ cursor, ...(thread ? { thread, order: 'old' } : {}) }).page();
+			setOnlyReported(page.onlyReported);
+			// Then it is a piece of the log, the oldest first, whatever was asked for.
+			return page.onlyReported ? { ...page, items: page.items.filter((e) => !relations.includes(e.type)).reverse() } : page;
+		}
 		// Newest first, as the other view: pages of the log below what was read.
 		const { items, next } = await at.events({ before: head + 1, cursor, limit: 50 }).page();
 		return { items: [...items].sort((a, b) => b.seq - a.seq), next };
@@ -452,7 +501,7 @@ function Events({ board, room, head, pins, onChange }: { board: string; room: st
 							{t.rooms.allMessages}
 						</Button>
 					) : (
-						<Segments
+						!direct && <Segments
 							label={t.rooms.view}
 							options={[
 								{ value: 'messages', label: t.rooms.messages },
@@ -471,11 +520,12 @@ function Events({ board, room, head, pins, onChange }: { board: string; room: st
 			<Problem error={events.error} retry={events.reload} />
 			<Problem error={pin.error} />
 			{!events.items && !events.error && <p className="loading">{t.common.loading}</p>}
-			{events.items?.length === 0 && <Empty title={t.rooms.nothing}>{head > 0 && !thread ? t.rooms.allRemoved : t.rooms.nobodyWrote}</Empty>}
+			{onlyReported && !!events.items?.length && <Note>{t.rooms.directOnly}</Note>}
+			{events.items?.length === 0 && <Empty title={t.rooms.nothing}>{onlyReported ? t.rooms.directNone : head > 0 && !thread ? t.rooms.allRemoved : t.rooms.nobodyWrote}</Empty>}
 			{events.items && events.items.length > 0 && (
 				<ol className="events">
 					{events.items.map((e) => (
-						<EventRow key={e.id} event={e} raw={log} onThread={() => setQ({ thread: e.id, view: '' })} onAct={(what) => setOpen({ what, event: e })} actions={
+						<EventRow key={e.id} event={e} raw={log} onThread={onlyReported ? undefined : () => setQ({ thread: e.id, view: '' })} onAct={(what) => setOpen({ what, event: e })} actions={
 								<>
 									{!!e.previews?.length && !e.redacted && (
 										<Button small look="quiet" onClick={() => setOpen({ what: 'previews', event: e })}>

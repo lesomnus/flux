@@ -1,5 +1,5 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
-import { Anonymity, type Board, BodyFormat, ModerationMode, NotifyLevel, Pollers, Preset, PreviewImages, Reporters, Who } from '../gen/app/board_pb.js';
+import { Anonymity, type Board, BodyFormat, DirectFrom, DirectStaff, ModerationMode, NotifyLevel, Pollers, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../gen/app/board_pb.js';
 import type { BoardUpdateRequestSchema } from '../gen/app/board_svc_pb.js';
 import { t } from './i18n/index.ts';
 
@@ -63,11 +63,21 @@ export interface Draft {
 	vote: Who;
 	/** Keys that may be reacted with; empty is any. */
 	reactions: string;
+	/** Of rooms that do not say. */
+	access: RoomAccess;
+	makers: RoomMakers;
+	/** How many one participant owns; empty is the server's default, as for the people of a conversation. */
+	ownRooms: string;
+	directFrom: DirectFrom;
+	directAnonymous: boolean;
+	directPeople: string;
+	directStaff: DirectStaff;
 }
 
 /** What the control plane fills in for a board that does not say. */
 export const fileDefaults = { size: 10, count: 10, types: ['image/*', 'audio/*', 'video/*', 'application/pdf', 'text/plain'] };
 export const notifyDefaults = { window: 60, pause: 600, daily: 20 };
+export const memberDefaults = { rooms: 20, people: 8 };
 export const mostFileSize = 5 * 2 ** 30;
 export const mostFiles = 20;
 
@@ -121,6 +131,13 @@ export function newDraft(): Draft {
 		polls: Pollers.OFF,
 		vote: Who.USERS,
 		reactions: '',
+		access: RoomAccess.OPEN,
+		makers: RoomMakers.OFF,
+		ownRooms: String(memberDefaults.rooms),
+		directFrom: DirectFrom.OFF,
+		directAnonymous: false,
+		directPeople: String(memberDefaults.people),
+		directStaff: DirectStaff.REPORTED,
 	};
 }
 
@@ -179,6 +196,13 @@ export function draftOf(b: Board): Draft {
 		polls: b.content?.polls || Pollers.OFF,
 		vote: b.content?.vote || Who.USERS,
 		reactions: b.content?.reactions.join(' ') ?? '',
+		access: b.memberRooms?.access || RoomAccess.OPEN,
+		makers: b.memberRooms?.create || RoomMakers.OFF,
+		ownRooms: String(b.memberRooms?.max || memberDefaults.rooms),
+		directFrom: b.direct?.from || DirectFrom.OFF,
+		directAnonymous: b.direct?.anonymous ?? false,
+		directPeople: String(b.direct?.maxPeople || memberDefaults.people),
+		directStaff: b.direct?.staff || DirectStaff.REPORTED,
 	};
 }
 
@@ -207,7 +231,7 @@ export function mistakes(d: Draft): Mistakes {
 	bound('bytes', byteUnits[d.bytesUnit], Number.MAX_SAFE_INTEGER);
 	bound('hideAfter', 1, 1_000_000);
 	bound('maxLinks', 1, 1_000_000);
-	const upTo = (field: 'fileSize' | 'fileCount' | 'window' | 'pause' | 'daily', unit: number, max: number, text: string) => {
+	const upTo = (field: 'fileSize' | 'fileCount' | 'window' | 'pause' | 'daily' | 'ownRooms' | 'directPeople', unit: number, max: number, text: string) => {
 		const v = d[field].trim();
 		if (v && (!/^\d+$/.test(v) || Number(v) === 0 || Number(v) * unit > max)) m[field] = text;
 	};
@@ -215,6 +239,11 @@ export function mistakes(d: Draft): Mistakes {
 		upTo('window', ageUnits[d.windowUnit], 3600, t.form.badWindow);
 		upTo('pause', ageUnits[d.pauseUnit], 86_400, t.form.badPause);
 		upTo('daily', 1, 1000, t.form.badDaily);
+	}
+	if (d.makers !== RoomMakers.OFF) upTo('ownRooms', 1, 10_000, t.form.badOwnRooms);
+	if (d.directFrom !== DirectFrom.OFF) {
+		upTo('directPeople', 1, 20, t.form.badPeople);
+		if (d.directPeople.trim() === '1') m.directPeople = t.form.badPeople;
 	}
 	if (d.files) {
 		upTo('fileSize', byteUnits[d.fileSizeUnit], mostFileSize, t.form.badFileSize);
@@ -256,9 +285,14 @@ const files = (d: Draft) => ({ maxBytes: BigInt(n(d.fileSize) * byteUnits[d.file
 const notifications = (d: Draft) => ({ level: d.level, autoFollow: d.autoFollow, windowSeconds: n(d.window) * ageUnits[d.windowUnit], pauseSeconds: n(d.pause) * ageUnits[d.pauseUnit], daily: n(d.daily), snippet: d.snippet, digestHour: d.digestHour });
 const content = (d: Draft) => ({ format: d.format, images: d.images, previews: d.previews, previewImages: d.previewImages, polls: d.polls, vote: d.vote, reactions: [...new Set(words(d.reactions))] });
 
+// What is not looked at while it is off is as it was, or the server's default.
+const sane = (v: string, least: number, most: number) => (/^\d+$/.test(v.trim()) && n(v) >= least && n(v) <= most ? n(v) : 0);
+const memberRooms = (d: Draft) => ({ access: d.access, create: d.makers, max: sane(d.ownRooms, 1, 10_000) });
+const direct = (d: Draft) => ({ from: d.directFrom, anonymous: d.directAnonymous, maxPeople: sane(d.directPeople, 2, 20), staff: d.directStaff });
+
 export function toAdd(d: Draft) {
 	const { alias, name, desc, preset, anonymity, publicRead, write, react } = d;
-	return { alias, name, desc, preset, anonymity, publicRead, write, react, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d), content: content(d), ...(d.files ? { files: files(d) } : {}), ...(d.notifications ? { notifications: notifications(d) } : {}) };
+	return { alias, name, desc, preset, anonymity, publicRead, write, react, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d), content: content(d), memberRooms: memberRooms(d), direct: direct(d), ...(d.files ? { files: files(d) } : {}), ...(d.notifications ? { notifications: notifications(d) } : {}) };
 }
 
 /** What of a board the draft changes; undefined when that is nothing. */
@@ -273,6 +307,8 @@ export function toUpdate(from: Board, d: Draft): MessageInitShape<typeof BoardUp
 	if (!same(limits(d), limits(was))) v.limits = limits(d);
 	if (!same(moderation(d), moderation(was))) v.moderation = moderation(d);
 	if (!same(content(d), content(was))) v.content = content(d);
+	if (!same(memberRooms(d), memberRooms(was))) v.memberRooms = memberRooms(d);
+	if (!same(direct(d), direct(was))) v.direct = direct(d);
 	if (d.files && !same(files(d), files(was))) v.files = files(d);
 	if (d.notifications && !same(notifications(d), notifications(was))) v.notifications = notifications(d);
 	if (!Object.keys(v).length) return undefined;

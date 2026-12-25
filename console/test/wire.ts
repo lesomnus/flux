@@ -30,7 +30,11 @@ export interface Room {
 	react: Who | null;
 	moderation: Mode | null;
 	closed: boolean;
-	effective: { write: Who; react: Who; moderation: Mode };
+	effective: { write: Who; react: Who; moderation: Mode; access: 'open' | 'members' };
+	access: 'open' | 'members' | null;
+	history: 'all' | 'since_join';
+	title: string;
+	direct: number | null;
 	created_at: string;
 	last_activity: string | null;
 	pins?: Event[];

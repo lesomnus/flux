@@ -150,6 +150,16 @@ describe('a board as a form', () => {
 		expect(Object.keys(mistakes({ ...d, reactions: '가'.repeat(22) }))).toEqual(['reactions']);
 		expect(mistakes({ ...d, reactions: Array.from({ length: 101 }, (_, i) => i).join(' ') }).reactions).toBe('100 reactions at most');
 	});
+	it('has rooms for members and conversations as the server fills them in', () => {
+		const d = draftOf(board);
+		expect(d).toMatchObject({ access: 1, makers: 1, ownRooms: '20', directFrom: 1, directAnonymous: false, directPeople: '8', directStaff: 1 });
+		expect(toUpdate(board, { ...d, access: 2 })).toMatchObject({ memberRooms: { access: 2, create: 1, max: 20 } });
+		expect(toUpdate(board, { ...d, directFrom: 3, directPeople: '2' })).toEqual({ direct: { from: 3, anonymous: false, maxPeople: 2, staff: 1 }, ref: expect.anything(), dateUpdated: board.dateUpdated });
+		for (const directPeople of ['1', '21', 'x']) expect(Object.keys(mistakes({ ...d, directFrom: 2, directPeople }))).toEqual(['directPeople']);
+		expect(Object.keys(mistakes({ ...d, makers: 3, ownRooms: '10001' }))).toEqual(['ownRooms']);
+		// Nobody sees what is typed into what is off.
+		expect(mistakes({ ...d, directPeople: 'x', ownRooms: 'x' })).toEqual({});
+	});
 	it('refuses what the server would', () => {
 		expect(mistakes({ ...newDraft(), alias: 'blog', origins: 'https://a.example/\nhttp://localhost:3000' })).toEqual({});
 		expect(toAdd({ ...newDraft(), origins: 'https://a.example/, http://b.example' }).origins).toEqual({ items: ['https://a.example', 'http://b.example'] });
