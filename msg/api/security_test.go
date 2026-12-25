@@ -224,3 +224,70 @@ func TestNoInputIsAnOutage(t *testing.T) {
 		t.Error("no events left")
 	}
 }
+
+// An id is good only in its own room, whoever guessed or was told it.
+func TestIdsOfOtherRooms(t *testing.T) {
+	e := startAdmin(t)
+	a, there := e.anon("chat", "s"), e.anon("open", "s")
+	id := e.post("open", "r", there, "of another board")
+	other := e.post("chat", "other", a, "of another room")
+	here := e.post("chat", "r", a, "here")
+	for _, id := range []string{id, other} {
+		for _, ev := range []obj{
+			related("m.reaction", id, "key", "+"), related("m.edit", id, "body", "y"), related("m.redaction", id),
+			{"id": uuid.NewString(), "type": "m.message", "body": "x", "thread": id},
+		} {
+			if got, out, _ := e.call("POST", roomPath("chat", "r")+"/events", a, ev); got != 404 && got != 400 {
+				t.Error(got, ev, out)
+			}
+		}
+		e.want(404, "POST", roomPath("chat", "r")+"/events/"+id+"/report", e.anon("chat", "x"), nil)
+		for _, what := range []string{"redact", "pin", "unpin", "dismiss"} {
+			if got, out, _ := e.call("POST", adminRoom("chat", "r")+"/events/"+id+"/"+what, e.admin, obj{}); got != 404 && got != 400 {
+				t.Error(got, what, out)
+			}
+		}
+		if got, out, _ := e.call("GET", roomPath("chat", "r")+"/events?thread="+id, a, nil); got == 200 && len(out["events"].([]any)) != 0 {
+			t.Error(out)
+		}
+		// Sent again under a taken id, it does not answer what is there.
+		m := message("mine")
+		m["id"] = id
+		if got, out, _ := e.call("POST", roomPath("chat", "r")+"/events", e.anon("chat", "x"), m); got == 200 && out["event"].(obj)["body"] != "mine" {
+			t.Error(out)
+		}
+	}
+	// Nor may somebody else have what is under their id in the same room.
+	m := message("theirs")
+	m["id"] = here
+	if got, out, _ := e.call("POST", roomPath("chat", "r")+"/events", e.anon("chat", "x"), m); got == 200 {
+		t.Error(out)
+	}
+}
+
+// What a page of messages, a socket and the lists of staff say of a file, somebody else
+// cannot use.
+func TestFilesOfOthers(t *testing.T) {
+	e := startFiles(t, "dir", time.Hour)
+	a, b := e.anon("pics", "a"), e.anon("pics", "b")
+	id := e.upload("pics", "r", a, "x.png", "image/png", picture())
+	refused := func(room, token string) {
+		t.Helper()
+		if got, out, _ := e.call("POST", roomPath("pics", room)+"/events", token, carrying("x", id)); got == 200 {
+			t.Error(room, out)
+		}
+	}
+	refused("r", b)
+	refused("other", a)
+	e.want(404, "GET", roomPath("pics", "other")+"/files/"+id, a, nil)
+	e.want(404, "GET", roomPath("pics", "r")+"/files/"+id, b, nil)
+	link := urlOf(e.send("pics", "r", a, carrying("x", id)))
+	for _, l := range []string{
+		strings.Replace(link, "/boards/pics/", "/boards/gallery/", 1), strings.Replace(link, "/boards/pics/", "/boards/theirs/", 1),
+		strings.Split(link, "?")[0], strings.Replace(link, id, uuid.NewString(), 1),
+	} {
+		if got, _, _ := e.get(l); got == 200 {
+			t.Error(l)
+		}
+	}
+}
