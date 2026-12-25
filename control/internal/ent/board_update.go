@@ -230,6 +230,18 @@ func (_u *BoardUpdate) ClearModeration() *BoardUpdate {
 	return _u
 }
 
+// SetFiles sets the "files" field.
+func (_u *BoardUpdate) SetFiles(v *control.Files) *BoardUpdate {
+	_u.mutation.SetFiles(v)
+	return _u
+}
+
+// ClearFiles clears the value of the "files" field.
+func (_u *BoardUpdate) ClearFiles() *BoardUpdate {
+	_u.mutation.ClearFiles()
+	return _u
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_u *BoardUpdate) SetDateUpdated(v time.Time) *BoardUpdate {
 	_u.mutation.SetDateUpdated(v)
@@ -461,6 +473,22 @@ func (_u *BoardUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ModerationCleared() {
 		_spec.ClearField(entboard.FieldModeration, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Files(); ok {
+		vv, err := entboard.ValueScanner.Files.Value(value)
+		if err != nil {
+			return 0, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return 0, err
+		}
+		_spec.SetField(entboard.FieldFiles, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldFiles); ok {
+		_spec.SetField(entboard.FieldFiles, field.TypeJson, e)
+	}
+	if _u.mutation.FilesCleared() {
+		_spec.ClearField(entboard.FieldFiles, field.TypeJson)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)
@@ -699,6 +727,18 @@ func (_u *BoardUpdateOne) SetModeration(v *control.Moderation) *BoardUpdateOne {
 // ClearModeration clears the value of the "moderation" field.
 func (_u *BoardUpdateOne) ClearModeration() *BoardUpdateOne {
 	_u.mutation.ClearModeration()
+	return _u
+}
+
+// SetFiles sets the "files" field.
+func (_u *BoardUpdateOne) SetFiles(v *control.Files) *BoardUpdateOne {
+	_u.mutation.SetFiles(v)
+	return _u
+}
+
+// ClearFiles clears the value of the "files" field.
+func (_u *BoardUpdateOne) ClearFiles() *BoardUpdateOne {
+	_u.mutation.ClearFiles()
 	return _u
 }
 
@@ -963,6 +1003,22 @@ func (_u *BoardUpdateOne) sqlSave(ctx context.Context) (_node *Board, err error)
 	}
 	if _u.mutation.ModerationCleared() {
 		_spec.ClearField(entboard.FieldModeration, field.TypeJson)
+	}
+	if value, ok := _u.mutation.Files(); ok {
+		vv, err := entboard.ValueScanner.Files.Value(value)
+		if err != nil {
+			return nil, err
+		}
+		if vv, err = field.JsonValue(vv); err != nil {
+			return nil, err
+		}
+		_spec.SetField(entboard.FieldFiles, field.TypeJson, vv)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldFiles); ok {
+		_spec.SetField(entboard.FieldFiles, field.TypeJson, e)
+	}
+	if _u.mutation.FilesCleared() {
+		_spec.ClearField(entboard.FieldFiles, field.TypeJson)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

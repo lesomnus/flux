@@ -51,6 +51,7 @@ directory:
 #   dir: ../console/dist
 #   message_server: https://msg.example.com   # as a browser reaches it
 #   roster: https://{tenant}.id.example.com   # where people and roles are managed
+#   files: [https://files.example.com]        # where pictures in messages come from
 
 client:
   addr: "localhost:50061"

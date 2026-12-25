@@ -1,6 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { create } from '@bufbuild/protobuf';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Anonymity, FeaturesSchema, OriginsSchema, Who } from '../gen/app/board_pb.js';
 import { Start } from '../src/start.tsx';
 import { acme, ann, type As, blog, type Fakes, fakes, message } from './fakes.ts';
 
@@ -63,6 +65,8 @@ describe('boards', () => {
 		await screen.findByRole('heading', { name: /lounge/ });
 		expect(f.did[0]).toMatchObject(['add', { alias: 'lounge', preset: 2, retention: { maxAgeSeconds: 2_592_000 }, features: { typing: true, presence: true } }]);
 		const id = window.location.pathname.split('/').at(-1);
+		expect(screen.getByText(/<flux-chat/).textContent).toContain(`board="${id}"`);
+		await user.click(screen.getByRole('button', { name: 'React' }));
 		expect(screen.getByText(/useTimeline\(room\)/).textContent).toContain(`board: '${id}'`);
 		expect(screen.getByText(/about 30 days/)).toBeTruthy();
 		expect(screen.getByText(/A room can hold more than this for a while/)).toBeTruthy();
@@ -347,12 +351,15 @@ describe('review', () => {
 	});
 	it('overrides the moderation of a room, and shows its pins', async () => {
 		const { f, user } = open(`/boards/${blog}/room?name=post-1`, 'admin', (f) => {
-			f.pins = [message(7, 'Read this first')];
+			f.rooms[0]!.pins = [message(7, 'Read this first')];
 		});
 		await screen.findByText('Read this first');
 		await user.selectOptions(screen.getByLabelText('Moderation'), 'Hold every message');
 		await user.click(screen.getByRole('button', { name: 'Save' }));
 		await waitFor(() => expect(f.asked).toContain(`PATCH /boards/${blog}/rooms/post-1 {"write":null,"react":null,"moderation":"hold_all"}`));
+		// What a change answers has no pins, and they are not gone by it.
+		await screen.findByText('Saved.');
+		expect(screen.getByText('Read this first')).toBeTruthy();
 	});
 });
 
@@ -395,5 +402,219 @@ describe('the change history', () => {
 		await within(row).findByText('Alice');
 		within(row).getByText('Public reading, Moderation');
 		screen.getByRole('row', { name: /operator/i });
+	});
+});
+
+describe('files', () => {
+	it('are turned on for a board, with a warning about strangers', async () => {
+		const { f, user } = open(`/boards/${blog}/settings`);
+		await user.click(await screen.findByLabelText('Let messages carry files'));
+		const types = screen.getByLabelText('Allowed types');
+		await user.clear(types);
+		await user.type(types, '*/png');
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		expect(types.getAttribute('aria-invalid')).toBe('true');
+		expect(f.did).toEqual([]);
+
+		await user.clear(types);
+		await user.type(types, 'image/*');
+		const upload = within(screen.getByRole('group', { name: 'Who may upload' }));
+		expect(screen.queryByText('Strangers can fill your storage')).toBeNull();
+		await user.click(upload.getByLabelText(/^Anyone/));
+		expect(screen.getByText('Strangers can fill your storage')).toBeTruthy();
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByText('Saved.');
+		expect(f.did[0]).toMatchObject(['update', { features: { files: true }, files: { maxBytes: 10n * 2n ** 20n, maxCount: 10, types: ['image/*'], upload: Who.ANYONE } }]);
+	});
+	it('are listed with a message, and a picture is loaded when asked for', async () => {
+		const { user } = open(`/boards/${blog}/room?name=post-1`, 'admin', (f) => {
+			f.events[0]!.files = [
+				{ id: 'f1', name: 'cat.png', type: 'image/png', size: 2048, url: 'https://msg.test/f1' },
+				{ id: 'f2', name: 'old.pdf', type: 'application/pdf', size: 10 },
+			];
+		});
+		expect((await screen.findByRole('link', { name: 'cat.png' })).getAttribute('href')).toBe('https://msg.test/f1');
+		expect(link('old.pdf')).toBeNull();
+		expect(screen.getByText(/so this one cannot be opened/)).toBeTruthy();
+		expect(screen.queryByRole('img', { name: 'cat.png' })).toBeNull();
+		await user.click(screen.getByRole('button', { name: 'Show cat.png' }));
+		fireEvent.error(screen.getByRole('img', { name: 'cat.png' }));
+		await screen.findByText(/cannot be shown on this page/);
+	});
+});
+
+describe('pins', () => {
+	it('are set and taken away by staff', async () => {
+		const { f, user } = open(`/boards/${blog}/room?name=post-1`, 'moderator');
+		await user.click((await screen.findAllByRole('button', { name: 'Pin' }))[0] as HTMLElement);
+		const list = within(await screen.findByRole('list', { name: 'Pinned messages' }));
+		expect(f.asked.some((v) => /events\/[^/]+\/pin$/.test(v))).toBe(true);
+		await user.click(list.getByRole('button', { name: 'Unpin' }));
+		await waitFor(() => expect(screen.queryByRole('list', { name: 'Pinned messages' })).toBeNull());
+	});
+	it('come with a warning about bans where visitors are new each session', async () => {
+		const { user } = open(`/boards/${blog}/room?name=post-1`, 'moderator', (f) => {
+			f.boards[0]!.anonymity = Anonymity.SESSION;
+		});
+		await screen.findByText(/bans and mutes barely hold/);
+		await user.click((await screen.findAllByRole('button', { name: 'Ban' }))[0] as HTMLElement);
+		expect(dialog().getByText(/bans and mutes barely hold/)).toBeTruthy();
+	});
+});
+
+describe('personal data', () => {
+	const url = { create: vi.fn((_: Blob) => 'blob:x'), revoke: vi.fn() };
+	beforeEach(() => {
+		url.create.mockClear();
+		URL.createObjectURL = url.create as never;
+		URL.revokeObjectURL = url.revoke;
+		HTMLAnchorElement.prototype.click = vi.fn();
+	});
+	it('is exported whole, and said when it is not', async () => {
+		const { f, user } = open(`/participants/${ann}`);
+		await user.click(await screen.findByRole('button', { name: 'Export' }));
+		await screen.findByText(/The export is complete/);
+		f.lines.pop();
+		await user.click(screen.getByRole('button', { name: 'Export' }));
+		await screen.findByText('The export is not complete');
+		expect(url.create).toHaveBeenCalledTimes(2);
+	});
+	it('is erased by typing the name, for as many calls as it takes', async () => {
+		const { f, user } = open(`/participants/${ann}`);
+		await user.click(await screen.findByRole('button', { name: 'Erase…' }));
+		const act = dialog().getByRole('button', { name: 'Erase this person' }) as HTMLButtonElement;
+		expect(act.disabled).toBe(true);
+		await user.type(dialog().getByRole('textbox'), 'spammer');
+		await user.click(act);
+		await screen.findByText('Erased so far: 1,000.');
+		await screen.findByText('Erased, 2,000 events in all.');
+		expect(f.asked.filter((v) => v.endsWith('/erase'))).toHaveLength(2);
+	});
+	it('stops being erased when the dialog is closed', async () => {
+		const { f, user } = open(`/participants/${ann}`, 'admin', (f) => {
+			f.steps = 100;
+		});
+		await user.click(await screen.findByRole('button', { name: 'Erase…' }));
+		await user.type(dialog().getByRole('textbox'), 'spammer');
+		await user.click(dialog().getByRole('button', { name: 'Erase this person' }));
+		await screen.findByText('Erased so far: 1,000.');
+		await user.click(dialog().getByRole('button', { name: 'Cancel' }));
+		const n = f.steps;
+		await new Promise((r) => setTimeout(r, 700));
+		expect(f.steps).toBe(n);
+	});
+	it('is not a moderator’s to take or erase', async () => {
+		open(`/participants/${ann}`, 'moderator');
+		await screen.findByText('What they wrote');
+		expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Erase…' })).toBeNull();
+		expect(link('Data')).toBeNull();
+	});
+	it('of the whole tenant is exported from its own page', async () => {
+		const { f, user } = open('/data');
+		await user.click(await screen.findByRole('button', { name: 'Export' }));
+		await screen.findByText(/The export is complete/);
+		expect(f.asked).toContain(`POST /tenants/${acme}/export`);
+	});
+	it('of a tenant is removed by the operator, by its id', async () => {
+		const { f, user } = open(`/tenants/${acme}`, 'operator');
+		await user.click(await screen.findByRole('button', { name: 'Remove messages…' }));
+		expect(dialog().getByText('The tenant is still open')).toBeTruthy();
+		await user.type(dialog().getByRole('textbox'), acme);
+		await user.click(dialog().getByRole('button', { name: 'Remove everything' }));
+		await screen.findByText('Everything is removed.');
+		expect(f.asked.filter((v) => v.startsWith(`DELETE /tenants/${acme}/data`))).toHaveLength(2);
+	});
+});
+
+it('looks a user of the site up by their id, also before they wrote', async () => {
+	const { f, user } = open('/participants');
+	await user.selectOptions(await screen.findByLabelText('Search by'), 'user');
+	await user.type(screen.getByRole('searchbox'), 'user-42');
+	await user.click(screen.getByRole('button', { name: 'Search' }));
+	await screen.findByText('Nothing is known of this participant');
+	await user.click(screen.getByRole('button', { name: 'Ban or mute…' }));
+	await user.click(dialog().getByRole('button', { name: 'Ban' }));
+	await waitFor(() => expect(f.asked).toContain(`POST /tenants/${acme}/bans {"user":"user-42","kind":"ban"}`));
+});
+
+describe('search', () => {
+	const hit = (body: string, matches: [number, number][]) => ({ board: blog, room: 'post-1', event: message(5, body), matches });
+	const on = (f: Fakes) => {
+		f.boards[0]!.features = create(FeaturesSchema, { search: true });
+	};
+
+	it('marks what it found, goes on after an empty page, and says what is still missing', async () => {
+		const { f, user } = open('/search', 'moderator', (f) => {
+			on(f);
+			f.found = [
+				{ results: [], complete: false, next: 'c1' },
+				{ results: [hit('😀 회의실의자를 옮겼어요', [[6, 8]])], complete: true },
+			];
+		});
+		await user.type(await screen.findByLabelText('Words'), '의자');
+		await user.selectOptions(screen.getByLabelText('Board'), 'The blog');
+		await user.type(screen.getByLabelText('Room'), 'post-1');
+		await user.click(screen.getByRole('button', { name: 'Search' }));
+		await screen.findByText('Nothing found so far');
+		expect(screen.getByText('Older messages are still being indexed')).toBeTruthy();
+		await user.click(screen.getByRole('button', { name: 'Load more' }));
+		expect((await screen.findByText('의자')).tagName).toBe('MARK');
+		expect(screen.queryByText('Older messages are still being indexed')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+		expect(decodeURIComponent(f.asked.findLast((v) => v.includes('/search')) ?? '')).toBe(`GET /tenants/${acme}/search?q=의자&board=${blog}&room=post-1&cursor=c1`);
+	});
+	it('says to name a board when it took too long', async () => {
+		open('/search?q=a', 'moderator', on);
+		await screen.findByText(/Choose one board, or look for a longer word/);
+	});
+	it('says so when no board has it', async () => {
+		open('/search');
+		await screen.findByText('None of your boards has search');
+	});
+	it('is turned on for a board, which says what it costs', async () => {
+		const { f, user } = open(`/boards/${blog}/settings`);
+		expect((await screen.findByText(/460 bytes more/)).textContent).toMatch(/Older ones are added over time/);
+		await user.click(screen.getByLabelText('Search'));
+		expect(screen.getByText(/names of rooms, to anybody/)).toBeTruthy();
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByText('Saved.');
+		expect(f.did[0]).toMatchObject(['update', { features: { search: true } }]);
+	});
+});
+
+describe('the first steps', () => {
+	it('lead from nothing to a message that arrived, once', async () => {
+		const { f, user } = open('/', 'admin', (f) => {
+			f.boards = [];
+			f.events = [];
+		});
+		await screen.findByRole('heading', { name: 'Getting started' });
+		await user.type(screen.getByLabelText('Name'), 'My Blog!');
+		await user.click(screen.getByRole('button', { name: 'Create the board' }));
+		expect((await screen.findByText(/<flux-comments/)).textContent).toContain('url="https://msg.test"');
+		expect(f.did[0]).toMatchObject(['add', { alias: 'my-blog', name: 'My Blog!', publicRead: true }]);
+		await user.click(screen.getByRole('button', { name: 'React' }));
+		expect(screen.getByText(/useMessages\(room/)).toBeTruthy();
+		await user.click(screen.getByRole('button', { name: 'Send as a visitor' }));
+		await screen.findByText('It arrived');
+		await screen.findByText('Hello from the console!');
+		await user.click(screen.getByRole('link', { name: 'Done' }));
+		await screen.findByRole('heading', { name: 'Boards' });
+	});
+	it('can be skipped, and are not for a moderator', async () => {
+		const { user } = open('/', 'admin', (f) => {
+			f.boards = [];
+		});
+		await user.click(await screen.findByRole('link', { name: 'Skip' }));
+		await screen.findByText('No boards yet');
+		expect(link('Show me the first steps')).toBeTruthy();
+	});
+	it('say why a visitor from here cannot try the board', async () => {
+		open(`/start?board=${blog}`, 'admin', (f) => {
+			f.boards[0]!.origins = create(OriginsSchema, { items: ['https://a.example'] });
+		});
+		await screen.findByText(/only takes visitors from the sites in its settings/);
+		expect(screen.queryByRole('button', { name: 'Send as a visitor' })).toBeNull();
 	});
 });

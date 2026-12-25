@@ -1,22 +1,29 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Anonymity, type Board, ModerationMode, Preset, Reporters, Who } from '../../gen/app/board_pb.js';
 import { byId, dateOf, mostRows } from '../api/control.ts';
 import { uuid } from '../api/ids.ts';
 import { useApp, useArea } from '../context.tsx';
-import { ageUnits, byteUnits, type Draft, draftOf, type Mistakes, mistakes, newDraft, toAdd, toUpdate } from '../draft.ts';
+import { ageUnits, byteUnits, type Draft, draftOf, fileDefaults, type Mistakes, mistakes, newDraft, toAdd, toUpdate } from '../draft.ts';
 import { count, duration, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction, useLoad } from '../load.ts';
-import { anonymities, labelOf, modes, presets, rateText, reporters, whos } from '../options.ts';
+import { anonymities, labelOf, modes, presets, rateText, reporters, uploaders, whos } from '../options.ts';
 import { navigate } from '../router.tsx';
-import { Badge, Button, Card, Check, Choices, Confirm, Empty, Facts, Id, Link, LinkButton, Note, Problem, Read, say, SelectField, Snippet, Table, Tabs, TextArea, TextField, Time, Title } from '../ui/index.tsx';
+import { Badge, Button, Card, Check, Choices, Confirm, Empty, Facts, Id, Link, LinkButton, Note, Problem, Read, say, Segments, SelectField, Snippet, Table, Tabs, TextArea, TextField, Time, Title } from '../ui/index.tsx';
+import { setGuided, wasGuided } from './guide.tsx';
 import { Blocklist } from './review.tsx';
 import { Rooms } from './rooms.tsx';
 import { BoardUsage } from './usage.tsx';
 
 export function Boards() {
 	const { can } = useApp();
-	const { base, boards } = useArea();
+	const { id, base, boards } = useArea();
+	// Once, and to a customer's own people: the operator who looks into an empty tenant has no use for it.
+	const guide = can.addBoard && !base && !can.operate && boards.data?.items.length === 0 && !wasGuided(id);
+	useEffect(() => {
+		if (guide) navigate('/start', { replace: true });
+	}, [guide]);
+	if (guide) return null;
 	return (
 		<>
 			<Title actions={can.addBoard && <LinkButton to={`${base}/boards/new`} look="primary">{t.boards.add}</LinkButton>} sub={t.boards.sub}>
@@ -26,7 +33,10 @@ export function Boards() {
 				<Read of={boards}>
 					{({ items, more }) =>
 						items.length === 0 ? (
-							<Empty title={t.boards.empty}>{can.addBoard ? t.boards.emptyCan : t.boards.emptyCannot}</Empty>
+							<Empty title={t.boards.empty}>
+								<p>{can.addBoard ? t.boards.emptyCan : t.boards.emptyCannot}</p>
+								{can.addBoard && <Link to={`${base}/start`}>{t.guide.open}</Link>}
+							</Empty>
 						) : (
 							<>
 								<Table label={t.boards.title} head={[t.common.board, t.common.kind, t.boards.reading, t.boards.writing, t.boards.id, t.common.created]}>
@@ -112,7 +122,8 @@ export function BoardPages({ id, tab }: { id: string; tab: string }) {
 }
 
 function Overview({ board: b }: { board: Board }) {
-	const { info } = useApp();
+	const { can } = useApp();
+	const { base } = useArea();
 	const id = uuid(b.id);
 	const r = b.retention;
 	const kept = [
@@ -120,8 +131,6 @@ function Overview({ board: b }: { board: Board }) {
 		r?.maxEvents ? t.boards.eventCount(r.maxEvents, count(r.maxEvents)) : '',
 		r?.maxBytes ? size(Number(r.maxBytes)) : '',
 	].filter(Boolean);
-	const url = info.messageServer || 'https://flux.example.com';
-	const chat = b.preset === Preset.CHAT;
 	return (
 		<>
 			<Card title={t.boards.settings}>
@@ -137,20 +146,47 @@ function Overview({ board: b }: { board: Board }) {
 						[t.boards.keeps, kept.length ? t.boards.keepsAbout(kept) : t.boards.keepsAll],
 						[t.boards.rates, t.boards.rateOf(rateText(b.limits?.participant), rateText(b.limits?.room))],
 						[t.boards.moderation, moderationText(b)],
-						[t.boards.features, [b.features?.typing && t.boards.typing, b.features?.presence && t.boards.presence, b.features?.roomList && t.boards.roomList].filter(Boolean).join(', ') || t.common.none],
+						[t.boards.features, [b.features?.typing && t.boards.typing, b.features?.presence && t.boards.presence, b.features?.roomList && t.boards.roomList, b.features?.search && t.common.search].filter(Boolean).join(', ') || t.common.none],
+						[t.form.files, b.features?.files ? t.boards.filesOf(size(Number(b.files?.maxBytes || fileDefaults.size * byteUnits.MiB)), count(b.files?.maxCount || fileDefaults.count), labelOf(uploaders(), b.files?.upload || Who.USERS)) : t.common.off],
 						[t.boards.changed, <Time key="t" at={dateOf(b.dateUpdated)} />],
 					]}
 				/>
 				{kept.length > 0 && <p className="hint">{t.form.keepsHint}</p>}
 			</Card>
-			<Card title={t.boards.embed}>
-				<p>{t.boards.embedHint}</p>
-				<Snippet label={t.boards.withReact} code={reactSnippet(url, id, b)} />
-				<Snippet label={t.boards.withoutReact} code={plainSnippet(url, id, b)} />
-				{chat && <p className="hint">{t.boards.chatSocket}</p>}
-				{!info.messageServer && <Note tone="warn">{t.boards.noServer(url)}</Note>}
-				{b.anonymity === Anonymity.OFF && <Note>{t.boards.needsToken}</Note>}
+			<Card title={t.boards.embed} actions={can.addBoard && <Link to={`${base}/start?board=${id}`}>{t.guide.walk}</Link>}>
+				<Embed board={b} />
 			</Card>
+		</>
+	);
+}
+
+/** How a site takes the board in, in the way that it is built. */
+export function Embed({ board: b }: { board: Board }) {
+	const { info } = useApp();
+	const [way, setWay] = useState<'tag' | 'react' | 'plain'>('tag');
+	const url = info.messageServer || 'https://flux.example.com';
+	const id = uuid(b.id);
+	return (
+		<>
+			<p>{way === 'tag' ? t.boards.tagHint : t.boards.embedHint} {t.boards.roomHint}</p>
+			<div>
+				<Segments
+					label={t.boards.way}
+					options={[
+						{ value: 'tag', label: t.boards.tag },
+						{ value: 'react', label: 'React' },
+						{ value: 'plain', label: 'JavaScript' },
+					]}
+					value={way}
+					onChange={setWay}
+				/>
+			</div>
+			{way === 'tag' && <Snippet label={t.boards.withTag} code={tagSnippet(url, id, b)} />}
+			{way === 'react' && <Snippet label={t.boards.withReact} code={reactSnippet(url, id, b)} />}
+			{way === 'plain' && <Snippet label={t.boards.withoutReact} code={plainSnippet(url, id, b)} />}
+			{b.preset === Preset.CHAT && <p className="hint">{t.boards.chatSocket}</p>}
+			{!info.messageServer && <Note tone="warn">{t.boards.noServer(url)}</Note>}
+			{b.anonymity === Anonymity.OFF && <Note>{t.boards.needsToken}</Note>}
 		</>
 	);
 }
@@ -170,6 +206,17 @@ const options = (url: string, id: string, b: Board, indent: string) =>
 	[`url: '${url}'`, `board: '${id}'`, ...(b.publicRead ? ['publicRead: true'] : []), ...(b.anonymity === Anonymity.OFF || b.write !== Who.ANYONE ? ["userToken: () => fetch('/api/flux-token').then((r) => (r.ok ? r.text() : null))"] : [])]
 		.map((v) => `${indent}${v},\n`)
 		.join('');
+
+/** Of @lesomnus/flux-elements. */
+export function tagSnippet(url: string, id: string, b: Board): string {
+	const chat = b.preset === Preset.CHAT;
+	const tag = chat ? 'flux-chat' : 'flux-comments';
+	return `<!-- A copy of dist/flux-elements.js of @lesomnus/flux-elements, on your own site -->
+<script type="module" src="/flux-elements.js"></script>
+
+<${tag} url="${url}" board="${id}" room="${chat ? 'lobby' : 'post-42'}"></${tag}>
+`;
+}
 
 export function reactSnippet(url: string, id: string, b: Board): string {
 	const chat = b.preset === Preset.CHAT;
@@ -259,6 +306,7 @@ function Settings({ board, onSaved, reload }: { board: Board; onSaved: (b: Board
 					word={board.alias}
 					onClose={() => setErasing(false)}
 					does={async () => {
+						setGuided(area.id);
 						await control.board.erase({ key: { case: 'id', value: board.id } });
 						area.boards.reload();
 						say(t.boards.erased);
@@ -287,7 +335,7 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 	const [d, setD] = useState(from);
 	const [wrong, setWrong] = useState<Mistakes>({});
 	const set = (v: Partial<Draft>) => setD({ ...d, ...v });
-	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat') => ({
+	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat' | 'fileSize' | 'fileCount' | 'fileTypes') => ({
 		value: d[k],
 		error: wrong[k],
 		onChange: (e: { target: { value: string } }) => set({ [k]: e.target.value }),
@@ -373,6 +421,34 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 				<Check label={t.form.typing} hint={t.form.typingHint} checked={d.typing} onChange={(e) => set({ typing: e.target.checked })} />
 				<Check label={t.form.presence} hint={t.form.presenceHint} checked={d.presence} onChange={(e) => set({ presence: e.target.checked })} />
 				<Check label={t.form.roomList} hint={t.form.roomListHint} checked={d.roomList} onChange={(e) => set({ roomList: e.target.checked })} />
+				<Check label={t.form.search} hint={t.form.searchHint} checked={d.search} onChange={(e) => set({ search: e.target.checked })} />
+				{d.search && !d.roomList && d.publicRead && <Note>{t.form.searchRooms}</Note>}
+			</Card>
+			<Card title={t.form.files}>
+				<Check label={t.form.filesOn} hint={t.form.filesHint} checked={d.files} onChange={(e) => set({ files: e.target.checked })} />
+				{d.files && (
+					<>
+						<Choices legend={t.form.upload} hint={t.form.uploadHint} options={uploaders()} value={d.upload} onChange={(upload) => set({ upload })} />
+						{d.upload === Who.ANYONE && (
+							<Note tone="warn" title={t.form.uploadAnyoneWarn}>
+								{t.form.uploadAnyoneWhy}
+							</Note>
+						)}
+						<div className="withunit">
+							<TextField label={t.form.fileSize} inputMode="numeric" {...type('fileSize')} />
+							<SelectField label={t.form.fileSizeUnit} value={d.fileSizeUnit} onChange={(e) => set({ fileSizeUnit: e.target.value as Draft['fileSizeUnit'] })}>
+								{Object.keys(byteUnits).map((u) => (
+									<option key={u} value={u}>
+										{u === 'bytes' ? t.form.bytes : u}
+									</option>
+								))}
+							</SelectField>
+						</div>
+						<TextField label={t.form.fileCount} inputMode="numeric" hint={t.form.fileCountHint} {...type('fileCount')} />
+						<TextArea label={t.form.fileTypes} hint={t.form.fileTypesHint} {...type('fileTypes')} />
+						<Note title={t.form.filesNot}>{t.form.filesNotHint}</Note>
+					</>
+				)}
 			</Card>
 			{children}
 			<p className="hint">{t.form.directory}</p>

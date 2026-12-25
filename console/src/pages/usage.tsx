@@ -43,6 +43,7 @@ export function UsageCharts({ usage }: { usage: Usage }) {
 					<Stat label={t.common.rooms} value={compact(usage.totals.rooms)} />
 					<Stat label={t.usage.eventsStored} value={compact(usage.totals.events)} />
 					<Stat label={t.usage.contentStored} value={size(usage.totals.bytes)} />
+					<Stat label={t.usage.filesStored} value={size(usage.totals.file_bytes ?? 0)} note={t.usage.fileCount(usage.totals.files ?? 0, count(usage.totals.files ?? 0))} />
 					<Stat label={t.usage.written(days.length)} value={compact(written)} />
 				</div>
 			)}
@@ -59,6 +60,9 @@ export function UsageCharts({ usage }: { usage: Usage }) {
 		</>
 	);
 }
+
+/** How many files there are and what they take, in one cell. */
+export const filesOf = (v?: { files?: number; file_bytes?: number }) => (v?.files ? t.usage.filesOf(count(v.files), size(v.file_bytes ?? 0)) : count(0));
 
 export function BoardUsage({ board }: { board: string }) {
 	const admin = useAdmin();
@@ -86,7 +90,7 @@ export function TenantUsage() {
 						<UsageCharts usage={u} />
 						<Card title={t.usage.byBoard} flush>
 							{u.boards?.length ? (
-								<Table label={t.usage.byBoard} head={[t.common.board, t.common.rooms, t.common.events, t.common.content, t.common.lastActive]}>
+								<Table label={t.usage.byBoard} head={[t.common.board, t.common.rooms, t.common.events, t.common.content, t.usage.files, t.common.lastActive]}>
 									{u.boards.map((b) => (
 										<tr key={b.board}>
 											<td className="name">
@@ -95,6 +99,7 @@ export function TenantUsage() {
 											<td className="num">{count(b.rooms)}</td>
 											<td className="num">{count(b.events)}</td>
 											<td className="num">{size(b.bytes)}</td>
+											<td className="num">{filesOf(b)}</td>
 											<td className="num">
 												<Time at={b.last_activity} />
 											</td>

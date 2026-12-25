@@ -1,0 +1,222 @@
+// The first steps: a board, its snippet, a key if there are users to sign in, and
+// a message that a visitor sends and staff see.
+
+import { type ReactNode, useEffect, useState } from 'react';
+import { Anonymity, type Board, Preset, Who } from '../../gen/app/board_pb.js';
+import { byId } from '../api/control.ts';
+import { uuid } from '../api/ids.ts';
+import { sendAsVisitor } from '../api/visitor.ts';
+import { useAdmin, useApp, useArea } from '../context.tsx';
+import { newDraft, toAdd } from '../draft.ts';
+import { t } from '../i18n/index.ts';
+import { useAction, useLoad } from '../load.ts';
+import { presets } from '../options.ts';
+import { navigate, useSearch } from '../router.tsx';
+import { Badge, Button, Check, Choices, Empty, Link, LinkButton, Note, Problem, Read, SelectField, TextField, Title } from '../ui/index.tsx';
+import { Embed } from './boards.tsx';
+import { Issue } from './keys.tsx';
+import { EventRow, roomPath } from './rooms.tsx';
+
+const key = (tenant: string) => `flux.console.guided.${tenant}`;
+
+/** Whether this browser was shown the first steps of the tenant, or had no need of them. */
+export function wasGuided(tenant: string): boolean {
+	try {
+		return localStorage.getItem(key(tenant)) !== null;
+	} catch {
+		return true; // Or it would be shown again and again.
+	}
+}
+
+export function setGuided(tenant: string) {
+	try {
+		localStorage.setItem(key(tenant), '1');
+	} catch {
+		// As above.
+	}
+}
+
+export function Guide() {
+	const area = useArea();
+	const { can, control, info } = useApp();
+	const [q, setQ] = useSearch();
+	const [issuing, setIssuing] = useState(false);
+	useEffect(() => setGuided(area.id), [area.id]);
+	const keys = useLoad(`guide keys ${area.id}`, async () => (can.seeKeys ? (await control.key.list({ filters: [{ tenant: byId(area.id) }], size: 1 })).items.length : 0));
+	return (
+		<>
+			<Title sub={t.guide.sub} actions={<LinkButton to={`${area.base}/boards`}>{q.get('board') ? t.common.done : t.guide.skip}</LinkButton>}>
+				{t.guide.title}
+			</Title>
+			<Read of={area.boards}>
+				{({ items }) => {
+					const board = items.find((b) => uuid(b.id) === q.get('board')) ?? items[0];
+					return (
+						<ol className="steps">
+							<Step n={1} title={t.guide.board} done={!!board}>
+								{board ? (
+									<div className="narrow">
+										<SelectField label={t.common.board} value={uuid(board.id)} onChange={(e) => setQ({ board: e.target.value })}>
+											{items.map((b) => (
+												<option key={uuid(b.id)} value={uuid(b.id)}>
+													{b.name || b.alias}
+												</option>
+											))}
+										</SelectField>
+										<p>
+											<Link to={`${area.base}/boards/${uuid(board.id)}/settings`}>{t.guide.settings}</Link>
+										</p>
+									</div>
+								) : (
+									<FirstBoard onMade={(id) => setQ({ board: id })} />
+								)}
+							</Step>
+							<Step n={2} title={t.boards.embed} later={!board}>
+								{board && <Embed board={board} />}
+							</Step>
+							<Step n={3} title={t.guide.users} optional done={!!keys.data} later={!board}>
+								{board && (
+									<>
+										<p>{t.guide.usersHint}</p>
+										<div className="actions">
+											{can.issueKey && <Button onClick={() => setIssuing(true)}>{t.keys.add}</Button>}
+											{can.seeKeys && <Link to={`${area.base}/keys`}>{t.guide.signing}</Link>}
+										</div>
+									</>
+								)}
+							</Step>
+							<Step n={4} title={t.guide.try} later={!board}>
+								{board && (info.messageServer && can.moderate ? <TryIt key={uuid(board.id)} board={board} /> : <Note tone="warn" title={t.start.noServer}>{t.start.noServerHint}</Note>)}
+							</Step>
+						</ol>
+					);
+				}}
+			</Read>
+			{issuing && <Issue onClose={() => setIssuing(false)} onIssued={keys.reload} />}
+		</>
+	);
+}
+
+function Step({ n, title, done, optional, later, children }: { n: number; title: string; done?: boolean; optional?: boolean; later?: boolean; children: ReactNode }) {
+	return (
+		<li>
+			<section className={`card ${later ? 'later' : ''}`}>
+				<div className="head">
+					<h2>
+						{n}. {title} {done ? <Badge tone="good">{t.common.done}</Badge> : optional && <Badge>{t.guide.optional}</Badge>}
+					</h2>
+				</div>
+				{later ? <p>{t.guide.later}</p> : children}
+			</section>
+		</li>
+	);
+}
+
+/** An alias of a name, where it has letters for one. */
+export function aliasOf(name: string, preset: Preset): string {
+	const v = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '');
+	return v || (preset === Preset.CHAT ? 'chat' : 'comments');
+}
+
+function FirstBoard({ onMade }: { onMade: (id: string) => void }) {
+	const { control } = useApp();
+	const area = useArea();
+	const [name, setName] = useState('');
+	const [preset, setPreset] = useState<Preset>(Preset.COMMENTS);
+	const [publicRead, setPublicRead] = useState(true);
+	const add = useAction(async () => {
+		const chat = preset === Preset.CHAT;
+		const b = await control.board.add({ ...toAdd({ ...newDraft(), alias: aliasOf(name, preset), name: name.trim(), preset, publicRead, typing: chat, presence: chat }), tenant: byId(area.id) });
+		area.boards.reload();
+		onMade(uuid(b.id));
+	});
+	return (
+		<form
+			className="narrow"
+			onSubmit={(e) => {
+				e.preventDefault();
+				add.run();
+			}}
+		>
+			<p>{t.boards.sub}</p>
+			<TextField label={t.common.name} hint={t.form.nameHint} maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+			<Choices legend={t.common.kind} options={presets()} value={preset} onChange={setPreset} />
+			<Check label={t.form.publicRead} hint={t.form.publicReadHint} checked={publicRead} onChange={(e) => setPublicRead(e.target.checked)} />
+			<Problem error={add.error} />
+			<p className="hint">{t.guide.boardHint}</p>
+			<div>
+				<Button type="submit" look="primary" busy={add.busy}>
+					{t.boards.create}
+				</Button>
+			</div>
+		</form>
+	);
+}
+
+const room = 'try-it';
+/** One visitor for as long as the page is open, whom flux tells from others by this. */
+const seed = `console-${crypto.randomUUID()}`;
+
+/** Why a visitor from this page could not write on the board, if so. */
+function hindered(b: Board): string | undefined {
+	const at = b.origins?.items ?? [];
+	if (at.length && !at.includes(window.location.origin)) return t.guide.otherSites(window.location.origin);
+	if (b.anonymity === Anonymity.OFF || b.write !== Who.ANYONE) return t.guide.notAnonymous;
+	return undefined;
+}
+
+/** Sends a message as anybody who comes to the site would, and shows it as staff see it. */
+export function TryIt({ board }: { board: Board }) {
+	const { info } = useApp();
+	const { base } = useArea();
+	const id = uuid(board.id);
+	const [body, setBody] = useState(t.guide.hello);
+	const [sent, setSent] = useState<{ id: string; held: boolean }>();
+	const send = useAction(async () => {
+		const e = await sendAsVisitor(info.messageServer, { board: id, room, seed, name: t.guide.visitor, body: body.trim() });
+		setSent({ id: e.id, held: !!e.held });
+	});
+	const why = hindered(board);
+	if (why) return <Note>{why}</Note>;
+	return (
+		<>
+			<p>{t.guide.tryHint(<code>{room}</code>)}</p>
+			<form
+				className="filters"
+				onSubmit={(e) => {
+					e.preventDefault();
+					send.run();
+				}}
+			>
+				<div className="field wide">
+					<TextField label={t.guide.message} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} />
+				</div>
+				<Button type="submit" look="primary" busy={send.busy} disabled={!body.trim()}>
+					{t.guide.send}
+				</Button>
+			</form>
+			<Problem error={send.error} />
+			{sent?.held && (
+				<Note title={t.guide.held}>
+					<Link to={`${base}/held`}>{t.guide.heldHint}</Link>
+				</Note>
+			)}
+			{sent && !sent.held && <Arrived key={sent.id} board={id} />}
+		</>
+	);
+}
+
+function Arrived({ board }: { board: string }) {
+	const admin = useAdmin();
+	const { base } = useArea();
+	const events = useLoad(`tried ${board}`, () => admin.messages(board, room, { limit: 3 }));
+	return (
+		<>
+			<Note title={t.guide.arrived}>{t.guide.arrivedHint}</Note>
+			<Read of={events}>{({ items }) => (items.length ? <ol className="events" aria-label={t.guide.arrived}>{items.map((e) => <EventRow key={e.id} event={e} />)}</ol> : <Empty title={t.rooms.nothing} />)}</Read>
+			<div>
+				<Button onClick={() => navigate(roomPath(base, board, room))}>{t.guide.openRoom}</Button>
+			</div>
+		</>
+	);
+}

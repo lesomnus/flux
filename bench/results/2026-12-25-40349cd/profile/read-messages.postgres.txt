@@ -1,0 +1,26 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |         wal_bytes          | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+----------------------------+-----+--------------------------------------------------------------------------------------------
+ 29807 |    12652 |   0.424 |   11.0 | 51.0 |  63 | 0.000000000000000000000000 |   0 | SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3), (SELECT
+ 29805 |     2393 |   0.080 |    5.6 |  1.0 |   3 | 0.000000000000000000000000 |   0 | SELECT head_seq, created_at FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3
+    11 |        1 |   0.055 |    0.1 |  0.0 |   0 |     0.00000000000000000000 |   0 | SELECT tenant, id, nullif(board, ''), url, kinds, created_by, created_at, failing_since, d
+(3 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 7
+wal_fpi          | 2
+wal_bytes        | 11744
+wal_buffers_full | 0
+wal_write        | 4
+wal_sync         | 4
+wal_write_time   | 1.787
+wal_sync_time    | 5.883
+stats_reset      | 2026-12-25 03:54:45.240356+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+    308 ||SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+     90 ||SELECT head_seq, created_at FROM rooms WHERE tenant = $1 AND
+     52 Client|ClientRead|SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+      4 Client|ClientRead|SELECT head_seq, created_at FROM rooms WHERE tenant = $1 AND
+      1 || SELECT r.id, r.tenant, r.board, r.key, r.head_seq, r.floor_

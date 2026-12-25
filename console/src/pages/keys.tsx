@@ -90,7 +90,7 @@ export function Keys() {
 	);
 }
 
-function Issue({ onClose, onIssued }: { onClose: () => void; onIssued: () => void }) {
+export function Issue({ onClose, onIssued }: { onClose: () => void; onIssued: () => void }) {
 	const { control } = useApp();
 	const { id } = useArea();
 	const [name, setName] = useState('');

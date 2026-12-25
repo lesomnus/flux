@@ -1,0 +1,24 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |         wal_bytes          | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+----------------------------+-----+--------------------------------------------------------------------------------------------
+ 17543 |     6888 |   0.393 |   11.3 | 51.0 |  61 | 0.000000000000000000000000 |   0 | SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3), id::tex
+ 17542 |     1462 |   0.083 |    5.0 |  1.0 |   4 | 0.000000000000000000000000 |   0 | SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3
+(2 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 6
+wal_fpi          | 0
+wal_bytes        | 338
+wal_buffers_full | 0
+wal_write        | 2
+wal_sync         | 2
+wal_write_time   | 0.113
+wal_sync_time    | 4.538
+stats_reset      | 2026-12-25 03:35:05.509183+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+    121 ||SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+     41 ||SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 
+     40 Client|ClientRead|SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+      2 Client|ClientRead|SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 

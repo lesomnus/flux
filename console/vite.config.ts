@@ -15,7 +15,7 @@ export default defineConfig({
 	// `gen` is a link to what control/ generates, and finds its imports here.
 	resolve: { preserveSymlinks: true },
 	server: { proxy: { '^/flux\\.': target, '/oidc': target, '/console.json': target } },
-	build: { target: 'es2023', chunkSizeWarningLimit: 600 },
+	build: { target: 'es2023', chunkSizeWarningLimit: 700 },
 	test: {
 		environment: 'jsdom',
 		include: ['test/**/*.test.{ts,tsx}'],

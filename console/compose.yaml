@@ -5,6 +5,16 @@
 #
 # FLUX_CONSOLE_MESSAGE_SERVER is where a browser reaches the message server.
 services:
+  # A place for files, so that a board can take them. The image runs as nobody in
+  # particular, whom a directory made by Docker does not belong to.
+  flux:
+    environment:
+      FLUX_FILES: dir
+      FLUX_FILES_URL: ${FLUX_CONSOLE_MESSAGE_SERVER:-http://localhost:8080}
+      FLUX_FILES_DIR: /files
+    tmpfs:
+      - /files:mode=1777
+
   # Without it Hydra's `--dev` sets `SameSite=None` cookies that are not `Secure`,
   # which curl keeps and a browser drops: nobody signs in. It belongs in
   # deploy/compose.control.yaml, and goes from here once it is there.

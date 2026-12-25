@@ -531,6 +531,16 @@ func ModerationNotNil() predicate.Board {
 	return predicate.Board(sql.FieldNotNull(FieldModeration))
 }
 
+// FilesIsNil applies the IsNil predicate on the "files" field.
+func FilesIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldFiles))
+}
+
+// FilesNotNil applies the NotNil predicate on the "files" field.
+func FilesNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldFiles))
+}
+
 // DateUpdatedEQ applies the EQ predicate on the "date_updated" field.
 func DateUpdatedEQ(v time.Time) predicate.Board {
 	return predicate.Board(sql.FieldEQ(FieldDateUpdated, v))

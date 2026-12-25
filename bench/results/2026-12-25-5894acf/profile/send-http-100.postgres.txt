@@ -1,0 +1,34 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |       wal_bytes       | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+-----------------------+-----+--------------------------------------------------------------------------------------------
+ 24854 |    24926 |   1.003 |   26.9 |  1.0 |  27 | 1012.9636678200692042 |   6 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, updated_at =
+   100 |       14 |   0.140 |    1.8 |  1.0 |   4 |    2.9000000000000000 |   0 | SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), cl
+(2 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 214430
+wal_fpi          | 37
+wal_bytes        | 24944139
+wal_buffers_full | 0
+wal_write        | 4673
+wal_sync         | 4673
+wal_write_time   | 345.526
+wal_sync_time    | 7418.524
+stats_reset      | 2026-12-25 03:25:49.817483+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+   1708 LWLock|WALWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    564 || WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    161 IO|WalSync| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     58 Client|ClientRead| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     35 LWLock|WALInsert| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     16 LWLock|BufferContent| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      9 Lock|extend| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      8 IO|WalWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      7 LWLock|LockManager| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      7 IO|DataFileExtend| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      3 LWLock|XidGen| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      2 Timeout|SpinDelay| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      2 LWLock|BufferMapping| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 ||SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), 

@@ -1,14 +1,18 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardSchema, Preset, Who } from '../gen/app/board_pb.js';
-import { createAdmin } from '../src/api/admin.ts';
+import { createAdmin, isWhole } from '../src/api/admin.ts';
 import { covers, everything } from '../src/api/control.ts';
 import { failure } from '../src/api/failure.ts';
 import { bytes, uuid } from '../src/api/ids.ts';
 import { passes } from '../src/api/pass.ts';
 import { draftOf, mistakes, newDraft, toAdd, toUpdate } from '../src/draft.ts';
 import { ago, compact, duration, size } from '../src/format.ts';
+import { aliasOf } from '../src/pages/guide.tsx';
+import { marked } from '../src/pages/rooms.tsx';
 import { filled, lastDays } from '../src/pages/usage.tsx';
 import { ceiling } from '../src/ui/chart.tsx';
 
@@ -138,6 +142,21 @@ describe('a board as a form', () => {
 		expect(toAdd({ ...newDraft(), origins: 'https://a.example/, http://b.example' }).origins).toEqual({ items: ['https://a.example', 'http://b.example'] });
 		expect(Object.keys(mistakes({ ...newDraft(), alias: 'The Blog', origins: 'a.example', age: '-1', events: '1.5', bytes: '99999999999999' }))).toEqual(['alias', 'age', 'events', 'bytes', 'origins']);
 	});
+});
+
+it('knows an export that was cut off', () => {
+	expect(isWhole('{"kind":"event"}\n{"kind":"end","events":1}\n')).toBe(true);
+	for (const v of ['', '{"kind":"event"}\n', '{"kind":"event"}\n{"kind":"en']) expect(isWhole(v)).toBe(false);
+});
+
+it('marks by places in UTF-16, those that touch or overlap too', () => {
+	const at = (v: [number, number][]) => renderToStaticMarkup(createElement('p', null, marked('😀abcd', v)));
+	expect(at([[3, 5], [2, 4], [5, 6]])).toBe('<p>😀<mark>ab</mark><mark>c</mark><mark>d</mark></p>');
+	expect(at([])).toBe('<p>😀abcd</p>');
+});
+
+it('makes an alias of a name where it can', () => {
+	expect([aliasOf('My Blog!', Preset.COMMENTS), aliasOf('우리 블로그', Preset.COMMENTS), aliasOf('수다', Preset.CHAT)]).toEqual(['my-blog', 'comments', 'chat']);
 });
 
 describe('usage', () => {

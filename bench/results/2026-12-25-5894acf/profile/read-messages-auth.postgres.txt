@@ -1,0 +1,27 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |         wal_bytes          | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+----------------------------+-----+--------------------------------------------------------------------------------------------
+ 18965 |    14900 |   0.786 |   21.4 | 51.0 |  62 | 0.000000000000000000000000 |   0 | SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3), id::tex
+ 18978 |     3886 |   0.205 |    9.9 |  0.0 |   7 | 0.000000000000000000000000 |   0 | SELECT target::text, key, id::text FROM events WHERE room_id = (SELECT id FROM rooms WHERE
+ 18963 |     2389 |   0.126 |   12.6 |  1.0 |   4 | 0.000000000000000000000000 |   0 | SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3
+(3 rows)
+
+== WAL
+-[ RECORD 1 ]----+-----------------------------
+wal_records      | 6
+wal_fpi          | 0
+wal_bytes        | 338
+wal_buffers_full | 0
+wal_write        | 2
+wal_sync         | 2
+wal_write_time   | 0.103
+wal_sync_time    | 4.568
+stats_reset      | 2026-12-25 03:36:24.04741+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+    364 ||SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+    150 || SELECT target::text, key, id::text FROM events WHERE room_i
+     95 ||SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 
+     44 Client|ClientRead|SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+     39 Client|ClientRead| SELECT target::text, key, id::text FROM events WHERE room_i
+      5 Client|ClientRead|SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 

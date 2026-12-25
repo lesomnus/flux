@@ -40,6 +40,8 @@ const (
 	FieldLimits = "limits"
 	// FieldModeration holds the string denoting the moderation field in the database.
 	FieldModeration = "moderation"
+	// FieldFiles holds the string denoting the files field in the database.
+	FieldFiles = "files"
 	// FieldDateUpdated holds the string denoting the date_updated field in the database.
 	FieldDateUpdated = "date_updated"
 	// FieldDateErased holds the string denoting the date_erased field in the database.
@@ -77,6 +79,7 @@ var Columns = []string{
 	FieldFeatures,
 	FieldLimits,
 	FieldModeration,
+	FieldFiles,
 	FieldDateUpdated,
 	FieldDateErased,
 	FieldDateCreated,
@@ -101,6 +104,7 @@ var (
 		Features   field.TypeValueScanner[*control.Features]
 		Limits     field.TypeValueScanner[*control.Limits]
 		Moderation field.TypeValueScanner[*control.Moderation]
+		Files      field.TypeValueScanner[*control.Files]
 	}
 )
 

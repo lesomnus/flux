@@ -120,6 +120,7 @@ input[type='checkbox'], input[type='radio'] { width: 16px; height: 16px; margin:
 .filters { display: flex; flex-direction: row; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 .filters .field { width: 200px; }
 .filters .field.wide { width: 300px; }
+.filters .field.wide > .field { width: 100%; }
 .segments { display: inline-flex; border: 1px solid var(--edge); border-radius: 7px; overflow: hidden; }
 .segments button { font: inherit; font-size: 13px; border: 0; background: var(--surface); color: var(--ink); padding: 4px 12px; cursor: pointer; }
 .segments button + button { border-left: 1px solid var(--line); }
@@ -214,3 +215,18 @@ dialog > h2 { font-size: 17px; margin-bottom: 14px; }
 .plot .none { position: absolute; inset: 35% 0 auto; text-align: center; color: var(--soft); }
 .plot .tip { position: absolute; top: 0; pointer-events: none; background: var(--ink); color: var(--surface); border-radius: 6px; padding: 3px 9px; font-size: 13px; white-space: nowrap; }
 .gate { max-width: 480px; margin: 12vh auto 0; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
+
+dialog ul, .card ul:not([class]) { margin: 0; padding-left: 20px; }
+
+/* Files of a message */
+.files { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.files > li > div { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
+.files img { display: block; max-width: min(100%, 420px); max-height: 320px; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; }
+
+/* The first steps */
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 20px; }
+.steps .card.later { color: var(--soft); }
+.steps .narrow > p { margin-top: 10px; }
+
+/* What a search found */
+mark { background: light-dark(#ffe58a, #6b5310); color: inherit; border-radius: 2px; }

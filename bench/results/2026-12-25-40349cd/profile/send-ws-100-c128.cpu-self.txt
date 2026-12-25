@@ -1,0 +1,49 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:53:32 UTC
+Duration: 9s, Total samples = 14.79s (164.31%)
+Showing nodes accounting for 7.66s, 51.79% of 14.79s total
+Dropped 511 nodes (cum <= 0.07s)
+Showing top 40 nodes out of 269
+      flat  flat%   sum%        cum   cum%
+     3.92s 26.50% 26.50%      3.92s 26.50%  internal/runtime/syscall/linux.Syscall6
+     0.52s  3.52% 30.02%      0.52s  3.52%  runtime.futex
+     0.18s  1.22% 31.24%      1.03s  6.96%  encoding/json/v2.makeStructArshaler.func2
+     0.17s  1.15% 32.39%      0.19s  1.28%  reflect.Value.Field
+     0.15s  1.01% 33.40%      0.15s  1.01%  runtime.memmove
+     0.13s  0.88% 34.28%      0.13s  0.88%  runtime.nanotime (inline)
+     0.12s  0.81% 35.09%      0.12s  0.81%  runtime.memequal
+     0.12s  0.81% 35.90%      0.12s  0.81%  runtime.osyield
+     0.11s  0.74% 36.65%      0.81s  5.48%  runtime.mallocgc
+     0.11s  0.74% 37.39%      0.13s  0.88%  runtime.mapaccess2_fast32
+     0.11s  0.74% 38.13%      0.14s  0.95%  runtime.unlock2
+     0.11s  0.74% 38.88%      0.11s  0.74%  runtime.usleep
+     0.10s  0.68% 39.55%      0.10s  0.68%  internal/runtime/maps.ctrlGroupMatchH2 (inline)
+     0.10s  0.68% 40.23%      0.14s  0.95%  runtime.tryDeferToSpanScan
+     0.09s  0.61% 40.84%      0.09s  0.61%  internal/runtime/atomic.(*Uint32).CompareAndSwap
+     0.09s  0.61% 41.45%      0.10s  0.68%  internal/sync.(*Mutex).Lock
+     0.09s  0.61% 42.06%      0.14s  0.95%  regexp.(*Regexp).doOnePass
+     0.09s  0.61% 42.66%      0.09s  0.61%  runtime.nextFreeFast (inline)
+     0.08s  0.54% 43.20%      0.09s  0.61%  encoding/json/internal/jsonwire.AppendQuote
+     0.08s  0.54% 43.75%      0.10s  0.68%  internal/sync.(*Mutex).Unlock
+     0.08s  0.54% 44.29%      0.24s  1.62%  runtime.lock2
+     0.08s  0.54% 44.83%      0.09s  0.61%  sync/atomic.(*Int32).Add
+     0.07s  0.47% 45.30%      0.11s  0.74%  runtime.mallocgcSmallScanNoHeaderSC2
+     0.07s  0.47% 45.77%      0.15s  1.01%  runtime.mapaccess2_faststr
+     0.07s  0.47% 46.25%      0.40s  2.70%  runtime.netpoll
+     0.07s  0.47% 46.72%      0.25s  1.69%  runtime.selectgo
+     0.06s  0.41% 47.13%      0.56s  3.79%  encoding/json/v2.makeStructArshaler.func3
+     0.06s  0.41% 47.53%      1.20s  8.11%  encoding/json/v2.marshalEncode
+     0.06s  0.41% 47.94%      0.21s  1.42%  github.com/coder/websocket.(*Conn).setupReadTimeout
+     0.06s  0.41% 48.34%      0.56s  3.79%  github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next
+     0.06s  0.41% 48.75%      0.10s  0.68%  runtime.interhash
+     0.05s  0.34% 49.09%      0.09s  0.61%  context.(*cancelCtx).Done
+     0.05s  0.34% 49.43%      0.29s  1.96%  context.WithDeadlineCause
+     0.05s  0.34% 49.76%      0.13s  0.88%  encoding/json/v2.(*timeArshaler).appendMarshal
+     0.05s  0.34% 50.10%      0.25s  1.69%  github.com/coder/websocket.swapTimeoutStop
+     0.05s  0.34% 50.44%      0.85s  5.75%  github.com/jackc/pgx/v5.(*pipelineBatchResults).Query
+     0.05s  0.34% 50.78%      0.49s  3.31%  github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read
+     0.05s  0.34% 51.12%      0.17s  1.15%  internal/runtime/maps.(*Map).Delete
+     0.05s  0.34% 51.45%      1.53s 10.34%  runtime.findRunnable
+     0.05s  0.34% 51.79%      0.09s  0.61%  runtime.mapassign_faststr

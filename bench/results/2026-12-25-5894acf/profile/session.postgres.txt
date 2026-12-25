@@ -1,0 +1,26 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |         wal_bytes          | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+----------------------------+-----+--------------------------------------------------------------------------------------------
+ 43990 |     3289 |   0.075 |   12.8 |  0.0 |   2 | 0.000000000000000000000000 |   0 | SELECT s.id, s.participant_id, p.name, s.kind, nullif(s.board, ''), nullif(s.room, ''), s.
+ 43992 |     2395 |   0.054 |   13.1 |  0.0 |   2 | 0.000000000000000000000000 |   0 | SELECT g.id, g.participant_id, p.name, g.role, g.board, nullif(g.room, ''), g.created_by, 
+(2 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 8
+wal_fpi          | 7
+wal_bytes        | 31797
+wal_buffers_full | 0
+wal_write        | 5
+wal_sync         | 5
+wal_write_time   | 0.53
+wal_sync_time    | 4.85
+stats_reset      | 2026-12-25 03:24:19.037247+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+    163 ||SELECT s.id, s.participant_id, p.name, s.kind, nullif(s.boar
+    143 ||SELECT g.id, g.participant_id, p.name, g.role, g.board, null
+     78 Client|ClientRead|SELECT g.id, g.participant_id, p.name, g.role, g.board, null
+      4 Timeout|SpinDelay|SELECT g.id, g.participant_id, p.name, g.role, g.board, null
+      2 Client|ClientRead|SELECT s.id, s.participant_id, p.name, s.kind, nullif(s.boar
+      1 || SELECT r.id, r.tenant, r.board, r.key, r.head_seq, r.floor_

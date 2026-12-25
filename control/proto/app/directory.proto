@@ -83,6 +83,7 @@ message DirectoryBoard {
   google.protobuf.Timestamp date_updated = 13;
   DirectoryLimits limits = 14;
   DirectoryModeration moderation = 15;
+  DirectoryFiles files = 16;
 }
 
 // Rates as `120/m:20`, or `off`. Empty is for the message server's default.
@@ -114,6 +115,18 @@ message DirectoryFeatures {
   bool typing = 1;
   bool presence = 2;
   bool room_list = 3;
+  bool files = 4;
+  bool search = 5;
+}
+
+// What messages may carry, where the feature is on. 0 and empty are for the message
+// server's defaults.
+message DirectoryFiles {
+  int64 max_bytes = 1;
+  uint32 max_count = 2;
+  repeated string types = 3;
+  // anyone, users, writers
+  string upload = 4;
 }
 
 message DirectoryTenant {

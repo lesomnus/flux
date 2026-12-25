@@ -34,6 +34,7 @@ export function settingsOf(fields: number[]): string[] {
 		features: () => t.boards.features,
 		limits: () => t.boards.rates,
 		moderation: () => t.boards.moderation,
+		files: () => t.form.files,
 	};
 	return BoardSchema.fields.filter((f) => fields.includes(f.number) && names[f.localName]).map((f) => (names[f.localName] as () => string)());
 }

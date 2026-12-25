@@ -6,10 +6,11 @@ import { useAdmin, useApp, useArea } from '../context.tsx';
 import { count, when } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useLoad, usePages } from '../load.ts';
-import { useSearch } from '../router.tsx';
+import { navigate, useSearch } from '../router.tsx';
 import { useStaff } from '../staff.ts';
 import { Badge, Button, Card, Empty, Facts, Id, Link, More, Note, Problem, Read, SelectField, Table, TextField, Time, Title } from '../ui/index.tsx';
 import { BanDialog, GrantDialog, LiftDialog, RevokeDialog } from './moderate.tsx';
+import { EraseDialog, ExportCard } from './data.tsx';
 import { EventRow, roomPath } from './rooms.tsx';
 
 function Where({ board, room }: { board: string | null; room: string | null }) {
@@ -64,7 +65,9 @@ export function Participants() {
 						role="search"
 						onSubmit={(e) => {
 							e.preventDefault();
-							setQ({ q: typed.trim() });
+							// Somebody the site knows has a page before they ever wrote, and is in no list until then.
+							if (by === 'user' && typed.trim()) navigate(`${base}/participants/${encodeURIComponent(`user:${typed.trim()}`)}`);
+							else setQ({ q: typed.trim() });
 						}}
 					>
 						<SelectField label={t.people.lookFor} value={by} onChange={(e) => setQ({ by: e.target.value === 'name' ? '' : e.target.value })}>
@@ -119,9 +122,17 @@ export function ParticipantPage({ participant }: { participant: string }) {
 	const { id, base, boardName } = useArea();
 	const one = useLoad(`participant ${id} ${participant}`, () => admin.participant(id, participant));
 	const events = usePages(`events of ${id} ${participant}`, (cursor) => admin.participantEvents(id, participant, { cursor }));
-	const [open, setOpen] = useState<{ what: 'ban' | 'grant' } | { what: 'lift'; ban: Ban } | { what: 'revoke'; grant: Grant }>();
+	const [open, setOpen] = useState<{ what: 'ban' | 'grant' | 'erase' } | { what: 'lift'; ban: Ban } | { what: 'revoke'; grant: Grant }>();
 	const close = () => setOpen(undefined);
-	const name = one.data?.participant?.name ?? one.data?.bans[0]?.name ?? undefined;
+	const { participant: found, bans = [], grants = [] } = one.data ?? {};
+	const user = participant.startsWith('user:') ? participant.slice(5) : undefined;
+	const pid = found?.id ?? (user === undefined ? participant : (bans[0] ?? grants[0])?.participant);
+	const name = found?.name ?? bans[0]?.name ?? undefined;
+	const unknown = one.error?.code === 'not_found';
+	const again = () => {
+		one.reload();
+		events.reload();
+	};
 	return (
 		<>
 			<Title
@@ -140,17 +151,18 @@ export function ParticipantPage({ participant }: { participant: string }) {
 					</>
 				}
 			>
-				{name ?? t.people.participant}
+				{name ?? user ?? t.people.participant}
 			</Title>
-			<Read of={one}>
+			{unknown && <Note title={t.people.unknown}>{user === undefined ? t.people.unknownHint : t.people.unknownUser}</Note>}
+			<Read of={unknown ? { data: { participant: null, bans: [], grants: [], events: [] }, reload: one.reload } : one}>
 				{({ participant: p, bans, grants }) => (
 					<>
 						<Card>
 							<Facts
 								items={[
-									[t.people.participantId, <Id key="i" id={participant} />],
+									[t.people.participantId, pid ? <Id key="i" id={pid} /> : t.common.unknown],
 									[t.common.kind, p ? (p.kind === 'anon' ? t.people.anonymous : t.people.signedInSite) : t.people.notWritten],
-									[t.people.yourId, p?.user ?? t.common.unknown],
+									[t.people.yourId, p?.user ?? user ?? t.common.unknown],
 									[t.people.firstSeen, p ? <Time key="f" at={p.first_seen} /> : t.common.unknown],
 									[t.people.lastSeen, p ? <Time key="l" at={p.last_seen} /> : t.common.unknown],
 								]}
@@ -170,8 +182,8 @@ export function ParticipantPage({ participant }: { participant: string }) {
 				)}
 			</Read>
 			<Card title={t.people.wrote} flush>
-				<Problem error={events.error} retry={events.reload} />
-				{events.items?.length === 0 && <Empty title={t.people.wroteNothing} />}
+				{events.error?.code !== 'not_found' && <Problem error={events.error} retry={events.reload} />}
+				{(events.items?.length === 0 || events.error?.code === 'not_found') && <Empty title={t.people.wroteNothing} />}
 				{events.items && events.items.length > 0 && (
 					<ol className="events">
 						{events.items.map(({ board, room, event }) => (
@@ -188,6 +200,21 @@ export function ParticipantPage({ participant }: { participant: string }) {
 				<More of={events} />
 			</Card>
 			<p className="hint">{t.people.wroteHint}</p>
+			<p>
+				<Link to={`${base}/search?${new URLSearchParams(user === undefined ? { participant } : { user })}`}>{t.people.searchWrote}</Link>
+			</p>
+			{can.administer && (
+				<div className="pair">
+					<ExportCard title={t.data.person} hint={t.data.personHint} name={`flux-${pid ?? 'participant'}`} act={(onSize, signal) => admin.exportParticipant(id, participant, onSize, signal)} />
+					<Card title={t.data.erase}>
+						<p>{t.data.eraseHint}</p>
+						<div>
+							<Button onClick={() => setOpen({ what: 'erase' })}>{t.data.eraseAsk}</Button>
+						</div>
+					</Card>
+				</div>
+			)}
+			{open?.what === 'erase' && <EraseDialog participant={participant} name={name ?? user ?? participant} banned={bans.some((b) => b.kind === 'ban')} onClose={close} onDone={again} />}
 			{open?.what === 'ban' && <BanDialog of={participant} name={name} onClose={close} onDone={one.reload} />}
 			{open?.what === 'grant' && <GrantDialog of={participant} name={name} onClose={close} onDone={one.reload} />}
 			{open?.what === 'lift' && <LiftDialog ban={open.ban} onClose={close} onDone={one.reload} />}
@@ -384,7 +411,7 @@ export function StaffLog() {
 								<td className="num">
 									<Time at={l.at} />
 								</td>
-								<td className="name">{staff(l.by)}</td>
+								<td className="name">{staff(l.by, l.by_name)}</td>
 								<td className="num">{t.log.actions[l.action] ?? l.action}</td>
 								<td className="name">{l.board ? <Where board={l.board} room={l.room} /> : <span className="faint">{t.people.allBoards}</span>}</td>
 								<td className="num">{l.participant ? <Link to={`${base}/participants/${l.participant}`}>{l.participant.slice(0, 12)}…</Link> : l.event ? <code title={l.event}>{l.event.slice(0, 13)}…</code> : ''}</td>

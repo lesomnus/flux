@@ -1,0 +1,99 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:55:20 UTC
+Duration: 9s, Total samples = 2.24s (24.89%)
+Showing nodes accounting for 0.94s, 41.96% of 2.24s total
+Dropped 188 nodes (cum <= 0.01s)
+Showing top 90 nodes out of 208
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      1.72s 76.79%  net/http.(*conn).serve
+     0.01s  0.45%  0.45%      1.46s 65.18%  github.com/lesomnus/flux/msg/api.(*Server).ServeHTTP
+         0     0%  0.45%      1.46s 65.18%  net/http.serverHandler.ServeHTTP
+         0     0%  0.45%      1.39s 62.05%  net/http.(*ServeMux).ServeHTTP
+         0     0%  0.45%      1.38s 61.61%  github.com/lesomnus/flux/msg/api.(*Server).listEvents
+         0     0%  0.45%      1.38s 61.61%  net/http.HandlerFunc.ServeHTTP
+         0     0%  0.45%      0.73s 32.59%  github.com/lesomnus/flux/msg/api.(*Server).list
+         0     0%  0.45%      0.72s 32.14%  github.com/lesomnus/flux/msg/store.(*Store).Messages
+         0     0%  0.45%      0.64s 28.57%  github.com/lesomnus/flux/msg/api.reply (inline)
+         0     0%  0.45%      0.64s 28.57%  github.com/lesomnus/flux/msg/api.write
+         0     0%  0.45%      0.63s 28.12%  encoding/json.(*Encoder).Encode
+         0     0%  0.45%      0.60s 26.79%  github.com/jackc/pgx/v5/pgxpool.(*poolBatchResults).Close
+         0     0%  0.45%      0.59s 26.34%  github.com/jackc/pgx/v5.(*pipelineBatchResults).Close
+         0     0%  0.45%      0.51s 22.77%  github.com/jackc/pgx/v5.(*QueuedQuery).Query.func1
+     0.02s  0.89%  1.34%      0.51s 22.77%  github.com/jackc/pgx/v5.AppendRows[go.shape.*uint8,go.shape.[]go.shape.*uint8]
+         0     0%  1.34%      0.51s 22.77%  github.com/jackc/pgx/v5.CollectRows[go.shape.*uint8] (inline)
+         0     0%  1.34%      0.51s 22.77%  github.com/lesomnus/flux/msg/store.(*Store).Messages.func3
+     0.49s 21.88% 23.21%      0.49s 21.88%  internal/runtime/syscall/linux.Syscall6
+         0     0% 23.21%      0.43s 19.20%  encoding/json/v2.MarshalEncode
+     0.10s  4.46% 27.68%      0.43s 19.20%  encoding/json/v2.makeStructArshaler.func2
+         0     0% 27.68%      0.43s 19.20%  encoding/json/v2.marshalEncode
+         0     0% 27.68%      0.42s 18.75%  internal/poll.ignoringEINTRIO (inline)
+         0     0% 27.68%      0.42s 18.75%  syscall.Syscall
+     0.01s  0.45% 28.12%      0.41s 18.30%  encoding/json/v2.makeSliceArshaler.func2
+         0     0% 28.12%      0.41s 18.30%  syscall.RawSyscall6
+     0.04s  1.79% 29.91%      0.40s 17.86%  encoding/json/v2.makePointerArshaler.func2
+         0     0% 29.91%      0.38s 16.96%  github.com/lesomnus/flux/msg/store.(*Store).Messages.func3.1
+     0.02s  0.89% 30.80%      0.37s 16.52%  github.com/lesomnus/flux/msg/store.scanEventAfter
+     0.02s  0.89% 31.70%      0.34s 15.18%  github.com/jackc/pgx/v5.(*baseRows).Scan
+         0     0% 31.70%      0.32s 14.29%  runtime.systemstack
+         0     0% 31.70%      0.27s 12.05%  internal/poll.(*FD).Write
+         0     0% 31.70%      0.27s 12.05%  net.(*conn).Write
+         0     0% 31.70%      0.27s 12.05%  net.(*netFD).Write
+         0     0% 31.70%      0.27s 12.05%  syscall.Write (inline)
+         0     0% 31.70%      0.27s 12.05%  syscall.write
+         0     0% 31.70%      0.24s 10.71%  runtime.mcall
+         0     0% 31.70%      0.23s 10.27%  runtime.findRunnable
+         0     0% 31.70%      0.23s 10.27%  runtime.park_m
+         0     0% 31.70%      0.23s 10.27%  runtime.schedule
+         0     0% 31.70%      0.21s  9.38%  net/http.checkConnErrorWriter.Write
+         0     0% 31.70%      0.20s  8.93%  bufio.(*Writer).Write
+         0     0% 31.70%      0.20s  8.93%  net/http.(*chunkWriter).Write
+         0     0% 31.70%      0.20s  8.93%  net/http.(*response).Write
+         0     0% 31.70%      0.20s  8.93%  net/http.(*response).write
+         0     0% 31.70%      0.20s  8.93%  runtime.gcBgMarkWorker
+         0     0% 31.70%      0.20s  8.93%  runtime.gcBgMarkWorker.func2
+         0     0% 31.70%      0.20s  8.93%  runtime.gcDrain
+         0     0% 31.70%      0.19s  8.48%  runtime.mallocgc
+         0     0% 31.70%      0.17s  7.59%  bufio.(*Writer).Flush
+         0     0% 31.70%      0.16s  7.14%  internal/poll.(*FD).Read
+         0     0% 31.70%      0.16s  7.14%  net.(*conn).Read
+         0     0% 31.70%      0.16s  7.14%  net.(*netFD).Read
+         0     0% 31.70%      0.15s  6.70%  syscall.Read (inline)
+         0     0% 31.70%      0.15s  6.70%  syscall.read
+         0     0% 31.70%      0.14s  6.25%  github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage
+         0     0% 31.70%      0.14s  6.25%  github.com/jackc/pgx/v5/pgconn.(*PgConn).receiveMessage
+         0     0% 31.70%      0.14s  6.25%  github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive
+         0     0% 31.70%      0.12s  5.36%  net/http.(*response).finishRequest
+         0     0% 31.70%      0.11s  4.91%  github.com/jackc/pgx/v5/pgconn.(*ResultReader).receiveMessage
+     0.01s  0.45% 32.14%      0.11s  4.91%  github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next
+         0     0% 32.14%      0.11s  4.91%  runtime.gcDrainMarkWorkerDedicated (inline)
+         0     0% 32.14%      0.10s  4.46%  github.com/jackc/pgx/v5.(*Conn).SendBatch
+         0     0% 32.14%      0.10s  4.46%  github.com/jackc/pgx/v5.(*Conn).sendBatch
+         0     0% 32.14%      0.10s  4.46%  github.com/jackc/pgx/v5.(*Conn).sendBatchExtendedWithDescription
+         0     0% 32.14%      0.10s  4.46%  github.com/jackc/pgx/v5.(*Conn).sendBatchQueryExecModeCacheStatement
+         0     0% 32.14%      0.10s  4.46%  github.com/jackc/pgx/v5.(*baseRows).Next
+         0     0% 32.14%      0.10s  4.46%  github.com/jackc/pgx/v5/pgconn.(*ResultReader).NextRow
+         0     0% 32.14%      0.10s  4.46%  github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read
+         0     0% 32.14%      0.10s  4.46%  github.com/jackc/pgx/v5/pgxpool.(*Conn).SendBatch
+         0     0% 32.14%      0.10s  4.46%  github.com/jackc/pgx/v5/pgxpool.(*Pool).SendBatch
+         0     0% 32.14%      0.10s  4.46%  io.ReadAtLeast
+     0.02s  0.89% 33.04%      0.10s  4.46%  runtime.scanObject
+     0.06s  2.68% 35.71%      0.10s  4.46%  runtime.tryDeferToSpanScan
+         0     0% 35.71%      0.09s  4.02%  encoding/json/v2.makeMethodArshaler.func3
+     0.09s  4.02% 39.73%      0.09s  4.02%  runtime.futex
+         0     0% 39.73%      0.09s  4.02%  runtime.gcDrainMarkWorkerIdle (inline)
+         0     0% 39.73%      0.09s  4.02%  runtime.stopm
+         0     0% 39.73%      0.08s  3.57%  github.com/jackc/pgx/v5/pgtype.(*pointerPointerScanPlan).Scan
+         0     0% 39.73%      0.08s  3.57%  internal/runtime/syscall/linux.EpollWait
+     0.01s  0.45% 40.18%      0.08s  3.57%  runtime.mPark (inline)
+         0     0% 40.18%      0.08s  3.57%  runtime.netpoll
+     0.01s  0.45% 40.62%      0.07s  3.12%  encoding/json/v2.makeStringArshaler.func1
+         0     0% 40.62%      0.07s  3.12%  github.com/jackc/pgx/v5.(*QueuedQuery).QueryRow.func1
+         0     0% 40.62%      0.07s  3.12%  internal/poll.(*FD).SetReadDeadline (inline)
+     0.02s  0.89% 41.52%      0.07s  3.12%  internal/poll.runtime_pollSetDeadline
+         0     0% 41.52%      0.07s  3.12%  internal/poll.setDeadlineImpl
+         0     0% 41.52%      0.07s  3.12%  net.(*conn).SetReadDeadline
+         0     0% 41.52%      0.07s  3.12%  net.(*netFD).SetReadDeadline (inline)
+     0.01s  0.45% 41.96%      0.07s  3.12%  net/http.(*conn).readRequest
+         0     0% 41.96%      0.07s  3.12%  net/http.(*connReader).abortPendingRead

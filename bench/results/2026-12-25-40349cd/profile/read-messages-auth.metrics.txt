@@ -1,0 +1,147 @@
+# HELP flux_build_info The process.
+# TYPE flux_build_info gauge
+flux_build_info{version="90134f2020004ce23fa9db757c59ec469d8d1436",go="go1.27.5",node="IC7Q67YYL3OKL3J42SFL7XK4C4"} 1
+# HELP flux_bus_gaps_total Occasions on which this server may have missed payloads. Not how many payloads.
+# TYPE flux_bus_gaps_total counter
+flux_bus_gaps_total 0
+# HELP flux_bus_publish_failures_total Payloads that other servers may not have heard.
+# TYPE flux_bus_publish_failures_total counter
+flux_bus_publish_failures_total 0
+# HELP flux_bus_publishes_total Payloads handed to the bus, by kind.
+# TYPE flux_bus_publishes_total counter
+flux_bus_publishes_total{kind="event"} 137620
+# HELP flux_db_acquire_seconds_total Time spent taking them.
+# TYPE flux_db_acquire_seconds_total counter
+flux_db_acquire_seconds_total 1581.274517028
+# HELP flux_db_acquire_waits_total Those that found none idle.
+# TYPE flux_db_acquire_waits_total counter
+flux_db_acquire_waits_total 155271
+# HELP flux_db_acquires_total Connections taken from the pool.
+# TYPE flux_db_acquires_total counter
+flux_db_acquires_total 241249
+# HELP flux_db_connections Connections open.
+# TYPE flux_db_connections gauge
+flux_db_connections 20
+# HELP flux_db_connections_in_use Connections in use.
+# TYPE flux_db_connections_in_use gauge
+flux_db_connections_in_use 0
+# HELP flux_db_connections_max Connections the pool may open.
+# TYPE flux_db_connections_max gauge
+flux_db_connections_max 20
+# HELP flux_filter_hits_total Sends that the blocklist of a board changed the fate of, by action.
+# TYPE flux_filter_hits_total counter
+# HELP flux_go_gc_cycles_total Garbage collections.
+# TYPE flux_go_gc_cycles_total counter
+flux_go_gc_cycles_total 690
+# HELP flux_go_heap_bytes Memory of objects, those not collected yet included.
+# TYPE flux_go_heap_bytes gauge
+flux_go_heap_bytes 1.8216864e+07
+# HELP flux_go_memory_bytes Memory that the runtime has from the system.
+# TYPE flux_go_memory_bytes gauge
+flux_go_memory_bytes 1.10754088e+08
+# HELP flux_held_decided_total Messages that waited, by what became of them.
+# TYPE flux_held_decided_total counter
+# HELP flux_held_total Messages kept back for staff or hidden until they look, by cause.
+# TYPE flux_held_total counter
+# HELP flux_http_requests_total Requests answered, by route and status. A socket counts when it closes.
+# TYPE flux_http_requests_total counter
+flux_http_requests_total{route="GET /healthz",code="200"} 1
+flux_http_requests_total{route="GET /v1/boards/{board}/rooms/{room}/events",code="200"} 66564
+flux_http_requests_total{route="GET /v1/ws",code="101"} 1518
+flux_http_requests_total{route="POST /v1/boards/{board}/rooms/{room}/events",code="200"} 4800
+flux_http_requests_total{route="POST /v1/session",code="200"} 1614
+# HELP flux_rate_limited_total Refusals for a rate, by whose it was.
+# TYPE flux_rate_limited_total counter
+# HELP flux_reports_total Reports made by participants.
+# TYPE flux_reports_total counter
+flux_reports_total 0
+# HELP flux_search_filled_total Messages of before that this server added to the search index.
+# TYPE flux_search_filled_total counter
+flux_search_filled_total 0
+# HELP flux_search_seconds Time to search, of those that were not refused outright.
+# TYPE flux_search_seconds histogram
+flux_search_seconds_bucket{le="0.0005"} 0
+flux_search_seconds_bucket{le="0.001"} 0
+flux_search_seconds_bucket{le="0.002"} 0
+flux_search_seconds_bucket{le="0.003"} 0
+flux_search_seconds_bucket{le="0.005"} 0
+flux_search_seconds_bucket{le="0.0075"} 0
+flux_search_seconds_bucket{le="0.01"} 0
+flux_search_seconds_bucket{le="0.025"} 0
+flux_search_seconds_bucket{le="0.05"} 0
+flux_search_seconds_bucket{le="0.1"} 0
+flux_search_seconds_bucket{le="0.25"} 0
+flux_search_seconds_bucket{le="0.5"} 0
+flux_search_seconds_bucket{le="1"} 0
+flux_search_seconds_bucket{le="2.5"} 0
+flux_search_seconds_bucket{le="5"} 0
+flux_search_seconds_bucket{le="10"} 0
+flux_search_seconds_bucket{le="+Inf"} 0
+flux_search_seconds_sum 0
+flux_search_seconds_count 0
+# HELP flux_searches_total Searches made: found, nothing, left when the client did not wait, or the code of the refusal.
+# TYPE flux_searches_total counter
+# HELP flux_send_seconds Time to store and publish an event, of those stored.
+# TYPE flux_send_seconds histogram
+flux_send_seconds_bucket{le="0.0005"} 0
+flux_send_seconds_bucket{le="0.001"} 3261
+flux_send_seconds_bucket{le="0.002"} 8167
+flux_send_seconds_bucket{le="0.003"} 10828
+flux_send_seconds_bucket{le="0.005"} 29478
+flux_send_seconds_bucket{le="0.0075"} 52593
+flux_send_seconds_bucket{le="0.01"} 59933
+flux_send_seconds_bucket{le="0.025"} 111035
+flux_send_seconds_bucket{le="0.05"} 133725
+flux_send_seconds_bucket{le="0.1"} 137054
+flux_send_seconds_bucket{le="0.25"} 137612
+flux_send_seconds_bucket{le="0.5"} 137620
+flux_send_seconds_bucket{le="1"} 137620
+flux_send_seconds_bucket{le="2.5"} 137620
+flux_send_seconds_bucket{le="5"} 137620
+flux_send_seconds_bucket{le="10"} 137620
+flux_send_seconds_bucket{le="+Inf"} 137620
+flux_send_seconds_sum 2382.015788131
+flux_send_seconds_count 137620
+# HELP flux_sends_total Events sent, by what became of them: stored, held, duplicate or an error code.
+# TYPE flux_sends_total counter
+flux_sends_total{result="stored"} 137620
+# HELP flux_socket_byes_total Sockets the server closed, by code.
+# TYPE flux_socket_byes_total counter
+# HELP flux_sockets Open sockets.
+# TYPE flux_sockets gauge
+flux_sockets 0
+# HELP flux_subscribed_rooms Rooms with a subscribed socket.
+# TYPE flux_subscribed_rooms gauge
+flux_subscribed_rooms 0
+# HELP flux_subscriptions Subscriptions of the sockets to rooms.
+# TYPE flux_subscriptions gauge
+flux_subscriptions 0
+# HELP flux_sweep_bytes_total Bytes of body and content removed.
+# TYPE flux_sweep_bytes_total counter
+flux_sweep_bytes_total 0
+# HELP flux_sweep_events_total Events removed.
+# TYPE flux_sweep_events_total counter
+flux_sweep_events_total 0
+# HELP flux_sweep_failed_rooms_total Rooms that could not be swept.
+# TYPE flux_sweep_failed_rooms_total counter
+flux_sweep_failed_rooms_total 0
+# HELP flux_sweep_rooms_total Rooms looked at.
+# TYPE flux_sweep_rooms_total counter
+flux_sweep_rooms_total 5547
+# HELP flux_sweeps_total Turns of this server at sweeping: done, busy when another one was at it, or failed.
+# TYPE flux_sweeps_total counter
+flux_sweeps_total{result="done"} 4
+# HELP flux_webhook_backlog Deliveries of the whole deployment that wait, or are on their way.
+# TYPE flux_webhook_backlog gauge
+flux_webhook_backlog 0
+# HELP flux_webhook_deliveries_total Attempts to deliver, by outcome: delivered, retry or failed.
+# TYPE flux_webhook_deliveries_total counter
+# HELP flux_webhooks_disabled_total Webhooks turned off since they kept failing.
+# TYPE flux_webhooks_disabled_total counter
+flux_webhooks_disabled_total 0
+# HELP go_goroutines Goroutines.
+# TYPE go_goroutines gauge
+go_goroutines 16
+# HELP process_start_time_seconds When the process started.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1.798170772393e+09

@@ -30,4 +30,5 @@ message BoardUpdateRequest {
   Features features = 18;
   Limits limits = 19;
   Moderation moderation = 20;
+  Files files = 21;
 }

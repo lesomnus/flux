@@ -17,6 +17,7 @@ export interface Room {
 	head_seq: number;
 	floor_seq: number;
 	events: number;
+	messages: number;
 	bytes: number;
 	write: Who | null;
 	react: Who | null;
@@ -25,6 +26,21 @@ export interface Room {
 	effective: { write: Who; react: Who; moderation: Mode };
 	created_at: string;
 	last_activity: string | null;
+	/** The pinned messages. Only what {@link Admin.room} answers has them. */
+	pins?: Event[];
+}
+
+/** A file that a message carries. */
+export interface Attachment {
+	id: string;
+	name: string;
+	size: number;
+	/** What the sender said. */
+	type: string;
+	width?: number;
+	height?: number;
+	/** Good for half an hour or more. Absent when the server has no place for files any more. */
+	url?: string;
 }
 
 export interface Event {
@@ -45,6 +61,7 @@ export interface Event {
 	held?: boolean;
 	reactions?: Record<string, number> | null;
 	reply_count?: number;
+	files?: Attachment[];
 }
 
 export interface Grant {
@@ -80,6 +97,14 @@ export interface Participant {
 	last_seen: string;
 }
 
+/** A message that a search found, and where in its body: UTF-16, from and to. */
+export interface Found {
+	board: string;
+	room: string;
+	event: Event;
+	matches: [number, number][];
+}
+
 export interface PlacedEvent {
 	board: string;
 	room: string;
@@ -90,6 +115,8 @@ export interface Totals {
 	rooms: number;
 	events: number;
 	bytes: number;
+	files: number;
+	file_bytes: number;
 	last_activity: string | null;
 }
 
@@ -112,6 +139,8 @@ export interface LogEntry {
 	id: number;
 	at: string;
 	by: string;
+	/** What they were called when they did it, if anybody said. */
+	by_name: string | null;
 	action: string;
 	board: string | null;
 	room: string | null;
@@ -199,6 +228,28 @@ export interface Decided {
 	error?: { code: string; message: string };
 }
 
+/** What came of an export. */
+export interface Exported {
+	file: Blob;
+	/** Whether it has its last line. Without, something broke off and it is not whole. */
+	whole: boolean;
+}
+
+/** What one call to erase somebody did, and whether there is more to do. */
+export interface Erased {
+	participant_id: string;
+	done: boolean;
+	events: number;
+}
+
+export interface Purged {
+	done: boolean;
+	rooms: number;
+	events: number;
+	/** Those that the servers have yet to remove from their store. */
+	files: number;
+}
+
 /** Who a ban or a grant is about: a participant, or the site's own user id. */
 export type Subject = { participant: string } | { user: string };
 
@@ -221,7 +272,7 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 	const base = `${url.replace(/\/+$/, '')}/v1/admin`;
 	const e = encodeURIComponent;
 
-	async function call<T>(method: string, path: string, query: Query = {}, body?: unknown): Promise<T> {
+	async function ask(method: string, path: string, query: Query = {}, body?: unknown, signal?: AbortSignal): Promise<Response> {
 		const q = new URLSearchParams();
 		for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') q.set(k, String(v));
 		const target = `${base}${path}${q.size ? `?${q}` : ''}`;
@@ -232,7 +283,7 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 			if (body !== undefined) headers['content-type'] = 'application/json';
 			let res: Response;
 			try {
-				res = await send(target, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+				res = await send(target, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
 			} catch {
 				throw new Failure('network', text.errors.message(url));
 			}
@@ -242,8 +293,43 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 				continue;
 			}
 			if (!res.ok) throw await refusal(res);
-			return (res.status === 204 ? undefined : await res.json()) as T;
+			return res;
 		}
+	}
+
+	async function call<T>(method: string, path: string, query: Query = {}, body?: unknown): Promise<T> {
+		const res = await ask(method, path, query, body);
+		return (res.status === 204 ? undefined : await res.json()) as T;
+	}
+
+	/** Reads an export to its end, or to where it broke off. */
+	async function download(path: string, onSize: (bytes: number) => void, signal?: AbortSignal): Promise<Exported> {
+		const res = await ask('POST', path, {}, undefined, signal);
+		const reader = res.body?.getReader();
+		let file = new Blob([], { type: 'application/x-ndjson' });
+		let parts: Uint8Array<ArrayBuffer>[] = [];
+		let waiting = 0;
+		// Into the blob now and then: a browser may keep that on the disk, and the parts it may not.
+		const put = () => {
+			file = new Blob([file, ...parts], { type: file.type });
+			parts = [];
+			waiting = 0;
+		};
+		try {
+			for (;;) {
+				const { done, value } = (await reader?.read()) ?? { done: true, value: undefined };
+				if (done) break;
+				parts.push(value);
+				waiting += value.length;
+				onSize(file.size + waiting);
+				if (waiting > 8 << 20) put();
+			}
+		} catch {
+			signal?.throwIfAborted();
+			// What came is kept, and has no last line.
+		}
+		put();
+		return { file, whole: isWhole(await file.slice(-1024).text()) };
 	}
 
 	async function list<T>(name: string, path: string, query: Query): Promise<Page<T>> {
@@ -269,17 +355,7 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 		redact: (board: string, room: string, event: string, reason?: string) =>
 			call<{ event: Event }>('POST', `${R(board, room)}/events/${e(event)}/redact`, {}, reason ? { reason } : {}),
 		dismiss: (board: string, room: string, event: string, reason?: string) => call<unknown>('POST', `${R(board, room)}/events/${e(event)}/dismiss`, {}, reason ? { reason } : {}),
-		/** The room's pinned messages, as any visitor reads them: a board without public reading, or one that does not allow this page's address, refuses. */
-		async pins(board: string, room: string): Promise<Event[]> {
-			let res: Response;
-			try {
-				res = await send(`${url.replace(/\/+$/, '')}/v1${R(board, room)}`, { credentials: 'omit' });
-			} catch {
-				throw new Failure('network', text.errors.message(url));
-			}
-			if (!res.ok) throw await refusal(res);
-			return ((await res.json()) as { pins?: Event[] }).pins ?? [];
-		},
+		pin: (board: string, room: string, event: string, on: boolean) => call<{ event: Event }>('POST', `${R(board, room)}/events/${e(event)}/${on ? 'pin' : 'unpin'}`),
 		filters: (board: string) => list<Filter>('filters', `${B(board)}/filters`, {}).then((v) => v.items),
 		addFilters: (board: string, patterns: string[], action: FilterAction) => call<unknown>('POST', `${B(board)}/filters`, {}, { patterns, action }),
 		deleteFilter: (board: string, id: number) => call<void>('DELETE', `${B(board)}/filters/${id}`),
@@ -303,10 +379,19 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 		ban: (tenant: string, v: Subject & { kind: Ban['kind']; board?: string; room?: string; reason?: string; expires_at?: string }) =>
 			call<Ban>('POST', `${T(tenant)}/bans`, {}, v),
 		lift: (tenant: string, id: number) => call<void>('DELETE', `${T(tenant)}/bans/${id}`),
+		/** A page may be short or empty and have a `next`; `complete` is false while older messages are still being indexed. */
+		search: (tenant: string, q: Query) =>
+			call<{ results: Found[]; complete: boolean; next?: string }>('GET', `${T(tenant)}/search`, q).then((v): Page<Found> & { complete: boolean } => ({ items: v.results, next: v.next, complete: v.complete })),
 		participants: (tenant: string, q: Query = {}) => list<Participant>('participants', `${T(tenant)}/participants`, q),
 		participant: (tenant: string, id: string) =>
 			call<{ participant: Participant | null; bans: Ban[]; grants: Grant[]; events: PlacedEvent[] }>('GET', `${T(tenant)}/participants/${e(id)}`),
 		participantEvents: (tenant: string, id: string, q: Query = {}) => list<PlacedEvent>('events', `${T(tenant)}/participants/${e(id)}/events`, q),
+		exportParticipant: (tenant: string, id: string, onSize: (bytes: number) => void, signal?: AbortSignal) => download(`${T(tenant)}/participants/${e(id)}/export`, onSize, signal),
+		/** Erases for some 20 seconds. Again until it is `done`. */
+		eraseParticipant: (tenant: string, id: string) => call<Erased>('POST', `${T(tenant)}/participants/${e(id)}/erase`),
+		exportTenant: (tenant: string, onSize: (bytes: number) => void, signal?: AbortSignal) => download(`${T(tenant)}/export`, onSize, signal),
+		/** Removes for some 40 seconds everything that the message server has of the tenant. Again until it is `done`. */
+		purge: (tenant: string) => call<Purged>('DELETE', `${T(tenant)}/data`, {}, { tenant }),
 		staffLog: (tenant: string, q: Query = {}) => list<LogEntry>('log', `${T(tenant)}/log`, q),
 
 		tenants: (q: Query = {}) => list<Totals & { tenant: string }>('tenants', '/tenants', q),
@@ -315,7 +400,16 @@ export function createAdmin({ url, token, fetch: send = (...a) => globalThis.fet
 	};
 }
 
-async function refusal(res: Response): Promise<Failure> {
+/** Whether the end of an export is its last line. */
+export function isWhole(tail: string): boolean {
+	try {
+		return JSON.parse(tail.trimEnd().split('\n').at(-1) ?? '').kind === 'end';
+	} catch {
+		return false;
+	}
+}
+
+export async function refusal(res: Response): Promise<Failure> {
 	try {
 		const { error } = (await res.json()) as { error: { code: string; message: string } };
 		if (error?.code) return new Failure(error.code, error.message, true);
