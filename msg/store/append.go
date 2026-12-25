@@ -40,22 +40,6 @@ type Draft struct {
 	Held int64 `json:"-"`
 }
 
-// insertEvent takes the next seq of the room and writes the event there, in one
-// statement. The room's row stays locked until the transaction ends, so the events
-// of a room commit in the order of their seqs, and a failed insert gives the seq
-// back.
-const insertEvent = `
-	WITH head AS (
-		UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, messages = messages + $17, updated_at = now()
-		WHERE id = $1 RETURNING head_seq
-	)
-	INSERT INTO events (room_id, seq, id, type, ts, sender_id, sender_kind, sender_name,
-		body, content, target, thread, reply_to, key, relates_to, size, mentions, files, extra, expires_at)
-	SELECT $1::bigint, head.head_seq, $2::uuid, $3::text, clock_timestamp(), $4::text, $5::text, $6::text,
-		$7::text, $8::json, $9::uuid, $10::uuid, $11::uuid, $12::text, $13::uuid, $14::integer, $16::text[], $18::json, $19::jsonb, $20::timestamptz
-	FROM head
-	RETURNING seq, ts`
-
 // Append writes an event to the room's log, and what it changes to the summary of
 // its target. The room and the sender are created when they are not there yet.
 //
@@ -117,10 +101,6 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 	}
 	// A nil slice is NULL; a nil json.RawMessage would be the JSON null.
 	var content []byte = d.Content
-	messages := 0
-	if d.Type == TypeMessage {
-		messages = 1
-	}
 
 	files, err := encodeFiles(d.Files)
 	if err != nil {
@@ -148,21 +128,16 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 	if _, known := s.joined.get(joined); known || !somebody || d.Type != TypeMessage {
 		joined = joinedKey{}
 	}
-	// All of it is under the lock of the room that the insert takes, where the head is
-	// the seq of this event until the insert of the next.
-	err = s.commit(ctx, room.ID, &write{key: k, e: e, size: size, queue: func(batch *pgx.Batch) {
-		batch.Queue(insertEvent, room.ID, d.ID, d.Type, from.ID, string(from.Kind), from.Name,
-			d.Body, content, d.Target, d.Thread, d.ReplyTo, key, relatesTo, size, int64(size), d.Mentions, messages, files, rawExtra, expires).
-			QueryRow(func(row pgx.Row) error {
-				err := row.Scan(&e.Seq, &e.TS)
-				e.TS = e.TS.UTC()
-				return err
-			})
+	w := &write{key: k, e: e, size: size, row: []any{
+		d.ID, d.Type, from.ID, string(from.Kind), from.Name, d.Body, content, d.Target, d.Thread, d.ReplyTo,
+		key, relatesTo, size, d.Mentions, files, rawExtra, expires,
+	}}
+	w.after = func(batch *pgx.Batch, back int) {
 		if expires != nil {
 			batch.Queue(`INSERT INTO expiring (room_id, event_id, expires_at) VALUES ($1, $2, $3)`, room.ID, d.ID, expires)
 		}
 		if effect != nil {
-			effect(batch, room.ID)
+			effect(batch, room.ID, back)
 		}
 		if searched.id != 0 {
 			queueSearched(batch, searched.id, room.ID, &d, attached)
@@ -170,8 +145,8 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		if len(d.Mentions) > 0 {
 			batch.Queue(`
 				INSERT INTO mentions (tenant, board, participant_id, room_id, seq)
-				SELECT r.tenant, r.board, p, r.id, r.head_seq FROM rooms r, unnest($2::text[]) p WHERE r.id = $1`,
-				room.ID, d.Mentions)
+				SELECT r.tenant, r.board, p, r.id, r.head_seq - $3 FROM rooms r, unnest($2::text[]) p WHERE r.id = $1`,
+				room.ID, d.Mentions, back)
 		}
 		if len(d.Files) > 0 && d.Held == 0 { // what waited has its files already
 			queueFiles(batch, k, room.ID, from.ID, d)
@@ -179,7 +154,7 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		if joined != (joinedKey{}) {
 			batch.Queue(`
 				INSERT INTO read_markers (room_id, participant_id, seq)
-				SELECT id, $2, head_seq FROM rooms WHERE id = $1 ON CONFLICT DO NOTHING`, room.ID, from.ID)
+				SELECT id, $2, head_seq - $3 FROM rooms WHERE id = $1 ON CONFLICT DO NOTHING`, room.ID, from.ID, back)
 		}
 		if d.Held != 0 {
 			// Dividing by the rows deleted makes the transaction fail when there is none.
@@ -189,7 +164,8 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		if d.Staff != nil {
 			batch.Queue(insertStaffLog, d.Staff.args(ctx, k.Tenant)...)
 		}
-	}})
+	}
+	err = s.commit(ctx, room.ID, w)
 
 	var pg *pgconn.PgError
 	switch {
@@ -240,8 +216,8 @@ func aboutAnother(typ string) bool {
 }
 
 // effect queues what an event does to the summary of another. It runs after the
-// insert, under the lock of the room.
-type effect func(b *pgx.Batch, room int64)
+// insert, under the lock of the room, whose head is back seqs past that of the event.
+type effect func(b *pgx.Batch, room int64, back int)
 
 // prepare looks at the event that d relates to and decides whether it may, and what
 // it does there. It reads without a lock: what it looks at never changes, except
@@ -299,7 +275,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 		if o.typ != TypeMessage || o.thread != nil {
 			return nil, nil, nil, refuse("invalid", "a thread is of a top-level message")
 		}
-		return func(b *pgx.Batch, room int64) {
+		return func(b *pgx.Batch, room int64, _ int) {
 			b.Queue(`UPDATE events SET reply_count = reply_count + 1 WHERE room_id = $1 AND id = $2`, room, *other)
 		}, nil, key, nil
 
@@ -312,7 +288,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 		case !hasKey && keys >= MaxReactionKeys:
 			return nil, nil, nil, refuse("too_large", "the target has %d different reactions already", keys)
 		}
-		return func(b *pgx.Batch, room int64) {
+		return func(b *pgx.Batch, room int64, _ int) {
 			b.Queue(`
 				UPDATE events SET score = score + 1, reactions = reactions ||
 					jsonb_build_object($3::text, coalesce((reactions ->> $3::text)::integer, 0) + 1)
@@ -332,11 +308,11 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 		case extra.Poll != nil:
 			return nil, nil, nil, refuse("invalid", "a poll cannot be edited")
 		}
-		return func(b *pgx.Batch, room int64) {
+		return func(b *pgx.Batch, room int64, back int) {
 			b.Queue(`
 				UPDATE events SET edited_body = $3, edited_content = $4,
-					edited_seq = (SELECT head_seq FROM rooms WHERE id = $1)
-				WHERE room_id = $1 AND id = $2 AND NOT redacted`, room, *other, d.Body, []byte(d.Content))
+					edited_seq = (SELECT head_seq - $5 FROM rooms WHERE id = $1)
+				WHERE room_id = $1 AND id = $2 AND NOT redacted`, room, *other, d.Body, []byte(d.Content), back)
 		}, nil, key, nil
 
 	case TypeHold, TypeRelease:
@@ -347,7 +323,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 		case o.held == hold:
 			return nil, nil, nil, refuse("already", "nothing to change of the target")
 		}
-		return func(b *pgx.Batch, room int64) {
+		return func(b *pgx.Batch, room int64, _ int) {
 			// The hidden are not counted among the messages of the room.
 			b.Queue(`
 				WITH changed AS (
@@ -379,7 +355,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 		return do, o.target, nil, err
 	}
 	if o.typ == TypeReaction {
-		return func(b *pgx.Batch, room int64) {
+		return func(b *pgx.Batch, room int64, _ int) {
 			b.Queue(`
 				WITH gone AS (
 					UPDATE events SET redacted = true
@@ -393,7 +369,7 @@ func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participan
 				WHERE e.room_id = $1 AND e.id = gone.target AND NOT e.redacted`, room, *other)
 		}, o.target, o.key, nil
 	}
-	return func(b *pgx.Batch, room int64) {
+	return func(b *pgx.Batch, room int64, _ int) {
 		// Another redaction may have come first, and the message is not counted twice.
 		b.Queue(`
 			WITH gone AS (

@@ -229,12 +229,12 @@ func (s *Store) prepareContent(ctx context.Context, k RoomKey, from *session.Par
 	}
 
 	if d.Type == TypePreview {
-		return func(b *pgx.Batch, room int64) {
+		return func(b *pgx.Batch, room int64, back int) {
 			// What was said before is over, and this as well if the message was redacted since.
 			// When staff take it away it does not come back.
 			b.Queue(`UPDATE events SET content = NULL WHERE room_id = $1 AND target = $2 AND type = 'm.preview' AND NOT redacted
-				AND (seq < (SELECT head_seq FROM rooms WHERE id = $1)
-					OR EXISTS (SELECT 1 FROM events e WHERE e.room_id = $1 AND e.id = $2 AND e.redacted))`, room, *d.Target)
+				AND (seq < (SELECT head_seq - $3 FROM rooms WHERE id = $1)
+					OR EXISTS (SELECT 1 FROM events e WHERE e.room_id = $1 AND e.id = $2 AND e.redacted))`, room, *d.Target, back)
 			b.Queue(`UPDATE events SET previews = CASE WHEN json_array_length($3::json -> 'previews') > 0 THEN $3::json -> 'previews' END,
 					extra = CASE WHEN $4 THEN coalesce(extra, '{}') || '{"no_previews": true}' ELSE extra END
 				WHERE room_id = $1 AND id = $2 AND NOT redacted`, room, *d.Target, []byte(d.Content), d.Staff != nil)
@@ -256,7 +256,7 @@ func (s *Store) prepareContent(ctx context.Context, k RoomKey, from *session.Par
 		case closed:
 			return nil, refuse("already", "the poll is closed")
 		}
-		return func(b *pgx.Batch, room int64) {
+		return func(b *pgx.Batch, room int64, _ int) {
 			b.Queue(`UPDATE events SET tally = coalesce(tally, '{}') || jsonb_build_object('closed_at', clock_timestamp())
 				WHERE room_id = $1 AND id = $2 AND NOT redacted`, room, *d.Target)
 		}, nil
@@ -272,7 +272,7 @@ func (s *Store) prepareContent(ctx context.Context, k RoomKey, from *session.Par
 		return nil, refuse("invalid", "the poll has no such option")
 	}
 	v.Secret, v.Hidden = !x.Poll.Named, x.Poll.Results != ResultsAlways
-	return func(b *pgx.Batch, room int64) { b.Queue(countVote, room, *d.Target, v.keys(), 1) }, nil
+	return func(b *pgx.Batch, room int64, _ int) { b.Queue(countVote, room, *d.Target, v.keys(), 1) }, nil
 }
 
 // keys are what a vote changes of the tally.
@@ -313,7 +313,7 @@ func (s *Store) prepareUnvote(ctx context.Context, k RoomKey, from *session.Part
 		}
 	}
 	*d.Extra = Extra{Vote: vote}
-	return func(b *pgx.Batch, room int64) {
+	return func(b *pgx.Batch, room int64, _ int) {
 		b.Queue(`
 			WITH gone AS (
 				UPDATE events SET redacted = true

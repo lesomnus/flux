@@ -34,7 +34,7 @@ func (s *Store) preparePin(ctx context.Context, k RoomKey, d Draft) (effect, err
 		if !pinned {
 			return nil, refuse("already", "the target is not pinned")
 		}
-		return func(b *pgx.Batch, room int64) {
+		return func(b *pgx.Batch, room int64, _ int) {
 			b.Queue(`UPDATE rooms SET pins = array_remove(pins, $2::uuid) WHERE id = $1`, room, *d.Target)
 		}, nil
 	}
@@ -50,7 +50,7 @@ func (s *Store) preparePin(ctx context.Context, k RoomKey, d Draft) (effect, err
 	case pins >= MaxPins:
 		return nil, refuse("too_large", "the room has %d pins already", pins)
 	}
-	return func(b *pgx.Batch, room int64) {
+	return func(b *pgx.Batch, room int64, _ int) {
 		// It may be pinned, redacted or removed since.
 		b.Queue(`
 			UPDATE rooms SET pins = array_append(array_remove(pins, $2::uuid), $2::uuid)

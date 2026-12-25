@@ -1,9 +1,14 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"math/bits"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,9 +35,12 @@ type write struct {
 	key  RoomKey
 	e    *Event
 	size int
-	// queue adds the statements of the event, the insert first. It may be called again
-	// when the transaction failed for another's sake.
-	queue func(b *pgx.Batch)
+	// row is what [insertEvents] takes of it.
+	row []any
+	// after adds what goes with the event once its row is there. By then the head of the
+	// room is back seqs past that of the event, for the events that were inserted with it.
+	// It may be called again when the transaction failed for another's sake.
+	after func(b *pgx.Batch, back int)
 
 	err error
 	// turn is told true when it is on this one to commit, and false when it was done.
@@ -141,7 +149,7 @@ func (s *Store) commitWaiting(ctx context.Context, room int64, w *write) {
 
 	// Not before there is a connection, since more may have come until then.
 	ws := s.writers.take(room, w)
-	s.commitAll(ctx, conn.Conn(), ws)
+	s.commitAll(ctx, conn.Conn(), room, ws)
 	conn.Release()
 	if s.stored != nil {
 		es := make([]*Event, 0, len(ws))
@@ -163,20 +171,100 @@ func (s *Store) commitWaiting(ctx context.Context, room int64, w *write) {
 
 // commitAll does it in one transaction. When the database refuses it for the sake of
 // one, a duplicate say, each half is tried on its own, down to the one.
-func (s *Store) commitAll(ctx context.Context, conn *pgx.Conn, ws []*write) {
+func (s *Store) commitAll(ctx context.Context, conn *pgx.Conn, room int64, ws []*write) {
 	b := &pgx.Batch{}
-	for _, w := range ws {
-		w.queue(b)
+	for left := ws; len(left) > 0; {
+		k := bits.Len(uint(len(left))) - 1
+		queueInsert(b, room, insertEvents[k], left[:1<<k])
+		left = left[1<<k:]
 	}
 	err := conn.SendBatch(ctx, b).Close() // it is one implicit transaction, sent at once
 	var pg *pgconn.PgError
 	if len(ws) > 1 && (errors.As(err, &pg) || errors.Is(err, pgx.ErrNoRows)) {
-		s.commitAll(ctx, conn, ws[:len(ws)/2])
-		s.commitAll(ctx, conn, ws[len(ws)/2:])
+		s.commitAll(ctx, conn, room, ws[:len(ws)/2])
+		s.commitAll(ctx, conn, room, ws[len(ws)/2:])
 		return
 	}
 	for _, w := range ws {
 		w.err = err
+	}
+}
+
+// eventRow are the columns of [write.row], in its order.
+var eventRow = [...]struct{ name, typ string }{
+	{"id", "uuid"}, {"type", "text"}, {"sender_id", "text"}, {"sender_kind", "text"}, {"sender_name", "text"},
+	{"body", "text"}, {"content", "json"}, {"target", "uuid"}, {"thread", "uuid"}, {"reply_to", "uuid"},
+	{"key", "text"}, {"relates_to", "uuid"}, {"size", "integer"}, {"mentions", "text[]"}, {"files", "json"},
+	{"extra", "jsonb"}, {"expires_at", "timestamptz"},
+}
+
+// insertEvents are statements that write 1, 2, 4 and so on up to [maxCommitted] events: no
+// more of them than that, since PostgreSQL keeps a plan of each for each connection. They
+// take the next seqs of the room, $1, for as many events, $2, of so many bytes and messages.
+//
+// The room's row stays locked until the transaction ends, so the events of a room commit
+// in the order of their seqs, and a failed insert gives the seqs back.
+var insertEvents = func() (sqls []string) {
+	names := make([]string, len(eventRow))
+	for i, c := range eventRow {
+		names[i] = c.name
+	}
+	columns := strings.Join(names, ", ")
+	for n := 1; n <= maxCommitted; n *= 2 {
+		rows, arg := make([]string, n), 4
+		for i := range rows {
+			row := []string{strconv.Itoa(i + 1)}
+			for _, c := range eventRow {
+				arg++
+				row = append(row, fmt.Sprintf("$%d::%s", arg, c.typ))
+			}
+			rows[i] = "(" + strings.Join(row, ", ") + ")"
+		}
+		sqls = append(sqls, `
+	WITH head AS (
+		UPDATE rooms SET head_seq = head_seq + $2::integer, bytes = bytes + $3::bigint, messages = messages + $4::integer, updated_at = now()
+		WHERE id = $1 RETURNING head_seq
+	)
+	INSERT INTO events (room_id, seq, ts, `+columns+`)
+	SELECT $1::bigint, head.head_seq - $2::integer + n, clock_timestamp(), `+columns+`
+	FROM head, (VALUES `+strings.Join(rows, ", ")+`) AS v (n, `+columns+`)
+	RETURNING seq, ts`)
+	}
+	return sqls
+}()
+
+// queueInsert adds the insert of the events, as many as sql is for, and what goes with each.
+func queueInsert(b *pgx.Batch, room int64, sql string, ws []*write) {
+	args := make([]any, 4, 4+len(ws)*len(eventRow))
+	size, messages := int64(0), 0
+	for _, w := range ws {
+		size += int64(w.size)
+		if w.e.Type == TypeMessage {
+			messages++
+		}
+		args = append(args, w.row...)
+	}
+	args[0], args[1], args[2], args[3] = room, len(ws), size, messages
+	b.Queue(sql, args...).Query(func(rows pgx.Rows) error {
+		type place struct {
+			Seq int64
+			TS  time.Time
+		}
+		at, err := pgx.CollectRows(rows, pgx.RowToStructByPos[place])
+		if err != nil {
+			return err
+		}
+		if len(at) != len(ws) {
+			return pgx.ErrNoRows // there is no such room
+		}
+		slices.SortFunc(at, func(a, b place) int { return cmp.Compare(a.Seq, b.Seq) })
+		for i, w := range ws {
+			w.e.Seq, w.e.TS = at[i].Seq, at[i].TS.UTC()
+		}
+		return nil
+	})
+	for i, w := range ws {
+		w.after(b, len(ws)-1-i)
 	}
 }
 
