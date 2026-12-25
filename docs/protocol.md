@@ -12,13 +12,14 @@ by both sides.
 | name | what it is | shape |
 | --- | --- | --- |
 | board | a group of rooms sharing one policy, issued by flux to a tenant | `[A-Za-z0-9_-]{1,64}` |
-| room | one event log, named by the site that embeds it (a post id, `lobby`, ...) | 1..200 bytes of UTF-8, path-escaped in URLs |
+| room | one event log, named by the site that embeds it (a post id, `lobby`, ...) | 1..200 bytes of UTF-8 without NUL, path-escaped in URLs; not `.` or `..` |
 | event id | chosen by the client, the idempotency key of a send | a UUID, lowercase canonical; UUIDv7 recommended |
 | seq | the position of an event in its room, assigned by the server | integer, 1.., gapless as written, see section 7 |
 | participant id | who wrote | `p_` + 26 chars, derived from (tenant, kind, subject) |
 
 A room does not exist until something is written to it. Reading a room nobody
-wrote to answers an empty room with `head_seq: 0`, and stores nothing.
+wrote to answers an empty room with `head_seq: 0` and `floor_seq: 1`, and stores
+nothing. `floor_seq > head_seq` always means that nothing is kept.
 
 ## 2. Sessions
 
@@ -42,6 +43,14 @@ POST /v1/session
   it ends. Nothing is revoked early: a ban is noticed when the token is renewed,
   and by the process that holds the participant's connections as soon as it
   hears of it.
+
+- `user_token` wins over `seed` when both are given. A `user_token` that does not
+  verify is 401; one good for another board or another tenant is 403.
+- `can_write` answers for the board's own policy. A room may override it, so what
+  a room allows is in `GET R`.
+- `name` names an anonymous participant only. Without it the server makes one from
+  the subject (`anon-7f3a`). A participant the site vouches for is named by the
+  token's `name` claim, or `user-7f3a`. Names are cut at 80 characters.
 
 ### Anonymous participants
 
@@ -92,7 +101,7 @@ event; everybody else only their own.
 { "id": "0199c3f4-...", "seq": 42, "type": "m.message", "ts": "...",
   "sender": { "id": "p_...", "kind": "anon", "name": "..." },
   "body": "plain text", "content": { },
-  "target": null, "thread": null, "reply_to": null, "key": null,
+  "target": null, "thread": null, "reply_to": null, "key": null, "relates_to": null,
   "edited_seq": null, "redacted": false,
   "reactions": { "👍": 3 }, "reply_count": 0, "score": 0 }
 ```
@@ -111,6 +120,25 @@ change. `reactions`, `reply_count`, `score`, `edited_seq` and `redacted` on a
 message are the server's summary of those events, current as of the read.
 `score` is the number of reactions.
 
+`target`, `thread` and `reply_to` are event ids. Details of the effects:
+
+- `sender.name` is the name at the time of writing.
+- `thread` names a top-level message; threads do not nest. `reply_count` counts
+  the replies written, redacted ones included, since those are still listed.
+  `reply_to` is stored without looking at what it names.
+- An edit replaces `body` and `content` together: what it leaves out is gone.
+- `m.reaction` targets a message or an event of a custom type. One target shows
+  about 50 different keys at most; a new key past that is `too_large`.
+- `m.redaction` targets anything but an edit or a redaction. The content of a
+  redacted event and of its edits is erased from the log, its reactions are
+  dropped from the summary, and nothing can target it any more (`already` for a
+  second redaction, `invalid` for the rest). A target that is not in the room is
+  `not_found`.
+- The server fills two fields on the redaction of a reaction, so that a client that
+  never saw the reaction can still lower the count: `relates_to` is the event the
+  reaction was on and `key` is the reaction's key.
+- An event of a type nobody defined here is stored with whatever `target` it has.
+
 ## 5. HTTP
 
 `R` is `/v1/boards/{board}/rooms/{room}`.
@@ -121,17 +149,30 @@ message are the server's summary of those events, current as of the read.
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
-| `PUT R/read` | `{ "seq" }`; a participant's read-through position, which only moves forward |
+| `PUT R/read` | `{ "seq" }`; a participant's read-through position, which only moves forward and never past the head. Answers `{ "read_seq" }` |
+
+Both lists answer `{ "events": [...] }`. `view=log` adds the room's `head_seq` and
+`floor_seq`, and takes `after` or `before`, not both; with neither it starts at the
+oldest. `view=messages` adds `next` and is the default view, with `order=new` the
+default order. A cursor is good only for the `order` and `thread` it came from.
+With a session that has a participant, each event of `view=messages` also has
+`my_reactions`, `{ "👍": "<id of the reaction>" }`: what the caller put there and
+the ids to redact to take it back. `read_seq` is null without a participant.
 
 `limit` is 50 when absent and at most 200. `floor_seq` is the oldest seq still
 kept (section 8); a reader asking below it gets what is left.
 
 A board with `public_read` answers the two `GET`s with no token, and marks them
-cacheable for a few seconds. Every other call needs a session.
+cacheable for a few seconds. Every other call needs a session, and a session is good
+for the board it was opened for (403 elsewhere).
+
+A board with `origins` refuses a request that carries any other `Origin` (403).
 
 Errors are the HTTP status and `{ "error": { "code", "message" } }`:
 `invalid` 400, `unauthenticated` 401, `forbidden` 403, `not_found` 404,
-`already` 409, `too_large` 413, `rate_limited` 429, `unavailable` 503.
+`already` 409, `too_large` 413, `rate_limited` 429, `unavailable` 503. When `already`
+is about a reaction the caller has already made, the error has `event_id`, the id of
+that reaction. Sending an id that another participant used in the room is `already`.
 
 ## 6. WebSocket
 
@@ -157,18 +198,27 @@ Server to client:
 | `event` | `board`, `room`, `event` |
 | `typing` | `board`, `room`, `participant`, `on` |
 | `presence` | `board`, `room`, `count` |
-| `err` | `ref` when it answers one, `code`, `message` |
+| `err` | `ref` when it answers one, `code`, `message`, `event_id` as in section 5 |
 | `bye` | `code`: `expired`, `slow`, `banned`, `shutdown`; the server closes after it |
 
 **The socket never replays.** `sub` answers where the room's head is; a client
 that is behind reads `(its seq, head_seq]` over HTTP, and does the same when an
 `event` arrives whose seq is not the next one. Reconnecting is the same thing.
+Events may arrive before the `sub` that answers the subscription, and the sender's
+own sockets hear its events like any other.
 An `event` for a message's summary changing is not sent: the reaction, edit or
 redaction that changed it is.
 
 `typing` and `presence` are not stored and may be lost. `presence.count` is how
 many sockets are subscribed to the room, as counted by the process the client is
 connected to plus what it last heard from the others: an estimate.
+
+`typing` is not sent to the participant who is typing, and is dropped silently when
+the board has the feature off or the sender may not write in the room.
+
+A session is for one board, so one connection is too. A renewing `hello` names the
+same board; the participant may change, as it does when a visitor signs in. A first
+frame that is not a good `hello` gets `err` and the connection closes.
 
 A connection may hold 50 subscriptions. A client that does not read is sent
 `bye: slow` once 256 frames wait for it.
