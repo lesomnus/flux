@@ -222,6 +222,26 @@ it('renders on a server without calling anybody', () => {
 	expect(net.requests).toHaveLength(0);
 });
 
+it('takes over what a server rendered', async () => {
+	const name = freshRoom();
+	await client().flux.room(name).send('hi');
+	const View = () => {
+		const { info } = useRoom(name);
+		const { loading, messages } = useMessages(name);
+		return <p>{loading || !info ? 'loading' : text(messages).join()}</p>;
+	};
+	const { wrapper: Server } = client();
+	const { wrapper: Wrapper } = client();
+	const container = document.body.appendChild(document.createElement('div'));
+	container.innerHTML = renderToString(<Server><View /></Server>);
+	const wrong = vi.spyOn(console, 'error');
+	render(<Wrapper><View /></Wrapper>, { container, hydrate: true });
+	expect(container.textContent).toBe('loading');
+	await waitFor(() => expect(container.textContent).toBe('hi'));
+	expect(wrong).not.toHaveBeenCalled();
+	wrong.mockRestore();
+});
+
 it('says so when there is no provider', () => {
 	expect(() => renderHook(() => useTimeline('r'))).toThrow(/FluxProvider/);
 });

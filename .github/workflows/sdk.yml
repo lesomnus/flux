@@ -45,3 +45,32 @@ jobs:
           cache-dependency-path: sdk/package-lock.json
       - run: npm ci
       - run: npm run test:real
+
+  # The elements in a browser. On its own, so that what fails here hides nothing above.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: sdk/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      # Not among the dependencies, which everybody would install who only wants the packages.
+      - run: npm install --no-save playwright@1.66.1
+      - run: npx playwright install --with-deps chromium-headless-shell
+      - run: npm run browser -w @lesomnus/flux-elements
+        env:
+          FLUX_SHOTS: ${{ runner.temp }}/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: elements
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore

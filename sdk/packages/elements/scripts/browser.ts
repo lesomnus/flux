@@ -11,6 +11,8 @@ import { createFlux, type Flux } from '@lesomnus/flux';
 import { at, browser, browserName, close, fake, open, problems, script, token } from './site.ts';
 
 const shots = process.env['FLUX_SHOTS'] ?? at(browserName === 'chromium' ? '../docs' : `../dist/${browserName}`);
+/** For the pictures that are only to be looked at. */
+const more = process.env['FLUX_SHOTS'] ?? at(`../dist/${browserName}`);
 await mkdir(shots, { recursive: true });
 const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 
@@ -305,7 +307,7 @@ step('a chat by keyboard');
 			field.dispatchEvent(event);
 	}, [...png]);
 	await el.locator('.uploads li').waitFor();
-	await el.locator('.uploads').screenshot({ path: `${shots}/../dist/uploads.png` });
+	await el.locator('.uploads').screenshot({ path: `${more}/uploads.png` });
 	await page.keyboard.type('look');
 	await page.keyboard.press('Enter');
 	await page.waitForFunction(() => {
@@ -391,7 +393,7 @@ step('a long chat');
 	await page.evaluate(() => ((document.querySelector('flux-chat')!.shadowRoot!.querySelector('.message .body') as HTMLElement).style.paddingBlockEnd = '333px'));
 	await page.waitForTimeout(100);
 	assert.ok(Math.abs((await now()) - seen.top) <= 1.5, 'what grows above does not move what is read');
-	await page.screenshot({ path: `${shots}/../dist/huge-${browserName}.png` });
+	await page.screenshot({ path: `${more}/chat-long.png` });
 
 	const down = await scroll(300, 'the newest');
 	assert.ok(down.worst <= 1.5 && down.most <= 300, `down: ${JSON.stringify(down)}`);
@@ -438,7 +440,7 @@ step('colours of an older browser');
 	});
 	assert.ok(left < 2, 'a narrow chat is at its end');
 	const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-	await page.screenshot({ path: `${shots}/../dist/rtl.png` });
+	await page.screenshot({ path: `${more}/rtl.png` });
 	assert.ok(wide <= 0, 'nothing sticks out');
 	await page.context().close();
 }

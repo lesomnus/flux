@@ -33,9 +33,10 @@ install. They are ESM only.
 | comments | chat |
 | --- | --- |
 | ![comments](packages/elements/docs/comments-en-light.png) | ![chat in the dark, in Korean](packages/elements/docs/chat-ko-dark.png) |
+| ![live comments, with a button for two new ones](packages/elements/docs/comments-live-light.png) | ![a search in the chat](packages/elements/docs/search-en-light.png) |
 
 The script is `dist/flux-elements.iife.js` of `@lesomnus/flux-elements`, one file with the
-client in it, 38 kB with gzip. `dist/flux-elements.js` is the same as a module;
+client in it, 40 kB with gzip. `dist/flux-elements.js` is the same as a module;
 `import '@lesomnus/flux-elements'` in a bundler shares the client with the rest of the
 page's code. [`examples/embed`](examples/embed/index.html) is a page with all three.
 
@@ -50,6 +51,7 @@ page's code. [`examples/embed`](examples/embed/index.html) is a page with all th
 | `label` | the title |
 | `reactions` | what to offer, `👍 ❤️ 😂 🎉` without it |
 | `sort` | on comments: `new`, `old` or `top` to begin with |
+| `live` | on comments: follow what others write, [below](#live-comments) |
 | `plain` | on a count: the number alone |
 
 ```js
@@ -62,28 +64,63 @@ addEventListener('flux-message', (e) => count(e.detail.event, e.detail.mine));
 addEventListener('flux-error', (e) => report(e.detail.error.code));
 ```
 
-`userToken` and `strings` are properties of each element, too, and `flux` on it is its
-client. `flux-count`, with `{ count }`, says when the number changes. A
+`userToken` and `strings` are properties of each element, too, as are `live` and `plain`
+for frameworks that set those, and `flux` on it is its client. `flux-count`, with `{ count }`, says when the number changes. A
 `<a slot="sign-in" href="/login">` inside a tag takes the place of "Sign in to write here."
 
 **Looks.** Custom properties go through: `--flux-accent`, `--flux-on-accent`, `--flux-bg`,
 `--flux-fg`, `--flux-muted`, `--flux-surface`, `--flux-border`, `--flux-danger`, `--flux-mark`,
-`--flux-radius`, `--flux-gap`, `--flux-padding`, `--flux-font` and, for the chat, `--flux-height`. For the
+`--flux-radius`, `--flux-gap`, `--flux-padding`, `--flux-font`, for the chat `--flux-height`, and for live
+comments `--flux-top`, how far below the top of the window the button stays: more than 8px under a fixed header. For the
 rest there are parts: `flux-chat::part(message)`, `mine`, `mentioned`, `author`, `avatar`, `badge`, `body`,
 `files`, `file`, `image`, `reaction`, `button`, `submit`, `composer`, `input`, `uploads`, `people`, `notice`,
-`error`, `header`, `title`, `list`; of comments `comments`, `sort`, `replies`; of the chat `chat`, `log`, `pins`,
+`error`, `header`, `title`, `list`; of comments `comments`, `sort`, `replies`, `fresh`; of the chat `chat`, `log`, `pins`,
 `divider`, `jump`, `typing`, `found`; and `count`.
 
-What they do not do:
+### Live comments
 
-- **Comments are not live.** What others write shows on a reload or `refresh()`.
-- The chat draws every message it has loaded. After some thousands it gets slow.
+Without `live` the comments open no socket, and what others write shows on a reload or `refresh()`.
+Most pages with comments need no more, and a page that many read costs the server nothing for as
+long as it is open. With it:
+
+```html
+<flux-comments room="post-42" live></flux-comments>
+```
+
+- Replies counted, reactions, edits and removals change in place.
+- New comments move nothing. A button says "2 new comments", stays in view, and puts them in.
+  In replies that are open it stands next to "Hide replies".
+- Each reader has a socket and a session, also one who never writes.
+- After missing more than 2000 events, as when a laptop slept, some comments show only on a reload.
+
+### In a framework
+
+The tags work as they are in React 19, Vue 3 and Svelte 5; [`examples/vue`](examples/vue/src/App.vue)
+and [`examples/svelte`](examples/svelte/src/App.svelte) are tested. Import `@lesomnus/flux-elements`
+in the component, so that the tags are defined before they are drawn: only then does a
+framework see that `userToken` is a property, and not turn the function into text. Or leave that one
+to `configure()`.
+
+| | |
+| --- | --- |
+| React 19 | `<flux-comments room={id} live userToken={fn} />`; events with `onflux-message={fn}`. Before 19, set properties and events through a `ref` |
+| Vue 3 | tell the compiler that the tags are not components: `isCustomElement: (tag) => tag.startsWith('flux-')`. `:userToken="fn"`, `@flux-message="fn"` |
+| Svelte 5 | `userToken={fn}`, `onflux-message={fn}` |
+
+### What they do not do
+
+- The chat has 300 messages in the page at a time and the others in memory, so the scroll bar
+  shows the place among those, and the browser's own search on the page finds no others.
+- A screen reader is told what comes in every 5 seconds at most, and of more than 3 messages
+  at once how many they are.
+- A report goes out with one press, and cannot be taken back.
 - A message that was found is looked for in the last 1000 or so events before it. When it is
   further back the chat only says so.
 - A chat outside the view does not count as read. One in view does, whoever looks.
 - The number of people is an estimate, as is what a count says for 2 seconds.
-- They need a browser with `light-dark()`: Chrome 123, Firefox 120, Safari 17.5. The texts
-  are there in English and Korean; for another language pass `strings`.
+- They are tried in Chromium 161, Firefox 162 and WebKit 27.2. By what they use they need
+  Chrome 97, Firefox 104 or Safari 15.4 at least, which nobody tried.
+- The texts are there in English and Korean; for another language pass `strings`.
 - A Content-Security-Policy has to let the script in, and flux in `connect-src` (with
   `wss:`) and `img-src` (with `blob:`, for files being sent). Styles and Trusted Types need nothing.
 
@@ -124,6 +161,38 @@ function Comments({ post }: { post: string }) {
 
 On a board with public reads, pass `publicRead: true` to `createFlux`: reading
 then takes one cacheable request and no session.
+
+With `live`, `useMessages` follows the room while it is mounted: what is shown changes in place,
+`waiting` counts the new messages of others, and `showNew()` puts them in. `hold: false` puts them in
+at once. Without React that is `room.list({ hold: true })` next to `room.subscribe()`.
+
+```tsx
+const { messages, waiting, showNew } = useMessages(post, { live: true });
+{waiting > 0 && <button onClick={showNew}>{waiting} new comments</button>}
+```
+
+### While it loads, on a server, and when it breaks
+
+No hook suspends or throws what flux answers. Each has a state to show:
+
+| | not there yet | failed |
+| --- | --- | --- |
+| `useRoom` | `info` is null and `error` too | `error`, until `refresh()` works |
+| `useMessages`, `useRooms`, `useUnread`, `useMentions` | `loading` | `error` |
+| `useCount`, `useCounts` | the count is null | `error` |
+| `useTimeline` | `status` is `idle` or `loading`; `reconnecting` when it had messages | `status` is `error` |
+| `useSession` | `status` is `idle` or `opening` | `error` |
+
+`canWrite` of `useRoom` is false until `info` is there, so a form waits for it and does not flash. When
+`refresh()` runs again `info` stays while it does.
+
+A server that renders the page gets the empty state of every hook and calls nobody; the
+browser goes on from there. `createFlux` may be called there, too. In Next.js put the client,
+the provider and what uses the hooks in files with `'use client'`.
+
+An error boundary around the provider is for the rest, such as a missing provider or a mistake
+in drawing: [`Boundary.tsx`](examples/comments/src/Boundary.tsx) is one, to put around
+`<FluxProvider>`, so that the page stays when the comments do not.
 
 ## Chat: one socket
 
@@ -484,7 +553,9 @@ do not reject: they resolve to undefined and leave the reason in `error`.
 - A read position sent over the socket is not acknowledged and may be lost with it;
   the next `markRead` of a later seq makes up for it.
 - A subscribed timeline ends up with the log: in order, nothing twice, nothing
-  missing. Events that were lost arrive later, not never: with the room's next
+  missing. An event that comes out of its order is waited for, 150 to 225 ms
+  (`timeline.gapDelay`), before the log is read for it; what the server says was missed, on
+  subscribing again or unasked, is read at once. Events that were lost arrive later, not never: with the room's next
   event, or in a quiet room when the server says that it may have missed some, as
   it does after servers lost sight of each other. The exceptions:
   - After missing more than 2000 events it starts over from the newest page
@@ -542,9 +613,11 @@ set `FLUX_TEST_URL`; it needs the boards and the key of
 uses the fake in either case, since it needs a server that misbehaves when told.
 
 The elements are tried in a real browser with `npm run browser -w @lesomnus/flux-elements`,
-which also takes the pictures above. It needs Playwright, which is not among the
-dependencies: `PLAYWRIGHT` is the path of its `index.mjs`.
+which also takes the pictures above, looks for obstacles with axe, and goes through both by keyboard.
+It needs Playwright, which is not among the
+dependencies: `PLAYWRIGHT` is the path of its `index.mjs`, or `npm install --no-save playwright`. `BROWSER` is
+`firefox` or `webkit` for another browser. `node packages/elements/scripts/long.ts` measures a chat with thousands of messages.
 
 To see the examples, `npm run build`, start `npm run fake`, and then
-`npm run dev -w flux-example-comments`, `-w flux-example-chat` or `-w flux-example-embed`.
+`npm run dev -w flux-example-comments`, or `-chat`, `-embed`, `-vue`, `-svelte`.
 Their `.env.example` says what can be set.

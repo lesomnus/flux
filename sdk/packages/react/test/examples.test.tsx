@@ -3,9 +3,10 @@ import { createFlux, type Flux } from '@lesomnus/flux';
 import { FluxProvider } from '@lesomnus/flux-react';
 import { freshRoom, startTarget, type TestTarget } from '@lesomnus/flux-testing';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { App, Chat } from '../../../examples/chat/src/Chat.tsx';
+import { Boundary } from '../../../examples/comments/src/Boundary.tsx';
 import { Comments } from '../../../examples/comments/src/Comments.tsx';
 import { Posts } from '../../../examples/comments/src/Posts.tsx';
 
@@ -148,4 +149,15 @@ it('chat: search, and a mute that closes the form', async () => {
 	target.fake.restrict(flux.session.getSnapshot().participant!.id, { code: 'muted' });
 	await screen.findByText(/You are muted/);
 	expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+});
+
+it('a boundary shows something else in place of what cannot be drawn', () => {
+	const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+	const { container } = render(
+		<Boundary fallback={<p>The comments cannot be shown.</p>}>
+			<Comments room="no provider" />
+		</Boundary>,
+	);
+	expect(container.textContent).toBe('The comments cannot be shown.');
+	log.mockRestore();
 });
