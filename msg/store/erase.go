@@ -73,6 +73,7 @@ func (s *Store) Erase(ctx context.Context, tenant, participant string, until tim
 		{`room_members`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
 		{`blocks`, `tenant = $1 AND (participant_id = $2 OR blocked_id = $2)`, []any{tenant, participant}},
 		{`reports`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
+		{`stats_writers`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
 		{`push_subscriptions`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
 		{`follows`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
 		{`notify_prefs`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
@@ -233,6 +234,12 @@ func (s *Store) PurgeTenant(ctx context.Context, tenant string, until time.Time)
 		}
 		if more {
 			continue
+		}
+		// Once more, as msg/stats may have counted what the rooms still had.
+		for _, t := range []string{`stats_days`, `stats_rooms`, `stats_writers`} {
+			if done, err := s.deleteAll(ctx, until, purgeBatch, t, `tenant = $1`, tenant); err != nil || !done {
+				return out, err
+			}
 		}
 		// After the rooms, whose events hand most of them over already.
 		if out.Done, err = s.dropFiles(ctx, until, `tenant = $1`, tenant); err != nil {

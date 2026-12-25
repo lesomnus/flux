@@ -48,4 +48,16 @@ func init() {
 	// boardDescFiles is the schema descriptor for files field.
 	boardDescFiles := boardFields[14].Descriptor()
 	entboard.ValueScanner.Files = boardDescFiles.ValueScanner.(field.TypeValueScanner[*control.Files])
+	// boardDescNotifications is the schema descriptor for notifications field.
+	boardDescNotifications := boardFields[15].Descriptor()
+	entboard.ValueScanner.Notifications = boardDescNotifications.ValueScanner.(field.TypeValueScanner[*control.Notifications])
+	// boardDescContent is the schema descriptor for content field.
+	boardDescContent := boardFields[16].Descriptor()
+	entboard.ValueScanner.Content = boardDescContent.ValueScanner.(field.TypeValueScanner[*control.Content])
+	// boardDescMemberRooms is the schema descriptor for member_rooms field.
+	boardDescMemberRooms := boardFields[17].Descriptor()
+	entboard.ValueScanner.MemberRooms = boardDescMemberRooms.ValueScanner.(field.TypeValueScanner[*control.MemberRooms])
+	// boardDescDirect is the schema descriptor for direct field.
+	boardDescDirect := boardFields[18].Descriptor()
+	entboard.ValueScanner.Direct = boardDescDirect.ValueScanner.(field.TypeValueScanner[*control.Direct])
 }

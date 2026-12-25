@@ -1,11 +1,14 @@
 import { create } from '@bufbuild/protobuf';
+import { gzipSync } from 'node:zlib';
 import { Code, ConnectError } from '@connectrpc/connect';
+import { FluxAdminError, type Imported } from '@lesomnus/flux-admin';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardSchema, Preset, Who } from '../gen/app/board_pb.js';
 import { covers, everything } from '../src/api/control.ts';
-import { isWhole, keep } from '../src/api/export.ts';
+import { csv, isWhole, keep } from '../src/api/export.ts';
+import { BadLine, importRoom, look } from '../src/api/import.ts';
 import { failure } from '../src/api/failure.ts';
 import { bytes, uuid } from '../src/api/ids.ts';
 import { messageServer } from '../src/api/messages.ts';
@@ -15,7 +18,7 @@ import { ago, compact, duration, size } from '../src/format.ts';
 import { aliasOf } from '../src/pages/guide.tsx';
 import { marked } from '../src/pages/rooms.tsx';
 import { filled, lastDays } from '../src/pages/usage.tsx';
-import { ceiling } from '../src/ui/chart.tsx';
+import { ceiling, stepOf } from '../src/ui/chart.tsx';
 
 describe('ids', () => {
 	it('go both ways', () => {
@@ -133,6 +136,30 @@ describe('a board as a form', () => {
 		expect(Object.keys(v ?? {}).sort()).toEqual(['dateUpdated', 'origins', 'publicRead', 'ref', 'retention']);
 		expect(v).toMatchObject({ publicRead: false, origins: { items: [] }, retention: { maxAgeSeconds: 7200, maxEvents: 0, maxBytes: 0n } });
 	});
+	it('has notifications as the server fills them in, and sends them while they are on', () => {
+		const d = draftOf(board);
+		expect(d).toMatchObject({ notifications: false, window: '1', windowUnit: 'minutes', pause: '10', daily: '20' });
+		expect(toUpdate(board, { ...d, window: '2' })).toBeUndefined();
+		expect(toUpdate(board, { ...d, notifications: true, window: '90', windowUnit: 'seconds' })).toMatchObject({ features: { typing: true, notifications: true }, notifications: { windowSeconds: 90, pauseSeconds: 600 } });
+		expect(Object.keys(mistakes({ ...d, notifications: true, window: '2', windowUnit: 'hours', pause: '25', pauseUnit: 'hours', daily: '0' }))).toEqual(['window', 'pause', 'daily']);
+	});
+	it('has what messages may have as the server fills it in, and replaces it whole', () => {
+		const d = draftOf(board);
+		expect(d).toMatchObject({ format: 1, images: false, previews: 0, previewImages: 1, polls: 1, vote: Who.USERS, reactions: '' });
+		expect(toUpdate(board, { ...d, previews: 3, reactions: '👍  :*: 👍' })).toEqual({ content: { format: 1, images: false, previews: 3, previewImages: 1, polls: 1, vote: Who.USERS, reactions: ['👍', ':*:'] }, ref: expect.anything(), dateUpdated: board.dateUpdated });
+		expect(Object.keys(mistakes({ ...d, reactions: '가'.repeat(22) }))).toEqual(['reactions']);
+		expect(mistakes({ ...d, reactions: Array.from({ length: 101 }, (_, i) => i).join(' ') }).reactions).toBe('100 reactions at most');
+	});
+	it('has rooms for members and conversations as the server fills them in', () => {
+		const d = draftOf(board);
+		expect(d).toMatchObject({ access: 1, makers: 1, ownRooms: '20', directFrom: 1, directAnonymous: false, directPeople: '8', directStaff: 1 });
+		expect(toUpdate(board, { ...d, access: 2 })).toMatchObject({ memberRooms: { access: 2, create: 1, max: 20 } });
+		expect(toUpdate(board, { ...d, directFrom: 3, directPeople: '2' })).toEqual({ direct: { from: 3, anonymous: false, maxPeople: 2, staff: 1 }, ref: expect.anything(), dateUpdated: board.dateUpdated });
+		for (const directPeople of ['1', '21', 'x']) expect(Object.keys(mistakes({ ...d, directFrom: 2, directPeople }))).toEqual(['directPeople']);
+		expect(Object.keys(mistakes({ ...d, makers: 3, ownRooms: '10001' }))).toEqual(['ownRooms']);
+		// Nobody sees what is typed into what is off.
+		expect(mistakes({ ...d, directPeople: 'x', ownRooms: 'x' })).toEqual({});
+	});
 	it('refuses what the server would', () => {
 		expect(mistakes({ ...newDraft(), alias: 'blog', origins: 'https://a.example/\nhttp://localhost:3000' })).toEqual({});
 		expect(toAdd({ ...newDraft(), origins: 'https://a.example/, http://b.example' }).origins).toEqual({ items: ['https://a.example', 'http://b.example'] });
@@ -143,6 +170,60 @@ describe('a board as a form', () => {
 it('knows an export that was cut off', () => {
 	expect(isWhole('{"kind":"event"}\n{"kind":"end","events":1}\n')).toBe(true);
 	for (const v of ['', '{"kind":"event"}\n', '{"kind":"event"}\n{"kind":"en']) expect(isWhole(v)).toBe(false);
+});
+
+describe('an import', () => {
+	const user = (id: string) => ({ kind: 'participant', participant: { id, kind: 'user', user: `u-${id}` } });
+	const event = (room: string, n: number, more = {}) => ({ kind: 'event', board: 'b', room, event: { id: String(n), type: 'm.message', ts: new Date(1e12 + n * 1000).toISOString(), sender: { id: `p${n % 3}`, kind: 'user' }, body: 'x', ...more } });
+	const fileOf = (lines: unknown[]) => new Blob([lines.map((l) => `${JSON.stringify(l)}\n`).join('')]);
+	const key = JSON.stringify(['b', 'r1']);
+	const done: Imported = { imported: 1, duplicates: 0, dangling: 0, expiring: 0, headSeq: 1 };
+
+	it('finds the rooms of a file, packed or not, and says where it is no export', async () => {
+		const file = fileOf([{ kind: 'export' }, user('p0'), { kind: 'room', board: 'b', room: 'empty' }, event('r1', 1), event('r1', 2), event('방', 3), { kind: 'end' }]);
+		const want = { rooms: [{ key, board: 'b', room: 'r1', events: 2 }, { board: 'b', room: '방', events: 1 }], cut: false };
+		expect(await look(file)).toMatchObject(want);
+		expect(await look(new Blob([gzipSync(new Uint8Array(await file.arrayBuffer()))]))).toMatchObject(want);
+		expect((await look(fileOf([{ kind: 'export' }, event('r1', 1)]))).cut).toBe(true);
+		await expect(look(new Blob(['{"kind":"export"}\n\n<xml>\n']))).rejects.toEqual(new BadLine(3));
+	});
+	it('goes in calls that the server takes, each with the users in it', async () => {
+		const events = Array.from({ length: 2500 }, (_, i) => event(i % 5 ? 'r1' : 'r2', i));
+		const calls: string[][] = [];
+		const sent: number[] = [];
+		await importRoom(fileOf([{ kind: 'export' }, user('p0'), user('p1'), ...events, { kind: 'end' }]), key, async (v) => (calls.push(v.split('\n')), done), (n) => sent.push(n));
+		expect(sent.reduce((a, b) => a + b)).toBe(2000);
+		expect(calls.map((c) => c.length)).toEqual([1000, 1000, 6]);
+		for (const c of calls) expect(c.filter((l) => l.includes('"participant"'))).toHaveLength(2);
+		const big = Array.from({ length: 6 }, (_, i) => event('r1', i, { body: '가'.repeat(500_000) }));
+		calls.length = 0;
+		await importRoom(fileOf(big), key, async (v) => (calls.push([v]), done), () => {});
+		expect(calls).toHaveLength(3);
+		for (const [c] of calls) expect(new TextEncoder().encode(c).length).toBeLessThan(4 * 2 ** 20);
+	});
+	it('names the line of the file that was refused, and puts right a clock that went back in an export only', async () => {
+		const refused = importRoom(fileOf([{ kind: 'export' }, user('p1'), { kind: 'room' }, event('r1', 1), event('r1', 2)]), key, async () => { throw new FluxAdminError('invalid', 'line 3: no such type'); }, () => {});
+		await expect(refused).rejects.toMatchObject({ message: 'line 5: no such type' });
+		const times = async (first: object[]) => {
+			let got = '';
+			await importRoom(fileOf([...first, event('r1', 5), event('r1', 4)]), key, async (v) => ((got = v), done), () => {});
+			return got.split('\n').map((l) => JSON.parse(l).event.ts);
+		};
+		const [a, b] = await times([{ kind: 'export' }]);
+		expect(a).toBe(b);
+		const [c, d] = await times([]);
+		expect(c > d).toBe(true);
+	});
+});
+
+it('writes a file for spreadsheets, in which nothing is a formula', async () => {
+	const text = await csv([['room', 'n'], ['=HYPERLINK("http://x")', -1], ['a,b', 2], ['방', 3]]).arrayBuffer();
+	expect(new TextDecoder('utf-8', { ignoreBOM: true }).decode(text)).toBe('\ufeffroom,n\r\n"\'=HYPERLINK(""http://x"")",-1\r\n"a,b",2\r\n방,3\r\n');
+});
+
+it('has a step of the scale for each hour, and one for none', () => {
+	expect([0, 1, 20, 21, 100].map((v) => stepOf(v, 100))).toEqual([0, 1, 1, 2, 5]);
+	expect(stepOf(0, 0)).toBe(0);
 });
 
 it('marks by places in UTF-16, those that touch or overlap too', () => {

@@ -8,6 +8,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc/codes"
@@ -63,28 +64,48 @@ func TestTheRatesOfABoardAreReplacedWhole(t *testing.T) {
 func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
 	u := setup(t)
 	for name, req := range map[string]app.BoardAddRequest_builder{
-		"no alias":     {},
-		"alias":        {Alias: "Has Spaces"},
-		"a path":       {Alias: "a", Origins: app.Origins_builder{Items: []string{"https://a.test/x"}}.Build()},
-		"a scheme":     {Alias: "a", Origins: app.Origins_builder{Items: []string{"ftp://a.test"}}.Build()},
-		"no scheme":    {Alias: "a", Origins: app.Origins_builder{Items: []string{"a.test"}}.Build()},
-		"a slash":      {Alias: "a", Origins: app.Origins_builder{Items: []string{"https://a.test/"}}.Build()},
-		"no such who":  {Alias: "a", Write: 99},
-		"a rate":       {Alias: "a", Limits: app.Limits_builder{Participant: "often"}.Build()},
-		"no such unit": {Alias: "a", Limits: app.Limits_builder{Room: "10/d"}.Build()},
-		"a zero rate":  {Alias: "a", Limits: app.Limits_builder{Room: "0/m"}.Build()},
-		"a zero burst": {Alias: "a", Limits: app.Limits_builder{Room: "1/m:0"}.Build()},
-		"a huge rate":  {Alias: "a", Limits: app.Limits_builder{Room: "1000001/s"}.Build()},
-		"no such mode": {Alias: "a", Moderation: app.Moderation_builder{Mode: 99}.Build()},
-		"no reporters": {Alias: "a", Moderation: app.Moderation_builder{Reports: 99}.Build()},
-		"a repeat":     {Alias: "a", Moderation: app.Moderation_builder{Repeat: "twice"}.Build()},
-		"many links":   {Alias: "a", Moderation: app.Moderation_builder{MaxLinks: 1 << 31}.Build()},
-		"a big file":   {Alias: "a", Files: app.Files_builder{MaxBytes: 5<<30 + 1}.Build()},
-		"many files":   {Alias: "a", Files: app.Files_builder{MaxCount: 21}.Build()},
-		"no uploader":  {Alias: "a", Files: app.Files_builder{Upload: 99}.Build()},
-		"no such type": {Alias: "a", Files: app.Files_builder{Types: []string{"*/png"}}.Build()},
-		"two types":    {Alias: "a", Files: app.Files_builder{Types: []string{"image/png, image/gif"}}.Build()},
-		"negative max": {Alias: "a", Retention: app.Retention_builder{MaxBytes: -1}.Build()},
+		"no alias":      {},
+		"alias":         {Alias: "Has Spaces"},
+		"a path":        {Alias: "a", Origins: app.Origins_builder{Items: []string{"https://a.test/x"}}.Build()},
+		"a scheme":      {Alias: "a", Origins: app.Origins_builder{Items: []string{"ftp://a.test"}}.Build()},
+		"no scheme":     {Alias: "a", Origins: app.Origins_builder{Items: []string{"a.test"}}.Build()},
+		"a slash":       {Alias: "a", Origins: app.Origins_builder{Items: []string{"https://a.test/"}}.Build()},
+		"no such who":   {Alias: "a", Write: 99},
+		"a rate":        {Alias: "a", Limits: app.Limits_builder{Participant: "often"}.Build()},
+		"no such unit":  {Alias: "a", Limits: app.Limits_builder{Room: "10/d"}.Build()},
+		"a zero rate":   {Alias: "a", Limits: app.Limits_builder{Room: "0/m"}.Build()},
+		"a zero burst":  {Alias: "a", Limits: app.Limits_builder{Room: "1/m:0"}.Build()},
+		"a huge rate":   {Alias: "a", Limits: app.Limits_builder{Room: "1000001/s"}.Build()},
+		"no such mode":  {Alias: "a", Moderation: app.Moderation_builder{Mode: 99}.Build()},
+		"no reporters":  {Alias: "a", Moderation: app.Moderation_builder{Reports: 99}.Build()},
+		"a repeat":      {Alias: "a", Moderation: app.Moderation_builder{Repeat: "twice"}.Build()},
+		"many links":    {Alias: "a", Moderation: app.Moderation_builder{MaxLinks: 1 << 31}.Build()},
+		"a big file":    {Alias: "a", Files: app.Files_builder{MaxBytes: 5<<30 + 1}.Build()},
+		"many files":    {Alias: "a", Files: app.Files_builder{MaxCount: 21}.Build()},
+		"no uploader":   {Alias: "a", Files: app.Files_builder{Upload: 99}.Build()},
+		"no such type":  {Alias: "a", Files: app.Files_builder{Types: []string{"*/png"}}.Build()},
+		"two types":     {Alias: "a", Files: app.Files_builder{Types: []string{"image/png, image/gif"}}.Build()},
+		"no such level": {Alias: "a", Notifications: app.Notifications_builder{Level: 99}.Build()},
+		"a long window": {Alias: "a", Notifications: app.Notifications_builder{WindowSeconds: 3601}.Build()},
+		"a long pause":  {Alias: "a", Notifications: app.Notifications_builder{PauseSeconds: 86401}.Build()},
+		"too many":      {Alias: "a", Notifications: app.Notifications_builder{Daily: 1001}.Build()},
+		"hour 24":       {Alias: "a", Notifications: app.Notifications_builder{DigestHour: 24}.Build()},
+		"no format":     {Alias: "a", Content: app.Content_builder{Format: 99}.Build()},
+		"no pictures":   {Alias: "a", Content: app.Content_builder{PreviewImages: 99}.Build()},
+		"no pollers":    {Alias: "a", Content: app.Content_builder{Polls: 99}.Build()},
+		"no voters":     {Alias: "a", Content: app.Content_builder{Vote: 99}.Build()},
+		"six previews":  {Alias: "a", Content: app.Content_builder{Previews: 6}.Build()},
+		"no key":        {Alias: "a", Content: app.Content_builder{Reactions: []string{"+", ""}}.Build()},
+		"a long key":    {Alias: "a", Content: app.Content_builder{Reactions: []string{strings.Repeat("x", 65)}}.Build()},
+		"no access":     {Alias: "a", MemberRooms: app.MemberRooms_builder{Access: 99}.Build()},
+		"no makers":     {Alias: "a", MemberRooms: app.MemberRooms_builder{Create: 99}.Build()},
+		"many rooms":    {Alias: "a", MemberRooms: app.MemberRooms_builder{Max: 10_001}.Build()},
+		"from nobody":   {Alias: "a", Direct: app.Direct_builder{From: 99}.Build()},
+		"one person":    {Alias: "a", Direct: app.Direct_builder{MaxPeople: 1}.Build()},
+		"21 people":     {Alias: "a", Direct: app.Direct_builder{MaxPeople: 21}.Build()},
+		"no staff":      {Alias: "a", Direct: app.Direct_builder{Staff: 99}.Build()},
+		"many keys":     {Alias: "a", Content: app.Content_builder{Reactions: make([]string, 101)}.Build()},
+		"negative max":  {Alias: "a", Retention: app.Retention_builder{MaxBytes: -1}.Build()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := u.app.Board().Add(as(t, "@acme/admin"), req.Build())

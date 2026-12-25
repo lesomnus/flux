@@ -11,6 +11,15 @@ export interface SearchPage<T> extends Page<T> {
 	readonly complete: boolean;
 }
 
+/** One page of the events of a room. */
+export interface EventsPage<T> extends Page<T> {
+	/**
+	 * True for a conversation of which staff read only what has open reports and what is
+	 * around it. That is all of it then, the oldest first, whatever was asked for.
+	 */
+	readonly onlyReported: boolean;
+}
+
 /**
  * A list that is read page by page as it is walked. Nothing is read before
  * something is asked of it, and every walk begins at the start.

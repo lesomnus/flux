@@ -12,8 +12,8 @@ import { useStaff } from '../staff.ts';
 import { Card, Empty, Link, Loading, More, Problem, SelectField, Table, Time, Title } from '../ui/index.tsx';
 
 // The domains of control/ts/gen/domains.ts, which cannot be imported without payday.
-const domains = { tenant: 1, boards: 7, keys: 8, secret: 9 };
-const shown = { '': Object.values(domains), boards: [domains.boards], keys: [domains.keys], tenant: [domains.tenant, domains.secret] };
+const domains = { tenant: 1, boards: 7, keys: 8, secret: 9, grants: 11 };
+const shown = { '': Object.values(domains), boards: [domains.boards], keys: [domains.keys], tenant: [domains.tenant, domains.secret], plan: [domains.grants] };
 type Shown = keyof typeof shown;
 
 const nobody = '00000000-0000-0000-0000-000000000000';
@@ -35,6 +35,7 @@ export function settingsOf(fields: number[]): string[] {
 		limits: () => t.boards.rates,
 		moderation: () => t.boards.moderation,
 		files: () => t.form.files,
+		notifications: () => t.form.notifications,
 	};
 	return BoardSchema.fields.filter((f) => fields.includes(f.number) && names[f.localName]).map((f) => (names[f.localName] as () => string)());
 }
@@ -67,6 +68,8 @@ export function Changes() {
 			const key = keys.data?.find((k) => uuid(k.id) === of);
 			return <span title={of}>{key ? key.name || t.keys.unnamed : keys.data && can.seeKeys ? t.keys.deleted(short(of)) : short(of)}</span>;
 		}
+		// The trail names the row of a grant and not what is granted.
+		if (a.domain === domains.grants) return can.seeBilling ? <Link to={`${base}/billing`}>{t.changes.plan}</Link> : t.changes.plan;
 		return t.operator.tenant;
 	};
 	return (
@@ -81,6 +84,7 @@ export function Changes() {
 							<option value="boards">{t.changes.boards}</option>
 							<option value="keys">{t.changes.keys}</option>
 							<option value="tenant">{t.changes.tenant}</option>
+							<option value="plan">{t.changes.plan}</option>
 						</SelectField>
 					</div>
 				}

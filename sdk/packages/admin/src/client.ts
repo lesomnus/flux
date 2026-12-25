@@ -1,21 +1,23 @@
 import { FluxAdminError } from './errors.ts';
 import { Http, type Query, segment } from './http.ts';
-import { Pages, type SearchPage } from './pages.ts';
+import { type EventsPage, Pages, type SearchPage } from './pages.ts';
 import type {
-	AdminDirect,
-	AdminEmoji,
 	AdminEvent,
-	AdminMember,
 	AdminParticipant,
 	AdminRoom,
 	AdminRoomDetails,
+	Analytics,
 	Ban,
 	BanInput,
 	BansQuery,
 	BoardUsage,
+	BusyRooms,
+	BusyTenants,
+	BusyWriters,
 	CallOptions,
+	Conversation,
 	Delivery,
-	EventsPage,
+	Emoji,
 	EventsQuery,
 	ExportLine,
 	Filter,
@@ -31,17 +33,18 @@ import type {
 	ListQuery,
 	LogEntry,
 	Me,
-	MembersChange,
-	MembersPatch,
+	MemberChange,
+	MembersChanged,
 	MessagesQuery,
 	ParticipantDetails,
 	ParticipantsQuery,
 	PlacedEvent,
+	PostInput,
 	ProgressOptions,
 	Purged,
-	PostInput,
 	ReportedEvent,
 	ReportsQuery,
+	RoomMember,
 	RoomPatch,
 	RoomsQuery,
 	SearchQuery,
@@ -49,6 +52,7 @@ import type {
 	SubjectQuery,
 	TenantTotals,
 	TenantUsage,
+	TopQuery,
 	Usage,
 	UsageQuery,
 	Webhook,
@@ -98,10 +102,6 @@ const eventOf = (e: AdminEvent): AdminEvent => ({
 	content: e.content ?? null,
 	held: e.held ?? false,
 	files: e.files ?? [],
-	poll: e.poll ?? null,
-	previews: e.previews ?? [],
-	silent: e.silent ?? false,
-	expiresAt: e.expiresAt ?? null,
 	reactions: e.reactions ?? {},
 });
 const placed = <T extends PlacedEvent>(p: T): T => ({ ...p, event: eventOf(p.event) });
@@ -151,6 +151,16 @@ export class FluxAdmin {
 	/** Operator only: what was written in the whole deployment, by day. */
 	usage(query: UsageQuery = {}): Promise<Usage> {
 		return this.#http.call({ path: '/usage', query: days(query), signal: query.signal });
+	}
+
+	/** Operator only: messages, people and moderation of all tenants, by day. */
+	analytics(query: UsageQuery = {}): Promise<Analytics> {
+		return this.#http.call({ path: '/analytics', query: days(query), signal: query.signal });
+	}
+
+	/** Operator only: the tenants with the most messages. */
+	busiestTenants(query: TopQuery = {}): Promise<BusyTenants> {
+		return this.#http.call({ path: '/analytics/tenants', query: { ...days(query), limit: query.limit }, signal: query.signal });
 	}
 
 	/** Operator only: how the process that answers is doing. With several, any one of them does. */
@@ -367,23 +377,6 @@ export class TenantAdmin {
 		return list(this.#http, 'reports', `${this.#path}/reports`, query, placed);
 	}
 
-	/** The emoji of all boards of the tenant, by name. */
-	async emoji({ signal }: CallOptions = {}): Promise<AdminEmoji[]> {
-		return (await this.#http.call<{ emoji: AdminEmoji[] }>({ path: `${this.#path}/emoji`, signal })).emoji;
-	}
-
-	/**
-	 * Adds an emoji, or gives the one of the name another image: a PNG, JPEG, GIF or WebP of
-	 * 256 KiB and 1024 pixels a side at most. `name` is 2 to 32 of `a-z`, `0-9` and `_`.
-	 */
-	setEmoji(name: string, image: Blob | Uint8Array<ArrayBuffer>, { signal }: CallOptions = {}): Promise<AdminEmoji> {
-		return this.#http.call({ method: 'PUT', path: `${this.#path}/emoji/${segment(name)}`, file: image, signal });
-	}
-
-	async deleteEmoji(name: string, { signal }: CallOptions = {}): Promise<void> {
-		await this.#http.call({ method: 'DELETE', path: `${this.#path}/emoji/${segment(name)}`, signal });
-	}
-
 	/** Role `admin`. All of the tenant's webhooks. */
 	async webhooks({ signal }: CallOptions = {}): Promise<Webhook[]> {
 		return (await this.#http.call<{ webhooks: Webhook[] }>({ path: `${this.#path}/webhooks`, signal })).webhooks;
@@ -422,6 +415,40 @@ export class TenantAdmin {
 	async usage(query: UsageQuery = {}): Promise<TenantUsage> {
 		const u = await this.#http.call<TenantUsage>({ path: `${this.#path}/usage`, query: days(query), signal: query.signal });
 		return { ...u, boards: u.boards ?? [] };
+	}
+
+	/** Messages, people and moderation by day, about a minute behind. */
+	analytics(query: UsageQuery = {}): Promise<Analytics> {
+		return this.#http.call({ path: `${this.#path}/analytics`, query: days(query), signal: query.signal });
+	}
+
+	/** The rooms with the most messages. */
+	busiestRooms(query: TopQuery = {}): Promise<BusyRooms> {
+		return this.#http.call({ path: `${this.#path}/analytics/rooms`, query: { ...days(query), limit: query.limit }, signal: query.signal });
+	}
+
+	/** The users of the site who wrote the most messages. */
+	busiestWriters(query: TopQuery = {}): Promise<BusyWriters> {
+		return this.#http.call({ path: `${this.#path}/analytics/writers`, query: { ...days(query), limit: query.limit }, signal: query.signal });
+	}
+
+	/** The emoji that all boards of the tenant have, without a `url`: that is in the lists of boards. */
+	async emoji({ signal }: CallOptions = {}): Promise<Emoji[]> {
+		return (await this.#http.call<{ emoji: Emoji[] }>({ path: `${this.#path}/emoji`, signal })).emoji;
+	}
+
+	/**
+	 * Adds an emoji for all boards, or gives the one of the name another image: a PNG, JPEG, GIF or
+	 * WebP of 256 KiB and 1024 pixels a side at most. `name` is 2 to 32 of `a-z`, `0-9` and `_`.
+	 * `too_large` past 200 of them, `forbidden` when the server keeps no files.
+	 */
+	setEmoji(name: string, image: Blob | Uint8Array<ArrayBuffer>, { signal }: CallOptions = {}): Promise<Emoji> {
+		return this.#http.call({ method: 'PUT', path: `${this.#path}/emoji/${segment(name)}`, file: image, signal, timeout: DELETE_TIMEOUT_MS });
+	}
+
+	/** Reactions with it stay, and show as its name. */
+	async deleteEmoji(name: string, { signal }: CallOptions = {}): Promise<void> {
+		await this.#http.call({ method: 'DELETE', path: `${this.#path}/emoji/${segment(name)}`, signal });
 	}
 
 	/** Role `admin`. Every change that staff made, the latest first. */
@@ -469,21 +496,31 @@ export class BoardAdmin {
 		await this.#http.call({ method: 'DELETE', path: `${this.#path}/filters/${segment(id)}`, signal });
 	}
 
-	/** The emoji of the board, with those of its tenant, by name. */
-	async emoji({ signal }: CallOptions = {}): Promise<AdminEmoji[]> {
-		return (await this.#http.call<{ emoji: AdminEmoji[] }>({ path: `${this.#path}/emoji`, signal })).emoji;
+	/** The emoji of the board, and those of the tenant after them, which are `shared`. */
+	async emoji({ signal }: CallOptions = {}): Promise<Emoji[]> {
+		return (await this.#http.call<{ emoji: Emoji[] }>({ path: `${this.#path}/emoji`, signal })).emoji;
 	}
 
 	/**
-	 * Adds an emoji, or gives the one of the name another image: a PNG, JPEG, GIF or WebP of
-	 * 256 KiB and 1024 pixels a side at most. `name` is 2 to 32 of `a-z`, `0-9` and `_`.
+	 * Adds an emoji for this board, or gives the one of the name another image: a PNG, JPEG, GIF or
+	 * WebP of 256 KiB and 1024 pixels a side at most. `name` is 2 to 32 of `a-z`, `0-9` and `_`.
+	 * `too_large` past 200 of them, `forbidden` when the server keeps no files.
 	 */
-	setEmoji(name: string, image: Blob | Uint8Array<ArrayBuffer>, { signal }: CallOptions = {}): Promise<AdminEmoji> {
-		return this.#http.call({ method: 'PUT', path: `${this.#path}/emoji/${segment(name)}`, file: image, signal });
+	setEmoji(name: string, image: Blob | Uint8Array<ArrayBuffer>, { signal }: CallOptions = {}): Promise<Emoji> {
+		return this.#http.call({ method: 'PUT', path: `${this.#path}/emoji/${segment(name)}`, file: image, signal, timeout: DELETE_TIMEOUT_MS });
 	}
 
+	/** Reactions with it stay, and show as its name. */
 	async deleteEmoji(name: string, { signal }: CallOptions = {}): Promise<void> {
 		await this.#http.call({ method: 'DELETE', path: `${this.#path}/emoji/${segment(name)}`, signal });
+	}
+
+	/**
+	 * Role `admin`. Finds or begins the conversation of these people, all of them.
+	 * `forbidden` on a board that has none.
+	 */
+	openDirect(people: readonly ParticipantRef[], { signal }: CallOptions = {}): Promise<Conversation> {
+		return this.#http.call({ method: 'POST', path: `${this.#path}/direct`, body: { people: people.map(wireRef) }, signal });
 	}
 
 	/** One room, by its name. Calls nobody by itself, and the room need not exist. */
@@ -491,17 +528,24 @@ export class BoardAdmin {
 		return new RoomAdmin(this.id, name, this.#http);
 	}
 
-	/**
-	 * Role `admin`. Finds the conversation of some people, who are all of them, or begins it. It takes a board
-	 * that has conversations, and does not look at who may begin one.
-	 */
-	openDirect(people: readonly ParticipantRef[], { signal }: CallOptions = {}): Promise<AdminDirect> {
-		return this.#http.call({ method: 'POST', path: `${this.#path}/direct`, body: { people: people.map(wireRef) }, signal });
-	}
-
 	/** What is stored, and what was written by day. */
 	usage(query: UsageQuery = {}): Promise<BoardUsage> {
 		return this.#http.call({ path: `${this.#path}/usage`, query: days(query), signal: query.signal });
+	}
+
+	/** Messages, people and moderation by day, about a minute behind. */
+	analytics(query: UsageQuery = {}): Promise<Analytics> {
+		return this.#http.call({ path: `${this.#path}/analytics`, query: days(query), signal: query.signal });
+	}
+
+	/** The rooms with the most messages. */
+	busiestRooms(query: TopQuery = {}): Promise<BusyRooms> {
+		return this.#http.call({ path: `${this.#path}/analytics/rooms`, query: { ...days(query), limit: query.limit }, signal: query.signal });
+	}
+
+	/** The users of the site who wrote the most messages. */
+	busiestWriters(query: TopQuery = {}): Promise<BusyWriters> {
+		return this.#http.call({ path: `${this.#path}/analytics/writers`, query: { ...days(query), limit: query.limit }, signal: query.signal });
 	}
 }
 
@@ -528,7 +572,7 @@ export class RoomAdmin {
 
 	/**
 	 * Changes the room, and makes it when there is none, so that it can be set up
-	 * before anybody writes. All but `closed` takes the role `admin`.
+	 * before anybody writes. `write`, `react` and `moderation` take the role `admin`.
 	 */
 	set(patch: RoomPatch, { signal }: CallOptions = {}): Promise<AdminRoom> {
 		return this.#http.call({ method: 'PATCH', path: this.#path, body: patch, signal });
@@ -551,28 +595,32 @@ export class RoomAdmin {
 		await this.#http.call({ method: 'DELETE', path: this.#path, signal, timeout: DELETE_TIMEOUT_MS });
 	}
 
-	/** Who is in a room for members, by id. */
-	members(query: ListQuery = {}): Pages<AdminMember> {
+	/** Who is in the room, by id. Those whom a user token lets in are not. */
+	members(query: ListQuery = {}): Pages<RoomMember> {
 		return list(this.#http, 'members', `${this.#path}/members`, query);
 	}
 
 	/**
-	 * Role `admin`. Adds people to the room and takes others out. The room has to exist, and while it is `open`
-	 * its members mean nothing: `set({ access: 'members' })` first, or after when nobody is to be left out meanwhile.
+	 * Role `admin`. Adds people to the room and takes others out. In a room that is `open` it
+	 * means nothing until its `access` changes.
 	 */
-	setMembers({ add, remove, role }: MembersPatch, { signal }: CallOptions = {}): Promise<MembersChange> {
+	setMembers({ add, remove, role }: MemberChange, { signal }: CallOptions = {}): Promise<MembersChanged> {
 		const body = { add: add?.map(wireRef), remove: remove?.map(wireRef), role };
 		return this.#http.call({ method: 'POST', path: `${this.#path}/members`, body, signal });
 	}
 
-	/** The messages with their summaries, as readers see them; of a conversation see `onlyReported` of a page. */
-	messages({ signal, cursor, ...query }: MessagesQuery = {}): Pages<AdminEvent, EventsPage> {
-		return new Pages<AdminEvent, EventsPage>((cursor) => this.#events({ ...query, view: 'messages', cursor }, signal), cursor);
+	/** The messages with their summaries, as readers see them. Of a conversation it is in the staff log that you looked. */
+	messages({ signal, cursor, ...query }: MessagesQuery = {}): Pages<AdminEvent, EventsPage<AdminEvent>> {
+		return new Pages((cursor) => this.#events({ ...query, view: 'messages', cursor }, signal), cursor);
 	}
 
-	async #events(query: Query, signal: AbortSignal | undefined): Promise<EventsPage> {
-		const w = await this.#http.call<{ events: AdminEvent[]; next?: string; onlyReported?: boolean }>({ path: `${this.#path}/events`, query, signal });
-		return { items: w.events.map(eventOf), next: w.next || null, onlyReported: w.onlyReported ?? false };
+	async #events(query: Query, signal: AbortSignal | undefined): Promise<EventsPage<AdminEvent>> {
+		const { events, next, onlyReported = false } = await this.#http.call<{ events: AdminEvent[]; next?: string; onlyReported?: boolean }>({
+			path: `${this.#path}/events`,
+			query,
+			signal,
+		});
+		return { items: events.map(eventOf), next: next || null, onlyReported };
 	}
 
 	/**
@@ -580,16 +628,15 @@ export class RoomAdmin {
 	 * that `after` or `before` gives, which has to be there as it was. For the newest
 	 * first, give a `before` past the head, such as `Number.MAX_SAFE_INTEGER`.
 	 */
-	events({ after, before, limit = 50, cursor, signal }: EventsQuery = {}): Pages<AdminEvent, EventsPage> {
+	events({ after, before, limit = 50, cursor, signal }: EventsQuery = {}): Pages<AdminEvent, EventsPage<AdminEvent>> {
 		if (after !== undefined && before !== undefined) throw new FluxAdminError('invalid', 'after or before, not both');
 		// The server cuts longer pages, and a page that is not full means the end.
 		const size = Math.min(limit, 200);
 		const [way, start] = before === undefined ? ['after', after ?? 0] : ['before', before];
-		const read = async (at: string | undefined): Promise<EventsPage> => {
-			const page = await this.#events({ view: 'log', [way]: at, limit: size }, signal);
-			// Of what was reported there is one page, and it is the same wherever one asks from.
-			const over = page.onlyReported || page.items.length < size;
-			return { ...page, next: over ? null : String(page.items.at(-1)!.seq) };
+		const read = async (at: string | undefined): Promise<EventsPage<AdminEvent>> => {
+			const { items, onlyReported } = await this.#events({ view: 'log', [way]: at, limit: size }, signal);
+			// Of what was reported there is one page, whatever its size.
+			return { items, onlyReported, next: onlyReported || items.length < size ? null : String(items.at(-1)!.seq) };
 		};
 		return new Pages(read, cursor ?? String(start));
 	}
@@ -620,56 +667,41 @@ export class RoomAdmin {
 	}
 
 	/**
-	 * Role `admin`. Writes a message as the site itself, for notices and bots: no policy, rate
-	 * or moderation is in the way. `duplicate` when the `id` was there already.
+	 * Role `admin`. Writes a message in the name of the site, past the policy, the rates, the
+	 * blocklist and a closed room. For notices and bots; never from a page.
 	 */
-	async post(
-		{ replyTo, mentionUsers, expiresIn, poll, ...input }: PostInput,
-		{ signal }: CallOptions = {},
-	): Promise<{ readonly event: AdminEvent; readonly duplicate: boolean }> {
-		const { closesIn, ...asked } = poll ?? {};
-		const body = {
-			...input,
-			id: input.id ?? crypto.randomUUID(),
-			reply_to: replyTo,
-			mention_users: mentionUsers,
-			expires_in: expiresIn,
-			poll: poll && { ...asked, closes_in: closesIn },
-		};
+	async post({ replyTo, expiresIn, poll, ...message }: PostInput, { signal }: CallOptions = {}): Promise<{ readonly event: AdminEvent; readonly duplicate: boolean }> {
+		const { closesIn, ...rules } = poll ?? {};
 		const { event, duplicate } = await this.#http.call<{ event: AdminEvent; duplicate: boolean }>({
 			method: 'POST',
 			path: `${this.#path}/messages`,
-			body,
+			body: { id: crypto.randomUUID(), ...message, reply_to: replyTo, expires_in: expiresIn, poll: poll && { ...rules, closes_in: closesIn } },
 			signal,
 		});
 		return { event: eventOf(event), duplicate };
 	}
 
-	/** Takes the previews of its links off a message, for good. */
+	/** Takes the previews of links off a message, for good. */
 	removePreviews(message: string | { readonly id: string }, options: CallOptions = {}): Promise<AdminEvent> {
-		return this.#about('remove_previews', message, options);
+		return this.#mark('remove_previews', message, options);
 	}
 
-	/** Closes anybody's poll. */
+	/** Ends a poll; `already` when it is closed. */
 	closePoll(message: string | { readonly id: string }, options: CallOptions = {}): Promise<AdminEvent> {
-		return this.#about('close_poll', message, options);
+		return this.#mark('close_poll', message, options);
 	}
 
 	/** Pins a message; the last pinned is the first. `already` when it is, and `too_large` when the room has 10. */
 	pin(message: string | { readonly id: string }, options: CallOptions = {}): Promise<AdminEvent> {
-		return this.#about('pin', message, options);
+		return this.#mark('pin', message, options);
 	}
 
 	/** Takes a pin away; `already` when there is none. */
 	unpin(message: string | { readonly id: string }, options: CallOptions = {}): Promise<AdminEvent> {
-		return this.#about('unpin', message, options);
+		return this.#mark('unpin', message, options);
 	}
 
-	async #about(
-		what: 'pin' | 'unpin' | 'remove_previews' | 'close_poll',
-		message: string | { readonly id: string },
-		{ signal }: CallOptions,
-	): Promise<AdminEvent> {
+	async #mark(what: 'pin' | 'unpin' | 'remove_previews' | 'close_poll', message: string | { readonly id: string }, { signal }: CallOptions): Promise<AdminEvent> {
 		const id = typeof message === 'string' ? message : message.id;
 		const path = `${this.#path}/events/${segment(id)}/${what}`;
 		return eventOf((await this.#http.call<{ event: AdminEvent }>({ method: 'POST', path, signal })).event);

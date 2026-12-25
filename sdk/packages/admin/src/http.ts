@@ -12,7 +12,7 @@ export interface Call {
 	body?: unknown;
 	/** Lines of JSON, in place of a body. */
 	lines?: string;
-	/** The bytes of a file, in place of a body. */
+	/** A file, in place of a body. */
 	file?: Blob | Uint8Array<ArrayBuffer>;
 	signal?: AbortSignal | undefined;
 	timeout?: number;
@@ -148,11 +148,8 @@ export class Http {
 
 		const gone = () => new FluxAdminError('aborted', 'aborted', { cause: signal?.reason });
 		if (signal?.aborted) throw gone();
-		const [type, content] = file
-			? ['application/octet-stream', file]
-			: lines === undefined
-				? ['application/json', JSON.stringify(body)]
-				: ['application/x-ndjson', lines];
+		const [type, content] =
+			file !== undefined ? ['application/octet-stream', file] : lines !== undefined ? ['application/x-ndjson', lines] : ['application/json', JSON.stringify(body)];
 		const abort = new AbortController();
 		const stop = () => abort.abort();
 		signal?.addEventListener('abort', stop, { once: true });

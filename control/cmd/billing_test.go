@@ -299,7 +299,7 @@ func TestABoardTurnsOnWhatIsGranted(t *testing.T) {
 	}.Build())
 	u.NoError(err)
 	_, v := u.directory().get("GetBoard", `{"id":"`+str(before.GetId())+`"}`)
-	u.Equal(map[string]any{"typing": false, "presence": false, "roomList": true, "files": true, "search": false}, v["features"])
+	u.Equal(map[string]any{"typing": false, "presence": false, "roomList": true, "files": true, "search": false, "notifications": false}, v["features"])
 	u.Equal("hold_links", v["moderation"].(map[string]any)["mode"])
 	u.Equal(false, v["webhooks"])
 	u.Equal("", v["restricted"])

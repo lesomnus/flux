@@ -40,7 +40,7 @@ async function all<T>(lines: AsyncIterable<T>): Promise<T[]> {
 
 describe('calls', () => {
 	it('go where the protocol says', async () => {
-		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [], emoji: [] }]);
+		const { admin, asked } = client([{ events: [], bans: [], grants: [], event: {}, filters: [], held: [], results: [], reports: [], webhooks: [], deliveries: [], members: [], emoji: [] }]);
 		const t = admin.tenant('acme');
 		const b = admin.board('blog');
 		const r = b.room('한글/방 ?');
@@ -50,21 +50,28 @@ describe('calls', () => {
 			[() => admin.me(), 'GET /me'],
 			[() => admin.tenants({ limit: 3 }).page(), 'GET /tenants?limit=3'],
 			[() => admin.usage({ from: '2026-01-01', to: new Date('2026-01-31T23:00:00Z') }), 'GET /usage?from=2026-01-01&to=2026-01-31'],
+			[() => admin.analytics({ from: '2026-01-01' }), 'GET /analytics?from=2026-01-01'],
+			[() => admin.busiestTenants({ limit: 5 }), 'GET /analytics/tenants?limit=5'],
 			[() => admin.stats(), 'GET /stats'],
 			[() => b.rooms({ order: 'recent', prefix: 'p/', limit: 2, cursor: 'c' }).page(), 'GET /boards/blog/rooms?order=recent&prefix=p%2F&limit=2&cursor=c'],
 			[() => b.usage(), 'GET /boards/blog/usage'],
+			[() => b.analytics(), 'GET /boards/blog/analytics'],
+			[() => b.busiestRooms(), 'GET /boards/blog/analytics/rooms'],
+			[() => b.busiestWriters({ to: '2026-01-31' }), 'GET /boards/blog/analytics/writers?to=2026-01-31'],
 			[() => r.get(), `GET ${at}`],
 			[() => r.set({ write: 'writers', react: null }), `PATCH ${at}`, { write: 'writers', react: null }],
 			[() => r.close(), `PATCH ${at}`, { closed: true }],
 			[() => r.reopen(), `PATCH ${at}`, { closed: false }],
 			[() => r.delete(), `DELETE ${at}`],
-			[() => r.set({ access: 'members', history: 'since_join', title: 'Plans' }), `PATCH ${at}`, { access: 'members', history: 'since_join', title: 'Plans' }],
-			[() => r.members({ limit: 9 }).page(), `GET ${at}/members?limit=9`],
 			[() => r.setMembers({ add: [{ user: 'ada' }, 'p_a'], role: 'owner' }), `POST ${at}/members`, { add: ['user:ada', 'p_a'], role: 'owner' }],
 			[() => r.setMembers({ remove: ['p_a'] }), `POST ${at}/members`, { remove: ['p_a'] }],
 			[() => r.messages({ order: 'top', thread: 'x' }).page(), `GET ${at}/events?order=top&thread=x&view=messages`],
 			[() => r.events().page(), `GET ${at}/events?view=log&after=0&limit=50`],
 			[() => r.events({ before: 9, limit: 500 }).page(), `GET ${at}/events?view=log&before=9&limit=200`],
+			[() => r.members({ limit: 5 }).page(), `GET ${at}/members?limit=5`],
+			[() => r.setMembers({ add: ['user:42'], role: 'owner' }), `POST ${at}/members`, { add: ['user:42'], role: 'owner' }],
+			[() => r.set({ access: 'members', history: 'since_join', title: 'Plans' }), `PATCH ${at}`, { access: 'members', history: 'since_join', title: 'Plans' }],
+			[() => b.openDirect(['user:42', 'user:7']), 'POST /boards/blog/direct', { people: ['user:42', 'user:7'] }],
 			[() => r.redact({ id: 'e1' }, { reason: 'rude' }), `POST ${at}/events/e1/redact`, { reason: 'rude' }],
 			[() => t.grants({ user: 'ada', role: 'writer' }).page(), `GET ${T}/grants?user=ada&role=writer`],
 			[() => t.grant({ user: 'ada', role: 'writer', board: 'blog' }), `POST ${T}/grants`, { user: 'ada', role: 'writer', board: 'blog' }],
@@ -81,20 +88,24 @@ describe('calls', () => {
 			[() => t.participant('p_a'), `GET ${T}/participants/p_a`],
 			[() => t.participantEvents('p_a').page(), `GET ${T}/participants/p_a/events`],
 			[() => t.usage(), `GET ${T}/usage`],
+			[() => t.analytics(), `GET ${T}/analytics`],
+			[() => t.busiestRooms({ from: '2026-01-01', limit: 9 }), `GET ${T}/analytics/rooms?from=2026-01-01&limit=9`],
+			[() => t.busiestWriters(), `GET ${T}/analytics/writers`],
 			[() => t.log().page(), `GET ${T}/log`],
 			[() => r.dismiss('e1'), `POST ${at}/events/e1/dismiss`, {}],
 			[() => r.pin('e1'), `POST ${at}/events/e1/pin`],
 			[() => r.unpin({ id: 'e1' }), `POST ${at}/events/e1/unpin`],
-			[() => r.closePoll('e1'), `POST ${at}/events/e1/close_poll`],
-			[() => r.removePreviews({ id: 'e1' }), `POST ${at}/events/e1/remove_previews`],
+			[() => r.removePreviews('e1'), `POST ${at}/events/e1/remove_previews`],
+			[() => r.closePoll({ id: 'e1' }), `POST ${at}/events/e1/close_poll`],
 			[
-				() => r.post({ id: 'i', body: 'b', replyTo: 'e1', expiresIn: 60, poll: { options: ['a', 'b'], closesIn: 9 }, as: { id: 'bot' } }),
+				() => r.post({ id: 'x', body: 'Lunch?', replyTo: 'e1', poll: { options: ['a', 'b'], closesIn: 60 }, as: { name: 'Bot' } }),
 				`POST ${at}/messages`,
-				{ id: 'i', body: 'b', reply_to: 'e1', expires_in: 60, poll: { options: ['a', 'b'], closes_in: 9 }, as: { id: 'bot' } },
+				{ id: 'x', body: 'Lunch?', reply_to: 'e1', poll: { options: ['a', 'b'], closes_in: 60 }, as: { name: 'Bot' } },
 			],
-			[() => t.emoji(), `GET ${T}/emoji`],
 			[() => b.emoji(), 'GET /boards/blog/emoji'],
 			[() => b.deleteEmoji('party'), 'DELETE /boards/blog/emoji/party'],
+			[() => t.emoji(), `GET ${T}/emoji`],
+			[() => t.deleteEmoji('party'), `DELETE ${T}/emoji/party`],
 			[() => t.participantEvents({ user: 'a/b' }).page(), `GET ${T}/participants/user%3Aa%2Fb/events`],
 			[() => t.search({ q: 'a b', board: 'b', user: '4' }).page(), `GET ${T}/search?q=a+b&board=b&user=4`],
 			[() => b.filters(), 'GET /boards/blog/filters'],
@@ -128,7 +139,7 @@ describe('calls', () => {
 		const event = { id: 'e', edited_seq: 3, body: null, content: { my_key: 1 }, reactions: { a_b: 1 } };
 		const { admin } = client([{ events: [{ board: 'b', room: 'r', event }] }]);
 		const [placed] = await admin.tenant('t').participantEvents('p_a').take(1);
-		expect(placed!.event).toEqual({ id: 'e', editedSeq: 3, held: false, files: [], poll: null, previews: [], silent: false, expiresAt: null, body: null, content: { my_key: 1 }, reactions: { a_b: 1 } });
+		expect(placed!.event).toEqual({ id: 'e', editedSeq: 3, held: false, files: [], body: null, content: { my_key: 1 }, reactions: { a_b: 1 } });
 	});
 
 	it('ask for the credential each time', async () => {
@@ -152,6 +163,17 @@ describe('lists', () => {
 		{ rooms: [{ room: 'c' }], next: 'n2' },
 		{ rooms: [] },
 	];
+
+	it('are one page of a conversation of which staff read only what was reported', async () => {
+		const { admin, asked } = client([{ events: [{ id: 'a', seq: 3 }, { id: 'b', seq: 4 }], only_reported: true }]);
+		const room = admin.board('b').room('~dm-x');
+		// The answer is the same whatever is asked for, so a walk that went on would never end.
+		expect((await all(room.events({ limit: 2 }))).map((e) => e.seq)).toEqual([3, 4]);
+		expect(await room.messages().page()).toMatchObject({ onlyReported: true, next: null });
+		expect(asked).toHaveLength(2);
+		const { admin: other } = client([{ events: [] }]);
+		expect((await other.board('b').room('r').messages().page()).onlyReported).toBe(false);
+	});
 
 	it('are walked item by item, page by page, and only as far as asked', async () => {
 		const all = client(three());
@@ -262,6 +284,22 @@ describe('personal data', () => {
 		await room.import('{"kind":"end"}\n');
 		const type = 'application/x-ndjson';
 		expect(sent).toEqual([type, `${JSON.stringify(line)}\n${JSON.stringify(line)}`, type, '{"kind":"end"}\n']);
+	});
+
+	it('sends the image of an emoji as it is', async () => {
+		const sent: unknown[] = [];
+		const admin = createFluxAdmin({
+			url: 'https://flux.example.com',
+			token: 'x',
+			fetch: async (url, init) => {
+				sent.push(init!.method, new URL(String(url)).pathname, init!.body);
+				return Response.json({ name: 'party', created_at: 'now' });
+			},
+		});
+		const image = new Uint8Array([1, 2, 3]);
+		expect(await admin.tenant('t').setEmoji('party', image)).toEqual({ name: 'party', createdAt: 'now' });
+		await admin.board('b').setEmoji('party', image);
+		expect(sent).toEqual(['PUT', '/v1/admin/tenants/t/emoji/party', image, 'PUT', '/v1/admin/boards/b/emoji/party', image]);
 	});
 
 	it('is exported line by line, however it is cut up', async () => {

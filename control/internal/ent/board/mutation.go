@@ -36,6 +36,10 @@ type Mutation struct {
 	limits        **control.Limits
 	moderation    **control.Moderation
 	files         **control.Files
+	notifications **control.Notifications
+	content       **control.Content
+	member_rooms  **control.MemberRooms
+	direct        **control.Direct
 	date_updated  *time.Time
 	date_erased   *time.Time
 	date_created  *time.Time
@@ -524,6 +528,150 @@ func (m *Mutation) ResetFiles() {
 	delete(m.exprs, FieldFiles)
 }
 
+// SetNotifications sets the "notifications" field.
+func (m *Mutation) SetNotifications(c *control.Notifications) {
+	m.notifications = &c
+	delete(m.clearedFields, FieldNotifications)
+	delete(m.exprs, FieldNotifications)
+}
+
+// Notifications returns the value of the "notifications" field in the mutation.
+func (m *Mutation) Notifications() (r *control.Notifications, exists bool) {
+	v := m.notifications
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearNotifications clears the value of the "notifications" field.
+func (m *Mutation) ClearNotifications() {
+	m.notifications = nil
+	delete(m.exprs, FieldNotifications)
+	m.clearedFields[FieldNotifications] = struct{}{}
+}
+
+// NotificationsCleared returns if the "notifications" field was cleared in this mutation.
+func (m *Mutation) NotificationsCleared() bool {
+	_, ok := m.clearedFields[FieldNotifications]
+	return ok
+}
+
+// ResetNotifications resets all changes to the "notifications" field.
+func (m *Mutation) ResetNotifications() {
+	m.notifications = nil
+	delete(m.clearedFields, FieldNotifications)
+	delete(m.exprs, FieldNotifications)
+}
+
+// SetContent sets the "content" field.
+func (m *Mutation) SetContent(c *control.Content) {
+	m.content = &c
+	delete(m.clearedFields, FieldContent)
+	delete(m.exprs, FieldContent)
+}
+
+// Content returns the value of the "content" field in the mutation.
+func (m *Mutation) Content() (r *control.Content, exists bool) {
+	v := m.content
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearContent clears the value of the "content" field.
+func (m *Mutation) ClearContent() {
+	m.content = nil
+	delete(m.exprs, FieldContent)
+	m.clearedFields[FieldContent] = struct{}{}
+}
+
+// ContentCleared returns if the "content" field was cleared in this mutation.
+func (m *Mutation) ContentCleared() bool {
+	_, ok := m.clearedFields[FieldContent]
+	return ok
+}
+
+// ResetContent resets all changes to the "content" field.
+func (m *Mutation) ResetContent() {
+	m.content = nil
+	delete(m.clearedFields, FieldContent)
+	delete(m.exprs, FieldContent)
+}
+
+// SetMemberRooms sets the "member_rooms" field.
+func (m *Mutation) SetMemberRooms(cr *control.MemberRooms) {
+	m.member_rooms = &cr
+	delete(m.clearedFields, FieldMemberRooms)
+	delete(m.exprs, FieldMemberRooms)
+}
+
+// MemberRooms returns the value of the "member_rooms" field in the mutation.
+func (m *Mutation) MemberRooms() (r *control.MemberRooms, exists bool) {
+	v := m.member_rooms
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearMemberRooms clears the value of the "member_rooms" field.
+func (m *Mutation) ClearMemberRooms() {
+	m.member_rooms = nil
+	delete(m.exprs, FieldMemberRooms)
+	m.clearedFields[FieldMemberRooms] = struct{}{}
+}
+
+// MemberRoomsCleared returns if the "member_rooms" field was cleared in this mutation.
+func (m *Mutation) MemberRoomsCleared() bool {
+	_, ok := m.clearedFields[FieldMemberRooms]
+	return ok
+}
+
+// ResetMemberRooms resets all changes to the "member_rooms" field.
+func (m *Mutation) ResetMemberRooms() {
+	m.member_rooms = nil
+	delete(m.clearedFields, FieldMemberRooms)
+	delete(m.exprs, FieldMemberRooms)
+}
+
+// SetDirect sets the "direct" field.
+func (m *Mutation) SetDirect(c *control.Direct) {
+	m.direct = &c
+	delete(m.clearedFields, FieldDirect)
+	delete(m.exprs, FieldDirect)
+}
+
+// Direct returns the value of the "direct" field in the mutation.
+func (m *Mutation) Direct() (r *control.Direct, exists bool) {
+	v := m.direct
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearDirect clears the value of the "direct" field.
+func (m *Mutation) ClearDirect() {
+	m.direct = nil
+	delete(m.exprs, FieldDirect)
+	m.clearedFields[FieldDirect] = struct{}{}
+}
+
+// DirectCleared returns if the "direct" field was cleared in this mutation.
+func (m *Mutation) DirectCleared() bool {
+	_, ok := m.clearedFields[FieldDirect]
+	return ok
+}
+
+// ResetDirect resets all changes to the "direct" field.
+func (m *Mutation) ResetDirect() {
+	m.direct = nil
+	delete(m.clearedFields, FieldDirect)
+	delete(m.exprs, FieldDirect)
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (m *Mutation) SetDateUpdated(t time.Time) {
 	m.date_updated = &t
@@ -694,7 +842,7 @@ func (m *Mutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *Mutation) Fields() []string {
-	fields := make([]string, 0, 18)
+	fields := make([]string, 0, 22)
 	if m.alias != nil || m.exprs[FieldAlias] != nil {
 		fields = append(fields, FieldAlias)
 	}
@@ -736,6 +884,18 @@ func (m *Mutation) Fields() []string {
 	}
 	if m.files != nil || m.exprs[FieldFiles] != nil {
 		fields = append(fields, FieldFiles)
+	}
+	if m.notifications != nil || m.exprs[FieldNotifications] != nil {
+		fields = append(fields, FieldNotifications)
+	}
+	if m.content != nil || m.exprs[FieldContent] != nil {
+		fields = append(fields, FieldContent)
+	}
+	if m.member_rooms != nil || m.exprs[FieldMemberRooms] != nil {
+		fields = append(fields, FieldMemberRooms)
+	}
+	if m.direct != nil || m.exprs[FieldDirect] != nil {
+		fields = append(fields, FieldDirect)
 	}
 	if m.date_updated != nil || m.exprs[FieldDateUpdated] != nil {
 		fields = append(fields, FieldDateUpdated)
@@ -791,6 +951,14 @@ func (m *Mutation) Field(name string) (ent.Value, bool) {
 		return m.Moderation()
 	case FieldFiles:
 		return m.Files()
+	case FieldNotifications:
+		return m.Notifications()
+	case FieldContent:
+		return m.Content()
+	case FieldMemberRooms:
+		return m.MemberRooms()
+	case FieldDirect:
+		return m.Direct()
 	case FieldDateUpdated:
 		return m.DateUpdated()
 	case FieldDateErased:
@@ -958,6 +1126,46 @@ func (m *Mutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetFiles(v)
 		return nil
+	case FieldNotifications:
+		v, ok := value.(*control.Notifications)
+		if !ok {
+			if e, ok := value.(sql.Querier); ok {
+				return m.SetFieldExpr(name, e)
+			}
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNotifications(v)
+		return nil
+	case FieldContent:
+		v, ok := value.(*control.Content)
+		if !ok {
+			if e, ok := value.(sql.Querier); ok {
+				return m.SetFieldExpr(name, e)
+			}
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetContent(v)
+		return nil
+	case FieldMemberRooms:
+		v, ok := value.(*control.MemberRooms)
+		if !ok {
+			if e, ok := value.(sql.Querier); ok {
+				return m.SetFieldExpr(name, e)
+			}
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMemberRooms(v)
+		return nil
+	case FieldDirect:
+		v, ok := value.(*control.Direct)
+		if !ok {
+			if e, ok := value.(sql.Querier); ok {
+				return m.SetFieldExpr(name, e)
+			}
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDirect(v)
+		return nil
 	case FieldDateUpdated:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -1048,6 +1256,14 @@ func (m *Mutation) SetFieldExpr(name string, expr sql.Querier) error {
 		m.ResetModeration()
 	case FieldFiles:
 		m.ResetFiles()
+	case FieldNotifications:
+		m.ResetNotifications()
+	case FieldContent:
+		m.ResetContent()
+	case FieldMemberRooms:
+		m.ResetMemberRooms()
+	case FieldDirect:
+		m.ResetDirect()
 	case FieldDateUpdated:
 		m.ResetDateUpdated()
 	case FieldDateErased:
@@ -1118,6 +1334,18 @@ func (m *Mutation) ExprFields() []string {
 	}
 	if _, ok := m.exprs[FieldFiles]; ok {
 		fields = append(fields, FieldFiles)
+	}
+	if _, ok := m.exprs[FieldNotifications]; ok {
+		fields = append(fields, FieldNotifications)
+	}
+	if _, ok := m.exprs[FieldContent]; ok {
+		fields = append(fields, FieldContent)
+	}
+	if _, ok := m.exprs[FieldMemberRooms]; ok {
+		fields = append(fields, FieldMemberRooms)
+	}
+	if _, ok := m.exprs[FieldDirect]; ok {
+		fields = append(fields, FieldDirect)
 	}
 	if _, ok := m.exprs[FieldDateUpdated]; ok {
 		fields = append(fields, FieldDateUpdated)
@@ -1223,6 +1451,18 @@ func (m *Mutation) ClearedFields() []string {
 	if m.FieldCleared(FieldFiles) {
 		fields = append(fields, FieldFiles)
 	}
+	if m.FieldCleared(FieldNotifications) {
+		fields = append(fields, FieldNotifications)
+	}
+	if m.FieldCleared(FieldContent) {
+		fields = append(fields, FieldContent)
+	}
+	if m.FieldCleared(FieldMemberRooms) {
+		fields = append(fields, FieldMemberRooms)
+	}
+	if m.FieldCleared(FieldDirect) {
+		fields = append(fields, FieldDirect)
+	}
 	if m.FieldCleared(FieldDateErased) {
 		fields = append(fields, FieldDateErased)
 	}
@@ -1260,6 +1500,18 @@ func (m *Mutation) ClearField(name string) error {
 		return nil
 	case FieldFiles:
 		m.ClearFiles()
+		return nil
+	case FieldNotifications:
+		m.ClearNotifications()
+		return nil
+	case FieldContent:
+		m.ClearContent()
+		return nil
+	case FieldMemberRooms:
+		m.ClearMemberRooms()
+		return nil
+	case FieldDirect:
+		m.ClearDirect()
 		return nil
 	case FieldDateErased:
 		m.ClearDateErased()
@@ -1316,6 +1568,18 @@ func (m *Mutation) ResetField(name string) error {
 		return nil
 	case FieldFiles:
 		m.ResetFiles()
+		return nil
+	case FieldNotifications:
+		m.ResetNotifications()
+		return nil
+	case FieldContent:
+		m.ResetContent()
+		return nil
+	case FieldMemberRooms:
+		m.ResetMemberRooms()
+		return nil
+	case FieldDirect:
+		m.ResetDirect()
 		return nil
 	case FieldDateUpdated:
 		m.ResetDateUpdated()

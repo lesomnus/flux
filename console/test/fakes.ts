@@ -19,6 +19,7 @@ import { HolderService } from '../gen/flux/payday/holder_svc_pb.js';
 import { type Tenant, TenantSchema } from '../gen/flux/payday/tenant_pb.js';
 import { TenantService } from '../gen/flux/payday/tenant_svc_pb.js';
 import { bytes, uuid } from '../src/api/ids.ts';
+import { counts } from './wire.ts';
 import type { Ban, Delivery, Event, Filter, Found, Grant, Held, LogEntry, Reported, Room, Webhook } from './wire.ts';
 
 export const acme = '01a2ab09-95f6-8347-b601-6d4d73677de3';
@@ -46,6 +47,10 @@ export interface Fakes {
 	bill: Partial<TenantBilling>;
 	rooms: Room[];
 	events: Event[];
+	/** Who is in any room for members. */
+	members: { id: string; kind: 'anon' | 'user' | null; name: string | null; role: string; joined_at: string }[];
+	/** Whether staff read of conversations only what was reported. */
+	onlyReported: boolean;
 	bans: Ban[];
 	grants: Grant[];
 	log: LogEntry[];
@@ -58,10 +63,13 @@ export interface Fakes {
 	found: { results: Found[]; complete: boolean; next?: string }[];
 	/** The lines of an export. */
 	lines: unknown[];
+	/** Up to when the analytics are counted. */
+	counted: string | null;
 	/** How many calls erasing or removing all takes. */
 	steps: number;
 	/** What was done to boards and keys: action, domain and field numbers. */
 	audits: { action: string; domain: number; objectId: Uint8Array; actorId: Uint8Array; actorTenantId: Uint8Array; fields: number[] }[];
+	emoji: { name: string; type: string; size: number; width: number; height: number; shared: boolean; created_by: string; created_at: string }[];
 	/** What the message server was asked: `POST /tenants/... {json}`. */
 	asked: string[];
 	/** Every call of the control plane that changes something. */
@@ -85,11 +93,15 @@ export function room(name: string, v: Partial<Room> = {}): Room {
 		closed: false,
 		created_at: '2026-12-01T00:00:00Z',
 		last_activity: '2026-12-25T00:00:00Z',
+		history: 'all',
+		title: '',
+		direct: null,
 		...v,
+		access: v.access ?? null,
 		write,
 		react,
 		moderation,
-		effective: { write: write ?? 'anyone', react: react ?? 'anyone', moderation: moderation ?? 'none' },
+		effective: { write: write ?? 'anyone', react: react ?? 'anyone', moderation: moderation ?? 'none', access: v.access ?? 'open' },
 	};
 }
 
@@ -123,6 +135,8 @@ export function fakes(as: As = 'admin'): Fakes {
 		bill: { reachable: true },
 		rooms: [room('post-1'), room('news/2027', { write: 'writers', react: 'anyone' })],
 		events: [message(1, 'First!'), message(2, 'Buy my pills', { sender: { id: ann, kind: 'anon', name: 'spammer' } })],
+		members: [],
+		onlyReported: false,
 		bans: [],
 		grants: [],
 		log: [],
@@ -134,7 +148,9 @@ export function fakes(as: As = 'admin'): Fakes {
 		found: [],
 		lines: [{ kind: 'participant' }, { kind: 'end' }],
 		steps: 2,
+		counted: '2026-12-25T00:00:00Z',
 		audits: [],
+		emoji: [],
 		asked: [],
 		did: [],
 		passes: ['fxp_1'],
@@ -235,6 +251,17 @@ export function fakes(as: As = 'admin'): Fakes {
 		const url = new URL(String(input), 'http://console.test');
 		if (url.pathname === '/console.json') return json(200, { messageServer: 'https://msg.test', roster: 'https://{tenant}.id.test', version: 'v0', signIn: true, issuer: 'https://id.test', directory: true, billing: f.billing });
 		const path = decodeURIComponent(url.pathname.replace('/v1/admin', ''));
+		if (init.method === 'PUT') {
+			const emoji = { name: path.split('/').at(-1) ?? '', type: 'image/png', size: (init.body as Blob).size, width: 32, height: 32, shared: path.startsWith('/tenants/'), created_by: `staff/${alice}`, created_at: new Date().toISOString() };
+			f.asked.push(`PUT ${path}`);
+			f.emoji = [...f.emoji.filter((e) => e.name !== emoji.name || e.shared !== emoji.shared), emoji];
+			return json(200, emoji);
+		}
+		if (path.endsWith('/import')) {
+			const lines = String(init.body).split('\n');
+			f.asked.push(`${init.method} ${path} ${lines.length} lines`);
+			return json(200, { imported: lines.length - 1, duplicates: 1, dangling: 0, expiring: 2, head_seq: lines.length });
+		}
 		const body = init.body ? JSON.parse(String(init.body)) : undefined;
 		f.asked.push(`${init.method} ${path}${url.search}${body ? ` ${JSON.stringify(body)}` : ''}`);
 		const token = new Headers(init.headers).get('authorization')?.replace('Bearer ', '') ?? '';
@@ -292,6 +319,23 @@ export function fakes(as: As = 'admin'): Fakes {
 			if (m[1] === 'DELETE') f.webhooks = [];
 			return m[1] === 'DELETE' ? json(204, null) : json(200, f.webhooks[0]);
 		}
+		if ((m = /^(GET|DELETE) \/(boards|tenants)\/[^/]+\/emoji(?:\/(\w+))?$/.exec(call))) {
+			const ofAll = m[2] === 'tenants';
+			if (m[1] === 'GET') return json(200, { emoji: ofAll ? f.emoji.filter((e) => e.shared) : f.emoji.map((e) => ({ ...e, url: `https://msg.test/emoji/${e.name}` })) });
+			f.emoji = f.emoji.filter((e) => e.name !== m?.[3] || e.shared !== ofAll);
+			return json(204, null);
+		}
+		if (/^POST \/boards\/[^/]+\/rooms\/.+\/messages$/.test(call)) {
+			f.did.push(['post', body]);
+			f.events.push(message(8, body.body, { sender: { id: 'system', kind: 'system', name: body.as?.name ?? 'system' } }));
+			return json(200, { event: f.events.at(-1), duplicate: false });
+		}
+		if ((m = /^POST .*\/events\/([^/]+)\/(close_poll|remove_previews)$/.exec(call))) {
+			const e = f.events.find((v) => v.id === m?.[1]);
+			if (m[2] === 'close_poll') Object.assign(e?.poll as object, { closed: true });
+			else Object.assign(e ?? {}, { previews: [] });
+			return json(200, { event: message(9, '', { type: 'm.preview' }) });
+		}
 		if (call === `GET /boards/${blog}/rooms`) return json(200, { rooms: f.rooms.filter((r) => r.room.startsWith(url.searchParams.get('prefix') ?? '')) });
 		if ((m = /^POST \/boards\/[^/]+\/rooms\/(.+)\/events\/([^/]+)\/redact$/.exec(call))) {
 			const e = f.events.find((v) => v.id === m?.[2]);
@@ -299,7 +343,13 @@ export function fakes(as: As = 'admin'): Fakes {
 			Object.assign(e, { redacted: true, body: null });
 			return json(200, { event: message(9, '', { type: 'm.redaction' }) });
 		}
-		if ((m = /^GET \/boards\/[^/]+\/rooms\/(.+)\/events$/.exec(call))) return json(200, { events: [...f.events].reverse(), head_seq: 2, floor_seq: 1 });
+		if ((m = /^GET \/boards\/[^/]+\/rooms\/(.+)\/events$/.exec(call))) return json(200, { events: f.onlyReported ? f.events : [...f.events].reverse(), head_seq: 2, floor_seq: 1, ...(f.onlyReported ? { only_reported: true } : {}) });
+		if (/^GET .*\/members$/.test(call)) return json(200, { members: f.members });
+		if (/^POST .*\/members$/.test(call)) {
+			const added = (body.add as string[] | undefined) ?? [];
+			f.members = [...f.members.filter((v) => !body.remove?.includes(v.id)), ...added.map((id) => ({ id, kind: null, name: null, role: body.role ?? 'member', joined_at: new Date().toISOString() }))];
+			return json(200, { added, removed: body.remove ?? [] });
+		}
 		if ((m = /^(GET|PATCH|DELETE) \/boards\/[^/]+\/rooms\/(.+)$/.exec(call))) {
 			const name = m[2] ?? '';
 			if (m[1] === 'PATCH') {
@@ -311,6 +361,16 @@ export function fakes(as: As = 'admin'): Fakes {
 			if (m[1] === 'GET') return json(200, named(name));
 			f.rooms = f.rooms.filter((r) => r.room !== name);
 			return json(204, null);
+		}
+		const analytics = /^GET .*\/analytics(?:\/(\w+))?$/.exec(call);
+		if (analytics) {
+			const about = { from: url.searchParams.get('from'), to: url.searchParams.get('to'), as_of: f.counted };
+			if (analytics[1] === 'rooms') return json(200, { ...about, rooms: [{ board: blog, room: '=cmd()', messages: 40, reactions: 2 }] });
+			if (analytics[1] === 'writers') return json(200, { ...about, writers: [{ participant: ann, user: '42', name: 'Ann', messages: 12 }] });
+			if (analytics[1] === 'tenants') return json(200, { ...about, tenants: [{ tenant: acme, ...counts({ messages: 1234, new_users: 1, new_anonymous: 2, peak_sockets: 9 }) }] });
+			const hours = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+			(hours[4] as number[])[9] = 50;
+			return json(200, { ...about, days: [{ day: url.searchParams.get('to'), ...counts({ messages: 50, anonymous_messages: 30, users: 3, anonymous: 11, held: 8, approved: 3, rejected: 1, removed: 2 }) }], hours });
 		}
 		if (call.endsWith('/usage'))
 			return json(200, { from: url.searchParams.get('from'), to: url.searchParams.get('to'), totals: { rooms: 2, events: 4, bytes: 4096, files: 3, file_bytes: 3 * 2 ** 20, last_activity: null }, days: [{ day: url.searchParams.get('to'), events: 4, bytes: 4096, active: 1 }] });

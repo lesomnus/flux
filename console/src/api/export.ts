@@ -39,3 +39,25 @@ export function isWhole(tail: string): boolean {
 		return false;
 	}
 }
+
+/** Hands a file to the browser, as a download would. */
+export function save(file: Blob, name: string) {
+	const a = document.createElement('a');
+	a.href = URL.createObjectURL(file);
+	a.download = name;
+	a.click();
+	setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+
+/**
+ * Rows as a file for a spreadsheet, whose first bytes tell Excel that it is UTF-8. What a
+ * visitor called themselves or a room could be a formula there, so such text is quoted.
+ */
+export function csv(rows: readonly (readonly (string | number)[])[]): Blob {
+	const cell = (v: string | number) => {
+		if (typeof v === 'number') return String(v);
+		const text = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+		return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+	};
+	return new Blob(['\ufeff', ...rows.map((r) => `${r.map(cell).join(',')}\r\n`)], { type: 'text/csv;charset=utf-8' });
+}
