@@ -14,6 +14,7 @@ import (
 type machine struct {
 	serverPID int
 	pgCgroup  string
+	mark      string // a file to make at the first reading, when measuring starts
 }
 
 type usage struct {
@@ -50,6 +51,10 @@ func procCPU(pid string) (all, sys float64, ok bool) {
 }
 
 func (m *machine) read() usage {
+	if m.mark != "" {
+		_ = os.WriteFile(m.mark, nil, 0o644)
+		m.mark = ""
+	}
 	u := usage{at: time.Now()}
 	u.client, _, u.hasSelf = procCPU("self")
 	if m.serverPID > 0 {

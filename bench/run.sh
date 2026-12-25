@@ -10,7 +10,7 @@
 #   PROFILE=1       one more pass, kept out of the medians, that also writes what
 #                   PostgreSQL ran and waited for, and a CPU profile of the server
 #                   when PERF names a `perf` that may be used without root
-#   QUIET=30        seconds a run may be put off while the machine is busy
+#   QUIET=60        seconds a run may be put off while the machine is busy
 #   SERVER_SRC=     another checkout to build the server from, to compare with
 #   OUT=            another directory for the results
 #   PG_ARGS=        more settings of PostgreSQL, e.g. "-c synchronous_commit=off"
@@ -51,7 +51,9 @@ pg_settings=(
 )
 # shellcheck disable=SC2206
 pg_settings+=(${PG_ARGS:-})
-created=$(docker run -d --name "$pg_name" --network host --shm-size 1g \
+# --init, or PostgreSQL is the parent of what `docker exec` leaves behind and takes
+# the end of that for a crash of its own.
+created=$(docker run -d --init --name "$pg_name" --network host --shm-size 1g \
 	-e POSTGRES_USER=flux -e POSTGRES_PASSWORD=flux -e POSTGRES_DB=flux \
 	postgres:17-alpine "${pg_settings[@]}")
 sql() { docker exec -i "$created" psql -h 127.0.0.1 -p "$pg_port" -U flux -d flux -qAt "$@"; }
@@ -97,7 +99,7 @@ start_server() {
 # how much of it was left.
 wait_quiet() {
 	local i a b
-	for ((i = 0; i < ${QUIET:-30}; i += 2)); do
+	for ((i = 0; i < ${QUIET:-60}; i += 2)); do
 		a=$(awk '/^cpu /{print $5 + $6}' /proc/stat)
 		sleep 2
 		b=$(awk '/^cpu /{print $5 + $6}' /proc/stat)
@@ -119,11 +121,6 @@ run() {
 	if [ "$pass" = profile ]; then
 		dir=$out/profile
 		mkdir -p "$dir"
-		sql -c 'SELECT pg_stat_statements_reset(), pg_stat_reset_shared()' >/dev/null
-		echo "SELECT state, wait_event_type, wait_event, left(regexp_replace(query, '\s+', ' ', 'g'), 60)
-			FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid() AND state <> 'idle' \watch i=0.05" |
-			docker exec -i "$created" timeout 300 psql -h 127.0.0.1 -p "$pg_port" -U flux -d flux -qAt >"$tmp/waits" 2>/dev/null &
-		sampler=$!
 	fi
 	local order
 	seq_no=$((seq_no + 1))
@@ -132,12 +129,18 @@ run() {
 	local cmd=("$tmp/fluxbench" "$scenario" -url "http://127.0.0.1:$port" -label "$label" -duration "$duration"
 		-server-pid "$server_pid" -pg-container "$created" -out "$dir/$order-$label-$pass.json" "$@")
 	if [ "$pass" = profile ]; then
-		"${cmd[@]}" 2>"$tmp/line" &
-		local bench=$!
+		rm -f "$tmp/mark"
+		"${cmd[@]}" -mark "$tmp/mark" 2>"$tmp/line" &
+		local bench=$! perf=''
+		while [ ! -e "$tmp/mark" ] && kill -0 "$bench" 2>/dev/null; do sleep 0.1; done
+		sql -c "SELECT pg_stat_statements_reset(), pg_stat_reset_shared('wal')" >/dev/null
+		echo "SELECT wait_event_type, wait_event, left(regexp_replace(query, '\s+', ' ', 'g'), 60)
+			FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid() AND state <> 'idle' \watch i=0.05" |
+			docker exec -i -e PGAPPNAME=sampler "$created" psql -h 127.0.0.1 -p "$pg_port" -U flux -d flux -qAt >"$tmp/waits" 2>/dev/null &
+		sampler=$!
 		if [ -n "${PERF:-}" ]; then
-			# The end of the run, when what it was filled with is behind it.
-			"$PERF" record -q -g -F 499 -e cpu-clock:u -p "$server_pid" -o "$tmp/perf.data" -- sleep "${PERF_SECONDS:-600}" 2>/dev/null &
-			local perf=$!
+			"$PERF" record -q -g -F 499 -e cpu-clock:u -p "$server_pid" -o "$tmp/perf.data" -- sleep 600 2>/dev/null &
+			perf=$!
 		fi
 		wait "$bench" || echo "$label failed" >&2
 		cat "$tmp/line" >&2
@@ -150,8 +153,7 @@ run() {
 				grep -v '^#' | grep . | cut -c1-140 | sed 's/ *$//' >"$dir/$label.cpu-with-children.txt" || true
 			rm -f "$tmp/perf.data"
 		fi
-		pkill -P "$sampler" 2>/dev/null || true
-		docker exec "$created" pkill -f 'timeout 300 psql' 2>/dev/null || true
+		sql -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'sampler'" >/dev/null
 		wait "$sampler" 2>/dev/null || true
 		sampler=''
 		{
@@ -191,6 +193,8 @@ suite() {
 	run read-top read -view messages -order top -concurrency 32
 	run read-log read -view log -concurrency 32
 	run read-log-auth read -view log -concurrency 32 -auth
+	run read-rate200 read -view messages -concurrency 64 -rate 200
+	run read-rate200-beside-hot read -view messages -concurrency 64 -rate 200 -hot-senders 64
 	run mixed-rate500 mixed -concurrency 64 -rate 500
 	run mixed-max mixed -concurrency 32
 	run connect-10000 connect -connections 10000 -subs 3 -rooms 1000

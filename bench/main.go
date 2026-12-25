@@ -34,7 +34,8 @@ type options struct {
 	auth                           bool
 	connections                    int
 	serverPID                      int
-	pg                             string
+	pg, mark                       string
+	hotSenders                     int
 
 	client  *Client
 	machine *machine
@@ -140,6 +141,8 @@ func runScenario(ctx context.Context, name string, s scenario, args []string) er
 	fs.IntVar(&o.connections, "connections", o.connections, "connect: how many")
 	fs.IntVar(&o.serverPID, "server-pid", 0, "the server's process on this machine, to read its CPU and memory")
 	fs.StringVar(&o.pg, "pg-container", "", "id of PostgreSQL's container on this machine, to read its CPU")
+	fs.StringVar(&o.mark, "mark", "", "a file to make when the warm-up is over, for a profiler to start at")
+	fs.IntVar(&o.hotSenders, "hot-senders", 0, "read: sockets that meanwhile send to one other room as fast as they can")
 	_ = fs.Parse(args)
 	if o.label == "" {
 		o.label = name
@@ -156,13 +159,14 @@ func runScenario(ctx context.Context, name string, s scenario, args []string) er
 	if o.machine, err = newMachine(o.serverPID, o.pg); err != nil {
 		return err
 	}
+	o.machine.mark = o.mark
 	r := &Result{
 		Scenario: name, Label: o.label, Params: map[string]any{}, Started: time.Now().UTC(), Rate: o.rate,
 		Errors: map[string]int64{}, Kinds: map[string]*Latency{},
 	}
 	fs.VisitAll(func(f *flag.Flag) {
 		switch f.Name {
-		case "out", "label", "server-pid", "pg-container", "prefix":
+		case "out", "label", "server-pid", "pg-container", "prefix", "mark":
 		default:
 			r.Params[f.Name] = f.Value.String()
 		}

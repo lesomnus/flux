@@ -191,6 +191,11 @@ func runRead(ctx context.Context, o *options, r *Result) error {
 			return err
 		}
 	}
+	hot, stop := context.WithCancel(ctx)
+	defer stop()
+	if err := sendHot(hot, o); err != nil {
+		return err
+	}
 	var size atomic.Int64
 	t, cpu, took := o.load().drive(ctx, o.machine, func(ctx context.Context, w int, i int64) (string, error) {
 		q := fmt.Sprintf("view=messages&order=%s&limit=%d", o.order, o.limit)
@@ -207,6 +212,31 @@ func runRead(ctx context.Context, o *options, r *Result) error {
 	r.CPU = cpu
 	t.fill(r, took)
 	r.Params["page_bytes"] = size.Load()
+	return nil
+}
+
+// sendHot keeps -hot-senders sockets writing to a room of their own, to see what
+// one busy room does to those who have nothing to do with it.
+func sendHot(ctx context.Context, o *options) error {
+	tokens, err := sessions(ctx, o.client, o.hotSenders)
+	if err != nil {
+		return err
+	}
+	text := body(o.payload)
+	for _, token := range tokens {
+		s, err := o.client.Dial(ctx, token)
+		if err != nil {
+			return err
+		}
+		go func() {
+			defer s.Close()
+			for i := int64(0); s.Send(ctx, i, o.prefix+"-hot", message(text)) == nil; i++ {
+				if _, err := s.Read(ctx); err != nil {
+					return
+				}
+			}
+		}()
+	}
 	return nil
 }
 
