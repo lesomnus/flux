@@ -67,12 +67,19 @@ func (s *Server) stream(c *staffCall, write func(ctx context.Context, w io.Write
 	return answered, nil
 }
 
-// exportLinks makes the links to files as readers of the board get them.
-func (s *Server) exportLinks(ctx context.Context, tenant string) store.LinkFiles {
-	return func(board, room string, e *store.Event) {
+// roomLinks makes the links to files as readers of a room get them.
+func (s *Server) roomLinks(ctx context.Context) func(store.RoomKey, *store.Event) {
+	return func(k store.RoomKey, e *store.Event) {
 		if len(e.Files) > 0 {
-			s.linkFiles(board, s.isPublic(ctx, store.RoomKey{Tenant: tenant, Board: board, Room: room}), e)
+			s.linkFiles(k.Board, s.isPublic(ctx, k), e)
 		}
+	}
+}
+
+func (s *Server) exportLinks(ctx context.Context, tenant string) store.LinkFiles {
+	link := s.roomLinks(ctx)
+	return func(board, room string, e *store.Event) {
+		link(store.RoomKey{Tenant: tenant, Board: board, Room: room}, e)
 	}
 }
 

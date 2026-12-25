@@ -722,3 +722,39 @@ func TestPrivateWebhooks(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestPrivateNotifications(t *testing.T) {
+	f := startPrivate(t)
+	f.runWebhooks()
+	e := runNotify(f.adminEnv, nil, true, "club")
+	hook := receive(t, "0123456789abcdef")
+	e.want(200, "POST", e.of(e.a, "/webhooks"), e.admin,
+		obj{"url": hook.URL, "secret": "0123456789abcdef", "kinds": []string{"notify"}})
+	ann, bob, cat := e.user("club", "ann"), e.user("club", "bob"), e.user("club", "cat")
+	for _, token := range []string{bob, cat} {
+		e.subscribe("club", token)
+		e.follow("club", "r", token, true) // while there is no such room
+	}
+	f.closeOff("club", "r", "ann", "bob")
+	e.want(403, "PUT", roomPath("club", "r")+"/follow", cat, obj{"following": true})
+	m := message("psst")
+	m["mention_users"] = []string{"cat"}
+	e.say(ann, "club", "r", m)
+	if got := e.next(1); got.Data["room"] != "r" || got.Data["reason"] != "follow" {
+		t.Error(got)
+	}
+	e.quiet(1) // and nothing for her
+	if got := hook.wait(t, 1)["data"].(obj); got["private"] != true || got["participant"].(obj)["user"] != "bob" {
+		t.Error(got)
+	}
+	e.want(200, "PUT", roomPath("club", "r")+"/follow", cat, obj{"following": false})
+
+	// What is said in a conversation is said to them.
+	e.level("club", cat, "mentions")
+	dm := e.direct(ann, "user:cat")["room"].(string)
+	e.post("club", dm, ann, "hello")
+	if got := e.next(2); got.Data["room"] != dm || got.Data["reason"] != "direct" {
+		t.Error(got)
+	}
+	e.quiet(2)
+}

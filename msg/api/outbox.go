@@ -105,6 +105,7 @@ func (s *Server) publishStored(k store.RoomKey, e *store.Event) {
 		// It is stored, so it was sent. Subscribers find it by the gap.
 		s.Log.Warn("event not published", "error", err)
 	}
+	s.Push.Stored(k, e)
 	if len(e.Mentions) > 0 {
 		to, err := s.insiders(ctx, k, e.Mentions)
 		if err != nil {

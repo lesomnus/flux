@@ -73,6 +73,12 @@ func (s *Store) Erase(ctx context.Context, tenant, participant string, until tim
 		{`room_members`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
 		{`blocks`, `tenant = $1 AND (participant_id = $2 OR blocked_id = $2)`, []any{tenant, participant}},
 		{`reports`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
+		{`push_subscriptions`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
+		{`follows`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
+		{`notify_prefs`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
+		{`notices`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
+		{`notify_days`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
+		{`digests`, `tenant = $1 AND participant_id = $2`, []any{tenant, participant}},
 	}
 	boards, err := s.mentionedOn(ctx, tenant)
 	if err != nil {

@@ -71,6 +71,9 @@ can come back under another account if your site gives them one.
 What a board does about messages counts here as well: blocklists, held messages, repeats, bans and reports. A ban
 from the board ends somebody's conversations on it for as long.
 
+With the feature `notifications` people hear of what is said in their conversations when their level is `mentions` or `all`
+([notifications.md](notifications.md)). The text is in a push message only where the board has `snippet` on.
+
 ## What happens to the data
 
 - **Leaving or being removed** deletes the membership and the read position. What they wrote stays.
