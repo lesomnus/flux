@@ -1,3 +1,6 @@
+# NOT FOR PRODUCTION: every secret here is in a public repository. Whoever knows them can
+# administer the server and sign in as anybody. docs/security.md says what to set.
+#
 # A message server to develop against: http://localhost:8080, board ids in
 # directory.example.yaml. The secrets are examples; do not serve anybody with them.
 #

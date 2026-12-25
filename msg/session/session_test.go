@@ -10,8 +10,11 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
+	"encoding/pem"
 	"errors"
+	"maps"
 	"regexp"
 	"strings"
 	"testing"
@@ -137,6 +140,7 @@ func TestUserToken(t *testing.T) {
 	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	rs, _ := rsa.GenerateKey(rand.Reader, 2048)
 	hs := []byte(strings.Repeat("h", 32))
+	der, _ := x509.MarshalPKIXPublicKey(&rs.PublicKey)
 	key := func(id, tenant, alg string, pub crypto.PublicKey) *directory.Key {
 		k := &directory.Key{ID: id, Tenant: tenant, Alg: alg, Public: pub}
 		if err := k.Validate(); err != nil {
@@ -200,6 +204,9 @@ func TestUserToken(t *testing.T) {
 	}{
 		"unknown kid":    {sign(jwt.SigningMethodHS256, "nope", hs, claims()), ErrUnauthenticated},
 		"public as hmac": {sign(jwt.SigningMethodHS256, "ed", []byte(edPub), claims()), ErrUnauthenticated},
+		"public as DER":  {sign(jwt.SigningMethodHS256, "rs", der, claims()), ErrUnauthenticated},
+		"public as PEM":  {sign(jwt.SigningMethodHS256, "rs", pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}), claims()), ErrUnauthenticated},
+		"another key":    {sign(jwt.SigningMethodRS256, "ed", rs, claims()), ErrUnauthenticated},
 		"no exp":         {sign(jwt.SigningMethodHS256, "hs", hs, claims("exp", nil)), ErrUnauthenticated},
 		"expired":        {sign(jwt.SigningMethodHS256, "hs", hs, claims("exp", time.Now().Add(-time.Hour).Unix())), ErrUnauthenticated},
 		"no sub":         {sign(jwt.SigningMethodHS256, "hs", hs, claims("sub", nil)), ErrUnauthenticated},
@@ -217,5 +224,62 @@ func TestUserToken(t *testing.T) {
 	_, _, err := issuer1(t, dir, secretA).Open(t.Context(), b, OpenRequest{UserToken: sign(jwt.SigningMethodHS256, "hs", hs, claims())})
 	if !errors.Is(err, directory.ErrUnavailable) {
 		t.Errorf("an outage must not look like a refusal: %v", err)
+	}
+}
+
+func TestDisplayName(t *testing.T) {
+	made := displayName("", KindAnon, "p_x")
+	for name, want := range map[string]string{
+		" Lee ": "Lee", "a\x00b\nc": "abc", "이름": "이름", "می\u200cخواهم": "می\u200cخواهم", "👩\u200d💻": "👩\u200d💻", "é": "é",
+		"\u202egnp.exe": "gnp.exe", "\u2066a\u2069": "a", "a\u2028b": "ab",
+		"\u200b": made, "\u3164": made, "\u2800 \u115f": made, "\u0301": made, "\U000e0041": made, "\u200d\ufe0f": made,
+	} {
+		if got := displayName(name, KindAnon, "p_x"); got != want {
+			t.Errorf("%+q: want %+q, got %+q", name, want, got)
+		}
+	}
+}
+
+func TestForgedSessions(t *testing.T) {
+	i := issuer1(t, fakeDir{}, secretA)
+	good, _, err := i.Open(t.Context(), board("x", directory.AnonymityBoard), OpenRequest{Seed: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := i.Verify(good); err != nil {
+		t.Fatal(err)
+	}
+	var c jwt.MapClaims
+	tok, _, err := jwt.NewParser().ParseUnverified(good, &c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, key, _ := strings.Cut(secretA, ":")
+	remake := func(m jwt.SigningMethod, key any, change func(jwt.MapClaims)) string {
+		c := maps.Clone(c)
+		change(c)
+		v := jwt.NewWithClaims(m, c)
+		v.Header["kid"] = tok.Header["kid"]
+		s, err := v.SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	same := func(jwt.MapClaims) {}
+	parts, others := strings.Split(good, "."), strings.Split(remake(jwt.SigningMethodHS256, []byte("x"), func(c jwt.MapClaims) { c["exp"] = 9e9 }), ".")
+	for name, tok := range map[string]string{
+		"none":            remake(jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, same),
+		"another method":  remake(jwt.SigningMethodHS512, []byte(key), same),
+		"another key":     remake(jwt.SigningMethodHS256, []byte("x"), same),
+		"another payload": parts[0] + "." + others[1] + "." + parts[2],
+		"no signature":    parts[0] + "." + parts[1] + ".",
+		"expired":         remake(jwt.SigningMethodHS256, []byte(key), func(c jwt.MapClaims) { c["exp"] = 1 }),
+		"without exp":     remake(jwt.SigningMethodHS256, []byte(key), func(c jwt.MapClaims) { delete(c, "exp") }),
+		"another issuer":  remake(jwt.SigningMethodHS256, []byte(key), func(c jwt.MapClaims) { c["iss"] = "site" }),
+	} {
+		if _, err := i.Verify(tok); !errors.Is(err, ErrUnauthenticated) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

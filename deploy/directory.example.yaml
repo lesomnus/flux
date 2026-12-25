@@ -1,3 +1,6 @@
+# NOT FOR PRODUCTION: every secret here is in a public repository. Whoever knows them can
+# administer the server and sign in as anybody. docs/security.md says what to set.
+#
 # Tenants and boards for `flux serve`. docs/msg.md says what each field means.
 tenants:
   - id: demo

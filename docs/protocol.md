@@ -59,7 +59,9 @@ POST /v1/session
   this participant may attach; it is null when that is nothing. "Files" in section 5.
 - `name` names an anonymous participant only. Without it the server makes one from
   the subject (`anon-7f3a`). A participant the site vouches for is named by the
-  token's `name` claim, or `user-7f3a`. Names are cut at 80 characters.
+  token's `name` claim, or `user-7f3a`. Names are cut at 80 characters, and lose
+  control characters and those that turn the direction of the text. One with nothing to
+  see in it is no name.
 
 ### Anonymous participants
 
@@ -121,7 +123,7 @@ that the participant may write in the room.
 
 | type | fields a client sends | effect |
 | --- | --- | --- |
-| `m.message` | `body` (<= 16 KiB), `content` (any JSON, <= 64 KiB), `thread` (root id), `reply_to`, `mentions`, `mention_users`, `files` | a message |
+| `m.message` | `body` (<= 16 KiB), `content` (any JSON, <= 64 KiB, at most 100 levels of arrays and objects), `thread` (root id), `reply_to`, `mentions`, `mention_users`, `files` | a message |
 | `m.reaction` | `target`, `key` (<= 64 bytes) | one per (sender, target, key); a second is `already` |
 | `m.edit` | `target` (the sender's own message), `body`, `content` | replaces what the target shows; the target's `edited_seq` is this event's seq |
 | `m.redaction` | `target` | the target shows nothing and is `redacted`; redacting a reaction takes it back |

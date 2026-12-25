@@ -50,7 +50,7 @@ func (c *staffCall) days() (from, to time.Time, err error) {
 			return from, to, refuse("invalid", "from is not YYYY-MM-DD")
 		}
 	}
-	if from.After(to) || !from.After(to.AddDate(0, 0, -maxDays)) {
+	if from.Year() < 1 || from.After(to) || !from.After(to.AddDate(0, 0, -maxDays)) {
 		return from, to, refuse("invalid", fmt.Sprintf("from comes before to, and %d days at most", maxDays))
 	}
 	return from, to, nil

@@ -41,7 +41,10 @@ const (
 	maxHeld  = 100_000
 	maxGone  = 10_000
 	maxCalls = 64
-	maxReply = 4 << 20
+	// maxStaffCalls is of those that ask about a pass, next to the others: anybody can
+	// make passes up, and none of them is known here.
+	maxStaffCalls = 8
+	maxReply      = 4 << 20
 )
 
 // errRefused says that the directory does not know the token.
@@ -72,6 +75,7 @@ type Remote struct {
 	client *http.Client
 	log    *slog.Logger
 	slots  chan struct{} // of calls under way
+	passed chan struct{} // the same for GetStaff
 	calls  *metrics.Counter
 
 	boards  *lookup[Board]
@@ -93,7 +97,8 @@ func NewRemote(o RemoteOptions) (*Remote, error) {
 	}
 	r := &Remote{
 		base: strings.TrimRight(o.URL, "/") + "/flux.DirectoryService/", token: o.Token,
-		client: o.Client, log: o.Log, slots: make(chan struct{}, maxCalls), staff: newPasses(),
+		client: o.Client, log: o.Log, slots: make(chan struct{}, maxCalls),
+		passed: make(chan struct{}, maxStaffCalls), staff: newPasses(),
 	}
 	if r.log == nil {
 		r.log = slog.Default()
@@ -157,9 +162,13 @@ func (r *Remote) call(ctx context.Context, method string, in, out any) error {
 }
 
 func (r *Remote) post(ctx context.Context, method string, in, out any) error {
+	slots := r.slots
+	if method == "GetStaff" {
+		slots = r.passed
+	}
 	select {
-	case r.slots <- struct{}{}:
-		defer func() { <-r.slots }()
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
 	case <-ctx.Done():
 		return ctx.Err()
 	}

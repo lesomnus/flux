@@ -16,13 +16,16 @@ checked, by whom, and how far the real number can be from the stated one.
 | calls to the control plane | 64 at once, 3 s each | each server | more wait within their 3 s, and are `unavailable` then. Each id is asked about once at a time. Ids that are no UUIDs are not asked about |
 | what a server remembers of the control plane | 100,000 boards, tenants and keys each; 10,000 ids that do not exist | on insertion | past it one that was read long ago makes room; the ids that do not exist are all forgotten at once |
 | rates of boards of a control plane | those of the board there, or the defaults, `120/m:20` and `6000/m:1000` | each server on its own | a change is noticed as any change of a board above. A bucket that is not full keeps when it will be full, so a lower rate may refuse for some moments more |
-| staff passes | remembered 1 min | each server | a pass ends by the control plane's clock, or up to 1 min later. What somebody may do is as it was when the pass was made, 5 min at most. With the control plane away a new pass is `unavailable`; static tokens work |
+| staff passes | remembered 1 min; 8 calls at once about unknown ones | each server | whoever sends made-up passes fast can make new ones `unavailable`, but not boards. A pass ends by the control plane's clock, or up to 1 min later. What somebody may do is as it was when the pass was made, 5 min at most. With the control plane away a new pass is `unavailable`; static tokens work |
 | `GET /v1/admin/tenants` | | | only tenants with rooms. The control plane lists all |
 | room policy | remembered 10 s | each server, on sends and typing | an override made elsewhere is noticed up to 10 s later. A deleted room is noticed at the next send |
 | participant row | remembered 1 h | each server, on sends | `last_seen` is up to 1 h behind and more for who only reads, who has no row at all |
 | what a server remembers | 100,000 rooms and as many participants | on insertion | past it everything is forgotten at once, and the next sends each cost a lookup or two more |
+| what a name shows | control characters, those that turn the direction, and names with nothing to see are taken out | when the session is made | look-alike letters and the names of others are not looked for: `kind` and `id` tell people apart |
 | sender's name | as written | at the send | events keep the name of their time |
 | body, content, key, type, room | 16 KiB, 64 KiB, 64 B, 64 B, 200 B | each call | exact, in bytes of UTF-8. `content` is measured as sent, spaces included |
+| time to take an answer | 2 min from the end of the request's header, 1 h for a file from a directory | by a timer on the connection | cut off then, whatever is left. Exports have a minute for each part instead, and sockets a limit of their own |
+| nesting of `content` | 100 levels | each send | exact. Deeper is `invalid` |
 | request, frame | 256 KiB; 16 KiB for a session | while reading | HTTP answers 413. A socket that gets a longer frame is closed without a `bye` |
 | page | 50, at most 200 | each call | more is taken for 200. Pages are not bounded in bytes: 200 events of the largest size are 16 MiB |
 | reaction keys on an event | 50 different | before the insert, without a lock | senders at the same moment can each add one more |

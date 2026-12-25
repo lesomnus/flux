@@ -54,7 +54,10 @@ func NewCmdServe(c *cmd.Config) *xli.Command {
 				s.Roster, s.Auth, s.Policy = r, r.Auth(), r.Policy()
 				s.Spin = append(s.Spin, r.Spin()...)
 			case c.AuthPlain:
-				s.Auth = auth.Plain()
+				if err := c.PlainStaysHere(); err != nil {
+					return err
+				}
+				s.Auth = auth.Plain() // which warns
 			default:
 				return errors.New("roster.addr: which roster signs people in (or, in a checkout without one, auth_plain: true)")
 			}

@@ -192,7 +192,7 @@ func parseCursor(o Order, s string) (score int, seq int64, err error) {
 	if err == nil {
 		_, err = fmt.Sscanf(string(raw), "%s %d %d", &of, &score, &seq)
 	}
-	if err != nil || of != o {
+	if err != nil || of != o || score != int(int32(score)) {
 		return 0, 0, refuse("invalid", "the cursor is not one of this list")
 	}
 	return score, seq, nil

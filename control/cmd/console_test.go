@@ -60,6 +60,7 @@ func TestTheConsoleIsServedFromItsDirectory(t *testing.T) {
 		x.Contains(res.Header.Get("Content-Security-Policy"), "connect-src 'self' https://msg.example.com wss://msg.example.com;")
 		x.Contains(res.Header.Get("Content-Security-Policy"), "img-src 'self' data: blob: https://msg.example.com https://files.example.com;")
 		x.Contains(res.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'")
+		x.Equal("nosniff", res.Header.Get("X-Content-Type-Options"))
 	}
 
 	res, body := get(t, v.URL+"/console.json")

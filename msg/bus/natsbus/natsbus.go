@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"sync/atomic"
 	"time"
 
@@ -90,6 +91,10 @@ func Connect(o Options) (*Bus, error) {
 	}
 	nc, err := nats.Connect(o.URL, opts...)
 	if err != nil {
+		// Such an error has the URL in it, with the password.
+		if e := (*url.Error)(nil); errors.As(err, &e) {
+			err = errors.New("the URL cannot be read")
+		}
 		return nil, fmt.Errorf("natsbus: %w", err)
 	}
 	b.nc = nc

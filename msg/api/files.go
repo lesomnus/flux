@@ -22,6 +22,9 @@ var fileRate = ratelimit.MustParse("300/h:40")
 // maxShape is of a side of an image, in pixels.
 const maxShape = 100_000
 
+// downloadTimeout is for a file that comes from here and not from a bucket.
+const downloadTimeout = time.Hour
+
 // clientFile names an upload in a message. The rest of what a client may say is known.
 type clientFile struct {
 	ID string `json:"id"`
@@ -338,6 +341,7 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) error {
 	if f.Event == nil || f.Hidden && how != files.Held {
 		return refuse("not_found", "no such file")
 	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadTimeout))
 	t := files.Treat(f.Name, f.Type, b.PublicRead && !f.Hidden)
 	t.Header(w.Header())
 	err = s.Files.Serve(w, r, files.Key(b.ID, id), t)
