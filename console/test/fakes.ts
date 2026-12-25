@@ -65,6 +65,7 @@ export interface Fakes {
 	steps: number;
 	/** What was done to boards and keys: action, domain and field numbers. */
 	audits: { action: string; domain: number; objectId: Uint8Array; actorId: Uint8Array; actorTenantId: Uint8Array; fields: number[] }[];
+	emoji: { name: string; type: string; size: number; width: number; height: number; shared: boolean; created_by: string; created_at: string }[];
 	/** What the message server was asked: `POST /tenants/... {json}`. */
 	asked: string[];
 	/** Every call of the control plane that changes something. */
@@ -139,6 +140,7 @@ export function fakes(as: As = 'admin'): Fakes {
 		steps: 2,
 		counted: '2026-12-25T00:00:00Z',
 		audits: [],
+		emoji: [],
 		asked: [],
 		did: [],
 		passes: ['fxp_1'],
@@ -239,6 +241,12 @@ export function fakes(as: As = 'admin'): Fakes {
 		const url = new URL(String(input), 'http://console.test');
 		if (url.pathname === '/console.json') return json(200, { messageServer: 'https://msg.test', roster: 'https://{tenant}.id.test', version: 'v0', signIn: true, issuer: 'https://id.test', directory: true, billing: f.billing });
 		const path = decodeURIComponent(url.pathname.replace('/v1/admin', ''));
+		if (init.method === 'PUT') {
+			const emoji = { name: path.split('/').at(-1) ?? '', type: 'image/png', size: (init.body as Blob).size, width: 32, height: 32, shared: path.startsWith('/tenants/'), created_by: `staff/${alice}`, created_at: new Date().toISOString() };
+			f.asked.push(`PUT ${path}`);
+			f.emoji = [...f.emoji.filter((e) => e.name !== emoji.name || e.shared !== emoji.shared), emoji];
+			return json(200, emoji);
+		}
 		if (path.endsWith('/import')) {
 			const lines = String(init.body).split('\n');
 			f.asked.push(`${init.method} ${path} ${lines.length} lines`);
@@ -300,6 +308,23 @@ export function fakes(as: As = 'admin'): Fakes {
 			if (m[1] === 'PATCH') f.webhooks = f.webhooks.map((w) => ({ ...w, ...body }));
 			if (m[1] === 'DELETE') f.webhooks = [];
 			return m[1] === 'DELETE' ? json(204, null) : json(200, f.webhooks[0]);
+		}
+		if ((m = /^(GET|DELETE) \/(boards|tenants)\/[^/]+\/emoji(?:\/(\w+))?$/.exec(call))) {
+			const ofAll = m[2] === 'tenants';
+			if (m[1] === 'GET') return json(200, { emoji: ofAll ? f.emoji.filter((e) => e.shared) : f.emoji.map((e) => ({ ...e, url: `https://msg.test/emoji/${e.name}` })) });
+			f.emoji = f.emoji.filter((e) => e.name !== m?.[3] || e.shared !== ofAll);
+			return json(204, null);
+		}
+		if (/^POST \/boards\/[^/]+\/rooms\/.+\/messages$/.test(call)) {
+			f.did.push(['post', body]);
+			f.events.push(message(8, body.body, { sender: { id: 'system', kind: 'system', name: body.as?.name ?? 'system' } }));
+			return json(200, { event: f.events.at(-1), duplicate: false });
+		}
+		if ((m = /^POST .*\/events\/([^/]+)\/(close_poll|remove_previews)$/.exec(call))) {
+			const e = f.events.find((v) => v.id === m?.[1]);
+			if (m[2] === 'close_poll') Object.assign(e?.poll as object, { closed: true });
+			else Object.assign(e ?? {}, { previews: [] });
+			return json(200, { event: message(9, '', { type: 'm.preview' }) });
 		}
 		if (call === `GET /boards/${blog}/rooms`) return json(200, { rooms: f.rooms.filter((r) => r.room.startsWith(url.searchParams.get('prefix') ?? '')) });
 		if ((m = /^POST \/boards\/[^/]+\/rooms\/(.+)\/events\/([^/]+)\/redact$/.exec(call))) {

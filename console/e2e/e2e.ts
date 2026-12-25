@@ -200,6 +200,12 @@ try {
 	await alice.getByLabel('Tell people of what they miss').check();
 	await alice.getByLabel('Wait for more messages').fill('5');
 	await alice.getByLabel('Mentions and replies').check();
+	await alice.getByRole('group', { name: 'Formatting' }).getByLabel('Markdown').check();
+	await alice.getByLabel('Previews of links').selectOption('1');
+	await alice.getByText('Linked sites learn who reads').waitFor();
+	await alice.getByLabel('No pictures').check();
+	await alice.getByRole('group', { name: 'Who may make polls' }).getByLabel('Anyone').check();
+	await alice.getByRole('group', { name: 'Who may vote' }).getByLabel('Anyone').check();
 	await alice.getByRole('button', { name: 'Save' }).click();
 	await alice.getByText('Saved.').waitFor();
 	await alice.reload();
@@ -210,7 +216,8 @@ try {
 	);
 	assert.deepEqual([await alice.getByLabel('Tell people of what they miss').isChecked(), await alice.getByLabel('Wait for more messages').inputValue(), await alice.getByLabel('Mentions and replies').isChecked()], [true, '5', true]);
 	await shot(alice, 'board-files', true);
-	console.log('ok: she turns on files, search and notifications, and finds them as she left them');
+	assert.deepEqual([await alice.getByLabel('Previews of links').inputValue(), await alice.getByRole('group', { name: 'Who may vote' }).getByLabel('Anyone').isChecked()], ['1', true]);
+	console.log('ok: she turns on files, search, notifications and polls, and finds them as she left them');
 
 	// Visitors write, by the id that the console shows.
 	const jo = await visitor(board, `jo-${randomUUID()}`, 'Jo');
@@ -250,6 +257,33 @@ try {
 	await alice.getByRole('row', { name: /announcements/ }).waitFor();
 	await shot(alice, 'rooms');
 	console.log('ok: she sets up an announcement room, and a visitor may not write in it');
+
+	// A poll that two visitors vote in, and that she closes; a message of the site; an emoji of the board.
+	const poll = await jo.send('lunch', { body: 'Lunch?', poll: { options: ['noodles', 'rice'] } });
+	assert.equal(poll.status, 200, JSON.stringify(poll.body));
+	for (const [who, option] of [[jo, 0], [spam, 0]] as const) assert.equal((await who.send('lunch', { type: 'm.vote', target: poll.body.event.id, options: [option] })).status, 200);
+	await alice.goto(`${at}/room?name=lunch`);
+	await alice.getByText('2 people have voted').waitFor();
+	await alice.getByRole('button', { name: 'Close the poll' }).click();
+	await alice.getByRole('dialog').getByRole('button', { name: 'Close the poll' }).click();
+	await alice.getByText('2 people have voted. The poll is closed.').waitFor();
+	assert.equal((await jo.send('lunch', { type: 'm.vote', target: poll.body.event.id, options: [1] })).status, 403);
+	await alice.getByRole('button', { name: 'Write as the site…' }).click();
+	await alice.getByLabel('Message', { exact: true }).fill('The kitchen opens at noon');
+	await alice.getByLabel('Name of the sender').fill('Kitchen');
+	await alice.getByRole('button', { name: 'Send', exact: true }).click();
+	await alice.getByRole('listitem').filter({ hasText: 'The kitchen opens at noon' }).filter({ hasText: 'Kitchen' }).filter({ hasText: 'The site' }).waitFor();
+	await shot(alice, 'poll', true);
+	await alice.goto(`${at}/emoji`);
+	await alice.getByLabel('Image').setInputFiles({ name: 'party.png', mimeType: 'image/png', buffer: Buffer.from(await alice.screenshot({ clip: { x: 0, y: 0, width: 64, height: 64 } })) });
+	await alice.getByRole('button', { name: 'Add', exact: true }).click();
+	await alice.getByText(':party:', { exact: true }).waitFor();
+	await alice.waitForFunction(() => document.querySelector<HTMLImageElement>('img.emoji')?.naturalWidth === 64);
+	await shot(alice, 'emoji', true);
+	assert.equal((await jo.send('lunch', { type: 'm.reaction', target: poll.body.event.id, key: ':party:' })).status, 200);
+	await alice.getByRole('link', { name: 'Staff log' }).click();
+	for (const row of [/Closed a poll/, /Wrote as the site/, /Added an emoji.*Name: party/]) await alice.getByRole('row', { name: row }).first().waitFor();
+	console.log('ok: she closes a poll, writes as the site and adds an emoji, and the log has it');
 
 	// A name with slashes in it survives a reload.
 	await alice.getByRole('link', { name: '2027/01/a-new-year' }).click();
@@ -627,7 +661,7 @@ try {
 	const korean = await person(browser, 'acme', 'alice', 'ko-KR');
 	assert.equal(await korean.evaluate(() => document.documentElement.lang), 'ko');
 	await jo.send('post-3', { body: '좋은 글 잘 읽었습니다. 다음 편은 언제 올라오나요?' });
-	const pages: [string, string][] = [['ko-boards', '/boards'], ['ko-board', `/boards/${board}`], ['ko-board-settings', `/boards/${board}/settings`], ['ko-rooms', `/boards/${board}/rooms`], ['ko-blocklist', `/boards/${board}/blocklist`], ['ko-room', `/boards/${board}/room?name=post-1`], ['ko-import', `/boards/${board}/import?name=post-1`], ['ko-keys', '/keys'], ['ko-held', '/held'], ['ko-reports', '/reports'], ['ko-participants', '/participants'], ['ko-bans', '/bans'], ['ko-roles', '/roles'], ['ko-analytics', '/analytics'], ['ko-board-analytics', `/boards/${board}/analytics`], ['ko-usage', '/usage'], ['ko-log', '/log'], ['ko-changes', '/changes'], ['ko-staff', '/staff'], ['ko-webhooks', '/webhooks'], ['ko-search', '/search?q=의자'], ['ko-data', '/data'], ['ko-start', `/start?board=${board}`], ['ko-participant', `/participants/${jo.id}`]];
+	const pages: [string, string][] = [['ko-boards', '/boards'], ['ko-board', `/boards/${board}`], ['ko-board-settings', `/boards/${board}/settings`], ['ko-rooms', `/boards/${board}/rooms`], ['ko-blocklist', `/boards/${board}/blocklist`], ['ko-room', `/boards/${board}/room?name=post-1`], ['ko-import', `/boards/${board}/import?name=post-1`], ['ko-emoji', `/boards/${board}/emoji`], ['ko-lunch', `/boards/${board}/room?name=lunch`], ['ko-keys', '/keys'], ['ko-held', '/held'], ['ko-reports', '/reports'], ['ko-participants', '/participants'], ['ko-bans', '/bans'], ['ko-roles', '/roles'], ['ko-analytics', '/analytics'], ['ko-board-analytics', `/boards/${board}/analytics`], ['ko-usage', '/usage'], ['ko-log', '/log'], ['ko-changes', '/changes'], ['ko-staff', '/staff'], ['ko-webhooks', '/webhooks'], ['ko-search', '/search?q=의자'], ['ko-data', '/data'], ['ko-start', `/start?board=${board}`], ['ko-participant', `/participants/${jo.id}`]];
 	for (const width of [1280, 390]) {
 		await korean.setViewportSize({ width, height: 860 });
 		for (const [name, path] of pages) {

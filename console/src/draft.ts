@@ -1,5 +1,5 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
-import { Anonymity, type Board, ModerationMode, NotifyLevel, Preset, Reporters, Who } from '../gen/app/board_pb.js';
+import { Anonymity, type Board, BodyFormat, ModerationMode, NotifyLevel, Pollers, Preset, PreviewImages, Reporters, Who } from '../gen/app/board_pb.js';
 import type { BoardUpdateRequestSchema } from '../gen/app/board_svc_pb.js';
 import { t } from './i18n/index.ts';
 
@@ -54,6 +54,15 @@ export interface Draft {
 	daily: string;
 	snippet: boolean;
 	digestHour: number;
+	format: BodyFormat;
+	/** Whether markdown shows images by their URL. */
+	images: boolean;
+	previews: number;
+	previewImages: PreviewImages;
+	polls: Pollers;
+	vote: Who;
+	/** Keys that may be reacted with; empty is any. */
+	reactions: string;
 }
 
 /** What the control plane fills in for a board that does not say. */
@@ -105,6 +114,13 @@ export function newDraft(): Draft {
 		daily: String(notifyDefaults.daily),
 		snippet: false,
 		digestHour: 0,
+		format: BodyFormat.PLAIN,
+		images: false,
+		previews: 0,
+		previewImages: PreviewImages.LINK,
+		polls: Pollers.OFF,
+		vote: Who.USERS,
+		reactions: '',
 	};
 }
 
@@ -156,6 +172,13 @@ export function draftOf(b: Board): Draft {
 		daily: String(b.notifications?.daily || notifyDefaults.daily),
 		snippet: b.notifications?.snippet ?? false,
 		digestHour: b.notifications?.digestHour ?? 0,
+		format: b.content?.format || BodyFormat.PLAIN,
+		images: b.content?.images ?? false,
+		previews: b.content?.previews ?? 0,
+		previewImages: b.content?.previewImages || PreviewImages.LINK,
+		polls: b.content?.polls || Pollers.OFF,
+		vote: b.content?.vote || Who.USERS,
+		reactions: b.content?.reactions.join(' ') ?? '',
 	};
 }
 
@@ -203,6 +226,9 @@ export function mistakes(d: Draft): Mistakes {
 	const bad = origins(d).find((o) => !/^https?:\/\/[^/?#\s]+$/i.test(o));
 	if (bad) m.origins = t.form.badOrigin(bad);
 	else if (origins(d).length > 100) m.origins = t.form.tooManyOrigins;
+	const key = words(d.reactions).find((v) => new TextEncoder().encode(v).length > 64);
+	if (key) m.reactions = t.form.badReaction(key);
+	else if (words(d.reactions).length > 100) m.reactions = t.form.tooManyReactions;
 	for (const k of ['participantRate', 'roomRate', 'repeat'] as const) if (!isRate(d[k].trim())) m[k] = t.form.badRate;
 	return m;
 }
@@ -228,10 +254,11 @@ const moderation = (d: Draft) => ({ mode: d.mode, reports: d.reports, hideAfter:
 // While they are off, what is typed of them is not looked at, nor sent.
 const files = (d: Draft) => ({ maxBytes: BigInt(n(d.fileSize) * byteUnits[d.fileSizeUnit]), maxCount: n(d.fileCount), types: words(d.fileTypes), upload: d.upload });
 const notifications = (d: Draft) => ({ level: d.level, autoFollow: d.autoFollow, windowSeconds: n(d.window) * ageUnits[d.windowUnit], pauseSeconds: n(d.pause) * ageUnits[d.pauseUnit], daily: n(d.daily), snippet: d.snippet, digestHour: d.digestHour });
+const content = (d: Draft) => ({ format: d.format, images: d.images, previews: d.previews, previewImages: d.previewImages, polls: d.polls, vote: d.vote, reactions: [...new Set(words(d.reactions))] });
 
 export function toAdd(d: Draft) {
 	const { alias, name, desc, preset, anonymity, publicRead, write, react } = d;
-	return { alias, name, desc, preset, anonymity, publicRead, write, react, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d), ...(d.files ? { files: files(d) } : {}), ...(d.notifications ? { notifications: notifications(d) } : {}) };
+	return { alias, name, desc, preset, anonymity, publicRead, write, react, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d), content: content(d), ...(d.files ? { files: files(d) } : {}), ...(d.notifications ? { notifications: notifications(d) } : {}) };
 }
 
 /** What of a board the draft changes; undefined when that is nothing. */
@@ -245,6 +272,7 @@ export function toUpdate(from: Board, d: Draft): MessageInitShape<typeof BoardUp
 	if (!same(features(d), features(was))) v.features = { ...from.features, ...features(d) }; // Replaced whole: one this form does not know stays.
 	if (!same(limits(d), limits(was))) v.limits = limits(d);
 	if (!same(moderation(d), moderation(was))) v.moderation = moderation(d);
+	if (!same(content(d), content(was))) v.content = content(d);
 	if (d.files && !same(files(d), files(was))) v.files = files(d);
 	if (d.notifications && !same(notifications(d), notifications(was))) v.notifications = notifications(d);
 	if (!Object.keys(v).length) return undefined;

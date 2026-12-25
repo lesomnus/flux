@@ -11,6 +11,7 @@ import { BoardPages, Boards, NewBoard } from './pages/boards.tsx';
 import { Changes } from './pages/changes.tsx';
 import { Data } from './pages/data.tsx';
 import { Guide } from './pages/guide.tsx';
+import { TenantEmoji } from './pages/emoji.tsx';
 import { ImportPage } from './pages/import.tsx';
 import { Search } from './pages/search.tsx';
 import { Keys } from './pages/keys.tsx';
@@ -98,16 +99,17 @@ function Page({ parts: [page, id, tab = ''] }: { parts: string[] }) {
 	if (page === 'changes' && can.seeChanges) return <Changes />;
 
 	// The rest is the message server's.
-	const theirs = page === 'boards' || ['participants', 'bans', 'roles', 'analytics', 'usage', 'log', 'held', 'reports', 'webhooks', 'data', 'search'].includes(page ?? '');
+	const theirs = page === 'boards' || ['participants', 'bans', 'roles', 'analytics', 'usage', 'log', 'held', 'emoji', 'reports', 'webhooks', 'data', 'search'].includes(page ?? '');
 	if (theirs && !admin) return <Note tone="warn" title={t.start.noServer}>{t.start.noServerHint}</Note>;
 	if (theirs && can.moderate) {
 		if (page === 'boards' && id) {
 			const name = q.get('name');
 			if (tab === 'room' && name) return <RoomPage key={name} board={id} name={name} />;
 			if (tab === 'import' && can.administer) return <ImportPage key={id} board={id} name={name ?? ''} />;
-			if (tab === 'rooms' || tab === 'analytics' || tab === 'usage' || tab === 'blocklist') return <BoardPages key={id} id={id} tab={tab} />;
+			if (tab === 'rooms' || tab === 'analytics' || tab === 'usage' || tab === 'blocklist' || tab === 'emoji') return <BoardPages key={id} id={id} tab={tab} />;
 		}
 		if (page === 'search') return <Search />;
+		if (page === 'emoji') return <TenantEmoji />;
 		if (page === 'held') return <Held />;
 		if (page === 'reports') return <Reports />;
 		if (page === 'participants') return id ? <ParticipantPage key={id} participant={id} /> : <Participants />;

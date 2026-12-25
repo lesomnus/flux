@@ -4,7 +4,7 @@
 
 type Who = 'anyone' | 'users' | 'writers';
 type Mode = 'none' | 'hold_anonymous' | 'hold_all' | 'hold_links';
-type Kind = 'anon' | 'user' | 'staff';
+type Kind = 'anon' | 'user' | 'staff' | 'system';
 
 interface Attachment {
 	id: string;
@@ -55,6 +55,10 @@ export interface Event {
 	reactions?: Record<string, number> | null;
 	reply_count?: number;
 	files?: Attachment[];
+	poll?: unknown;
+	options?: number[];
+	previews?: unknown[];
+	silent?: boolean;
 }
 
 export interface Grant {

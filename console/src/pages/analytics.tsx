@@ -20,6 +20,8 @@ const nothing: Counts = {
 	anonymousMessages: 0,
 	replies: 0,
 	reactions: 0,
+	polls: 0,
+	votes: 0,
 	files: 0,
 	fileBytes: 0,
 	users: 0,
@@ -70,6 +72,7 @@ function Charts({ of: a, name }: { of: Analytics; name: string }) {
 				<Stat label={t.analytics.messages} value={compact(written)} note={t.analytics.anonymousShare(percent(sum('anonymousMessages'), written))} />
 				<Stat label={t.analytics.replies} value={compact(sum('replies'))} note={t.analytics.ofMessages(percent(sum('replies'), written))} />
 				<Stat label={t.analytics.reactions} value={compact(sum('reactions'))} />
+				{sum('polls') + sum('votes') > 0 && <Stat label={t.analytics.polls} value={compact(sum('polls'))} note={t.analytics.votes(compact(sum('votes')))} />}
 				<Stat label={t.analytics.newPeople} value={compact(sum('newUsers') + sum('newAnonymous'))} note={t.analytics.signedIn(compact(sum('newUsers')))} />
 				<Stat label={t.usage.files} value={compact(sum('files'))} note={size(sum('fileBytes'))} />
 			</div>

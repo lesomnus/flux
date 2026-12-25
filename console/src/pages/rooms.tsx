@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Anonymity } from '../../gen/app/board_pb.js';
-import type { AdminEvent, AdminRoom, Moderation, Policy as Who } from '@lesomnus/flux-admin';
+import type { AdminEvent, AdminPoll, AdminRoom, LinkPreview, Moderation, Policy as Who } from '@lesomnus/flux-admin';
 import { Failure, failure } from '../api/failure.ts';
 import { uuid } from '../api/ids.ts';
 import { useAdmin, useApp, useArea } from '../context.tsx';
@@ -8,7 +8,8 @@ import { count, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction, useLoad, usePages } from '../load.ts';
 import { navigate, useSearch } from '../router.tsx';
-import { Badge, Button, Card, Choices, Confirm, Dialog, Empty, Facts, Link, LinkButton, More, Note, Problem, Read, say, Segments, SelectField, Table, TextField, Time, Title } from '../ui/index.tsx';
+import { Badge, Button, Card, Check, Choices, Confirm, Dialog, Empty, Facts, Link, LinkButton, More, Note, Problem, Read, say, Segments, SelectField, Table, TextArea, TextField, Time, Title } from '../ui/index.tsx';
+import { Bars } from '../ui/chart.tsx';
 import { Files } from '../ui/files.tsx';
 import { BanDialog, RedactDialog } from './moderate.tsx';
 
@@ -156,7 +157,8 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 	const { base, boardName, boards } = useArea();
 	const eachSession = boards.data?.items.find((b) => uuid(b.id) === board)?.anonymity === Anonymity.SESSION;
 	const room = useLoad(`room ${board} ${name}`, () => admin.board(board).room(name).get());
-	const [asking, setAsking] = useState<'close' | 'delete'>();
+	const [asking, setAsking] = useState<'close' | 'delete' | 'post'>();
+	const [posted, setPosted] = useState(0);
 	const r = room.data;
 	// What a change answers does not have the pins.
 	const changed = (v: AdminRoom) => room.set({ ...v, pins: r?.pins ?? [] });
@@ -191,6 +193,7 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 							)}
 							{can.administer && (
 								<>
+									<Button onClick={() => setAsking('post')}>{t.rooms.post}</Button>
 									<LinkButton to={importPath(base, board, name)}>{t.imports.title}</LinkButton>
 									<Button onClick={() => setAsking('delete')}>{t.rooms.deleteAsk}</Button>
 								</>
@@ -223,10 +226,21 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 						{can.administer && <Policy key={`${r.write} ${r.react} ${r.moderation}`} room={r} onSaved={changed} />}
 						<Pins board={board} room={name} pins={r.pins} onChange={room.reload} />
 						{eachSession && <Note tone="warn" title={t.moderate.sessionTitle}>{t.moderate.sessionHint}</Note>}
-						<Events board={board} room={name} head={r.headSeq} pins={r.pins} onChange={room.reload} />
+						<Events key={posted} board={board} room={name} head={r.headSeq} pins={r.pins} onChange={room.reload} />
 					</>
 				)}
 			</Read>
+			{asking === 'post' && (
+				<PostDialog
+					board={board}
+					room={name}
+					onClose={() => setAsking(undefined)}
+					onDone={() => {
+						setPosted(posted + 1);
+						room.reload();
+					}}
+				/>
+			)}
 			{asking === 'close' && (
 				<Confirm
 					title={t.rooms.closeTitle}
@@ -256,6 +270,48 @@ export function RoomPage({ board, name }: { board: string; name: string }) {
 				</Confirm>
 			)}
 		</>
+	);
+}
+
+/** A message in the name of the site. */
+function PostDialog({ board, room, onClose, onDone }: { board: string; room: string; onClose: () => void; onDone: () => void }) {
+	const admin = useAdmin();
+	const [body, setBody] = useState('');
+	const [name, setName] = useState('');
+	const [silent, setSilent] = useState(false);
+	const [wrong, setWrong] = useState<string>();
+	// The same for each try, so that one whose answer was lost is not written twice.
+	const [id] = useState(() => crypto.randomUUID());
+	const act = useAction(async () => {
+		await admin.board(board).room(room).post({ id, body: body.trim(), ...(silent ? { silent } : {}), ...(name.trim() ? { as: { name: name.trim() } } : {}) });
+		say(t.rooms.posted);
+		onDone();
+		onClose();
+	});
+	return (
+		<Dialog title={t.rooms.postTitle} onClose={onClose}>
+			<form
+				noValidate
+				onSubmit={(e) => {
+					e.preventDefault();
+					const bad = !body.trim() ? t.rooms.postEmpty : new TextEncoder().encode(body.trim()).length > 16 * 1024 ? t.rooms.postLong : undefined;
+					setWrong(bad);
+					if (!bad) act.run();
+				}}
+			>
+				<p>{t.rooms.postHint}</p>
+				<TextArea label={t.rooms.postBody} error={wrong} value={body} onChange={(e) => setBody(e.target.value)} />
+				<TextField label={t.rooms.postName} hint={t.rooms.postNameHint} placeholder="system" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+				<Check label={t.rooms.postSilent} hint={t.rooms.postSilentHint} checked={silent} onChange={(e) => setSilent(e.target.checked)} />
+				<Problem error={act.error} />
+				<div className="buttons">
+					<Button onClick={onClose}>{t.common.cancel}</Button>
+					<Button type="submit" look="primary" busy={act.busy}>
+						{t.rooms.postAct}
+					</Button>
+				</div>
+			</form>
+		</Dialog>
 	);
 }
 
@@ -365,7 +421,7 @@ function Pins({ board, room, pins, onChange }: { board: string; room: string; pi
 	);
 }
 
-type Opened = { what: 'redact'; event: AdminEvent } | { what: 'ban' | 'mute'; event: AdminEvent };
+type Opened = { what: 'redact' | 'previews' | 'poll'; event: AdminEvent } | { what: 'ban' | 'mute'; event: AdminEvent };
 
 function Events({ board, room, head, pins, onChange }: { board: string; room: string; head: number; pins: readonly AdminEvent[]; onChange: () => void }) {
 	const admin = useAdmin();
@@ -419,7 +475,22 @@ function Events({ board, room, head, pins, onChange }: { board: string; room: st
 			{events.items && events.items.length > 0 && (
 				<ol className="events">
 					{events.items.map((e) => (
-						<EventRow key={e.id} event={e} raw={log} onThread={() => setQ({ thread: e.id, view: '' })} onAct={(what) => setOpen({ what, event: e })} actions={<PinButton event={e} pinned={pins.some((p) => p.id === e.id)} pin={pin} />} />
+						<EventRow key={e.id} event={e} raw={log} onThread={() => setQ({ thread: e.id, view: '' })} onAct={(what) => setOpen({ what, event: e })} actions={
+								<>
+									{!!e.previews?.length && !e.redacted && (
+										<Button small look="quiet" onClick={() => setOpen({ what: 'previews', event: e })}>
+											{t.rooms.removePreviews}
+										</Button>
+									)}
+									{e.poll && !e.poll.closed && !e.redacted && !e.held && (
+										<Button small look="quiet" onClick={() => setOpen({ what: 'poll', event: e })}>
+											{t.rooms.closePoll}
+										</Button>
+									)}
+									<PinButton event={e} pinned={pins.some((p) => p.id === e.id)} pin={pin} />
+								</>
+							}
+						/>
 					))}
 				</ol>
 			)}
@@ -435,6 +506,23 @@ function Events({ board, room, head, pins, onChange }: { board: string; room: st
 						onChange();
 					}}
 				/>
+			)}
+			{(open?.what === 'previews' || open?.what === 'poll') && (
+				<Confirm
+					title={open.what === 'poll' ? t.rooms.closePollTitle : t.rooms.removePreviewsTitle}
+					act={open.what === 'poll' ? t.rooms.closePoll : t.rooms.removePreviews}
+					onClose={close}
+					does={async () => {
+						const at = admin.board(board).room(room);
+						await (open.what === 'poll' ? at.closePoll(open.event) : at.removePreviews(open.event)).catch((e) => {
+							if (failure(e).code !== 'already') throw e; // Its time was over, or a colleague did it.
+						});
+						say(open.what === 'poll' ? t.rooms.pollClosed : t.rooms.previewsRemoved);
+						events.reload();
+					}}
+				>
+					<p>{open.what === 'poll' ? t.rooms.closePollHint : t.rooms.removePreviewsHint}</p>
+				</Confirm>
 			)}
 			{(open?.what === 'ban' || open?.what === 'mute') && <BanDialog of={open.event.sender.id} name={open.event.sender.name} kind={open.what} at={{ board, room }} onClose={close} />}
 		</Card>
@@ -455,24 +543,57 @@ export function marked(body: string, at: readonly (readonly [number, number])[])
 	return out;
 }
 
+function PollOf({ poll: p }: { poll: AdminPoll }) {
+	const votes = p.votes ?? [];
+	return (
+		<div className="poll">
+			<Bars label={t.rooms.poll} most={Math.max(1, ...votes)} bars={p.options.map((name, i) => ({ name, value: votes[i] ?? 0 }))} />
+			<p className="hint">
+				{t.rooms.voters(p.voters, count(p.voters))}. {p.closed ? t.rooms.pollIsClosed : p.closesAt ? <>{t.rooms.pollCloses} <Time at={p.closesAt} /></> : t.rooms.pollIsOpen} {!p.named && t.rooms.pollSecret}
+			</p>
+		</div>
+	);
+}
+
+/** What pages say of themselves. Their pictures are not loaded: the pages are strangers'. */
+function Previews({ of }: { of?: readonly LinkPreview[] }) {
+	if (!of?.length) return null;
+	return (
+		<ul className="previews" aria-label={t.rooms.previews}>
+			{of.map((p) => (
+				<li key={p.url}>
+					<a href={p.url} target="_blank" rel="noreferrer">
+						{p.title}
+					</a>
+					{p.description && <span className="hint"> {p.description}</span>}
+				</li>
+			))}
+		</ul>
+	);
+}
+
 export function EventRow({ event: e, raw, marks, place, onThread, onAct, badges, actions, as: As = 'li', children }: { event: AdminEvent; as?: 'li' | 'div'; raw?: boolean; marks?: readonly (readonly [number, number])[]; place?: React.ReactNode; badges?: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode; onThread?: () => void; onAct?: (what: Opened['what']) => void }) {
 	const { base } = useArea();
 	const reactions = Object.entries(e.reactions ?? {});
 	const custom = !e.type.startsWith('m.');
-	const removable = !e.redacted && e.type !== 'm.redaction' && e.type !== 'm.edit';
-	const person = e.sender.kind !== 'staff';
+	const removable = !e.redacted && !['m.redaction', 'm.edit', 'm.vote', 'm.preview', 'm.poll_close'].includes(e.type);
 	const erased = e.sender.id === 'erased';
+	const voter = e.sender.id === 'voter';
+	// Somebody with a page, who can be banned.
+	const person = (e.sender.kind === 'user' || e.sender.kind === 'anon') && !erased && !voter;
+	const reason = (e.content as { reason?: unknown } | null)?.reason;
 	return (
 		<As className="event">
 			<div className="by">
-				{!person ? (
-					<strong>{t.rooms.staff}</strong>
-				) : erased ? (
-					<span className="faint">{t.rooms.erased}</span>
-				) : (
+				{person ? (
 					<Link to={`${base}/participants/${e.sender.id}`}>{e.sender.name || e.sender.id}</Link>
+				) : erased || voter ? (
+					<span className="faint">{erased ? t.rooms.erased : t.rooms.voter}</span>
+				) : (
+					<strong>{e.sender.kind === 'system' ? e.sender.name : t.rooms.staff}</strong>
 				)}
-				{e.sender.kind === 'anon' && <Badge>{t.rooms.anonymous}</Badge>}
+				{e.sender.kind === 'system' && <Badge tone="info">{t.rooms.site}</Badge>}
+				{e.sender.kind === 'anon' && !voter && <Badge>{t.rooms.anonymous}</Badge>}
 				{(raw || e.type !== 'm.message') && <Badge tone={custom ? 'info' : 'plain'}>{e.type}</Badge>}
 				{badges}
 				{e.held && !badges && <Badge tone="warn">{t.reports.hidden}</Badge>}
@@ -487,7 +608,7 @@ export function EventRow({ event: e, raw, marks, place, onThread, onAct, badges,
 								{t.rooms.remove}
 							</Button>
 						)}
-						{onAct && person && !erased && (
+						{onAct && person && (
 							<>
 								<Button small look="quiet" onClick={() => onAct('mute')}>
 									{t.rooms.mute}
@@ -501,11 +622,21 @@ export function EventRow({ event: e, raw, marks, place, onThread, onAct, badges,
 				)}
 			</div>
 			{e.redacted ? <p className="faint">{t.rooms.removed}</p> : e.body ? <p className="body">{marks ? marked(e.body, marks) : e.body}</p> : e.key ? <p className="body">{e.key}</p> : null}
-			{!e.redacted && e.content != null && <pre>{JSON.stringify(e.content, null, 2)}</pre>}
+			{!e.redacted && e.poll && <PollOf poll={e.poll} />}
+			{e.type === 'm.vote' && !e.redacted && <p className="body">{e.options ? t.rooms.votedFor(e.options.map((n) => count(n + 1)).join(', ')) : t.rooms.voted}</p>}
+			{e.type === 'm.redaction' && reason === 'expired' && <p className="faint">{t.rooms.expired}</p>}
+			{!e.redacted && <Previews of={e.type === 'm.preview' ? (e.content as { previews?: LinkPreview[] } | null)?.previews : e.previews} />}
+			{!e.redacted && e.content != null && e.type !== 'm.preview' && !(e.type === 'm.redaction' && reason === 'expired') && <pre>{JSON.stringify(e.content, null, 2)}</pre>}
 			{!e.redacted && <Files files={e.files} />}
 			<div className="meta">
 				{place}
 				{raw && <span>{t.rooms.number(e.seq)}</span>}
+				{e.silent && <span>{t.rooms.silent}</span>}
+				{e.expiresAt && !e.redacted && (
+					<span>
+						{t.rooms.expires} <Time at={e.expiresAt} />
+					</span>
+				)}
 				{e.editedSeq != null && <span>{t.rooms.edited}</span>}
 				{reactions.map(([k, n]) => (
 					<span key={k}>

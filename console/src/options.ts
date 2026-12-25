@@ -1,6 +1,6 @@
 // The choices that more than one page gives, in the language in use.
 
-import { Anonymity, ModerationMode, NotifyLevel, Preset, Reporters, Who } from '../gen/app/board_pb.js';
+import { Anonymity, BodyFormat, ModerationMode, NotifyLevel, Pollers, Preset, PreviewImages, Reporters, Who } from '../gen/app/board_pb.js';
 import { compact } from './format.ts';
 import { t } from './i18n/index.ts';
 import type { Option } from './ui/index.tsx';
@@ -41,6 +41,24 @@ export const uploaders = (): Option<Who>[] => [
 	{ value: Who.USERS, label: t.who.users, hint: t.form.uploadUsersHint },
 	{ value: Who.WRITERS, label: t.who.writers },
 	{ value: Who.ANYONE, label: t.who.anyone, hint: t.form.uploadAnyoneHint },
+];
+
+export const formats = (): Option<BodyFormat>[] => [
+	{ value: BodyFormat.PLAIN, label: t.form.formatPlain },
+	{ value: BodyFormat.MARKDOWN, label: t.form.formatMarkdown, hint: t.form.formatMarkdownHint },
+];
+
+export const pictures = (): Option<PreviewImages>[] => [
+	{ value: PreviewImages.LINK, label: t.form.picturesLink, hint: t.form.picturesLinkHint },
+	{ value: PreviewImages.PROXY, label: t.form.picturesProxy, hint: t.form.picturesProxyHint },
+	{ value: PreviewImages.NONE, label: t.form.picturesNone },
+];
+
+export const pollers = (): Option<Pollers>[] => [
+	{ value: Pollers.OFF, label: t.form.pollsOff },
+	{ value: Pollers.WRITERS, label: t.who.writers },
+	{ value: Pollers.USERS, label: t.who.users },
+	{ value: Pollers.ANYONE, label: t.who.anyone },
 ];
 
 /** What participants are told of who did not choose. */

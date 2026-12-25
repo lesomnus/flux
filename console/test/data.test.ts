@@ -143,6 +143,13 @@ describe('a board as a form', () => {
 		expect(toUpdate(board, { ...d, notifications: true, window: '90', windowUnit: 'seconds' })).toMatchObject({ features: { typing: true, notifications: true }, notifications: { windowSeconds: 90, pauseSeconds: 600 } });
 		expect(Object.keys(mistakes({ ...d, notifications: true, window: '2', windowUnit: 'hours', pause: '25', pauseUnit: 'hours', daily: '0' }))).toEqual(['window', 'pause', 'daily']);
 	});
+	it('has what messages may have as the server fills it in, and replaces it whole', () => {
+		const d = draftOf(board);
+		expect(d).toMatchObject({ format: 1, images: false, previews: 0, previewImages: 1, polls: 1, vote: Who.USERS, reactions: '' });
+		expect(toUpdate(board, { ...d, previews: 3, reactions: '👍  :*: 👍' })).toEqual({ content: { format: 1, images: false, previews: 3, previewImages: 1, polls: 1, vote: Who.USERS, reactions: ['👍', ':*:'] }, ref: expect.anything(), dateUpdated: board.dateUpdated });
+		expect(Object.keys(mistakes({ ...d, reactions: '가'.repeat(22) }))).toEqual(['reactions']);
+		expect(mistakes({ ...d, reactions: Array.from({ length: 101 }, (_, i) => i).join(' ') }).reactions).toBe('100 reactions at most');
+	});
 	it('refuses what the server would', () => {
 		expect(mistakes({ ...newDraft(), alias: 'blog', origins: 'https://a.example/\nhttp://localhost:3000' })).toEqual({});
 		expect(toAdd({ ...newDraft(), origins: 'https://a.example/, http://b.example' }).origins).toEqual({ items: ['https://a.example', 'http://b.example'] });

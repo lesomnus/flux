@@ -112,6 +112,20 @@ describe('boards', () => {
 		await screen.findByText('Saved.');
 		expect(f.did[0]?.[1]).toMatchObject({ features: { notifications: true }, notifications: { level: 2, windowSeconds: 300, pauseSeconds: 600, daily: 20, snippet: false } });
 	});
+	it('says what previews and votes of anyone mean', async () => {
+		const { f, user } = open(`/boards/${blog}/settings`);
+		await user.selectOptions(await screen.findByLabelText('Previews of links'), '3');
+		await screen.findByText('flux opens the linked pages');
+		await screen.findByText('Linked sites learn who reads');
+		await user.click(screen.getByLabelText('Through flux'));
+		expect(screen.queryByText('Linked sites learn who reads')).toBeNull();
+		await user.click(within(screen.getByRole('group', { name: 'Who may make polls' })).getByLabelText('Anyone'));
+		await user.click(within(screen.getByRole('group', { name: 'Who may vote' })).getByLabelText('Anyone'));
+		await screen.findByText(/vote as often as they like/);
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByText('Saved.');
+		expect(f.did[0]?.[1]).toMatchObject({ content: { format: 1, previews: 3, previewImages: 2, polls: 2, vote: Who.ANYONE, reactions: [] } });
+	});
 	it('is deleted only by its name', async () => {
 		const { f, user } = open(`/boards/${blog}/settings`);
 		await user.click(await screen.findByRole('button', { name: 'Delete the board…' }));
@@ -173,6 +187,74 @@ describe('rooms', () => {
 		await user.click(dialog().getByRole('button', { name: 'Delete the room' }));
 		await screen.findByRole('link', { name: 'news/2027' });
 		expect(f.rooms.map((r) => r.room)).toEqual(['news/2027']);
+	});
+});
+
+describe('richer messages', () => {
+	const at = `/boards/${blog}/room?name=post-1`;
+	it('show polls and links, which staff can end and take off', async () => {
+		const { f, user } = open(at, 'moderator', (f) => {
+			f.events.push(
+				message(3, 'Lunch?', { poll: { options: ['noodles', 'rice'], multiple: false, named: false, results: 'closed', closes_at: null, closed: false, votes: [3, 1], voters: 4 } }),
+				message(4, 'https://x.test', { previews: [{ url: 'https://x.test', title: 'A page', image: { url: 'https://x.test/spy.png' } }] }),
+				message(5, '', { type: 'm.vote', body: null, sender: { id: 'voter', kind: 'anon', name: 'voter' }, options: [1] }),
+				message(6, 'Ann joined', { sender: { id: 'system:bot', kind: 'system', name: 'Greeter' } }),
+			);
+		});
+		const row = async (text: string) => within((await screen.findByText(text)).closest('.event') as HTMLElement);
+		expect((await row('noodles')).getByText(/4 people have voted/)).toBeTruthy();
+		await user.click((await row('noodles')).getByRole('button', { name: 'Close the poll' }));
+		await user.click(dialog().getByRole('button', { name: 'Close the poll' }));
+		await (await row('noodles')).findByText(/The poll is closed/);
+		expect(document.querySelector('img')).toBeNull();
+		await user.click((await row('A page')).getByRole('button', { name: 'Remove previews' }));
+		await user.click(dialog().getByRole('button', { name: 'Remove previews' }));
+		await screen.findByText('The previews are removed.');
+		expect(f.asked.filter((v) => /close_poll|remove_previews/.test(v))).toHaveLength(2);
+		// Nobody to ban, and no page of theirs.
+		for (const text of ['Voted for option 2', 'Ann joined']) {
+			expect((await row(text)).queryByRole('button', { name: 'Ban' })).toBeNull();
+			expect((await row(text)).queryByRole('link')).toBeNull();
+		}
+		expect((await row('Ann joined')).getByText('Greeter')).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Write as the site…' })).toBeNull();
+	});
+	it('are written as the site by administrators', async () => {
+		const { f, user } = open(at);
+		await user.click(await screen.findByRole('button', { name: 'Write as the site…' }));
+		await user.click(dialog().getByRole('button', { name: 'Send' }));
+		await dialog().findByText('Write something');
+		await user.type(dialog().getByLabelText('Message'), 'We are closed today');
+		await user.type(dialog().getByLabelText('Name of the sender'), 'Shop news');
+		await user.click(dialog().getByRole('button', { name: 'Send' }));
+		await screen.findByText('We are closed today');
+		expect(f.did).toEqual([['post', { id: expect.any(String), body: 'We are closed today', as: { name: 'Shop news' } }]]);
+	});
+});
+
+describe('emoji', () => {
+	const png = (name: string, size = 100, type = 'image/png') => new File([new Uint8Array(size)], name, { type });
+	it('are added to a board under the name of the file, and deleted', async () => {
+		const { f, user } = open(`/boards/${blog}/emoji`);
+		await user.upload(await screen.findByLabelText('Image'), png('Party Parrot.png', 300 * 1024));
+		await screen.findByText('Larger than 256 KiB');
+		await user.upload(screen.getByLabelText('Image'), png('other.png'));
+		await user.click(screen.getByRole('button', { name: 'Add' }));
+		await screen.findByText(':party_parrot:');
+		expect(f.asked).toContain(`PUT /boards/${blog}/emoji/party_parrot`);
+		await user.click(screen.getByRole('button', { name: 'Delete :party_parrot:' }));
+		await user.click(dialog().getByRole('button', { name: 'Delete' }));
+		await screen.findByText('The emoji is deleted.');
+		expect(f.emoji).toEqual([]);
+	});
+	it('of all boards have their pictures from one of them', async () => {
+		const { f, user } = open('/boards', 'moderator');
+		await user.click(await screen.findByRole('link', { name: 'Emoji' }));
+		await user.upload(await screen.findByLabelText('Image'), png('party.png'));
+		await user.click(screen.getByRole('button', { name: 'Add' }));
+		await screen.findByText(':party:');
+		expect(document.querySelector('img.emoji')?.getAttribute('src')).toBe('https://msg.test/emoji/party');
+		expect(f.asked).toContain(`PUT /tenants/${acme}/emoji/party`);
 	});
 });
 

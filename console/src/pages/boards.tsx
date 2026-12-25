@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anonymity, type Board, ModerationMode, Preset, Reporters, Who } from '../../gen/app/board_pb.js';
+import { Anonymity, type Board, BodyFormat, ModerationMode, Pollers, Preset, PreviewImages, Reporters, Who } from '../../gen/app/board_pb.js';
 import { byId, dateOf, mostRows } from '../api/control.ts';
 import { uuid } from '../api/ids.ts';
 import { useApp, useArea } from '../context.tsx';
@@ -7,18 +7,19 @@ import { ageUnits, byteUnits, type Draft, draftOf, fileDefaults, type Mistakes, 
 import { count, duration, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction, useLoad } from '../load.ts';
-import { anonymities, labelOf, levels, modes, presets, rateText, reporters, uploaders, whos } from '../options.ts';
+import { anonymities, formats, labelOf, levels, modes, pictures, pollers, presets, rateText, reporters, uploaders, whos } from '../options.ts';
 import { navigate } from '../router.tsx';
 import { Badge, Button, Card, Check, Choices, Confirm, Empty, Facts, Id, Link, LinkButton, Note, Problem, Read, say, Segments, SelectField, Snippet, Table, Tabs, TextArea, TextField, Time, Title } from '../ui/index.tsx';
 import { setGuided, wasGuided } from './guide.tsx';
 import { useLacks } from './billing.tsx';
 import { Blocklist } from './review.tsx';
 import { Rooms } from './rooms.tsx';
+import { BoardEmoji } from './emoji.tsx';
 import { BoardAnalytics } from './analytics.tsx';
 import { BoardUsage } from './usage.tsx';
 
 export function Boards() {
-	const { can } = useApp();
+	const { can, admin } = useApp();
 	const { id, base, boards } = useArea();
 	// Once, and to a customer's own people: the operator who looks into an empty tenant has no use for it.
 	const guide = can.addBoard && !base && !can.operate && boards.data?.items.length === 0 && !wasGuided(id);
@@ -28,7 +29,12 @@ export function Boards() {
 	if (guide) return null;
 	return (
 		<>
-			<Title actions={can.addBoard && <LinkButton to={`${base}/boards/new`} look="primary">{t.boards.add}</LinkButton>} sub={t.boards.sub}>
+			<Title actions={
+					<>
+						{admin && can.moderate && <LinkButton to={`${base}/emoji`}>{t.emoji.title}</LinkButton>}
+						{can.addBoard && <LinkButton to={`${base}/boards/new`} look="primary">{t.boards.add}</LinkButton>}
+					</>
+				} sub={t.boards.sub}>
 				{t.boards.title}
 			</Title>
 			<Card flush>
@@ -107,13 +113,15 @@ export function BoardPages({ id, tab }: { id: string; tab: string }) {
 				tabs={[
 					{ to: at, label: t.boards.overview },
 					...(can.editBoard || can.eraseBoard ? [{ to: `${at}/settings`, label: t.boards.settings }] : []),
-					...(admin && can.moderate ? [{ to: `${at}/rooms`, label: t.common.rooms }, { to: `${at}/blocklist`, label: t.blocklist.title }, { to: `${at}/analytics`, label: t.analytics.title }, { to: `${at}/usage`, label: t.usage.title }] : []),
+					...(admin && can.moderate ? [{ to: `${at}/rooms`, label: t.common.rooms }, { to: `${at}/blocklist`, label: t.blocklist.title }, { to: `${at}/emoji`, label: t.emoji.title }, { to: `${at}/analytics`, label: t.analytics.title }, { to: `${at}/usage`, label: t.usage.title }] : []),
 				]}
 			/>
 			{tab === 'rooms' ? (
 				<Rooms board={id} />
 			) : tab === 'blocklist' ? (
 				<Blocklist board={id} />
+			) : tab === 'emoji' ? (
+				<BoardEmoji board={id} />
 			) : tab === 'analytics' ? (
 				<BoardAnalytics board={id} />
 			) : tab === 'usage' ? (
@@ -151,6 +159,7 @@ function Overview({ board: b }: { board: Board }) {
 						[t.boards.rates, t.boards.rateOf(rateText(b.limits?.participant), rateText(b.limits?.room))],
 						[t.boards.moderation, moderationText(b)],
 						[t.boards.features, [b.features?.typing && t.boards.typing, b.features?.presence && t.boards.presence, b.features?.roomList && t.boards.roomList, b.features?.search && t.common.search, b.features?.notifications && t.form.notifications].filter(Boolean).join(', ') || t.common.none],
+						[t.form.content, contentText(b)],
 						[t.form.files, b.features?.files ? t.boards.filesOf(size(Number(b.files?.maxBytes || fileDefaults.size * byteUnits.MiB)), count(b.files?.maxCount || fileDefaults.count), labelOf(uploaders(), b.files?.upload || Who.USERS)) : t.common.off],
 						[t.boards.changed, <Time key="t" at={dateOf(b.dateUpdated)} />],
 					]}
@@ -207,6 +216,17 @@ function moderationText({ moderation: m }: Board): string {
 		m?.reports === Reporters.OFF ? t.form.reportOff : m?.hideAfter ? t.boards.hidesAfter(count(m.hideAfter)) : '',
 		m?.maxLinks ? t.boards.linksAtMost(count(m.maxLinks)) : '',
 		m?.repeat && m.repeat !== 'off' ? t.boards.sameText(rateText(m.repeat)) : '',
+	]
+		.filter(Boolean)
+		.join(', ');
+}
+
+function contentText({ content: c }: Board): string {
+	return [
+		labelOf(formats(), c?.format || BodyFormat.PLAIN),
+		c?.previews ? t.boards.previews(count(c.previews)) : '',
+		c?.polls && c.polls !== Pollers.OFF ? t.boards.polls(labelOf(pollers(), c.polls)) : '',
+		c?.reactions.length ? t.boards.reactionsOf(c.reactions.slice(0, 12).join(' ') + (c.reactions.length > 12 ? ' …' : '')) : '',
 	]
 		.filter(Boolean)
 		.join(', ');
@@ -364,7 +384,7 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 	// What was on before can be turned off, and on again until it is saved.
 	const gate = (feature: 'files' | 'search') => ({ disabled: !!lacks(feature) && !from[feature] });
 	const holding = from.mode !== ModerationMode.NONE;
-	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat' | 'fileSize' | 'fileCount' | 'fileTypes' | 'window' | 'pause' | 'daily') => ({
+	const type = (k: 'alias' | 'name' | 'desc' | 'origins' | 'age' | 'events' | 'bytes' | 'participantRate' | 'roomRate' | 'hideAfter' | 'maxLinks' | 'repeat' | 'fileSize' | 'fileCount' | 'fileTypes' | 'window' | 'pause' | 'daily' | 'reactions') => ({
 		value: d[k],
 		error: wrong[k],
 		onChange: (e: { target: { value: string } }) => set({ [k]: e.target.value }),
@@ -452,6 +472,36 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 				<Check label={t.form.roomList} hint={t.form.roomListHint} checked={d.roomList} onChange={(e) => set({ roomList: e.target.checked })} />
 				<Check label={t.form.search} hint={lacks('search') ?? t.form.searchHint} {...gate('search')} checked={d.search} onChange={(e) => set({ search: e.target.checked })} />
 				{d.search && !d.roomList && d.publicRead && <Note>{t.form.searchRooms}</Note>}
+			</Card>
+			<Card title={t.form.content}>
+				<Choices legend={t.form.format} hint={t.form.formatHint} options={formats()} value={d.format} onChange={(format) => set({ format })} />
+				{d.format === BodyFormat.MARKDOWN && <Check label={t.form.images} hint={t.form.imagesHint} checked={d.images} onChange={(e) => set({ images: e.target.checked })} />}
+				<SelectField label={t.form.previews} hint={t.form.previewsHint} value={d.previews} onChange={(e) => set({ previews: Number(e.target.value) })}>
+					{[0, 1, 2, 3, 4, 5].map((n) => (
+						<option key={n} value={n}>
+							{t.form.previewCount(n)}
+						</option>
+					))}
+				</SelectField>
+				{d.previews > 0 && (
+					<>
+						<Note title={t.form.previewsFetch}>{t.form.previewsFetchHint}</Note>
+						<Choices legend={t.form.pictures} options={pictures()} value={d.previewImages} onChange={(previewImages) => set({ previewImages })} />
+						{d.previewImages === PreviewImages.LINK && (
+							<Note tone="warn" title={t.form.picturesWarn}>
+								{t.form.picturesWhy}
+							</Note>
+						)}
+					</>
+				)}
+				<Choices legend={t.form.polls} hint={t.form.pollsHint} options={pollers()} value={d.polls} onChange={(polls) => set({ polls })} />
+				{d.polls !== Pollers.OFF && (
+					<>
+						<Choices legend={t.form.vote} hint={t.form.voteHint} options={whos().map(({ value, label }) => ({ value, label }))} value={d.vote} onChange={(vote) => set({ vote })} />
+						{d.vote === Who.ANYONE && <Note tone="warn">{t.form.voteAnyone}</Note>}
+					</>
+				)}
+				<TextField label={t.form.reactions} hint={t.form.reactionsHint} placeholder={t.common.any} {...type('reactions')} />
 			</Card>
 			<Card title={t.form.files}>
 				<Check label={t.form.filesOn} hint={lacks('files') ?? t.form.filesHint} {...gate('files')} checked={d.files} onChange={(e) => set({ files: e.target.checked })} />
