@@ -1,7 +1,10 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +18,7 @@ import (
 	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/files"
 	"github.com/lesomnus/flux/msg/store"
+	"github.com/lesomnus/flux/tools/importer"
 )
 
 // startPrivate serves boards that have rooms for members.
@@ -757,4 +761,63 @@ func TestPrivateNotifications(t *testing.T) {
 		t.Error(got)
 	}
 	e.quiet(2)
+}
+
+func TestPrivateRoomsMove(t *testing.T) {
+	e := startPrivate(t)
+	ann, bob := e.user("club", "ann"), e.user("club", "bob")
+	made := e.want(200, "POST", boardPath("club", "/rooms"), ann, obj{"title": "Plans", "people": []string{"user:bob"}, "history": "since_join"})
+	own := made["room"].(string)
+	e.post("club", own, ann, "of two")
+	e.want(200, "POST", adminRoom("club", own)+"/members", e.admin, obj{"add": []string{"user:cat"}})
+	e.post("club", own, ann, "of three")
+	dm := e.direct(ann, "user:bob")["room"].(string)
+	e.post("club", dm, bob, "between us")
+	e.closeOff("club", "named", "ann")
+	e.post("club", "named", ann, "secret")
+
+	var export bytes.Buffer
+	for _, l := range e.lines(e.of(e.a, "/export"), e.admin) {
+		_ = json.NewEncoder(&export).Encode(l)
+	}
+	rooms := map[string]string{}
+	for _, board := range []string{"shared", "plain"} { // with conversations, and without
+		to := &importer.Target{URL: e.url, Token: e.admin, Board: board, HTTP: http.DefaultClient}
+		for range 2 { // again changes nothing
+			f := &importer.Flux{Target: to, Board: "club", Rooms: importer.Rooms{Template: "{id}"}}
+			f.Done = func(from, room string, lines int, got importer.Result, err error) {
+				rooms[from] = room
+				if err != nil || got.Imported+got.Duplicates != lines {
+					t.Error(board, from, room, lines, got, err)
+				}
+			}
+			if _, err := f.Move(t.Context(), bytes.NewReader(export.Bytes())); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if same := rooms[dm] == dm; same != (board == "plain") {
+			t.Error(board, rooms)
+		}
+		for _, c := range []struct {
+			room, who string
+			n         int
+		}{{own, "ann", 2}, {own, "bob", 2}, {own, "cat", 0}, {dm, "ann", 1}, {dm, "bob", 1}, {"named", "ann", 1}} {
+			if es := e.events(board, rooms[c.room], e.user(board, c.who), ""); len(es) != c.n {
+				t.Errorf("%s %s: %d events, not %d", board, c.room, len(es), c.n)
+			}
+		}
+		e.want(403, "GET", roomPath(board, rooms[dm])+"/events", e.user(board, "cat"), nil)
+		e.want(403, "GET", roomPath(board, rooms["named"])+"/events", e.user(board, "bob"), nil)
+		talk := e.want(200, "GET", roomPath(board, rooms[dm]), e.user(board, "ann"), nil)["direct"] != nil
+		if talk != (board == "shared") {
+			t.Error(board, "a conversation:", talk)
+		}
+	}
+
+	// By hand, too, nothing of a private room gets open.
+	line := `{"kind":"event","event":{"id":"` + uuid.NewString() + `","type":"m.message","ts":"2024-05-01T10:00:00Z","sender":{"kind":"user","user":"ann"},"body":"x"}}`
+	for room, first := range map[string]string{"~abc": "", "told": `{"kind":"room","access":"members"}` + "\n"} {
+		e.importTo(200, "shared", room, first+line)
+		e.want(403, "GET", roomPath("shared", room)+"/events", e.user("shared", "ann"), nil)
+	}
 }

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- generator="WordPress/6.5" created="2024-05-01 10:00" -->
+<rss version="2.0"
+	xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+	<title>Chairs</title>
+	<link>https://chairs.example</link>
+	<wp:wxr_version>1.2</wp:wxr_version>
+	<wp:author><wp:author_id>1</wp:author_id><wp:author_login><![CDATA[admin]]></wp:author_login></wp:author>
+	<item>
+		<title><![CDATA[Oak chair]]></title>
+		<link>https://chairs.example/2019/05/oak-chair/</link>
+		<dc:creator><![CDATA[admin]]></dc:creator>
+		<content:encoded><![CDATA[<p>The post.</p>]]></content:encoded>
+		<wp:post_id>12</wp:post_id>
+		<wp:post_name><![CDATA[oak-chair]]></wp:post_name>
+		<wp:post_type><![CDATA[post]]></wp:post_type>
+		<wp:comment>
+			<wp:comment_id>3</wp:comment_id>
+			<wp:comment_author><![CDATA[Ada]]></wp:comment_author>
+			<wp:comment_author_email><![CDATA[Ada@example.org]]></wp:comment_author_email>
+			<wp:comment_author_url>https://ada.example</wp:comment_author_url>
+			<wp:comment_author_IP><![CDATA[192.0.2.1]]></wp:comment_author_IP>
+			<wp:comment_date><![CDATA[2019-05-01 12:00:00]]></wp:comment_date>
+			<wp:comment_date_gmt><![CDATA[2019-05-01 10:00:00]]></wp:comment_date_gmt>
+			<wp:comment_content><![CDATA[First line
+second <em>line</em> &amp; more]]></wp:comment_content>
+			<wp:comment_approved><![CDATA[1]]></wp:comment_approved>
+			<wp:comment_type><![CDATA[comment]]></wp:comment_type>
+			<wp:comment_parent>0</wp:comment_parent>
+			<wp:comment_user_id>0</wp:comment_user_id>
+		</wp:comment>
+		<wp:comment>
+			<wp:comment_id>4</wp:comment_id>
+			<wp:comment_author><![CDATA[admin]]></wp:comment_author>
+			<wp:comment_author_email><![CDATA[admin@chairs.example]]></wp:comment_author_email>
+			<wp:comment_date><![CDATA[2019-05-01 13:00:00]]></wp:comment_date>
+			<wp:comment_date_gmt><![CDATA[2019-05-01 11:00:00]]></wp:comment_date_gmt>
+			<wp:comment_content><![CDATA[Thanks]]></wp:comment_content>
+			<wp:comment_approved><![CDATA[1]]></wp:comment_approved>
+			<wp:comment_type><![CDATA[]]></wp:comment_type>
+			<wp:comment_parent>3</wp:comment_parent>
+			<wp:comment_user_id>1</wp:comment_user_id>
+		</wp:comment>
+		<wp:comment>
+			<wp:comment_id>5</wp:comment_id>
+			<wp:comment_author><![CDATA[Another blog]]></wp:comment_author>
+			<wp:comment_date_gmt><![CDATA[2019-05-02 11:00:00]]></wp:comment_date_gmt>
+			<wp:comment_content><![CDATA[[...] chairs [...]]]></wp:comment_content>
+			<wp:comment_approved><![CDATA[1]]></wp:comment_approved>
+			<wp:comment_type><![CDATA[pingback]]></wp:comment_type>
+			<wp:comment_parent>0</wp:comment_parent>
+		</wp:comment>
+		<wp:comment>
+			<wp:comment_id>6</wp:comment_id>
+			<wp:comment_author><![CDATA[New]]></wp:comment_author>
+			<wp:comment_date_gmt><![CDATA[2019-05-03 11:00:00]]></wp:comment_date_gmt>
+			<wp:comment_content><![CDATA[Not approved yet]]></wp:comment_content>
+			<wp:comment_approved><![CDATA[0]]></wp:comment_approved>
+			<wp:comment_type><![CDATA[comment]]></wp:comment_type>
+			<wp:comment_parent>0</wp:comment_parent>
+		</wp:comment>
+	</item>
+</channel>
+</rss>

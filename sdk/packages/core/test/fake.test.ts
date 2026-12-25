@@ -194,8 +194,8 @@ it('renews before the session ends, on the socket that is open', async () => {
 	const flux = client();
 	const room = flux.room(freshRoom());
 	await room.subscribe().ready;
-	await new Promise((r) => setTimeout(r, 2_500));
-	expect(server.frames.filter((f) => f.op === 'hello').length).toBeGreaterThanOrEqual(3);
+	// One when it opens, and one each time it renews.
+	await until(() => server.frames.filter((f) => f.op === 'hello').length >= 3, 'two renewals', 15_000);
 	expect(server.requests.filter((r) => r.startsWith('GET /v1/ws')).length).toBe(0);
 	expect(flux.connection.getSnapshot()).toMatchObject({ status: 'open', error: null });
 	await room.send('fine');

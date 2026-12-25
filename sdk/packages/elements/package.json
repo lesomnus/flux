@@ -7,11 +7,14 @@
   "type": "module",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./static": { "types": "./dist/static.d.ts", "default": "./dist/static.js" },
     "./flux-elements.js": { "types": "./dist/index.d.ts", "default": "./dist/flux-elements.js" },
     "./flux-elements.iife.js": "./dist/flux-elements.iife.js"
   },
   "types": "./dist/index.d.ts",
   "files": ["dist", "!dist/.tsbuildinfo", "!dist/**/*.png"],
-  "scripts": { "bundle": "vite build", "browser": "node scripts/browser.ts" },
-  "dependencies": { "@lesomnus/flux": "0.0.0" }
+  "scripts": { "bundle": "vite build", "browser": "node scripts/browser.ts", "ssr": "node scripts/ssr.ts" },
+  "dependencies": { "@lesomnus/flux": "0.0.0" },
+  "peerDependencies": { "@lesomnus/flux-push": "0.0.0" },
+  "peerDependenciesMeta": { "@lesomnus/flux-push": { "optional": true } }
 }

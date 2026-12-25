@@ -3,15 +3,18 @@ import {
 	type FileLimits,
 	type Flux,
 	type FluxError,
+	type InitialRoom,
 	isErased,
 	isFluxError,
 	type Message,
 	type Participant,
+	type Restriction,
 	type Room,
 	type RoomSnapshot,
 	type SessionSnapshot,
 } from '@lesomnus/flux';
 import { FluxElement } from './base.ts';
+import { Bell } from './bell.ts';
 import { Composer, picture } from './composer.ts';
 import { type Child, h, type VNode } from './dom.ts';
 import type { Strings } from './strings.ts';
@@ -29,6 +32,7 @@ const REASONS: Record<string, keyof Strings> = {
 	unavailable: 'errNetwork',
 	too_large: 'errTooLarge',
 	forbidden: 'errForbidden',
+	restricted: 'restricted',
 };
 const LINK = /https?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]}]/g;
 const PICTURE_PX = 300;
@@ -52,6 +56,8 @@ export abstract class RoomElement extends FluxElement {
 	protected opened: string | null = null;
 	/** @internal Counts what a drawn message shows besides itself. */
 	protected version = 0;
+	/** @internal */
+	protected readonly bell = new Bell(this);
 	/** The one that is asked about before it is deleted. */
 	#sure: string | null = null;
 	#problem: FluxError | null = null;
@@ -68,6 +74,13 @@ export abstract class RoomElement extends FluxElement {
 	protected abstract makeMain(): Composer;
 	/** @internal Every message that is shown. */
 	protected abstract shown(): Iterable<Message>;
+
+	/** @internal What a server read already. */
+	protected get initial(): InitialRoom | null {
+		return null;
+	}
+	/** @internal And whether nothing of it needs to be read again. */
+	protected fresh = false;
 
 	/** @internal */
 	protected start(flux: Flux): void {
@@ -88,18 +101,23 @@ export abstract class RoomElement extends FluxElement {
 			this.#hush = undefined;
 			this.#came = [];
 		});
+		this.bell.start(flux, room);
+		this.onStop(() => this.bell.stop());
+		void this.push; // so that a browser that was turned on before stays so
 		this.watch(room.state);
 		this.watch(flux.session);
-		room.info().catch(() => {}); // the state has the error
+		this.fresh = this.initial !== null && room.prime(this.initial);
+		if (!this.fresh) room.info().catch(() => {}); // the state has the error
 	}
 
 	/** @internal */
 	protected override beforeDraw(): void {
-		const had = this.shadowRoot!.activeElement;
+		const had = this.shadowRoot?.activeElement ?? null;
 		this.#had = had && { row: had.closest<HTMLElement>('.message') };
 		if (!this.inRoom) return;
 		this.state = this.inRoom.state.getSnapshot();
 		this.session = this.flux?.session.getSnapshot() ?? this.session;
+		this.bell.look();
 	}
 
 	/** @internal */
@@ -136,7 +154,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal Does something, and shows the error when it fails. */
-	protected act(work: Promise<unknown> | undefined): void {
+	act(work: Promise<unknown> | undefined): void {
 		this.#problem = null;
 		this.version++;
 		work?.then(
@@ -152,7 +170,7 @@ export abstract class RoomElement extends FluxElement {
 	}
 
 	/** @internal Has a screen reader say it. */
-	protected say(text: string): void {
+	say(text: string): void {
 		this.#said = { n: this.#said.n + 1, text };
 		this.update();
 	}
@@ -178,7 +196,8 @@ export abstract class RoomElement extends FluxElement {
 		return this.t(REASONS[error.reason ?? ''] ?? REASONS[error.code] ?? 'errOther');
 	}
 
-	#refusal(code: 'muted' | 'banned', until: string | null): string {
+	#refusal(code: Restriction['code'], until: string | null): string {
+		if (code === 'restricted') return this.t(code);
 		const time = until && this.when(until, { dateStyle: 'medium', timeStyle: 'short' });
 		return time ? this.t(`${code}Until`, { time }) : this.t(code);
 	}

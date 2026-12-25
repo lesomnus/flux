@@ -26,6 +26,11 @@ export class Api {
 		this.#bare = options.bare;
 	}
 
+	/** Whether reads go without a session, so that they are the same for everybody. */
+	get bare(): boolean {
+		return this.#bare;
+	}
+
 	/** Makes a call with the session's token, and once more with a new one after a 401. */
 	async authed<T>(call: (token: string) => Promise<T>): Promise<T> {
 		const s = await this.sessions.get();

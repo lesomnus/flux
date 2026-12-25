@@ -1,6 +1,7 @@
 import type {
 	CountListSnapshot,
 	FluxError,
+	InitialCounts,
 	Mention,
 	MentionListOptions,
 	MentionListSnapshot,
@@ -11,7 +12,7 @@ import type {
 } from '@lesomnus/flux';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFlux } from './context.ts';
-import { useStore } from './use-store.ts';
+import { browser, useStore } from './use-store.ts';
 
 interface Pager {
 	/** Whether the first page is being read. */
@@ -42,6 +43,11 @@ function useSocket(live: boolean): void {
 	useEffect(() => (live ? flux.connect() : undefined), [flux, live]);
 }
 
+export interface UseCountsOptions {
+	/** What a server counted already, `initial` of `renderCounts`. It is counted again only when it is old. */
+	initial?: InitialCounts | undefined;
+}
+
 export interface CountsState extends CountListSnapshot {
 	refresh: () => Promise<void>;
 }
@@ -51,15 +57,21 @@ export interface CountsState extends CountListSnapshot {
  * mounts at once is counted with one request for up to 100 rooms, however many
  * components ask.
  */
-export function useCounts(names: readonly string[]): CountsState {
+export function useCounts(names: readonly string[], { initial }: UseCountsOptions = {}): CountsState {
 	const flux = useFlux();
 	const key = JSON.stringify(names);
-	const { list, refresh } = useMemo(() => {
-		const list = flux.countList(JSON.parse(key) as string[]);
-		return { list, refresh: () => list.refresh() };
-	}, [flux, key]);
-	const snapshot = useStore(list);
-	useEffect(() => void refresh(), [refresh]);
+	const { list, refresh, done, rendered } = useMemo(() => {
+		const names = JSON.parse(key) as string[];
+		const list = flux.countList(names);
+		const made = { list, refresh: () => list.refresh(), done: false, rendered: undefined };
+		if (!initial) return made;
+		const counts = names.map((n) => initial.counts.find((c) => c.room === n) ?? null);
+		const all = !counts.includes(null);
+		const state: CountListSnapshot = { counts, status: all ? 'ready' : 'idle', error: null };
+		return { ...made, done: browser && flux.primeCounts(initial) && all, rendered: () => state };
+	}, [flux, key, initial?.at]);
+	const snapshot = useStore(list, rendered);
+	useEffect(() => void (done || refresh()), [refresh, done]);
 	return { ...snapshot, refresh };
 }
 
@@ -71,8 +83,8 @@ export interface CountState {
 }
 
 /** {@link useCounts} for one room, for the "12 comments" next to each of many posts. */
-export function useCount(name: string): CountState {
-	const { counts, error, refresh } = useCounts([name]);
+export function useCount(name: string, options?: UseCountsOptions): CountState {
+	const { counts, error, refresh } = useCounts([name], options);
 	return { count: counts[0] ?? null, error, refresh };
 }
 

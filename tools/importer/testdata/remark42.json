@@ -1,0 +1,4 @@
+{"version":1,"site":"chairs","users":[],"posts":[]}
+{"id":"c1","pid":"","text":"<p>Hello <strong>there</strong></p>\n","orig":"Hello **there**","user":{"name":"Ada","id":"github_ada0","picture":"","admin":false},"locator":{"site":"chairs","url":"https://chairs.example/2019/05/oak-chair/"},"score":2,"votes":{"github_b":true},"vote":0,"time":"2019-05-01T10:00:00.123456789+02:00","edit":{"time":"2019-05-01T10:03:00+02:00","summary":""},"title":"Oak chair"}
+{"id":"c2","pid":"c1","text":"","user":{"name":"deleted","id":"deleted","picture":"","admin":false},"locator":{"site":"chairs","url":"https://chairs.example/2019/05/oak-chair/"},"score":0,"vote":0,"time":"2019-05-01T11:00:00+02:00","delete":true}
+{"id":"c3","pid":"c2","text":"<p>A &amp; B</p>\n","user":{"name":"Guest","id":"anonymous_9","picture":"","admin":false},"locator":{"site":"chairs","url":"https://chairs.example/2019/05/oak-chair/"},"score":0,"vote":0,"time":"2019-05-01T12:00:00+02:00"}

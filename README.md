@@ -14,6 +14,7 @@ and does not federate.
 | | | |
 | --- | --- | --- |
 | [`msg/`](msg), [`cmd/flux`](cmd/flux) | the **message server**: rooms and logs in PostgreSQL, HTTP and WebSocket, NATS between servers when there are several | [docs/msg.md](docs/msg.md) |
+| [`tools/importer`](tools/importer) | what `flux import` reads | [docs/import.md](docs/import.md) |
 | [`control/`](control) | the **control plane**: customers, their boards and keys, and who signs in to look after them, on [payday](https://github.com/lesomnus/payday) and [roster](https://github.com/lesomnus/roster) | [docs/control.md](docs/control.md) |
 | [`console/`](console) | the **consoles**, for customers' staff and for the operator, in English and Korean, served by the control plane | [docs/console.md](docs/console.md) |
 | [`sdk/`](sdk) | the **SDK**: `<flux-comments>` and `<flux-chat>` to paste into a page, `@lesomnus/flux` for TypeScript, React hooks, and packages for a site's backend and for administration | [sdk/README.md](sdk/README.md) |
@@ -78,6 +79,10 @@ What is there, beside rooms, threads, reactions, edits, pins, mentions and unrea
 
 - **Moderation**: messages that wait for approval, reports, blocklists, bans and mutes,
   roles, a log of what staff did ([docs/moderation.md](docs/moderation.md)).
+- **Moving in** from Disqus, WordPress, giscus, utterances, Remark42, Commento, a table, or
+  another flux ([docs/import.md](docs/import.md)).
+- **For search engines**, comments drawn on your server, with structured data
+  ([docs/seo.md](docs/seo.md)).
 - **Files** in messages, in a bucket or a directory ([docs/files.md](docs/files.md)), and
   **search**, Korean included ([docs/search.md](docs/search.md)). Both are off until a board
   turns them on.

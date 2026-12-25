@@ -10,6 +10,8 @@ export interface Call {
 	path: string;
 	query?: Query;
 	body?: unknown;
+	/** Lines of JSON, in place of a body. */
+	lines?: string;
 	signal?: AbortSignal | undefined;
 	timeout?: number;
 }
@@ -138,12 +140,13 @@ export class Http {
 		return { items: items as T[], next: (next as string | undefined) || null };
 	}
 
-	async #once<T>({ method = 'GET', path, query = {}, body, signal, timeout = TIMEOUT_MS }: Call, token: string): Promise<T> {
+	async #once<T>({ method = 'GET', path, query = {}, body, lines, signal, timeout = TIMEOUT_MS }: Call, token: string): Promise<T> {
 		const q = new URLSearchParams();
 		for (const [k, v] of Object.entries(query)) if (v !== undefined) q.set(k, String(v));
 
 		const gone = () => new FluxAdminError('aborted', 'aborted', { cause: signal?.reason });
 		if (signal?.aborted) throw gone();
+		const [type, content] = lines === undefined ? ['application/json', JSON.stringify(body)] : ['application/x-ndjson', lines];
 		const abort = new AbortController();
 		const stop = () => abort.abort();
 		signal?.addEventListener('abort', stop, { once: true });
@@ -153,11 +156,11 @@ export class Http {
 				method,
 				headers: {
 					Authorization: `Bearer ${token}`,
-					...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+					...(content === undefined ? {} : { 'Content-Type': type }),
 				},
 				credentials: 'omit',
 				signal: abort.signal,
-				...(body === undefined ? {} : { body: JSON.stringify(body) }),
+				...(content === undefined ? {} : { body: content }),
 			});
 			const text = await res.text();
 			let json: unknown;

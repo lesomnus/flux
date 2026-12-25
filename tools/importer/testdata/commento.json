@@ -1,0 +1,6 @@
+{"version":1,"comments":[
+{"commentHex":"aa","domain":"chairs.example","url":"/2019/05/oak-chair/","commenterHex":"u1","markdown":"Hello *there*","html":"<p>Hello <em>there</em></p>","parentHex":"root","score":1,"state":"approved","creationDate":"2019-05-01T10:00:00.5Z","direction":0,"deleted":false},
+{"commentHex":"ab","domain":"chairs.example","url":"/2019/05/oak-chair/","commenterHex":"anonymous","markdown":"[deleted]","html":"[deleted]","parentHex":"aa","score":0,"state":"approved","creationDate":"2019-05-01T11:00:00Z","direction":0},
+{"commentHex":"ac","domain":"chairs.example","url":"/2019/05/oak-chair/","commenterHex":"anonymous","markdown":"Me too","html":"<p>Me too</p>","parentHex":"ab","score":0,"state":"approved","creationDate":"2019-05-01T12:00:00Z","direction":0},
+{"commentHex":"ad","domain":"chairs.example","url":"/2019/05/oak-chair/","commenterHex":"anonymous","markdown":"wait","html":"<p>wait</p>","parentHex":"root","score":0,"state":"unapproved","creationDate":"2019-05-01T13:00:00Z","direction":0}
+],"commenters":[{"commenterHex":"u1","email":"ada@example.org","name":"Ada","link":"undefined","photo":"undefined","provider":"google","joinDate":"2019-01-01T00:00:00Z","isModerator":false}]}

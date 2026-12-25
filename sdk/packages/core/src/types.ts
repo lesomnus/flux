@@ -226,11 +226,17 @@ export interface Mention {
 	readonly event: FluxEvent;
 }
 
-/** What staff did to this participant. */
+/** Why somebody may write nothing though the policies let them. */
 export interface Restriction {
-	readonly code: 'muted' | 'banned';
-	/** When it ends, RFC 3339; null when it does not end by itself. */
+	/**
+	 * `muted` and `banned` are what staff did to this participant. `restricted` is of everybody:
+	 * the site takes nothing for now, and nobody here did anything wrong.
+	 */
+	readonly code: 'muted' | 'banned' | 'restricted';
+	/** When it ends, RFC 3339; null when it does not end by itself, or nobody knows. */
 	readonly until: string | null;
+	/** With `restricted` why, once a write was refused for it; null before. */
+	readonly reason?: import('./errors.ts').RestrictedReason | null;
 }
 
 /** What a message carries. At least one of `body`, `content` and `files` should be there. */
