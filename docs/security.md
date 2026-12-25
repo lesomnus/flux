@@ -10,7 +10,7 @@ what to set before anybody uses a deployment. How far each number may be off is 
 | --- | --- | --- | --- |
 | **visitor** | a browser, any seed they like, a user token if the site signed them one | read and write as the policy of the board and the room says, take back what is theirs | see or change anything of another board or tenant, be somebody whose seed or token they do not have, see what is held or hidden, run script on anybody's page through flux, take the server down with cheap requests |
 | **another site's page** | the visitor's browser | what a visitor may, on boards that allow its origin | use what the visitor has at your site: there are no cookies at the message server, and seeds and tokens are in the storage of your origin |
-| **tenant staff** | a static token or a pass of 5 minutes | moderate; as admin also grants, webhooks, exports, erasure; all in their tenant | reach another tenant, or addresses inside your network through a webhook; as moderator do what is an admin's |
+| **tenant staff** | a static token or a pass of 5 minutes | moderate; as admin also grants, webhooks, exports, erasure; all in their tenant, or with a static token that has `boards`, on those alone | reach another tenant, or boards that are not in the `boards` of their token, or addresses inside your network through a webhook; as moderator do what is an admin's |
 | **tenant backend** | the key that signs user tokens | say who users are, and which are writers and moderators | do so for another tenant's boards, or for boards that are not in the `boards` of its key |
 | **operator** | an operator's token, or the role `flux-admin` in the operator's tenant | everything, over all tenants | there is nothing they must not: the database is theirs |
 | **on the network** | a place between | | read or change anything, which is TLS's job and not flux's: flux speaks plain HTTP and expects a proxy |
@@ -75,8 +75,11 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
   Prefer EdDSA, ES256 or RS256 keys, of which flux has the public half alone. Static tokens
   can be given as `token_sha256`.
 - **A key with `boards` is of a tenant still.** On its boards it can say that somebody is any user of the tenant, so
-  the app that has it can see and change whom that user blocks, which counts on all boards. A `staff` token
-  cannot be held to boards at all: one that an app has for its backend is over the other apps' boards too.
+  the app that has it can see and change whom that user blocks, which counts on all boards.
+- **A `staff` token with `boards` is of a tenant still**, though all calls about the whole tenant are refused. On its
+  boards an `admin` can put any user of the tenant in a room, begin conversations between them, and import messages in
+  the name of any of them. It sees the tenant's emoji. Without `boards`, a token is over the boards of all apps of the
+  tenant, and so is a pass of the control plane.
 - **A user token and a session are bearer tokens.** Who has one is that person until it ends:
   an hour for a session, and nothing takes back a single one. Rotating
   `FLUX_SESSION_SECRETS` ends all.

@@ -11,7 +11,8 @@ tenants:
         alg: HS256
         secret: only-for-development-user-tokens
     staff:
-      # Credentials of the administration API, sent as bearer tokens.
+      # Credentials of the administration API, sent as bearer tokens. With
+      # `boards: [demo-chat]` one is for these boards alone.
       - name: demo-admin
         role: admin
         token: only-for-development-demo-admin-token

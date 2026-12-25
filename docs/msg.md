@@ -148,6 +148,8 @@ tenants:
         role: admin          # or moderator
         token: "..."         # 32 bytes or more: openssl rand -hex 32
         # or token_sha256: "...", so that the file does not have the token itself
+        boards: [acme-*]     # as those of a key: the boards it is for, and nothing of the whole tenant.
+                             # Left out it is all of the tenant
 operators:                   # who may use it for every tenant
   - name: ops
     token: "..."             # or token_sha256
@@ -225,8 +227,9 @@ count. Public keys are no secrets, and neither is the `token_sha256` of a random
 
 It is one file and not a directory of them: all of a tenant is in one place, and
 a pull request shows what changes. Here are two apps of one company, which is the tenant. Each has a key
-of its own, and **`boards` says which boards a key signs users in to**, so that neither app can let anybody in to
-those of the other. Without it a key is for all boards of the tenant, those of later too:
+of its own, and a staff token for its backend. **`boards` says which boards a key signs users in to, and which a staff
+token administers**, so that neither app can let anybody in to those of the other, or read or change what is
+there. Without it both are for all boards of the tenant, those of later too:
 
 ```yaml
 # directory.yaml
@@ -246,9 +249,14 @@ tenants:
           -----END PUBLIC KEY-----
         boards: [helpdesk-chat]
     staff:
-      - name: posts-backend            # with which the app says who is in a room. It is for
-        role: admin                    # the whole tenant, the boards of helpdesk included
+      - name: posts-backend            # with which the app says who is in a room
+        role: admin
         token_file: posts-backend
+        boards: [posts-*]
+      - name: helpdesk-backend         # with which it writes messages of the site
+        role: admin
+        token_file: helpdesk-backend
+        boards: [helpdesk-chat]
 boards:
   # Comments below each post, for those whom the app let in.
   - id: posts-comments
@@ -280,14 +288,17 @@ What the apps of one tenant share, `boards` or not:
 
 - **Users.** The same `sub` is the same person on the boards of both, so both have to take it from the same place.
   Whom somebody blocks, and a ban from the whole tenant, holds on the boards of both.
-- **Staff.** `staff` have no `boards`: a token of theirs moderates, and as `admin` changes and exports, everything
-  of the tenant. An app that needs none is better off without; to let people in to rooms, `rooms` in the user token does.
+- **What is of the whole tenant** in the administration API: bans, grants, what waits for approval, reports, search,
+  participants, exports, webhooks and the staff log. A staff token with `boards` is refused all of it, also for its own
+  boards ([protocol.md](protocol.md#9-administration)). Somebody with a token without `boards`, or an operator, has
+  to do that for all apps, so keep such a token out of the apps. The emoji of the tenant are on the boards of all.
 
 To let every signed-in user write, `write: users` does, as here: they need no role for it. Who has the role `writer` skips
 moderation, slow mode and most of the guard, and may pin unless the board has `pin: moderators`.
 
 Apps that must not share these are a tenant each. An entry of `boards` that no board has is no mistake to flux, and a key
-that does not cover a board has its tokens refused there with `unauthenticated`.
+that does not cover a board has its tokens refused there with `unauthenticated`. To a staff token such a board is `not_found`.
+An app that needs no staff token is better off without; to let people in to rooms, `rooms` in the user token does.
 
 With the [chart](deploy.md#kubernetes) the file is a ConfigMap, and its secrets are the keys of a Secret, which
 are put beside it in `/etc/flux`. With kustomize, for one:
@@ -351,7 +362,8 @@ secrets into the backups of the message database, if only for who has that key.
 - `/v1/admin` takes the passes of `StaffService/Pass`. For a credential that works
   without the control plane, give a `FLUX_DIRECTORY_FILE` as well: of that only
   `operators` and `staff` count, and its boards and keys do not exist. An operator there
-  sees every tenant.
+  sees every tenant. `boards` of such `staff` are ids of the control plane, UUIDs; a pass is always for
+  the whole tenant.
 - What a control plane does not know of a board, one of an earlier version, is the default:
   the rates above, no `room_list`, no `moderation`, and no [private rooms](private-rooms.md).
 - A board there has its `features`, `files` and `search` among them, and the rules for its

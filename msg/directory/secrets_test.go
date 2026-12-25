@@ -152,7 +152,7 @@ func TestTheExampleForGit(t *testing.T) {
 		t.Fatal("there is no example")
 	}
 	dir := t.TempDir()
-	for _, name := range []string{"acme-tenant", "posts-signing", "posts-backend", "helpdesk-hook"} {
+	for _, name := range []string{"acme-tenant", "posts-signing", "posts-backend", "helpdesk-backend", "helpdesk-hook"} {
 		write(t, filepath.Join(dir, name), name+strings.Repeat("s", 32))
 	}
 	write(t, filepath.Join(dir, "directory.yaml"), doc)
@@ -174,6 +174,17 @@ func TestTheExampleForGit(t *testing.T) {
 		for _, b := range []string{"posts-comments", "helpdesk-chat"} {
 			if k.Covers(b) != (b == board) {
 				t.Errorf("%s: %s", kid, b)
+			}
+		}
+	}
+	for name, board := range map[string]string{"posts-backend": "posts-comments", "helpdesk-backend": "helpdesk-chat"} {
+		c, err := f.Authenticate(t.Context(), name+strings.Repeat("s", 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range []string{"posts-comments", "helpdesk-chat"} {
+			if c.Boards.Covers(b) != (b == board) {
+				t.Errorf("%s: %s", name, b)
 			}
 		}
 	}

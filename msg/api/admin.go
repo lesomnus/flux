@@ -179,12 +179,16 @@ func (s *Server) authenticate(ctx context.Context, credential string) (*admin.Ca
 }
 
 // staffTenant is for calls that name a tenant. One that is not the caller's is
-// answered like one that does not exist.
+// answered like one that does not exist. All of these calls are about the whole tenant,
+// whatever they can be narrowed down by, so they are not for a credential of some boards.
 func (s *Server) staffTenant(h staffFunc) staffFunc {
 	return func(ctx context.Context, c *staffCall) (any, error) {
 		id := c.PathValue("tenant")
 		if !c.caller.Sees(id) {
 			return nil, refuse("not_found", "no such tenant")
+		}
+		if len(c.caller.Boards) > 0 {
+			return nil, refuse("forbidden", "the credential is for some boards of the tenant alone")
 		}
 		if _, err := s.Directory.Tenant(ctx, id); errors.Is(err, directory.ErrNotFound) {
 			return nil, refuse("not_found", "no such tenant")
@@ -196,10 +200,12 @@ func (s *Server) staffTenant(h staffFunc) staffFunc {
 	}
 }
 
-// staffBoard is for calls that name a board, whose tenant is the directory's say.
+// staffBoard is for calls that name a board, whose tenant is the directory's say. One that
+// the credential is not for is answered like one that does not exist.
 func (s *Server) staffBoard(h staffFunc) staffFunc {
 	return func(ctx context.Context, c *staffCall) (any, error) {
-		b, err := s.boardOf(ctx, c.PathValue("board"), c.caller.Sees)
+		id := c.PathValue("board")
+		b, err := s.boardOf(ctx, id, func(tenant string) bool { return c.caller.Sees(tenant) && c.caller.Boards.Covers(id) })
 		if err != nil {
 			return nil, err
 		}
@@ -226,9 +232,12 @@ func operatorOnly(h staffFunc) staffFunc {
 }
 
 func (s *Server) adminMe(_ context.Context, c *staffCall) (any, error) {
-	out := map[string]any{"id": c.caller.ID, "operator": c.caller.Operator, "tenant": nil, "role": c.caller.EffectiveRole()}
+	out := map[string]any{"id": c.caller.ID, "operator": c.caller.Operator, "tenant": nil, "role": c.caller.EffectiveRole(), "boards": nil}
 	if !c.caller.Operator {
 		out["tenant"] = c.caller.Tenant
+	}
+	if len(c.caller.Boards) > 0 {
+		out["boards"] = c.caller.Boards
 	}
 	return out, nil
 }

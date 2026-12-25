@@ -633,7 +633,7 @@ func TestRemoteStaff(t *testing.T) {
 		"fxp_op":     {ID: nobody, Operator: true, Role: admin.RoleAdmin},
 		"fxp_op_mod": {ID: nobody, Operator: true, Role: admin.RoleModerator},
 	} {
-		if got, err := r.Authenticate(t.Context(), pass); err != nil || *got != want {
+		if got, err := r.Authenticate(t.Context(), pass); err != nil || !reflect.DeepEqual(*got, want) {
 			t.Errorf("%s: %+v %v", pass, got, err)
 		}
 	}

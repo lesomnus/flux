@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/lesomnus/flux/msg/admin"
 )
 
 // File is a [Directory] kept in one YAML file, for development and for
@@ -110,14 +112,13 @@ type fileDoc struct {
 		Secret     string `yaml:"secret"`
 		SecretFile string `yaml:"secret_file"`
 		Keys       []struct {
-			Kid        string `yaml:"kid"`
-			Alg        string `yaml:"alg"`
-			PublicKey  string `yaml:"public_key"`
-			JWK        *JWK   `yaml:"jwk"`
-			Secret     string `yaml:"secret"`
-			SecretFile string `yaml:"secret_file"`
-			// A node, to tell a list with nothing in it from none.
-			Boards yaml.Node `yaml:"boards"`
+			Kid        string    `yaml:"kid"`
+			Alg        string    `yaml:"alg"`
+			PublicKey  string    `yaml:"public_key"`
+			JWK        *JWK      `yaml:"jwk"`
+			Secret     string    `yaml:"secret"`
+			SecretFile string    `yaml:"secret_file"`
+			Boards     yaml.Node `yaml:"boards"` // [readBoards]
 		} `yaml:"keys"`
 		Staff []staffDoc `yaml:"staff"`
 	} `yaml:"tenants"`
@@ -155,6 +156,21 @@ type fileDoc struct {
 		Guard         Guard         `yaml:"guard"`
 		Content       Content       `yaml:"content"`
 	} `yaml:"boards"`
+}
+
+// readBoards reads the `boards` of a credential from the node of it, which tells a list with
+// nothing in it from none: that must not be taken for all.
+func readBoards(n yaml.Node) (bs admin.Boards, err error) {
+	if n.IsZero() {
+		return nil, nil
+	}
+	if err := n.Decode(&bs); err != nil {
+		return nil, err
+	}
+	if len(bs) == 0 {
+		return nil, errors.New("boards has none in it: leave it out for all of the tenant")
+	}
+	return bs, bs.Check()
 }
 
 func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
@@ -200,10 +216,8 @@ func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
 			default:
 				key.Public, err = ParsePEM(k.PublicKey)
 			}
-			if err == nil && !k.Boards.IsZero() {
-				if err = k.Boards.Decode(&key.Boards); err == nil && len(key.Boards) == 0 {
-					err = errors.New("boards has none in it: leave it out for all of the tenant")
-				}
+			if err == nil {
+				key.Boards, err = readBoards(k.Boards)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("key %q: %w", k.Kid, err)
