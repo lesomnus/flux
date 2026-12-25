@@ -28,6 +28,11 @@ type ConsoleConfig struct {
 	// Roster is where people and their roles are managed, which the console links
 	// to. `{tenant}` stands for the alias of the tenant.
 	Roster string `yaml:"roster"`
+	// Files are the origins that files of messages come from, as a browser sees them,
+	// so that the page may show pictures: what the message server has as
+	// FLUX_FILES_URL, and its bucket if it has one. That of MessageServer is among
+	// them already. Links to files work without.
+	Files []string `yaml:"files"`
 }
 
 // consoleInfo is `/console.json`: what the page needs before anybody signs in,
@@ -72,6 +77,15 @@ func console(c Config) (pages, info http.Handler, err error) {
 		}
 	}
 
+	images := strings.TrimPrefix(connect, "'self'")
+	for _, v := range c.Console.Files {
+		u, err := webUrl("console.files", v)
+		if err != nil {
+			return nil, nil, err
+		}
+		images += " " + u.Scheme + "://" + u.Host
+	}
+
 	body, err := json.Marshal(consoleInfo{
 		MessageServer: strings.TrimRight(c.Console.MessageServer, "/"),
 		Roster:        c.Console.Roster,
@@ -95,7 +109,7 @@ func console(c Config) (pages, info http.Handler, err error) {
 	}
 	// Styles of attributes are set by script, which a policy does not look at. No
 	// `form-action`: signing out is a form whose answer goes on to the issuer.
-	policy := "default-src 'self'; connect-src " + connect + "; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+	policy := "default-src 'self'; connect-src " + connect + "; img-src 'self' data:" + images + "; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 	next := web.Page(files)
 	pages = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()

@@ -49,7 +49,7 @@ func TestTheConsoleIsServedFromItsDirectory(t *testing.T) {
 	dir := t.TempDir()
 	x.NoError(os.WriteFile(filepath.Join(dir, "index.html"), []byte("the console"), 0o644))
 	v := pages(t, func(c *cmd.Config) {
-		c.Console = cmd.ConsoleConfig{Dir: dir, MessageServer: "https://msg.example.com/flux/", Roster: "https://{tenant}.id.example.com"}
+		c.Console = cmd.ConsoleConfig{Dir: dir, MessageServer: "https://msg.example.com/flux/", Roster: "https://{tenant}.id.example.com", Files: []string{"https://files.example.com/bucket"}}
 	})
 
 	// A path is the console's own router's.
@@ -58,6 +58,7 @@ func TestTheConsoleIsServedFromItsDirectory(t *testing.T) {
 		x.Equal(200, res.StatusCode)
 		x.Equal("the console", body)
 		x.Contains(res.Header.Get("Content-Security-Policy"), "connect-src 'self' https://msg.example.com;")
+		x.Contains(res.Header.Get("Content-Security-Policy"), "img-src 'self' data: https://msg.example.com https://files.example.com;")
 		x.Contains(res.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'")
 	}
 
@@ -84,6 +85,7 @@ func TestAConsoleAddressThatIsNoneIsRefused(t *testing.T) {
 		{MessageServer: "msg.example.com"},
 		{MessageServer: "https://msg.example.com; script-src *"},
 		{MessageServer: "https://msg.example.com?x=1"},
+		{Files: []string{"*"}},
 		{Roster: "javascript:alert(1)"},
 	} {
 		c, s := build(t)
