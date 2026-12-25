@@ -1,0 +1,127 @@
+package directory
+
+import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const base = `
+tenants:
+  - id: acme
+    secret: 0123456789abcdef
+boards:
+  - id: talk
+    tenant: acme
+    preset: chat
+    origins: ["https://Example.com"]
+    retention: { max_age: 720h, max_events: 10 }
+    features: { presence: false }
+  - id: notes
+    tenant: acme
+`
+
+func write(t *testing.T, path, s string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "d.yaml")
+	write(t, path, base)
+	f, err := OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := f.Board(t.Context(), "talk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !b.Features.Typing || b.Features.Presence || b.Write != AccessAnyone || b.Retention.MaxAge != 720*time.Hour {
+		t.Errorf("unexpected board: %+v", b)
+	}
+	if !b.AllowsOrigin("https://example.com") || b.AllowsOrigin("https://evil.com") || !b.AllowsOrigin("") {
+		t.Error("origins")
+	}
+	if _, err := f.Board(t.Context(), "nope"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("want not found, got %v", err)
+	}
+
+	// A broken file keeps the last good one.
+	write(t, path, "boards: [")
+	if _, err := f.Reload(); err == nil {
+		t.Error("broken file accepted")
+	}
+	if _, err := f.Board(t.Context(), "talk"); err != nil {
+		t.Error(err)
+	}
+	write(t, path, base+"  - { id: late, tenant: acme }\n")
+	if changed, err := f.Reload(); err != nil || !changed {
+		t.Fatal(changed, err)
+	}
+	if _, err := f.Board(t.Context(), "late"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestFileRefuses(t *testing.T) {
+	for name, s := range map[string]string{
+		"typo":           "tenant: []",
+		"unknown tenant": "boards: [{id: a, tenant: x}]",
+		"bad access":     base + "  - {id: x, tenant: acme, write: nobody}",
+		"twice":          base + "  - {id: talk, tenant: acme}",
+		"bad origin":     base + "  - {id: x, tenant: acme, origins: [example.com]}",
+	} {
+		if _, err := parse([]byte(s)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestKeys(t *testing.T) {
+	ed, _, _ := ed25519.GenerateKey(rand.Reader)
+	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	point, _ := ec.PublicKey.Bytes()
+	der, _ := x509.MarshalPKIXPublicKey(ed)
+	spki := strings.ReplaceAll(string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})), "\n", "\n          ")
+	b64 := base64.RawURLEncoding.EncodeToString
+
+	doc := func(alg, body string) string {
+		return fmt.Sprintf("tenants:\n  - id: a\n    secret: 0123456789abcdef\n    keys:\n      - kid: k\n        alg: %s\n        %s\n", alg, body)
+	}
+	good := map[string]string{
+		"pem": doc("EdDSA", "public_key: |\n          "+spki),
+		"okp": doc("EdDSA", "jwk: {kty: OKP, crv: Ed25519, x: "+b64(ed)+"}"),
+		"ec":  doc("ES256", "jwk: {kty: EC, crv: P-256, x: "+b64(point[1:33])+", y: "+b64(point[33:])+"}"),
+		"hs":  doc("HS256", "secret: "+strings.Repeat("s", 32)),
+	}
+	for name, s := range good {
+		if _, err := parse([]byte(s)); err != nil {
+			t.Errorf("%s: %v\n%s", name, err, s)
+		}
+	}
+	bad := map[string]string{
+		"alg does not fit": doc("HS256", "jwk: {kty: OKP, crv: Ed25519, x: "+b64(ed)+"}"),
+		"alg none":         doc("none", "secret: "+strings.Repeat("s", 32)),
+		"short secret":     doc("HS256", "secret: short"),
+		"off curve":        doc("ES256", "jwk: {kty: EC, crv: P-256, x: "+b64(point[1:33])+", y: "+b64(point[1:33])+"}"),
+	}
+	for name, s := range bad {
+		if _, err := parse([]byte(s)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

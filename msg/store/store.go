@@ -1,0 +1,119 @@
+// Package store keeps rooms and their event logs in PostgreSQL.
+//
+// Every query names a tenant, or a room id that was resolved under one.
+package store
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	// RoomCacheTTL is for how long a send may use a room's id and policy without
+	// asking the database.
+	RoomCacheTTL = 10 * time.Second
+
+	participantCacheTTL = time.Hour
+	cacheSize           = 100_000
+)
+
+type Store struct {
+	pool         *pgxpool.Pool
+	rooms        *cache[RoomKey, Room]
+	participants *cache[participantKey, string] // to the name last written
+}
+
+// Open connects to the database and brings its schema up to date.
+func Open(ctx context.Context, url string) (*Store, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(ctx, pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	return &Store{
+		pool:         pool,
+		rooms:        newCache[RoomKey, Room](cacheSize, RoomCacheTTL),
+		participants: newCache[participantKey, string](cacheSize, participantCacheTTL),
+	}, nil
+}
+
+func (s *Store) Close() { s.pool.Close() }
+
+func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// migrationLock serializes the migrations of servers that start together.
+const migrationLock = 0x666c7578 // "flux"
+
+func migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(migrationLock)); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS flux_migrations (
+			name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
+			return err
+		}
+		names, err := fs.Glob(migrations, "migrations/*.sql") // sorted
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			sql, err := migrations.ReadFile(name)
+			if err != nil {
+				return err
+			}
+			tag, err := tx.Exec(ctx, `INSERT INTO flux_migrations (name) VALUES ($1) ON CONFLICT DO NOTHING`,
+				strings.TrimPrefix(name, "migrations/"))
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				continue
+			}
+			if _, err := tx.Exec(ctx, string(sql)); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+		}
+		return nil
+	})
+}
+
+// Refusal is an answer of "no" that the caller can do something about. Any other
+// error of the store is an outage.
+type Refusal struct {
+	// Code is an error code of the protocol.
+	Code    string
+	Message string
+	// EventID is the standing reaction when Code is "already" because of one.
+	EventID string
+}
+
+func (r *Refusal) Error() string { return r.Code + ": " + r.Message }
+
+func refuse(code, format string, args ...any) error {
+	return &Refusal{Code: code, Message: fmt.Sprintf(format, args...)}
+}
+
+// explain turns what PostgreSQL says about bad values into a [Refusal].
+func explain(err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && (strings.HasPrefix(pg.Code, "22") || strings.HasPrefix(pg.Code, "54")) {
+		return refuse("invalid", "the database refused a value: %s", pg.Message)
+	}
+	return err
+}

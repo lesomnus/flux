@@ -1,0 +1,287 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/lesomnus/flux/msg/session"
+)
+
+// MaxReactionKeys is about how many different keys one event is reacted to with.
+// They are all in one column of its row.
+const MaxReactionKeys = 50
+
+// Draft is what a client sends of an event. It is expected to be checked: ids are
+// UUIDs, and the fields its type needs are there.
+type Draft struct {
+	ID      string
+	Type    string
+	Body    *string
+	Content json.RawMessage
+	Target  *string
+	Thread  *string
+	ReplyTo *string
+	Key     *string
+}
+
+// insertEvent takes the next seq of the room and writes the event there, in one
+// statement. The room's row stays locked until the transaction ends, so the events
+// of a room commit in the order of their seqs, and a failed insert gives the seq
+// back.
+const insertEvent = `
+	WITH head AS (
+		UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, updated_at = now()
+		WHERE id = $1 RETURNING head_seq
+	)
+	INSERT INTO events (room_id, seq, id, type, ts, sender_id, sender_kind, sender_name,
+		body, content, target, thread, reply_to, key, relates_to, size)
+	SELECT $1::bigint, head.head_seq, $2::uuid, $3::text, clock_timestamp(), $4::text, $5::text, $6::text,
+		$7::text, $8::json, $9::uuid, $10::uuid, $11::uuid, $12::text, $13::uuid, $14::integer
+	FROM head
+	RETURNING seq, ts`
+
+// Append writes an event to the room's log, and what it changes to the summary of
+// its target. The room and the sender are created when they are not there yet.
+//
+// An event sent before is answered as it is now, with duplicate set.
+func (s *Store) Append(ctx context.Context, k RoomKey, from *session.Participant, d Draft) (e *Event, duplicate bool, err error) {
+	// It goes around when the room was deleted since it was remembered, or when a
+	// reaction that stood in the way was taken back meanwhile.
+	for range 3 {
+		e, duplicate, err = s.append(ctx, k, from, d)
+		if !errors.Is(err, errAgain) {
+			break
+		}
+	}
+	return e, duplicate, explain(err)
+}
+
+var errAgain = errors.New("store: the room keeps changing")
+
+func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant, d Draft) (*Event, bool, error) {
+	effect, relatesTo, key, err := s.prepare(ctx, k, from, d)
+	if refusal := (*Refusal)(nil); errors.As(err, &refusal) {
+		// What refuses it may be itself, sent before: a second redaction, say.
+		if e, dup, err := s.sent(ctx, k, from, d.ID); err != nil || dup {
+			return e, dup, err
+		}
+	}
+	if err != nil {
+		return nil, false, err
+	}
+
+	if err := s.ensureParticipant(ctx, k.Tenant, from); err != nil {
+		return nil, false, err
+	}
+	room, err := s.ensureRoom(ctx, k)
+	if err != nil {
+		return nil, false, err
+	}
+
+	size := len(d.Content)
+	if d.Body != nil {
+		size += len(*d.Body)
+	}
+	// A nil slice is NULL; a nil json.RawMessage would be the JSON null.
+	var content []byte = d.Content
+
+	// The batch is one implicit transaction, sent at once.
+	batch := &pgx.Batch{}
+	e := &Event{
+		ID: d.ID, Type: d.Type, Sender: Sender{ID: from.ID, Kind: from.Kind, Name: from.Name},
+		Body: d.Body, Content: d.Content, Target: d.Target, Thread: d.Thread, ReplyTo: d.ReplyTo,
+		Key: key, RelatesTo: relatesTo, Reactions: json.RawMessage(`{}`),
+	}
+	batch.Queue(insertEvent, room.ID, d.ID, d.Type, from.ID, string(from.Kind), from.Name,
+		d.Body, content, d.Target, d.Thread, d.ReplyTo, key, relatesTo, size, int64(size)).
+		QueryRow(func(row pgx.Row) error { return row.Scan(&e.Seq, &e.TS) })
+	if effect != nil {
+		effect(batch, room.ID)
+	}
+	err = s.pool.SendBatch(ctx, batch).Close()
+
+	var pg *pgconn.PgError
+	switch {
+	case err == nil:
+		e.TS = e.TS.UTC()
+		return e, false, nil
+	case errors.Is(err, pgx.ErrNoRows): // the room is gone
+		s.rooms.drop(k)
+		return nil, false, errAgain
+	case errors.As(err, &pg) && pg.Code == "23505":
+		if e, dup, err := s.sent(ctx, k, from, d.ID); err != nil || dup {
+			return e, dup, err
+		}
+		if d.Type == TypeReaction {
+			return nil, false, s.standing(ctx, k, from, d)
+		}
+		return nil, false, errAgain
+	case errors.As(err, &pg) && pg.Code == "23503": // the room went between the two
+		s.rooms.drop(k)
+		return nil, false, errAgain
+	}
+	return nil, false, err
+}
+
+// effect queues what an event does to the summary of another. It runs after the
+// insert, under the lock of the room.
+type effect func(b *pgx.Batch, room int64)
+
+// prepare looks at the event that d relates to and decides whether it may, and what
+// it does there. It reads without a lock: what it looks at never changes, except
+// for `redacted`, which the effects check again.
+func (s *Store) prepare(ctx context.Context, k RoomKey, from *session.Participant, d Draft) (_ effect, relatesTo, key *string, _ error) {
+	key = d.Key
+	var other *string
+	switch d.Type {
+	case TypeMessage:
+		other = d.Thread
+	case TypeReaction, TypeEdit, TypeRedaction:
+		other = d.Target
+	}
+	if other == nil {
+		return nil, nil, key, nil
+	}
+
+	var (
+		o struct {
+			typ, sender         string
+			target, thread, key *string
+			redacted            bool
+		}
+		keys   int
+		hasKey bool
+	)
+	err := s.pool.QueryRow(ctx, `
+		SELECT type, sender_id, target::text, thread::text, key, redacted,
+			(SELECT count(*) FROM jsonb_object_keys(reactions)), reactions ? coalesce($5, '')
+		FROM events WHERE room_id = `+roomID+` AND id = $4`,
+		k.Tenant, k.Board, k.Room, *other, d.Key,
+	).Scan(&o.typ, &o.sender, &o.target, &o.thread, &o.key, &o.redacted, &keys, &hasKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, nil, refuse("not_found", "no event %s in the room", *other)
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	switch d.Type {
+	case TypeMessage:
+		if o.typ != TypeMessage || o.thread != nil {
+			return nil, nil, nil, refuse("invalid", "a thread is of a top-level message")
+		}
+		return func(b *pgx.Batch, room int64) {
+			b.Queue(`UPDATE events SET reply_count = reply_count + 1 WHERE room_id = $1 AND id = $2`, room, *other)
+		}, nil, key, nil
+
+	case TypeReaction:
+		switch {
+		case o.typ == TypeReaction || o.typ == TypeEdit || o.typ == TypeRedaction:
+			return nil, nil, nil, refuse("invalid", "%s cannot be reacted to", o.typ)
+		case o.redacted:
+			return nil, nil, nil, refuse("invalid", "the target is redacted")
+		case !hasKey && keys >= MaxReactionKeys:
+			return nil, nil, nil, refuse("too_large", "the target has %d different reactions already", keys)
+		}
+		return func(b *pgx.Batch, room int64) {
+			b.Queue(`
+				UPDATE events SET score = score + 1, reactions = reactions ||
+					jsonb_build_object($3::text, coalesce((reactions ->> $3::text)::integer, 0) + 1)
+				WHERE room_id = $1 AND id = $2 AND NOT redacted`, room, *other, *d.Key)
+		}, nil, key, nil
+
+	case TypeEdit:
+		switch {
+		case o.typ != TypeMessage:
+			return nil, nil, nil, refuse("invalid", "only a message can be edited")
+		case o.sender != from.ID:
+			return nil, nil, nil, refuse("forbidden", "the message is somebody else's")
+		case o.redacted:
+			return nil, nil, nil, refuse("invalid", "the target is redacted")
+		}
+		return func(b *pgx.Batch, room int64) {
+			b.Queue(`
+				UPDATE events SET edited_body = $3, edited_content = $4,
+					edited_seq = (SELECT head_seq FROM rooms WHERE id = $1)
+				WHERE room_id = $1 AND id = $2 AND NOT redacted`, room, *other, d.Body, []byte(d.Content))
+		}, nil, key, nil
+	}
+
+	// A redaction.
+	switch {
+	case o.typ == TypeEdit || o.typ == TypeRedaction:
+		return nil, nil, nil, refuse("invalid", "%s cannot be redacted", o.typ)
+	case o.sender != from.ID && !from.HasRole(session.RoleModerator):
+		return nil, nil, nil, refuse("forbidden", "the event is somebody else's")
+	case o.redacted:
+		return nil, nil, nil, refuse("already", "the target is redacted")
+	}
+	if o.typ == TypeReaction {
+		return func(b *pgx.Batch, room int64) {
+			b.Queue(`
+				WITH gone AS (
+					UPDATE events SET redacted = true
+					WHERE room_id = $1 AND id = $2 AND NOT redacted RETURNING target, key
+				)
+				UPDATE events e SET score = score - 1, reactions =
+					CASE WHEN (e.reactions ->> gone.key)::integer > 1
+					THEN e.reactions || jsonb_build_object(gone.key, (e.reactions ->> gone.key)::integer - 1)
+					ELSE e.reactions - gone.key END
+				FROM gone
+				WHERE e.room_id = $1 AND e.id = gone.target AND NOT e.redacted`, room, *other)
+		}, o.target, o.key, nil
+	}
+	return func(b *pgx.Batch, room int64) {
+		b.Queue(`
+			UPDATE events SET redacted = true, body = NULL, content = NULL,
+				edited_body = NULL, edited_content = NULL, reactions = '{}', score = 0
+			WHERE room_id = $1 AND id = $2`, room, *other)
+		if o.typ == TypeMessage {
+			b.Queue(`
+				UPDATE events SET redacted = true, body = NULL, content = NULL
+				WHERE room_id = $1 AND target = $2 AND type = 'm.edit'`, room, *other)
+		}
+	}, nil, nil, nil
+}
+
+// sent finds an event that was sent before under the same id.
+func (s *Store) sent(ctx context.Context, k RoomKey, from *session.Participant, id string) (*Event, bool, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT `+eventColumns+` FROM events WHERE room_id = `+roomID+` AND id = $4`,
+		k.Tenant, k.Board, k.Room, id)
+	if err != nil {
+		return nil, false, err
+	}
+	e, err := pgx.CollectExactlyOneRow(rows, scanEvent)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if e.Sender.ID != from.ID {
+		return nil, false, refuse("already", "the id is taken by another participant")
+	}
+	return e, true, nil
+}
+
+// standing answers a reaction that is there already.
+func (s *Store) standing(ctx context.Context, k RoomKey, from *session.Participant, d Draft) error {
+	var id string
+	err := s.pool.QueryRow(ctx, `
+		SELECT id::text FROM events
+		WHERE room_id = `+roomID+` AND type = 'm.reaction' AND NOT redacted
+			AND target = $4 AND sender_id = $5 AND key = $6`,
+		k.Tenant, k.Board, k.Room, *d.Target, from.ID, *d.Key).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errAgain
+	}
+	if err != nil {
+		return err
+	}
+	return &Refusal{Code: "already", Message: "already reacted with the key", EventID: id}
+}

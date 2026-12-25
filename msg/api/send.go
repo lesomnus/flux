@@ -1,0 +1,164 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/store"
+)
+
+const (
+	maxBody    = 16 << 10
+	maxContent = 64 << 10
+	maxKey     = 64
+	maxType    = 64
+	maxRoom    = 200
+)
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// clientEvent is the fields of an event that a client sends.
+type clientEvent struct {
+	ID      string          `json:"id"`
+	Type    string          `json:"type"`
+	Body    *string         `json:"body"`
+	Content json.RawMessage `json:"content"`
+	Target  *string         `json:"target"`
+	Thread  *string         `json:"thread"`
+	ReplyTo *string         `json:"reply_to"`
+	Key     *string         `json:"key"`
+}
+
+// checkRoom checks the name of a room. The dots are refused because a URL cannot
+// carry them as a path segment.
+func checkRoom(room string) error {
+	if room == "" || len(room) > maxRoom || room == "." || room == ".." ||
+		!utf8.ValidString(room) || strings.ContainsRune(room, 0) {
+		return refuse("invalid", "a room is named with 1..200 bytes of UTF-8")
+	}
+	return nil
+}
+
+// draft checks the event and keeps the fields that its type has.
+func (e *clientEvent) draft() (store.Draft, error) {
+	none := store.Draft{}
+	if !uuidPattern.MatchString(e.ID) {
+		return none, refuse("invalid", "id is not a lowercase UUID")
+	}
+	if len(e.Type) > maxType || !strings.Contains(e.Type, ".") || strings.ContainsRune(e.Type, 0) {
+		return none, refuse("invalid", "type must have a dot in it and be 64 bytes at most")
+	}
+	for name, ref := range map[string]**string{"target": &e.Target, "thread": &e.Thread, "reply_to": &e.ReplyTo} {
+		if *ref != nil && **ref == "" {
+			*ref = nil
+		}
+		if *ref != nil && !uuidPattern.MatchString(**ref) {
+			return none, refuse("invalid", name+" is not an event id")
+		}
+	}
+	if string(e.Content) == "null" {
+		e.Content = nil
+	}
+	if e.Body != nil {
+		if len(*e.Body) > maxBody {
+			return none, refuse("too_large", "body is over 16 KiB")
+		}
+		if strings.ContainsRune(*e.Body, 0) {
+			return none, refuse("invalid", "body has a NUL in it")
+		}
+	}
+	if len(e.Content) > maxContent {
+		return none, refuse("too_large", "content is over 64 KiB")
+	}
+	empty := (e.Body == nil || *e.Body == "") && e.Content == nil
+
+	d := store.Draft{ID: e.ID, Type: e.Type}
+	switch e.Type {
+	case store.TypeMessage:
+		if empty {
+			return none, refuse("invalid", "a message needs a body or a content")
+		}
+		d.Body, d.Content, d.Thread, d.ReplyTo = e.Body, e.Content, e.Thread, e.ReplyTo
+		return d, nil
+	case store.TypeReaction:
+		if e.Key == nil || *e.Key == "" || strings.ContainsRune(*e.Key, 0) {
+			return none, refuse("invalid", "a reaction needs a key")
+		}
+		if len(*e.Key) > maxKey {
+			return none, refuse("too_large", "key is over 64 bytes")
+		}
+		d.Key = e.Key
+	case store.TypeEdit:
+		if empty {
+			return none, refuse("invalid", "an edit needs a body or a content")
+		}
+		d.Body, d.Content = e.Body, e.Content
+	case store.TypeRedaction:
+	default:
+		d.Body, d.Content, d.Target = e.Body, e.Content, e.Target
+		return d, nil
+	}
+	if e.Target == nil {
+		return none, refuse("invalid", "a target is needed")
+	}
+	d.Target = e.Target
+	return d, nil
+}
+
+// policy is who may write and react in the room.
+func policy(b *directory.Board, r *store.Room) (write, react directory.Access) {
+	write, react = b.Write, b.React
+	if r.Write != "" {
+		write = r.Write
+	}
+	if r.React != "" {
+		react = r.React
+	}
+	return write, react
+}
+
+// send stores an event and publishes it. It is the one way in, whether the event
+// came over HTTP or a socket.
+func (s *Server) send(ctx context.Context, q *request, ev *clientEvent) (*store.Event, bool, error) {
+	if q.participant() == nil {
+		return nil, false, refuse("forbidden", "the session only reads")
+	}
+	d, err := ev.draft()
+	if err != nil {
+		return nil, false, err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), opTimeout)
+	defer cancel()
+
+	room, err := s.Store.RoomPolicy(ctx, q.key)
+	if err != nil {
+		return nil, false, err
+	}
+	write, react := policy(q.board, &room)
+	ok := false
+	switch d.Type {
+	case store.TypeReaction:
+		ok = q.sess.Allowed(react)
+	case store.TypeRedaction:
+		ok = q.sess.Allowed(write) || q.sess.Allowed(react)
+	default:
+		ok = q.sess.Allowed(write)
+	}
+	if !ok {
+		return nil, false, refuse("forbidden", "the policy of the room does not allow it")
+	}
+
+	e, dup, err := s.Store.Append(ctx, q.key, q.participant(), d)
+	if err != nil || dup {
+		return e, dup, err
+	}
+	if err := s.hub.publishEvent(ctx, q.key, e); err != nil {
+		// It is stored, so it was sent. Subscribers find it by the gap.
+		s.Log.Warn("event not published", "error", err)
+	}
+	return e, false, nil
+}

@@ -1,0 +1,287 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strconv"
+	"unicode/utf8"
+
+	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/session"
+	"github.com/lesomnus/flux/msg/store"
+)
+
+const (
+	defaultLimit = 50
+	maxLimit     = 200
+)
+
+// request is what every call on a room starts from.
+type request struct {
+	board *directory.Board
+	sess  *session.Session // nil for a public read
+	key   store.RoomKey
+}
+
+func (q *request) participant() *session.Participant {
+	if q.sess == nil {
+		return nil
+	}
+	return q.sess.Participant
+}
+
+// open resolves the board, the room and the session of a call. With read, a board
+// open to the public needs no session.
+func (s *Server) open(w http.ResponseWriter, r *http.Request, read bool) (*request, error) {
+	b, err := s.board(r.Context(), r.PathValue("board"), r.Header.Get("Origin"))
+	allowOrigin(w, r, b)
+	if err != nil {
+		return nil, err
+	}
+	q := &request{board: b, key: store.RoomKey{Tenant: b.Tenant, Board: b.ID, Room: r.PathValue("room")}}
+	if err := checkRoom(q.key.Room); err != nil {
+		return nil, err
+	}
+
+	w.Header().Add("Vary", "Authorization")
+	if token := bearer(r); token != "" {
+		w.Header().Set("Cache-Control", "private, no-store")
+		q.sess, err = s.verify(token, b)
+		return q, err
+	}
+	if !read || !b.PublicRead {
+		return nil, refuse("unauthenticated", "a session is needed")
+	}
+	w.Header().Set("Cache-Control", "public, max-age=2")
+	return q, nil
+}
+
+func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) error {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if err != nil {
+		if _, ok := err.(*http.MaxBytesError); ok {
+			return err
+		}
+		return refuse("invalid", "the body could not be read")
+	}
+	return unmarshal(raw, v)
+}
+
+func unmarshal(raw []byte, v any) error {
+	if !utf8.Valid(raw) {
+		return refuse("invalid", "not UTF-8")
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return refuse("invalid", "not the JSON expected: "+err.Error())
+	}
+	return nil
+}
+
+func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
+	allowOrigin(w, r, nil)
+	w.Header().Set("Cache-Control", "no-store")
+
+	var req session.OpenRequest
+	if err := decode(w, r, maxSessionRequest, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	b, err := s.board(r.Context(), req.Board, r.Header.Get("Origin"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	token, sess, err := s.Sessions.Open(r.Context(), b, req)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	reply(w, map[string]any{
+		"token":       token,
+		"expires_at":  sess.ExpiresAt,
+		"participant": sess.Participant,
+		"can_write":   sess.CanWrite,
+		"board": map[string]any{
+			"id": b.ID, "preset": b.Preset, "write": b.Write, "react": b.React,
+			"features": map[string]bool{"typing": b.Features.Typing, "presence": b.Features.Presence},
+		},
+	})
+}
+
+func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
+	q, err := s.open(w, r, true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	room, err := s.Store.Room(r.Context(), q.key)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var read *int64
+	if p := q.participant(); p != nil {
+		seq, err := s.Store.ReadSeq(r.Context(), q.key, p.ID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		read = &seq
+	}
+	canWrite, canReact := policy(q.board, &room)
+	reply(w, map[string]any{
+		"head_seq": room.HeadSeq, "floor_seq": room.FloorSeq,
+		"write": canWrite, "react": canReact, "read_seq": read,
+	})
+}
+
+func (s *Server) listEvents(w http.ResponseWriter, r *http.Request) {
+	q, err := s.open(w, r, true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out, err := s.list(r, q)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	reply(w, out)
+}
+
+func (s *Server) list(r *http.Request, q *request) (any, error) {
+	v := r.URL.Query()
+	number := func(name string) (*int64, error) {
+		if v.Get(name) == "" {
+			return nil, nil
+		}
+		n, err := strconv.ParseInt(v.Get(name), 10, 64)
+		if err != nil || n < 0 {
+			return nil, refuse("invalid", name+" is not a number")
+		}
+		return &n, nil
+	}
+	limit := defaultLimit
+	if n, err := number("limit"); err != nil {
+		return nil, err
+	} else if n != nil {
+		if *n == 0 {
+			return nil, refuse("invalid", "limit is 0")
+		}
+		limit = int(min(*n, maxLimit))
+	}
+
+	switch v.Get("view") {
+	case "log":
+		after, err := number("after")
+		if err != nil {
+			return nil, err
+		}
+		before, err := number("before")
+		if err != nil {
+			return nil, err
+		}
+		if after != nil && before != nil {
+			return nil, refuse("invalid", "after and before do not go together")
+		}
+		if after == nil {
+			after = new(int64)
+		}
+		room, events, err := s.Store.Log(r.Context(), q.key, *after, before, limit)
+		if err != nil {
+			return nil, err
+		}
+		return struct {
+			Events   []*store.Event `json:"events"`
+			HeadSeq  int64          `json:"head_seq"`
+			FloorSeq int64          `json:"floor_seq"`
+		}{orEmpty(events), room.HeadSeq, room.FloorSeq}, nil
+
+	case "", "messages":
+		mq := store.MessagesQuery{Order: store.OrderNew, Cursor: v.Get("cursor"), Limit: limit}
+		if o := v.Get("order"); o != "" {
+			mq.Order = store.Order(o)
+		}
+		if t := v.Get("thread"); t != "" {
+			if !uuidPattern.MatchString(t) {
+				return nil, refuse("invalid", "thread is not an event id")
+			}
+			mq.Thread = &t
+		}
+		if p := q.participant(); p != nil {
+			mq.Reader = p.ID
+		}
+		events, next, err := s.Store.Messages(r.Context(), q.key, mq)
+		if err != nil {
+			return nil, err
+		}
+		return struct {
+			Events []*store.Event `json:"events"`
+			Next   string         `json:"next,omitempty"`
+		}{orEmpty(events), next}, nil
+	}
+	return nil, refuse("invalid", "view is log or messages")
+}
+
+// orEmpty keeps an empty page from being null.
+func orEmpty(es []*store.Event) []*store.Event {
+	if es == nil {
+		return []*store.Event{}
+	}
+	return es
+}
+
+func (s *Server) postEvent(w http.ResponseWriter, r *http.Request) {
+	q, err := s.open(w, r, false)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var ev clientEvent
+	if err := decode(w, r, maxEventRequest, &ev); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	e, dup, err := s.send(r.Context(), q, &ev)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	reply(w, map[string]any{"event": e, "duplicate": dup})
+}
+
+func (s *Server) putRead(w http.ResponseWriter, r *http.Request) {
+	q, err := s.open(w, r, false)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var body struct {
+		Seq int64 `json:"seq"`
+	}
+	if err := decode(w, r, maxSessionRequest, &body); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	seq, err := s.markRead(r.Context(), q, body.Seq)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	reply(w, map[string]int64{"read_seq": seq})
+}
+
+func (s *Server) markRead(ctx context.Context, q *request, seq int64) (int64, error) {
+	p := q.participant()
+	if p == nil {
+		return 0, refuse("forbidden", "the session has no participant")
+	}
+	if seq < 0 {
+		return 0, refuse("invalid", "seq is negative")
+	}
+	ctx, cancel := context.WithTimeout(ctx, opTimeout)
+	defer cancel()
+	return s.Store.MarkRead(ctx, q.key, p.ID, seq)
+}

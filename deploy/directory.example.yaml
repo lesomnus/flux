@@ -1,0 +1,27 @@
+# Tenants and boards for `flux serve`. docs/msg.md says what each field means.
+tenants:
+  - id: demo
+    secret: only-for-development-tenant-secret
+    keys:
+      # Signs user tokens: {"alg":"HS256","kid":"demo-hs"}
+      - kid: demo-hs
+        alg: HS256
+        secret: only-for-development-user-tokens
+
+boards:
+  - id: demo
+    tenant: demo
+    preset: comments
+    public_read: true
+
+  - id: demo-chat
+    tenant: demo
+    preset: chat
+    anonymity: tenant
+
+  - id: demo-news
+    tenant: demo
+    preset: comments
+    public_read: true
+    write: writers
+    react: anyone

@@ -1,0 +1,232 @@
+// Package api serves the flux protocol, docs/protocol.md, over HTTP and WebSocket.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/lesomnus/flux/msg/bus"
+	"github.com/lesomnus/flux/msg/directory"
+	"github.com/lesomnus/flux/msg/session"
+	"github.com/lesomnus/flux/msg/store"
+)
+
+const (
+	maxEventRequest   = 256 << 10
+	maxSessionRequest = 16 << 10
+
+	// opTimeout bounds a write and its publication. They are not cut short when the
+	// client leaves, since a stored event nobody hears of is noticed late.
+	opTimeout = 10 * time.Second
+)
+
+type Config struct {
+	Directory directory.Directory
+	Sessions  *session.Issuer
+	Store     *store.Store
+	Bus       bus.Bus
+	Log       *slog.Logger
+	// PresenceInterval is how often presence counts are exchanged and sent.
+	PresenceInterval time.Duration
+}
+
+// Server is the handler of the whole protocol. Close it with [Server.Shutdown].
+type Server struct {
+	Config
+	mux *http.ServeMux
+	hub *hub
+}
+
+func New(c Config) *Server {
+	if c.Log == nil {
+		c.Log = slog.Default()
+	}
+	if c.PresenceInterval <= 0 {
+		c.PresenceInterval = 10 * time.Second
+	}
+	s := &Server{Config: c, mux: http.NewServeMux(), hub: newHub(c.Bus, c.Log, c.PresenceInterval)}
+
+	const room = "/v1/boards/{board}/rooms/{room}"
+	s.mux.HandleFunc("GET /healthz", s.health)
+	s.mux.HandleFunc("POST /v1/session", s.openSession)
+	s.mux.HandleFunc("GET "+room, s.getRoom)
+	s.mux.HandleFunc("GET "+room+"/events", s.listEvents)
+	s.mux.HandleFunc("POST "+room+"/events", s.postEvent)
+	s.mux.HandleFunc("PUT "+room+"/read", s.putRead)
+	s.mux.HandleFunc("GET /v1/ws", s.serveWS)
+	s.mux.HandleFunc("OPTIONS /v1/", preflight)
+	return s
+}
+
+// Shutdown says goodbye to every socket and waits for them to close. Requests are
+// the business of the [http.Server].
+func (s *Server) Shutdown(ctx context.Context) error {
+	return s.hub.shutdown(ctx)
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	rec := &recorder{ResponseWriter: w}
+	s.mux.ServeHTTP(rec, r)
+
+	level := slog.LevelDebug
+	if rec.status >= 500 {
+		level = slog.LevelWarn
+	}
+	s.Log.Log(r.Context(), level, "request",
+		"method", r.Method, "path", r.URL.Path, "status", rec.status, "took", time.Since(start))
+}
+
+type recorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *recorder) WriteHeader(status int) {
+	if r.status == 0 {
+		r.status = status
+	}
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// preflight lets any page ask. It cannot tell the board of a session request, and
+// the request itself is refused when the origin is not one of the board's.
+func preflight(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT")
+	h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+	h.Set("Access-Control-Max-Age", "600")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.Store.Ping(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	reply(w, map[string]string{"status": "ok"})
+}
+
+// apiError is a refusal in the words of the protocol.
+type apiError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	EventID string `json:"event_id,omitempty"`
+}
+
+func (e *apiError) Error() string { return e.Code + ": " + e.Message }
+
+func refuse(code, message string) error { return &apiError{Code: code, Message: message} }
+
+var statuses = map[string]int{
+	"invalid":         http.StatusBadRequest,
+	"unauthenticated": http.StatusUnauthorized,
+	"forbidden":       http.StatusForbidden,
+	"not_found":       http.StatusNotFound,
+	"already":         http.StatusConflict,
+	"too_large":       http.StatusRequestEntityTooLarge,
+	"rate_limited":    http.StatusTooManyRequests,
+	"unavailable":     http.StatusServiceUnavailable,
+}
+
+// explain finds the words for an error. What is not a refusal is an outage: it is
+// logged here, and the client hears only that it may try again.
+func (s *Server) explain(err error) *apiError {
+	var (
+		known   *apiError
+		refusal *store.Refusal
+		tooBig  *http.MaxBytesError
+	)
+	switch {
+	case errors.As(err, &known):
+		return known
+	case errors.As(err, &refusal):
+		return &apiError{Code: refusal.Code, Message: refusal.Message, EventID: refusal.EventID}
+	case errors.As(err, &tooBig):
+		return &apiError{Code: "too_large", Message: "the request is too large"}
+	case errors.Is(err, session.ErrInvalid):
+		return &apiError{Code: "invalid", Message: err.Error()}
+	case errors.Is(err, session.ErrUnauthenticated):
+		return &apiError{Code: "unauthenticated", Message: err.Error()}
+	case errors.Is(err, session.ErrForbidden):
+		return &apiError{Code: "forbidden", Message: err.Error()}
+	case errors.Is(err, context.Canceled):
+		// The client left; nobody reads the answer.
+	default:
+		s.Log.Error("operation failed", "error", err)
+	}
+	return &apiError{Code: "unavailable", Message: "try again later"}
+}
+
+func (s *Server) fail(w http.ResponseWriter, _ *http.Request, err error) {
+	e := s.explain(err)
+	w.Header().Set("Cache-Control", "no-store")
+	write(w, statuses[e.Code], map[string]any{"error": e})
+}
+
+func reply(w http.ResponseWriter, v any) { write(w, http.StatusOK, v) }
+
+func write(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// board looks a board up and checks that the page asking is one of its own.
+func (s *Server) board(ctx context.Context, id, origin string) (*directory.Board, error) {
+	b, err := s.Directory.Board(ctx, id)
+	if errors.Is(err, directory.ErrNotFound) {
+		return nil, refuse("not_found", "no such board")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !b.AllowsOrigin(origin) {
+		return nil, refuse("forbidden", "the board does not allow this origin")
+	}
+	return b, nil
+}
+
+// allowOrigin sets what lets the page read the answer. A page that is refused gets
+// to read why.
+func allowOrigin(w http.ResponseWriter, r *http.Request, b *directory.Board) {
+	h := w.Header()
+	if b != nil && len(b.Origins) == 0 {
+		h.Set("Access-Control-Allow-Origin", "*")
+		return
+	}
+	h.Add("Vary", "Origin")
+	if o := r.Header.Get("Origin"); o != "" {
+		h.Set("Access-Control-Allow-Origin", o)
+	}
+}
+
+// verify reads a session token and checks that it is for the board as it is now.
+func (s *Server) verify(token string, b *directory.Board) (*session.Session, error) {
+	sess, err := s.Sessions.Verify(token)
+	if err != nil {
+		return nil, err
+	}
+	if sess.Board != b.ID || sess.Tenant != b.Tenant {
+		return nil, refuse("forbidden", "the session is for another board")
+	}
+	return sess, nil
+}
+
+func bearer(r *http.Request) string {
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(token)
+}
