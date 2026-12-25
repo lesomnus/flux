@@ -91,7 +91,8 @@ A board says who may write, and a room may override it.
 | `users` | participants the site vouched for |
 | `writers` | participants with the role `writer` or `moderator` |
 
-`react` governs `m.reaction`; `write` governs every other type. An announcement
+`react` governs `m.reaction`; `write` governs every other type, except that either
+one is enough for `m.redaction`, so that whoever may react can take it back. An announcement
 room is `write: writers` with `react: anyone`. A moderator may redact anybody's
 event; everybody else only their own.
 
@@ -137,7 +138,8 @@ message are the server's summary of those events, current as of the read.
 - The server fills two fields on the redaction of a reaction, so that a client that
   never saw the reaction can still lower the count: `relates_to` is the event the
   reaction was on and `key` is the reaction's key.
-- An event of a type nobody defined here is stored with whatever `target` it has.
+- An event of a type nobody defined here is stored with whatever `target` it has. A
+  type is at most 64 bytes.
 
 ## 5. HTTP
 
@@ -183,9 +185,9 @@ Client to server:
 | op | fields | answer |
 | --- | --- | --- |
 | `hello` | `token` | `ready`. Must be first. Sent again later, it renews the session |
-| `sub` | `ref`, `board`, `room` | `sub` with `ref`, `head_seq`, `floor_seq` |
+| `sub` | `ref`, `board`, `room` | `sub` with `ref`, `board`, `room`, `head_seq`, `floor_seq` |
 | `unsub` | `board`, `room` | |
-| `send` | `ref`, `board`, `room`, `event` | `ack` with `ref` and `event`, or `err` |
+| `send` | `ref`, `board`, `room`, `event` | `ack` with `ref`, `event` and `duplicate`, or `err` |
 | `typing` | `board`, `room`, `on` | |
 | `read` | `board`, `room`, `seq` | |
 | `ping` | | `pong` |
@@ -214,7 +216,8 @@ many sockets are subscribed to the room, as counted by the process the client is
 connected to plus what it last heard from the others: an estimate.
 
 `typing` is not sent to the participant who is typing, and is dropped silently when
-the board has the feature off or the sender may not write in the room.
+the board has the feature off, or the sender may not write in the room or is not
+subscribed to it. Its `participant` is `{ "id", "kind", "name" }`.
 
 A session is for one board, so one connection is too. A renewing `hello` names the
 same board; the participant may change, as it does when a visitor signs in. A first

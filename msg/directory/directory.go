@@ -1,0 +1,168 @@
+// Package directory is how the message server learns what the control plane
+// decides: tenants, boards and the keys operators sign user tokens with.
+package directory
+
+import (
+	"context"
+	"crypto"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+var (
+	// ErrNotFound says that the directory answered and there is no such thing.
+	ErrNotFound = errors.New("directory: not found")
+	// ErrUnavailable says that the directory could not answer. The caller must
+	// not take it for a "no".
+	ErrUnavailable = errors.New("directory: unavailable")
+)
+
+// Directory answers lookups by the ids a request carries. It is called for every
+// request, so an implementation that asks over a network is expected to cache.
+//
+// What is returned is shared between callers and must not be modified. Errors
+// match [ErrNotFound] or [ErrUnavailable].
+type Directory interface {
+	Board(ctx context.Context, id string) (*Board, error)
+	Tenant(ctx context.Context, id string) (*Tenant, error)
+	// Key finds an operator key by the `kid` of a token's header.
+	Key(ctx context.Context, kid string) (*Key, error)
+}
+
+type Preset string
+
+const (
+	PresetComments Preset = "comments"
+	PresetChat     Preset = "chat"
+)
+
+// Anonymity is the scope in which one seed is one participant.
+type Anonymity string
+
+const (
+	AnonymityTenant  Anonymity = "tenant"
+	AnonymityBoard   Anonymity = "board"
+	AnonymitySession Anonymity = "session"
+	AnonymityOff     Anonymity = "off"
+)
+
+// Access says who may do something in a room.
+type Access string
+
+const (
+	AccessAnyone  Access = "anyone"
+	AccessUsers   Access = "users"
+	AccessWriters Access = "writers"
+)
+
+func (a Access) Valid() bool {
+	return a == AccessAnyone || a == AccessUsers || a == AccessWriters
+}
+
+type Tenant struct {
+	ID string
+	// Secret keys the HMAC that anonymous subjects are derived with. Changing it
+	// makes every anonymous participant of the tenant somebody else.
+	Secret []byte
+}
+
+type Board struct {
+	ID         string
+	Tenant     string
+	Preset     Preset
+	Anonymity  Anonymity
+	PublicRead bool
+	Write      Access
+	React      Access
+	// Origins are the web origins that may use the board; empty means any.
+	Origins   []string
+	Retention Retention
+	Features  Features
+}
+
+// Retention bounds what a room keeps. Zero means no bound.
+type Retention struct {
+	MaxAge    time.Duration
+	MaxEvents int64
+	MaxBytes  int64
+}
+
+type Features struct {
+	Typing   bool
+	Presence bool
+}
+
+// AllowsOrigin reports whether a page of the given origin may use the board. A
+// request without an origin does not come from a page and is allowed.
+func (b *Board) AllowsOrigin(origin string) bool {
+	return origin == "" || len(b.Origins) == 0 || slices.Contains(b.Origins, strings.ToLower(origin))
+}
+
+// Key verifies the user tokens of one tenant.
+type Key struct {
+	ID     string
+	Tenant string
+	// Alg is the only algorithm accepted with the key: EdDSA, ES256, RS256 or HS256.
+	Alg string
+	// Public is what a signature is verified with: an [ed25519.PublicKey], an
+	// [*ecdsa.PublicKey], an [*rsa.PublicKey], or the []byte shared secret of HS256.
+	Public crypto.PublicKey
+}
+
+var idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// Normalize fills the defaults in and checks the rest. Every implementation of
+// [Directory] passes its boards through it.
+func (b *Board) Normalize() error {
+	if !idPattern.MatchString(b.ID) {
+		return fmt.Errorf("board %q: id must match %s", b.ID, idPattern)
+	}
+	if b.Tenant == "" {
+		return fmt.Errorf("board %q: no tenant", b.ID)
+	}
+	def(&b.Preset, PresetComments)
+	def(&b.Anonymity, AnonymityBoard)
+	def(&b.Write, AccessAnyone)
+	def(&b.React, AccessAnyone)
+
+	switch b.Preset {
+	case PresetComments, PresetChat:
+	default:
+		return fmt.Errorf("board %q: unknown preset %q", b.ID, b.Preset)
+	}
+	switch b.Anonymity {
+	case AnonymityTenant, AnonymityBoard, AnonymitySession, AnonymityOff:
+	default:
+		return fmt.Errorf("board %q: unknown anonymity %q", b.ID, b.Anonymity)
+	}
+	if !b.Write.Valid() {
+		return fmt.Errorf("board %q: unknown write %q", b.ID, b.Write)
+	}
+	if !b.React.Valid() {
+		return fmt.Errorf("board %q: unknown react %q", b.ID, b.React)
+	}
+	origins := make([]string, len(b.Origins))
+	for i, o := range b.Origins {
+		u, err := url.Parse(o)
+		if err != nil || u.Scheme == "" || u.Host == "" || u.Path != "" {
+			return fmt.Errorf("board %q: origin %q is not scheme://host[:port]", b.ID, o)
+		}
+		origins[i] = strings.ToLower(o)
+	}
+	b.Origins = origins
+	if b.Retention.MaxAge < 0 || b.Retention.MaxEvents < 0 || b.Retention.MaxBytes < 0 {
+		return fmt.Errorf("board %q: negative retention", b.ID)
+	}
+	return nil
+}
+
+func def[T ~string](v *T, d T) {
+	if *v == "" {
+		*v = d
+	}
+}

@@ -1,0 +1,38 @@
+# A message server to develop against: http://localhost:8080, board ids in
+# directory.example.yaml. The secrets are examples; do not serve anybody with them.
+#
+#   docker compose -f deploy/compose.yaml up --build
+name: flux
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: flux
+      POSTGRES_PASSWORD: flux
+      POSTGRES_DB: flux
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "flux"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  flux:
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FLUX_PORT:-8080}:8080"
+    environment:
+      FLUX_DATABASE_URL: postgres://flux:flux@postgres:5432/flux?sslmode=disable&pool_max_conns=20
+      FLUX_DIRECTORY_FILE: /etc/flux/directory.yaml
+      FLUX_SESSION_SECRETS: dev:only-for-development-0123456789abcdef
+    volumes:
+      - ./directory.example.yaml:/etc/flux/directory.yaml:ro
+
+volumes:
+  postgres:

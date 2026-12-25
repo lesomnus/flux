@@ -1,0 +1,292 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/lesomnus/flux/msg/bus"
+	"github.com/lesomnus/flux/msg/session"
+	"github.com/lesomnus/flux/msg/store"
+)
+
+// hub knows which sockets of this process are subscribed to which rooms. It has
+// one bus subscription per room that has any.
+type hub struct {
+	bus      bus.Bus
+	log      *slog.Logger
+	node     string // names this process among those on the bus
+	interval time.Duration
+	stop     chan struct{}
+
+	mu     sync.Mutex
+	closed bool
+	rooms  map[string]*room // by subject
+	conns  map[*conn]struct{}
+	wg     sync.WaitGroup // of conns
+}
+
+type room struct {
+	key      store.RoomKey
+	subject  string
+	presence bool
+	sub      bus.Subscription
+
+	mu     sync.RWMutex
+	conns  map[*conn]struct{}
+	others map[string]heard // presence of other processes
+	shown  int              // the count last sent
+}
+
+type heard struct {
+	count int
+	at    time.Time
+}
+
+// signal is the first line of a bus payload. The rest of an event or a typing
+// signal is the frame that goes to the sockets as it is, so that it is encoded once
+// however many there are. Processes ignore the kinds they do not know.
+type signal struct {
+	Kind string `json:"k"`
+	// From is the participant whose sockets do not need to hear it.
+	From  string `json:"from,omitempty"`
+	Node  string `json:"node,omitempty"`
+	Count int    `json:"count,omitempty"`
+}
+
+const (
+	signalEvent    = "event"
+	signalTyping   = "typing"
+	signalPresence = "presence"
+)
+
+func newHub(b bus.Bus, log *slog.Logger, interval time.Duration) *hub {
+	h := &hub{
+		bus: b, log: log, node: rand.Text(), interval: interval, stop: make(chan struct{}),
+		rooms: map[string]*room{}, conns: map[*conn]struct{}{},
+	}
+	go h.countPresence()
+	return h
+}
+
+func subject(k store.RoomKey) string { return bus.Subject(k.Tenant, k.Board, k.Room) }
+
+func (h *hub) publish(ctx context.Context, subject string, sig signal, frame []byte) error {
+	head, err := json.Marshal(sig)
+	if err != nil {
+		return err
+	}
+	return h.bus.Publish(ctx, subject, bytes.Join([][]byte{head, frame}, []byte("\n")))
+}
+
+func (h *hub) publishEvent(ctx context.Context, k store.RoomKey, e *store.Event) error {
+	frame, err := json.Marshal(eventFrame{Op: "event", Board: k.Board, Room: k.Room, Event: e})
+	if err != nil {
+		return err
+	}
+	return h.publish(ctx, subject(k), signal{Kind: signalEvent}, frame)
+}
+
+func (h *hub) publishTyping(ctx context.Context, k store.RoomKey, p *session.Participant, on bool) error {
+	frame, err := json.Marshal(typingFrame{
+		Op: "typing", Board: k.Board, Room: k.Room, On: on,
+		Participant: store.Sender{ID: p.ID, Kind: p.Kind, Name: p.Name},
+	})
+	if err != nil {
+		return err
+	}
+	return h.publish(ctx, subject(k), signal{Kind: signalTyping, From: p.ID}, frame)
+}
+
+// deliver is called by the bus.
+func (r *room) deliver(node string, payload []byte) {
+	head, frame, _ := bytes.Cut(payload, []byte("\n"))
+	var sig signal
+	if json.Unmarshal(head, &sig) != nil {
+		return
+	}
+	switch sig.Kind {
+	case signalEvent, signalTyping:
+		r.mu.RLock()
+		defer r.mu.RUnlock()
+		for c := range r.conns {
+			if sig.From == "" || sig.From != c.participantID() {
+				c.enqueue(frame)
+			}
+		}
+	case signalPresence:
+		if sig.Node == node {
+			return
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if sig.Count == 0 {
+			delete(r.others, sig.Node)
+		} else {
+			r.others[sig.Node] = heard{sig.Count, time.Now()}
+		}
+	}
+}
+
+// count is called with the lock of the room.
+func (r *room) count(stale time.Duration) int {
+	n := len(r.conns)
+	for node, o := range r.others {
+		if time.Since(o.at) > stale {
+			delete(r.others, node)
+			continue
+		}
+		n += o.count
+	}
+	return n
+}
+
+func (r *room) presenceFrame(count int) []byte {
+	b, _ := json.Marshal(presenceFrame{Op: "presence", Board: r.key.Board, Room: r.key.Room, Count: count})
+	return b
+}
+
+func (h *hub) join(c *conn, k store.RoomKey, presence bool) (*room, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	r := h.rooms[subject(k)]
+	if r == nil {
+		r = &room{
+			key: k, subject: subject(k), presence: presence,
+			conns: map[*conn]struct{}{}, others: map[string]heard{},
+		}
+		sub, err := h.bus.Subscribe(r.subject, func(p []byte) { r.deliver(h.node, p) })
+		if err != nil {
+			return nil, err
+		}
+		r.sub = sub
+		h.rooms[r.subject] = r
+	}
+	r.mu.Lock()
+	r.conns[c] = struct{}{}
+	r.mu.Unlock()
+	return r, nil
+}
+
+func (h *hub) leave(c *conn, r *room) {
+	h.mu.Lock()
+	r.mu.Lock()
+	delete(r.conns, c)
+	empty := len(r.conns) == 0
+	r.mu.Unlock()
+	if empty && h.rooms[r.subject] == r {
+		delete(h.rooms, r.subject)
+		if err := r.sub.Unsubscribe(); err != nil {
+			h.log.Warn("unsubscribe", "error", err)
+		}
+	} else {
+		empty = false
+	}
+	h.mu.Unlock()
+
+	if empty && r.presence {
+		h.publishPresence(r, 0)
+	}
+}
+
+func (h *hub) publishPresence(r *room, count int) {
+	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
+	defer cancel()
+	if err := h.publish(ctx, r.subject, signal{Kind: signalPresence, Node: h.node, Count: count}, nil); err != nil {
+		h.log.Warn("presence not published", "error", err)
+	}
+}
+
+// showPresence tells one socket the count as this process knows it now.
+func (h *hub) showPresence(c *conn, r *room) {
+	r.mu.Lock()
+	n := r.count(3 * h.interval)
+	r.mu.Unlock()
+	c.enqueue(r.presenceFrame(n))
+}
+
+// countPresence exchanges the counts with the other processes, and tells the
+// sockets of a room when its count is not what they were told last.
+func (h *hub) countPresence() {
+	t := time.NewTicker(h.interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-h.stop:
+			return
+		case <-t.C:
+		}
+		h.mu.Lock()
+		rooms := make([]*room, 0, len(h.rooms))
+		for _, r := range h.rooms {
+			if r.presence {
+				rooms = append(rooms, r)
+			}
+		}
+		h.mu.Unlock()
+
+		for _, r := range rooms {
+			r.mu.Lock()
+			local, n := len(r.conns), r.count(3*h.interval)
+			if n != r.shown {
+				r.shown = n
+				frame := r.presenceFrame(n)
+				for c := range r.conns {
+					c.enqueue(frame)
+				}
+			}
+			r.mu.Unlock()
+			if local > 0 {
+				h.publishPresence(r, local)
+			}
+		}
+	}
+}
+
+// add registers a connection, unless the server is going down.
+func (h *hub) add(c *conn) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return false
+	}
+	h.conns[c] = struct{}{}
+	h.wg.Add(1)
+	return true
+}
+
+func (h *hub) remove(c *conn) {
+	h.mu.Lock()
+	delete(h.conns, c)
+	h.mu.Unlock()
+	h.wg.Done()
+}
+
+func (h *hub) shutdown(ctx context.Context) error {
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return errors.New("api: shut down twice")
+	}
+	h.closed = true
+	close(h.stop)
+	for c := range h.conns {
+		c.bye("shutdown")
+	}
+	h.mu.Unlock()
+
+	done := make(chan struct{})
+	go func() { h.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}

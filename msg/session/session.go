@@ -1,0 +1,279 @@
+// Package session turns what a visitor brings, a seed or a token signed by the
+// site, into a short-lived session token that the rest of the server trusts
+// without looking anything up.
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/lesomnus/flux/msg/directory"
+)
+
+const (
+	// DefaultTTL is how long a session lives.
+	DefaultTTL = time.Hour
+	// Leeway is the clock difference allowed to the site that signs user tokens.
+	Leeway = 30 * time.Second
+
+	maxName    = 80
+	maxSeed    = 256
+	maxSubject = 255
+	issuer     = "flux"
+)
+
+var (
+	ErrInvalid         = errors.New("invalid request")
+	ErrUnauthenticated = errors.New("unauthenticated")
+	ErrForbidden       = errors.New("forbidden")
+)
+
+// Session is what a session token says.
+type Session struct {
+	Tenant string
+	Board  string
+	// Participant is nil for a session that only reads.
+	Participant *Participant
+	// CanWrite is whether the board's own policy let the participant write when the
+	// session was opened. A room may override the policy, so it is not a gate.
+	CanWrite  bool
+	ExpiresAt time.Time
+}
+
+// Allowed reports whether the participant of the session passes the policy.
+func (s *Session) Allowed(a directory.Access) bool {
+	return allowed(s.Participant, a)
+}
+
+func allowed(p *Participant, a directory.Access) bool {
+	if p == nil {
+		return false
+	}
+	switch a {
+	case directory.AccessAnyone:
+		return true
+	case directory.AccessUsers:
+		return p.Kind == KindUser
+	case directory.AccessWriters:
+		return p.HasRole(RoleWriter) || p.HasRole(RoleModerator)
+	}
+	return false
+}
+
+// Secret signs session tokens. Its id goes in the token so that a secret can be
+// replaced while the tokens signed with the old one are still alive.
+type Secret struct {
+	ID  string
+	Key []byte
+}
+
+// ParseSecrets reads "kid:secret,kid:secret,...".
+func ParseSecrets(s string) ([]Secret, error) {
+	var out []Secret
+	for part := range strings.SplitSeq(s, ",") {
+		if part = strings.TrimSpace(part); part == "" {
+			continue
+		}
+		id, key, ok := strings.Cut(part, ":")
+		if !ok || id == "" || len(key) < 32 {
+			return nil, errors.New("session secrets: want kid:secret[,kid:secret...] with secrets of 32 bytes or more")
+		}
+		if slices.ContainsFunc(out, func(v Secret) bool { return v.ID == id }) {
+			return nil, fmt.Errorf("session secrets: kid %q is there twice", id)
+		}
+		out = append(out, Secret{ID: id, Key: []byte(key)})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("session secrets: none given")
+	}
+	return out, nil
+}
+
+// Issuer opens sessions and verifies their tokens.
+type Issuer struct {
+	dir     directory.Directory
+	secrets []Secret
+	ttl     time.Duration
+}
+
+// NewIssuer returns an [Issuer] that signs with the first secret and accepts all
+// of them.
+func NewIssuer(dir directory.Directory, secrets []Secret, ttl time.Duration) (*Issuer, error) {
+	if len(secrets) == 0 {
+		return nil, errors.New("session: no secret to sign with")
+	}
+	if ttl <= 0 {
+		ttl = DefaultTTL
+	}
+	return &Issuer{dir: dir, secrets: secrets, ttl: ttl}, nil
+}
+
+type OpenRequest struct {
+	Board     string `json:"board"`
+	Seed      string `json:"seed"`
+	UserToken string `json:"user_token"`
+	Name      string `json:"name"`
+}
+
+// Open makes a session on a board. Errors match one of this package's, or those of
+// [directory] when the board or its tenant could not be looked up.
+func (i *Issuer) Open(ctx context.Context, b *directory.Board, req OpenRequest) (string, *Session, error) {
+	var (
+		p   *Participant
+		err error
+	)
+	if req.UserToken != "" {
+		p, err = i.user(ctx, b, req.UserToken)
+	} else {
+		p, err = i.anon(ctx, b, req)
+	}
+	if err != nil {
+		return "", nil, err
+	}
+
+	s := &Session{
+		Tenant:      b.Tenant,
+		Board:       b.ID,
+		Participant: p,
+		CanWrite:    allowed(p, b.Write),
+		ExpiresAt:   time.Now().Add(i.ttl).UTC().Truncate(time.Second),
+	}
+	token, err := i.sign(s)
+	return token, s, err
+}
+
+func (i *Issuer) anon(ctx context.Context, b *directory.Board, req OpenRequest) (*Participant, error) {
+	if len(req.Seed) > maxSeed {
+		return nil, fmt.Errorf("%w: seed is longer than %d bytes", ErrInvalid, maxSeed)
+	}
+	t, err := i.dir.Tenant(ctx, b.Tenant)
+	if err != nil {
+		return nil, fmt.Errorf("tenant of board: %w", err)
+	}
+	subject := anonSubject(t, b, req.Seed)
+	if subject == "" {
+		return nil, nil
+	}
+	id := ParticipantID(b.Tenant, KindAnon, subject)
+	return &Participant{
+		ID: id, Kind: KindAnon, Subject: subject, Roles: []string{},
+		Name: displayName(req.Name, KindAnon, id),
+	}, nil
+}
+
+type userClaims struct {
+	jwt.RegisteredClaims
+	Name  string   `json:"name"`
+	Roles []string `json:"roles"`
+	Board string   `json:"board"`
+}
+
+// user verifies a token signed by the site. The tenant is that of the key.
+func (i *Issuer) user(ctx context.Context, b *directory.Board, token string) (*Participant, error) {
+	var (
+		claims userClaims
+		key    *directory.Key
+		dirErr error
+	)
+	_, err := jwt.NewParser(
+		jwt.WithExpirationRequired(),
+		jwt.WithLeeway(Leeway),
+		jwt.WithValidMethods([]string{"EdDSA", "ES256", "RS256", "HS256"}),
+	).ParseWithClaims(token, &claims, func(t *jwt.Token) (any, error) {
+		kid, _ := t.Header["kid"].(string)
+		if key, dirErr = i.dir.Key(ctx, kid); dirErr != nil {
+			return nil, dirErr
+		}
+		if t.Method.Alg() != key.Alg {
+			return nil, errors.New("the algorithm is not the key's")
+		}
+		return key.Public, nil
+	})
+	if dirErr != nil && !errors.Is(dirErr, directory.ErrNotFound) {
+		return nil, dirErr
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: user_token: %v", ErrUnauthenticated, err)
+	}
+	if key.Tenant != b.Tenant {
+		return nil, fmt.Errorf("%w: user_token is signed for another tenant", ErrForbidden)
+	}
+	if claims.Board != "" && claims.Board != b.ID {
+		return nil, fmt.Errorf("%w: user_token is for another board", ErrForbidden)
+	}
+	if claims.Subject == "" || len(claims.Subject) > maxSubject || strings.ContainsRune(claims.Subject, 0) {
+		return nil, fmt.Errorf("%w: user_token: sub must be 1..%d bytes", ErrUnauthenticated, maxSubject)
+	}
+
+	roles := []string{}
+	for _, r := range []string{RoleWriter, RoleModerator} {
+		if slices.Contains(claims.Roles, r) {
+			roles = append(roles, r)
+		}
+	}
+	id := ParticipantID(b.Tenant, KindUser, claims.Subject)
+	return &Participant{
+		ID: id, Kind: KindUser, Subject: claims.Subject, Roles: roles,
+		Name: displayName(claims.Name, KindUser, id),
+	}, nil
+}
+
+type sessionClaims struct {
+	jwt.RegisteredClaims
+	Tenant   string   `json:"tid"`
+	Board    string   `json:"bid"`
+	PID      string   `json:"pid,omitempty"`
+	Kind     Kind     `json:"knd,omitempty"`
+	Name     string   `json:"nam,omitempty"`
+	Roles    []string `json:"rol,omitempty"`
+	CanWrite bool     `json:"cw,omitempty"`
+}
+
+func (i *Issuer) sign(s *Session) (string, error) {
+	c := sessionClaims{
+		RegisteredClaims: jwt.RegisteredClaims{Issuer: issuer, ExpiresAt: jwt.NewNumericDate(s.ExpiresAt)},
+		Tenant:           s.Tenant,
+		Board:            s.Board,
+		CanWrite:         s.CanWrite,
+	}
+	if p := s.Participant; p != nil {
+		c.Subject, c.PID, c.Kind, c.Name, c.Roles = p.Subject, p.ID, p.Kind, p.Name, p.Roles
+	}
+	t := jwt.NewWithClaims(jwt.SigningMethodHS256, c)
+	t.Header["kid"] = i.secrets[0].ID
+	return t.SignedString(i.secrets[0].Key)
+}
+
+// Verify reads a session token. Every failure matches [ErrUnauthenticated].
+func (i *Issuer) Verify(token string) (*Session, error) {
+	var c sessionClaims
+	_, err := jwt.NewParser(
+		jwt.WithExpirationRequired(),
+		jwt.WithIssuer(issuer),
+		jwt.WithValidMethods([]string{"HS256"}),
+	).ParseWithClaims(token, &c, func(t *jwt.Token) (any, error) {
+		for _, s := range i.secrets {
+			if t.Header["kid"] == s.ID {
+				return s.Key, nil
+			}
+		}
+		return nil, errors.New("unknown kid")
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: session token: %v", ErrUnauthenticated, err)
+	}
+	s := &Session{Tenant: c.Tenant, Board: c.Board, CanWrite: c.CanWrite, ExpiresAt: c.ExpiresAt.UTC()}
+	if c.PID != "" {
+		if c.Roles == nil {
+			c.Roles = []string{}
+		}
+		s.Participant = &Participant{ID: c.PID, Kind: c.Kind, Name: c.Name, Roles: c.Roles, Subject: c.Subject}
+	}
+	return s, nil
+}

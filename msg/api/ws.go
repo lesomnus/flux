@@ -1,0 +1,416 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/lesomnus/flux/msg/session"
+	"github.com/lesomnus/flux/msg/store"
+)
+
+const (
+	maxSubs = 50
+	// maxWaiting is how many frames may wait for a client before it is too slow.
+	maxWaiting = 256
+
+	helloTimeout = 10 * time.Second
+	writeTimeout = 10 * time.Second
+	byeTimeout   = 5 * time.Second
+	pingInterval = 30 * time.Second
+)
+
+type clientFrame struct {
+	Op    string          `json:"op"`
+	Ref   json.RawMessage `json:"ref"`
+	Token string          `json:"token"`
+	Board string          `json:"board"`
+	Room  string          `json:"room"`
+	Event *clientEvent    `json:"event"`
+	On    bool            `json:"on"`
+	Seq   int64           `json:"seq"`
+}
+
+type (
+	readyFrame struct {
+		Op          string               `json:"op"`
+		Participant *session.Participant `json:"participant"`
+		ExpiresAt   time.Time            `json:"expires_at"`
+	}
+	subFrame struct {
+		Op       string          `json:"op"`
+		Ref      json.RawMessage `json:"ref,omitempty"`
+		Board    string          `json:"board"`
+		Room     string          `json:"room"`
+		HeadSeq  int64           `json:"head_seq"`
+		FloorSeq int64           `json:"floor_seq"`
+	}
+	ackFrame struct {
+		Op        string          `json:"op"`
+		Ref       json.RawMessage `json:"ref,omitempty"`
+		Event     *store.Event    `json:"event"`
+		Duplicate bool            `json:"duplicate"`
+	}
+	eventFrame struct {
+		Op    string       `json:"op"`
+		Board string       `json:"board"`
+		Room  string       `json:"room"`
+		Event *store.Event `json:"event"`
+	}
+	typingFrame struct {
+		Op          string       `json:"op"`
+		Board       string       `json:"board"`
+		Room        string       `json:"room"`
+		Participant store.Sender `json:"participant"`
+		On          bool         `json:"on"`
+	}
+	presenceFrame struct {
+		Op    string `json:"op"`
+		Board string `json:"board"`
+		Room  string `json:"room"`
+		Count int    `json:"count"`
+	}
+	errFrame struct {
+		Op  string          `json:"op"`
+		Ref json.RawMessage `json:"ref,omitempty"`
+		*apiError
+	}
+	plainFrame struct {
+		Op   string `json:"op"`
+		Code string `json:"code,omitempty"`
+	}
+)
+
+// conn is one socket. Its reader handles frames one after another, so the sends of
+// a socket keep their order; its writer is the only one that writes messages.
+type conn struct {
+	srv    *Server
+	ws     *websocket.Conn
+	origin string
+	out    chan []byte
+
+	sess  atomic.Pointer[session.Session]
+	timer *time.Timer      // of the hello, then of the session
+	rooms map[string]*room // by subject; the reader's own
+
+	once    sync.Once
+	code    string // of the bye; empty closes without one
+	leaving chan struct{}
+}
+
+func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
+	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+		// The board says which origins are good, and it is not known before the hello.
+		InsecureSkipVerify: true,
+	})
+	if err != nil {
+		return // Accept has answered.
+	}
+	defer ws.CloseNow()
+	ws.SetReadLimit(maxEventRequest)
+
+	c := &conn{
+		srv: s, ws: ws, origin: r.Header.Get("Origin"),
+		out: make(chan []byte, maxWaiting), rooms: map[string]*room{}, leaving: make(chan struct{}),
+	}
+	if !s.hub.add(c) {
+		ws.Close(websocket.StatusGoingAway, "shutdown")
+		return
+	}
+	defer s.hub.remove(c)
+	c.run(r.Context())
+}
+
+func (c *conn) run(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	c.timer = time.AfterFunc(helloTimeout, c.expire)
+	defer c.timer.Stop()
+
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		defer cancel()
+		c.writeAll(ctx)
+	}()
+	stopPing := c.keepAlive(ctx)
+	defer stopPing()
+
+	for {
+		typ, raw, err := c.ws.Read(ctx)
+		if err != nil {
+			break
+		}
+		if typ != websocket.MessageText {
+			c.fail(nil, refuse("invalid", "frames are text"))
+			continue
+		}
+		var f clientFrame
+		if err := unmarshal(raw, &f); err != nil {
+			c.fail(nil, err)
+		} else {
+			c.handle(ctx, &f)
+		}
+		if c.sess.Load() == nil {
+			c.bye("") // the first frame was not a good hello
+			break
+		}
+	}
+	c.bye("")
+	<-written
+	for _, r := range c.rooms {
+		c.srv.hub.leave(c, r)
+	}
+}
+
+// keepAlive notices a peer that went away without a word. A timer takes no
+// goroutine while it waits.
+func (c *conn) keepAlive(ctx context.Context) (stop func()) {
+	var (
+		mu   sync.Mutex
+		t    *time.Timer
+		done bool
+	)
+	mu.Lock()
+	defer mu.Unlock()
+	t = time.AfterFunc(pingInterval, func() {
+		pctx, cancel := context.WithTimeout(ctx, writeTimeout)
+		defer cancel()
+		if c.ws.Ping(pctx) != nil {
+			c.ws.CloseNow()
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !done {
+			t.Reset(pingInterval)
+		}
+	})
+	return func() {
+		mu.Lock()
+		defer mu.Unlock()
+		done = true
+		t.Stop()
+	}
+}
+
+func (c *conn) writeAll(ctx context.Context) {
+	send := func(ctx context.Context, frame []byte) bool {
+		return c.ws.Write(ctx, websocket.MessageText, frame) == nil
+	}
+	for {
+		select {
+		case frame := <-c.out:
+			wctx, cancel := context.WithTimeout(ctx, writeTimeout)
+			ok := send(wctx, frame)
+			cancel()
+			if !ok {
+				return
+			}
+			continue
+		case <-c.leaving:
+		}
+
+		wctx, cancel := context.WithTimeout(ctx, byeTimeout)
+		defer cancel()
+		for c.code != "slow" && len(c.out) > 0 {
+			if !send(wctx, <-c.out) {
+				return
+			}
+		}
+		if c.code != "" {
+			send(wctx, encode(plainFrame{Op: "bye", Code: c.code}))
+		}
+		c.ws.Close(websocket.StatusNormalClosure, c.code)
+		return
+	}
+}
+
+// bye makes the writer say goodbye and close. Only the first one counts.
+func (c *conn) bye(code string) {
+	c.once.Do(func() {
+		c.code = code
+		close(c.leaving)
+	})
+}
+
+// enqueue never blocks: a client that does not keep up is let go, and catches up
+// over HTTP when it is back.
+func (c *conn) enqueue(frame []byte) {
+	select {
+	case c.out <- frame:
+	default:
+		c.bye("slow")
+	}
+}
+
+func encode(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err) // every frame is made of types that encode
+	}
+	return b
+}
+
+func (c *conn) fail(ref json.RawMessage, err error) {
+	c.enqueue(encode(errFrame{Op: "err", Ref: ref, apiError: c.srv.explain(err)}))
+}
+
+func (c *conn) expire() {
+	s := c.sess.Load()
+	if s == nil {
+		c.fail(nil, refuse("unauthenticated", "no hello came"))
+		c.bye("")
+	} else if left := time.Until(s.ExpiresAt); left > 0 {
+		c.timer.Reset(left) // it was renewed just now
+	} else {
+		c.bye("expired")
+	}
+}
+
+func (c *conn) participantID() string {
+	if s := c.sess.Load(); s != nil && s.Participant != nil {
+		return s.Participant.ID
+	}
+	return ""
+}
+
+func (c *conn) handle(ctx context.Context, f *clientFrame) {
+	if c.sess.Load() == nil && f.Op != "hello" {
+		c.fail(f.Ref, refuse("unauthenticated", "hello comes first"))
+		return
+	}
+	var err error
+	switch f.Op {
+	case "hello":
+		err = c.hello(ctx, f)
+	case "ping":
+		c.enqueue([]byte(`{"op":"pong"}`))
+	case "sub", "unsub", "send", "typing", "read":
+		err = c.onRoom(ctx, f)
+	default:
+		err = refuse("invalid", "unknown op")
+	}
+	if err != nil {
+		c.fail(f.Ref, err)
+	}
+}
+
+func (c *conn) hello(ctx context.Context, f *clientFrame) error {
+	s, err := c.srv.Sessions.Verify(f.Token)
+	if err != nil {
+		return err
+	}
+	if old := c.sess.Load(); old != nil && (old.Board != s.Board || old.Tenant != s.Tenant) {
+		return refuse("forbidden", "the connection is for another board")
+	}
+	b, err := c.srv.board(ctx, s.Board, c.origin)
+	if err != nil {
+		return err
+	}
+	if b.Tenant != s.Tenant {
+		return refuse("forbidden", "the session is for another board")
+	}
+	c.sess.Store(s)
+	c.timer.Reset(time.Until(s.ExpiresAt))
+	c.enqueue(encode(readyFrame{Op: "ready", Participant: s.Participant, ExpiresAt: s.ExpiresAt}))
+	return nil
+}
+
+func (c *conn) onRoom(ctx context.Context, f *clientFrame) error {
+	s := c.sess.Load()
+	if f.Board != s.Board {
+		return refuse("forbidden", "the session is for another board")
+	}
+	if err := checkRoom(f.Room); err != nil {
+		return err
+	}
+	b, err := c.srv.board(ctx, f.Board, c.origin)
+	if err != nil {
+		return err
+	}
+	if b.Tenant != s.Tenant {
+		return refuse("forbidden", "the session is for another board")
+	}
+	q := &request{board: b, sess: s, key: store.RoomKey{Tenant: s.Tenant, Board: s.Board, Room: f.Room}}
+
+	switch f.Op {
+	case "sub":
+		return c.sub(ctx, f, q)
+	case "unsub":
+		if r := c.rooms[subject(q.key)]; r != nil {
+			delete(c.rooms, r.subject)
+			c.srv.hub.leave(c, r)
+		}
+		return nil
+	case "send":
+		if f.Event == nil {
+			return refuse("invalid", "no event")
+		}
+		e, dup, err := c.srv.send(ctx, q, f.Event)
+		if err != nil {
+			return err
+		}
+		c.enqueue(encode(ackFrame{Op: "ack", Ref: f.Ref, Event: e, Duplicate: dup}))
+		return nil
+	case "typing":
+		return c.typing(ctx, f, q)
+	}
+	_, err = c.srv.markRead(ctx, q, f.Seq)
+	return err
+}
+
+// sub joins the room first and reads its head after, so an event is either under
+// the head it answers or delivered.
+func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
+	r := c.rooms[subject(q.key)]
+	fresh := r == nil
+	if fresh {
+		if len(c.rooms) >= maxSubs {
+			return refuse("too_large", "a connection holds 50 subscriptions")
+		}
+		var err error
+		if r, err = c.srv.hub.join(c, q.key, q.board.Features.Presence); err != nil {
+			return err
+		}
+		c.rooms[r.subject] = r
+	}
+	rctx, cancel := context.WithTimeout(ctx, opTimeout)
+	defer cancel()
+	room, err := c.srv.Store.Room(rctx, q.key)
+	if err != nil {
+		if fresh {
+			delete(c.rooms, r.subject)
+			c.srv.hub.leave(c, r)
+		}
+		return err
+	}
+	c.enqueue(encode(subFrame{
+		Op: "sub", Ref: f.Ref, Board: q.key.Board, Room: q.key.Room,
+		HeadSeq: room.HeadSeq, FloorSeq: room.FloorSeq,
+	}))
+	if r.presence {
+		c.srv.hub.showPresence(c, r)
+	}
+	return nil
+}
+
+func (c *conn) typing(ctx context.Context, f *clientFrame, q *request) error {
+	if !q.board.Features.Typing || c.rooms[subject(q.key)] == nil {
+		return nil
+	}
+	room, err := c.srv.Store.RoomPolicy(ctx, q.key)
+	if err != nil {
+		return err
+	}
+	if write, _ := policy(q.board, &room); !q.sess.Allowed(write) {
+		return nil
+	}
+	return c.srv.hub.publishTyping(ctx, q.key, q.participant(), f.On)
+}

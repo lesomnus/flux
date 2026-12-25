@@ -1,0 +1,66 @@
+package store
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/lesomnus/flux/msg/session"
+)
+
+// Event types flux gives a meaning to.
+const (
+	TypeMessage   = "m.message"
+	TypeReaction  = "m.reaction"
+	TypeEdit      = "m.edit"
+	TypeRedaction = "m.redaction"
+)
+
+type Sender struct {
+	ID   string       `json:"id"`
+	Kind session.Kind `json:"kind"`
+	Name string       `json:"name"`
+}
+
+// Event is an event as the protocol shows it.
+type Event struct {
+	ID         string          `json:"id"`
+	Seq        int64           `json:"seq"`
+	Type       string          `json:"type"`
+	TS         time.Time       `json:"ts"`
+	Sender     Sender          `json:"sender"`
+	Body       *string         `json:"body"`
+	Content    json.RawMessage `json:"content"`
+	Target     *string         `json:"target"`
+	Thread     *string         `json:"thread"`
+	ReplyTo    *string         `json:"reply_to"`
+	Key        *string         `json:"key"`
+	RelatesTo  *string         `json:"relates_to"`
+	EditedSeq  *int64          `json:"edited_seq"`
+	Redacted   bool            `json:"redacted"`
+	Reactions  json.RawMessage `json:"reactions"`
+	ReplyCount int             `json:"reply_count"`
+	Score      int             `json:"score"`
+	// MyReactions maps a key to the id of the caller's reaction.
+	MyReactions map[string]string `json:"my_reactions,omitempty"`
+}
+
+const eventColumns = `id::text, seq, type, ts, sender_id, sender_kind, sender_name,
+	CASE WHEN edited_seq IS NULL THEN body ELSE edited_body END,
+	CASE WHEN edited_seq IS NULL THEN content ELSE edited_content END,
+	target::text, thread::text, reply_to::text, key, relates_to::text,
+	edited_seq, redacted, reactions, reply_count, score`
+
+func scanEvent(row pgx.CollectableRow) (*Event, error) {
+	var (
+		e                  Event
+		content, reactions []byte
+	)
+	err := row.Scan(&e.ID, &e.Seq, &e.Type, &e.TS, &e.Sender.ID, &e.Sender.Kind, &e.Sender.Name,
+		&e.Body, &content, &e.Target, &e.Thread, &e.ReplyTo, &e.Key, &e.RelatesTo,
+		&e.EditedSeq, &e.Redacted, &reactions, &e.ReplyCount, &e.Score)
+	e.TS = e.TS.UTC()
+	e.Content, e.Reactions = content, reactions
+	return &e, err
+}
