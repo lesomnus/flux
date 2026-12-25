@@ -33,6 +33,9 @@ const (
 	// webhooks changed.
 	signalFilters  = "filters"
 	signalWebhooks = "webhooks"
+	// signalErased says that a participant was erased or, without one, that everything of
+	// a tenant was.
+	signalErased = "erased"
 )
 
 // roomFrame tells sockets what became of a room.
@@ -237,6 +240,12 @@ func (h *hub) onControl(payload []byte, own bool) {
 		h.onStanding(sig)
 	case signalFilters:
 		h.store.ForgetBlocklist(sig.Tenant, sig.Board)
+	case signalErased:
+		if sig.Participant == "" {
+			h.store.ForgetTenant(sig.Tenant)
+		} else {
+			h.store.ForgetParticipant(sig.Tenant, sig.Participant)
+		}
 	case signalWebhooks:
 		h.store.ForgetWebhooks(sig.Tenant)
 	case signalRoom:

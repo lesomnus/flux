@@ -135,7 +135,8 @@ message are the server's summary of those events, current as of the read.
 `target`, `thread` and `reply_to` are event ids. Details of the effects:
 
 - `sender.name` is the name at the time of writing. `sender.kind` is `anon`, `user`, or
-  `staff` for what staff do, which is not by a participant.
+  `staff` for what staff do, which is not by a participant. Of a participant whose data
+  was erased (section 9) `id` and `name` are `erased`, whoever it was.
 - `thread` names a top-level message; threads do not nest. `reply_count` counts
   the replies written, redacted ones included, since those are still listed.
   `reply_to` is stored without looking at what it names.
@@ -147,7 +148,8 @@ message are the server's summary of those events, current as of the read.
   in every read from then on. Its reactions are
   dropped from the summary, and nothing can target it any more (`already` for a
   second redaction, `invalid` for the rest). A target that is not in the room is
-  `not_found`.
+  `not_found`. When it comes of an erasure its own `content` is `{ "reason": "erased" }`,
+  and null otherwise: a client takes the sender's name off the target as well then.
 - The server fills two fields on the redaction of a reaction, so that a client that
   never saw the reaction can still lower the count: `relates_to` is the event the
   reaction was on and `key` is the reaction's key.
@@ -538,6 +540,9 @@ grants and log entries are integers.
 | `GET T/participants` | moderator | `participants` |
 | `GET T/participants/{participant}` | moderator | one, with what is known of it |
 | `GET T/participants/{participant}/events` | moderator | `events` |
+| `POST T/participants/{participant}/export` | admin | lines of JSON, everything about one |
+| `POST T/participants/{participant}/erase` | admin | how far it got |
+| `POST T/export` | admin | lines of JSON, the rooms and events of the tenant |
 | `GET T/reports` | moderator | `reports` |
 | `GET T/held` | moderator | `held` |
 | `POST T/held/approve` | moderator | `results` |
@@ -552,6 +557,7 @@ grants and log entries are integers.
 | `GET /v1/admin/tenants` | *operator* | `tenants` |
 | `GET /v1/admin/usage` | *operator* | usage of the deployment |
 | `GET /v1/admin/stats` | *operator* | the process that answers |
+| `DELETE T/data` | *operator* | how far it got |
 
 ```
 GET /v1/admin/me
@@ -786,7 +792,8 @@ POST T/bans
 ```
 
 `user` is the site's own id of a participant it vouched for. Those who only read are
-not known.
+not known. `{participant}` in a path is an id, or `user:` and the site's own id of a user,
+path-escaped: `T/participants/user:42/export`.
 
 - `GET T/participants?id=|user=&name=&kind=anon|user`. `name` is a prefix, in any case,
   and lists in the order of names; without it the last seen come first.
@@ -797,6 +804,87 @@ not known.
 - `GET T/participants/{participant}/events` lists
   `{ "board": "...", "room": "...", "event": { ... } }`, the latest first, with events of
   every type but reactions.
+
+### Personal data
+
+For a visitor who asks for what a site has of them, or wants it gone.
+
+`POST T/participants/{participant}/export` has no body and answers
+`application/x-ndjson`, one JSON object in each line, told apart by `kind`:
+
+```
+{ "kind": "export", "tenant": "acme", "participant_id": "p_...", "at": "..." }
+{ "kind": "participant", "participant": { "id": "p_...", ... } }
+{ "kind": "ban", "ban": { ... } }
+{ "kind": "grant", "grant": { ... } }
+{ "kind": "event", "board": "...", "room": "...", "event": { ... }, "original": { "body", "content" } }
+{ "kind": "held", "board": "...", "room": "...", "cause": "policy", "event": { ... } }
+{ "kind": "read", "board": "...", "room": "...", "read_seq": 40, "at": "..." }
+{ "kind": "mention", "board": "...", "room": "...", "event_id": "0199c3f4-...", "seq": 12, "at": "..." }
+{ "kind": "report", "board": "...", "room": "...", "event_id": "...", "reason": "...", "at": "...", "resolved_at": null }
+{ "kind": "end", "lines": 1234 }
+```
+
+- **Without the line `end` it is not whole**: something failed after the answer had
+  begun. Ask again. `lines` counts those before it.
+- `event` lines are what the participant wrote, wherever, of every type: messages, edits
+  and reactions as well. `original` is there for a message that was edited, with the text
+  from before the first edit. `event` in `held` has `redacted: true` where staff rejected it.
+- `mention` names a message by somebody else that mentions them, without its text, which
+  is not theirs. Bans and grants are those in force, and bans include mutes with the
+  reasons that staff gave: read it before you hand it on.
+- For one of whom nothing is known, only the first line and the last come.
+- What is not in it: the log of what staff did, and in which events of others the
+  participant is mentioned, replied to or quoted beyond the `mention` lines.
+
+`POST T/participants/{participant}/erase` has no body, works for some 20 seconds, and
+answers
+
+```json
+{ "participant_id": "p_...", "done": true, "events": 120 }
+```
+
+**Call it again until `done` is true.** `events` are those erased by this call. Calling it
+again after that is harmless, and erases what was written since.
+
+- Every message, reaction and custom event of theirs is redacted by an `m.redaction` of
+  staff with the `content` `{ "reason": "erased" }`, so counts and open pages follow, and the text goes
+  as with any redaction. Everything they wrote, their own redactions and pins included,
+  gets the sender `{ "id": "erased", "name": "erased" }` with the `kind` it had.
+- Their read positions, mentions, reports, waiting messages and the participant itself are
+  deleted. The same user or visitor who writes again is somebody new to flux, under the same id, which is
+  derived: nothing of before is theirs.
+- **What stays**: replies to them and quotes of them, which others wrote, with the names
+  and ids in the text and in `mentions`; the staff log, which has their id and the reasons staff gave;
+  bans, mutes and grants, since a ban must not end this way (delete them by their own
+  calls); for two days that they were active, as an id; what a webhook was sent or still has waiting;
+  what browsers and caches have; and the backups of the database. After a backup is
+  restored, erase again.
+- Sessions stay good, and whoever goes on writing meanwhile keeps it from being done. Ban them first,
+  if they are not to.
+
+### Leaving with the data
+
+`POST T/export` has no body and streams lines as above: an `export`, a `participant`, a
+`ban` or a `grant` for each there is, and then each room, followed by its events by seq:
+
+```
+{ "kind": "room", "board": "...", "room": "post-1", "head_seq": 42, ... }
+{ "kind": "event", "board": "...", "room": "post-1", "event": { ... } }
+```
+
+A `room` has the fields of a room above, but for `effective`. It is no snapshot: what is
+written while it runs may be in it or not. Not in it are read positions, mentions,
+reports, messages that wait, blocklists, webhooks, usage and the staff log. There is no
+going on from the middle: one that broke off is started over.
+
+`DELETE T/data` with `{ "tenant": "acme" }`, the same id as in the path once more, removes
+**everything** that the message server stores for the tenant: rooms, events, participants, bans, grants, blocklists,
+webhooks, usage and the staff log. It cannot be undone. It works for some 40 seconds and
+answers `{ "tenant": "acme", "done": false, "rooms": 1200, "events": 340000 }`, with what this
+call removed; call it again until `done`. The tenant need not be in the directory any
+more, and its boards and keys there are left alone. While it is there people can go on
+writing, so take it out, or close it, first. Nobody's sockets are told.
 
 ### Usage
 
@@ -825,7 +913,7 @@ without rooms is not in it, whatever the directory knows: the control plane's
 
 ### The log
 
-`GET T/log` lists every change staff made, the latest first:
+`GET T/log` lists every change staff made, and every export, the latest first:
 
 ```json
 { "id": 9, "at": "...", "by": "staff/moe", "action": "redact",
@@ -835,7 +923,7 @@ without rooms is not in it, whatever the directory knows: the control plane's
 
 `by` is `staff/<id>` or `operator/<id>` of the credential. `action` and `detail` are
 `set_room` (what was set of `write`, `react`, `moderation`, `closed`), `delete_room` (`head_seq`),
-`redact`, `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `pin` and `unpin` (null), `add_filter` (`patterns`, `action`),
+`redact`, `dismiss`, `approve` and `reject` (`reason`, but for `approve`), `pin` and `unpin` (null), `export` and `erase` (null; with a `participant`, unless all of the tenant was exported; one for each call), `add_filter` (`patterns`, `action`),
 `delete_filter` (`pattern`), `add_webhook`, `set_webhook` and `delete_webhook` (`id` and what was set, never the secret), `grant` and `revoke` (`role`), `ban` and `mute` (`reason`,
 `expires_at`), `unban` and `unmute` (null).
 

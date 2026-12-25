@@ -43,7 +43,8 @@ func (c *staffCall) room() (store.RoomKey, error) {
 
 func (c *staffCall) decode(v any) error { return decode(c.w, c.Request, maxAdminRequest, v) }
 
-// staffFunc answers a call. A nil answer is 204.
+// staffFunc answers a call. A nil answer is 204, and [answered] is none, since the call
+// has written its own.
 type staffFunc func(ctx context.Context, c *staffCall) (any, error)
 
 func (s *Server) adminRoutes() {
@@ -85,6 +86,9 @@ func (s *Server) adminRoutes() {
 	ofTenant("GET "+tenant+"/participants", admin.RoleModerator, s.adminParticipants)
 	ofTenant("GET "+person, admin.RoleModerator, s.adminParticipant)
 	ofTenant("GET "+person+"/events", admin.RoleModerator, s.adminParticipantEvents)
+	ofTenant("POST "+person+"/export", admin.RoleAdmin, s.adminExportParticipant)
+	ofTenant("POST "+person+"/erase", admin.RoleAdmin, s.adminErase)
+	ofTenant("POST "+tenant+"/export", admin.RoleAdmin, s.adminExport)
 	ofTenant("GET "+tenant+"/usage", admin.RoleModerator, s.adminUsage)
 	ofTenant("GET "+tenant+"/log", admin.RoleAdmin, s.adminLog)
 
@@ -102,6 +106,7 @@ func (s *Server) adminRoutes() {
 	operator("GET /v1/admin/tenants", s.adminTenants)
 	operator("GET /v1/admin/usage", s.adminDeploymentUsage)
 	operator("GET /v1/admin/stats", s.adminStats)
+	operator("DELETE "+tenant+"/data", s.adminPurge)
 }
 
 // staff finds out who calls, and that they have the role.
@@ -140,6 +145,7 @@ func (s *Server) staff(role admin.Role, h staffFunc) http.HandlerFunc {
 			s.fail(w, r, err)
 		case out == nil:
 			w.WriteHeader(http.StatusNoContent)
+		case out == answered:
 		default:
 			reply(w, out)
 		}

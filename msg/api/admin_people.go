@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/lesomnus/flux/msg/session"
@@ -23,6 +24,15 @@ func (c *staffCall) standingQuery(kind string) (store.ListQuery, error) {
 	}
 	q.Limit, err = c.limit()
 	return q, err
+}
+
+// person is the participant that the path names, by its id or as `user:<sub>`.
+func (c *staffCall) person() (string, error) {
+	who := c.PathValue("participant")
+	if user, ok := strings.CutPrefix(who, "user:"); ok {
+		return subjectOf(c.tenant, "", user)
+	}
+	return subjectOf(c.tenant, who, "")
 }
 
 func (s *Server) adminGrants(ctx context.Context, c *staffCall) (any, error) {
@@ -167,7 +177,7 @@ func (s *Server) adminParticipants(ctx context.Context, c *staffCall) (any, erro
 }
 
 func (s *Server) adminParticipant(ctx context.Context, c *staffCall) (any, error) {
-	id, err := subjectOf(c.tenant, c.PathValue("participant"), "")
+	id, err := c.person()
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +208,7 @@ func (s *Server) adminParticipant(ctx context.Context, c *staffCall) (any, error
 }
 
 func (s *Server) adminParticipantEvents(ctx context.Context, c *staffCall) (any, error) {
-	id, err := subjectOf(c.tenant, c.PathValue("participant"), "")
+	id, err := c.person()
 	if err != nil {
 		return nil, err
 	}

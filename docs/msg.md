@@ -317,6 +317,29 @@ does not leave a room before it is within its limits. With `FLUX_SWEEP=false` on
 the servers it can be run by cron instead. It brings the schema up to date like
 `serve` does, so run the version that the servers run.
 
+## Personal data, and tenants that leave
+
+[The protocol](protocol.md#personal-data) has the calls with which a tenant's admin
+exports or erases one participant and takes all of the tenant's data along, and with
+which the operator removes a tenant. What erasing leaves behind is listed there; tell your
+customers, and mind that **your backups keep what was erased** until they expire.
+
+At a shell, with nothing but the database:
+
+```sh
+flux export -tenant acme > acme.ndjson             # -participant p_... or -user 42 for one
+flux purge -tenant acme -confirm acme              # everything, for good, until it is done
+```
+
+An export is good when its last line is `{"kind":"end",...}`. In the staff log the first
+is by `operator/cli`; a purge takes the staff log with it, so all there is of it is what
+flux logs. Take the tenant out of the directory before purging, or people go on writing.
+Like `flux sweep` both bring the schema up to date, so run the version that the servers run.
+
+A purge empties every table that has a column `tenant`, and what refers to rooms and
+webhooks. **A table that is added needs one of the two**, and something about a participant
+needs a place in `Store.Erase` and `Store.ExportParticipant`.
+
 ## How it is put together
 
 | package | |
@@ -331,7 +354,7 @@ the servers it can be run by cron instead. It brings the schema up to date like
 | `msg/webhook` | delivers what waits in the table `deliveries`; `guard.go` is where it may go |
 | `msg/metrics` | counters and histograms, and the text that Prometheus reads |
 | `msg/bus` | one subject per room, at most once. `bus.Local` is within a process, `natsbus` between them. What a process publishes reaches its own sockets without the way over NATS |
-| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, `people.go` the sockets of a participant and mentions, and `moderation.go` what is looked at before a send is stored |
+| `msg/api` | the protocol. `send.go` is the one way in for events, `hub.go` the sockets of this process by room, `gap.go` what tells them that they may be behind, `admin*.go` section 9, `standing.go` what bans and grants do to everybody else, `reads.go` what is asked about many rooms at once, `people.go` the sockets of a participant and mentions, `admin_data.go` exports, erasures and purges, and `moderation.go` what is looked at before a send is stored |
 
 What staff change is remembered by the servers that send for a participant or to a room.
 Every server listens to one more subject of the bus, `flux.control`, on which the one
@@ -348,12 +371,17 @@ the event in one transaction. A message hidden by reports has its seq already, a
 marked in its row (`events.held`); the text is taken out when it is read
 (`Event.Conceal`), so whatever reads events for a participant has to go through that.
 
+An erasure is not a way of its own to change the log: it sends redactions as staff do, one
+for each event, and only then takes the sender off the events. So there is nothing that
+readers, counts and sweeps have to know of it, and what is not done yet is whatever still
+has the participant as its sender.
+
 Usage per day is counted in memory and added to `usage_days` every 10 s, so a send
 writes no counter that others wait for. `usage_active` has who was counted today, and
 is emptied after two days.
 
 An original text stays in its row when the message is edited, and nobody can read
-it over the protocol. A redaction erases it, and its edits.
+it over the protocol but in an export. A redaction erases it, and its edits.
 
 ## Tests
 
