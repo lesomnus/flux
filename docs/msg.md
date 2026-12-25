@@ -2,7 +2,8 @@
 
 `cmd/flux` is one binary: the HTTP API and the WebSocket of
 [protocol.md](protocol.md) over PostgreSQL. What it does not promise is in
-[limits.md](limits.md).
+[limits.md](limits.md), and what to see to before anybody uses it in
+[security.md](security.md#before-anybody-uses-it).
 
 ## Run it
 
