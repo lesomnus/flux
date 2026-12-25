@@ -77,7 +77,7 @@ checked, by whom, and how far the real number can be from the stated one.
 | active participants per day | | | those who wrote anything, a reaction included. Exact but for the row above; a seed each is a participant each |
 | a sweep and the deletion of a room | | by the lock of the room | one waits for the other. A sweep that meets a room being deleted, and all rooms after it, wait up to the minute it may take |
 | recent events of a participant | | | reactions are left out. Those of deleted rooms and past retention are gone |
-| a participant on one board (`B/participants/{p}`) | when asked | | reads what they wrote on all boards until it finds enough of this one, so somebody with very many events elsewhere takes longer. Who wrote nothing that is still there, or only read, is not known on the board |
+| a participant on one board (`B/participants/{p}`) | when asked | | reads what they wrote on all boards until it finds enough of this one, so somebody with very many events elsewhere takes longer. Who wrote nothing that is still there, or only read, is not known on the board. Somebody whose messages were all rejected is, until 30 days after the last was sent |
 | staff log | | in the transaction of the change | kept for good, nothing removes old entries |
 | stats | | | of the one server that answers; behind a balancer each call may ask another |
 | `ref` of a frame | 256 B | each frame | exact |

@@ -435,6 +435,20 @@ func TestOneBoardOfSeveralApps(t *testing.T) {
 		t.Error(out)
 	}
 
+	// Whose only message was rejected is known on that board still, and on no other.
+	badID, bad := e.whoami("quiet", "bad")
+	e.want(200, "POST", roomPath("quiet", "r")+"/events", bad, message("bad"))
+	waits := get(on("quiet", "/held"), e.some, "held", "id")
+	e.want(200, "POST", on("quiet", "/held/reject"), e.some, json.RawMessage(`{"ids": [`+waits+`]}`))
+	if got := get(on("quiet", "/held"), e.some, "held", "id"); got != "" {
+		t.Error(got)
+	}
+	out = e.want(200, "GET", on("quiet", "/participants/"+badID), e.some, nil)
+	if p, _ := out["participant"].(obj); p["id"] != badID || len(list(out, "events")) != 0 {
+		t.Error(out)
+	}
+	e.want(404, "GET", on("chat", "/participants/"+badID), e.some, nil)
+
 	// Reports.
 	for _, board := range []string{"chat", "open"} {
 		msg := e.post(board, "reported", e.anon(board, "s"), "bad")
@@ -507,6 +521,16 @@ func TestOneBoardOfSeveralApps(t *testing.T) {
 	at := on("chat", "/webhooks/"+id(own))
 	if got := e.want(200, "POST", at+"/test", e.some, nil); got["state"] != "delivered" || got["board"] != "chat" {
 		t.Error(got)
+	}
+	for path, token := range map[string]string{at: e.some, all("/webhooks/" + id(own)): e.admin} {
+		out := e.want(200, "GET", path+"/deliveries", token, nil)
+		if d := list(out, "deliveries")[0].(obj); d["kind"] != "webhook.test" || d["board"] != "chat" || d["room"] != nil {
+			t.Error(path, out)
+		}
+	}
+	out = e.want(200, "GET", all("/webhooks/"+id(others[1])+"/deliveries"), e.admin, nil)
+	if d := list(out, "deliveries")[0].(obj); d["kind"] != "webhook.test" || d["board"] != nil {
+		t.Error(out)
 	}
 	if got := e.want(200, "PATCH", at, e.some, obj{"kinds": []string{"ban.created"}, "secret": "abcdefabcdefabcdef", "disabled": true}); got["disabled"] != true || fmt.Sprint(got["kinds"]) != "[ban.created]" {
 		t.Error(got)

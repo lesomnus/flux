@@ -983,7 +983,8 @@ hold for `B/...` but for this. Whoever is staff of the whole tenant may use eith
 - **`B/held/approve` and `B/held/reject`** answer `not_found` for the id of a message of another board, and decide on the others.
 - **`B/search`** is `forbidden` on a board without the feature `search`.
 - **`GET B/participants/{participant}`** has the bans, grants and events of the board. `participant` is null
-  for who did nothing on it: wrote nothing that is still there, has nothing in the queue and is in no room by membership. `first_seen` and `last_seen` are
+  for who did nothing on it: wrote nothing that is still there, has nothing that waits or was rejected, and is in no room by membership.
+  A rejected message counts until 30 days after it was sent, so that staff can still look up whose it was; it is not among the `events`. `first_seen` and `last_seen` are
   null always, since they are kept for the tenant as a whole. `not_found` when the board knows nothing of them, though others may.
 - **`B/webhooks`** has the webhooks made for that board, those that `T/webhooks` made with its `board` included, and makes no others.
   One for all boards is not among them, though it hears of this board as well: its URL and its deliveries are the tenant's business.

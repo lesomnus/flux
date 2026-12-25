@@ -417,9 +417,9 @@ func (s *Store) Finish(ctx context.Context, tenant string, webhook int64, delive
 // LogDelivery writes down a delivery that was made without waiting in line.
 func (s *Store) LogDelivery(ctx context.Context, webhook int64, d Delivery) error {
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO deliveries (id, webhook_id, kind, created_at, state, attempts, finished_at, status, error)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		d.ID, webhook, d.Kind, d.CreatedAt, d.State, d.Attempts, d.FinishedAt, d.Status, d.Error)
+		INSERT INTO deliveries (id, webhook_id, kind, board, room, created_at, state, attempts, finished_at, status, error)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		d.ID, webhook, d.Kind, deref(d.Board), deref(d.Room), d.CreatedAt, d.State, d.Attempts, d.FinishedAt, d.Status, d.Error)
 	return err
 }
 

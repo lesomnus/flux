@@ -377,8 +377,9 @@ func (s *Store) Participants(ctx context.Context, tenant string, pq Participants
 	return out, next, nil
 }
 
-// OnBoard reports whether somebody wrote on a board, has something waiting there or is in one
-// of its rooms.
+// OnBoard reports whether somebody wrote on a board, has something held there or is in one of
+// its rooms. What was rejected counts for as long as it is remembered: whose it was is still
+// the business of those who rejected it.
 func (s *Store) OnBoard(ctx context.Context, tenant, board, participant string) (is bool, err error) {
 	// The two of events are for the two indexes by sender.
 	const wrote = `SELECT 1 FROM events e JOIN rooms r ON r.id = e.room_id
