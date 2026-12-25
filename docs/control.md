@@ -48,7 +48,10 @@ Changing it: edit `proto/app/*.proto` (entities, plain services) or
 own entities), run `go tool pd gen .`, and commit what it wrote; CI runs `pd gen
 --check`. Tests are `go test ./...` on SQLite; `PDTEST_POSTGRES=<dsn>` puts them
 on PostgreSQL, and `FLUX_TEST_ROSTER=<path to a roster binary>` adds the tests of
-signing in, which put a real roster up as a process.
+signing in, which put a real roster up as a process. That is a workaround for
+[roster#817](https://github.com/lesomnus/roster/issues/817), its server packages
+not building with the current payday: once they do, the tests are to use roster's
+own `rostertest` ([#4](https://github.com/lesomnus/flux/issues/4)).
 
 ## What is kept
 

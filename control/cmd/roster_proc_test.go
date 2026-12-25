@@ -22,9 +22,12 @@ import (
 //	GOBIN=/tmp/bin go install github.com/lesomnus/roster/cmd/roster@<version>
 //	FLUX_TEST_ROSTER=/tmp/bin/roster go test ./cmd
 //
-// A process and not roster's own `rostertest`, because roster's server does not
-// compile with the payday this module is on (docs/control.md). Without it they
-// are skipped.
+// Without it they are skipped.
+//
+// WORKAROUND(roster#817): a process and not roster's own `rostertest`, because
+// roster's server packages do not compile with the payday this module is on.
+// Tracked in lesomnus/flux#4: switch to `rostertest` once roster builds against
+// the current payday.
 const RosterBin = "FLUX_TEST_ROSTER"
 
 // rosterProc is a roster of its own, put up the way an operator does, by its
