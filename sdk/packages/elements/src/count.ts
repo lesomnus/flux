@@ -1,5 +1,5 @@
 import type { CountList, Flux } from '@lesomnus/flux';
-import { FluxElement } from './base.ts';
+import { FluxElement, isOn } from './base.ts';
 import { type Child, h } from './dom.ts';
 
 /**
@@ -8,8 +8,19 @@ import { type Child, h } from './dom.ts';
  * `plain` it is the number alone. What is inside the tag shows until it is known.
  */
 export class FluxCount extends FluxElement {
+	/** @internal */
+	static override readonly settable: readonly string[] = [...FluxElement.settable, 'plain'];
+
 	#counts: CountList | null = null;
 	#told: number | null = null;
+
+	/** The number alone. It is the attribute. */
+	get plain(): boolean {
+		return this.hasAttribute('plain');
+	}
+	set plain(v: boolean) {
+		this.toggleAttribute('plain', isOn(v));
+	}
 
 	/** Counts again. */
 	async refresh(): Promise<void> {
@@ -40,6 +51,6 @@ export class FluxCount extends FluxElement {
 		const n = this.#counts?.getSnapshot().counts[0]?.messages;
 		if (n === undefined) return [h('slot')];
 		if (n !== this.#told) this.tell('flux-count', { count: (this.#told = n) });
-		return [h('span', { part: 'count' }, this.hasAttribute('plain') ? this.number(n) : this.many('commentsOne', 'comments', n))];
+		return [h('span', { part: 'count' }, this.plain ? this.number(n) : this.many('commentsOne', 'comments', n))];
 	}
 }

@@ -102,6 +102,12 @@ function dress(root: ShadowRoot): Node[] {
 	return [style];
 }
 
+/** What a framework sets for an attribute without a value: `true`, or the empty text that it has in HTML. */
+export const isOn = (v: unknown): boolean => v === '' || Boolean(v);
+
+/** Making one takes longer than all else about a message. */
+const formats = new Map<string, Intl.DateTimeFormat>();
+
 // Importing this where there is no DOM must not fail.
 const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement;
 
@@ -112,6 +118,8 @@ export abstract class FluxElement extends Base {
 	static get observedAttributes(): string[] {
 		return [...this.sources, 'lang', 'theme', 'label', 'reactions', 'plain'];
 	}
+	/** @internal What is a property that a script may set before the element is defined. */
+	static readonly settable: readonly string[] = ['userToken', 'strings'];
 
 	readonly #body: HTMLElement;
 	#shared: Shared | null = null;
@@ -119,7 +127,8 @@ export abstract class FluxElement extends Base {
 	#starting = false;
 	#drawing = false;
 	#userToken: FluxOptions['userToken'];
-	#strings: Partial<Strings> | undefined;
+	/** The same object for as long as it is not set: what is drawn is compared by it. */
+	#strings: Partial<Strings> = {};
 	#after: (() => void)[] = [];
 
 	constructor() {
@@ -141,10 +150,10 @@ export abstract class FluxElement extends Base {
 
 	/** Texts in place of the built-in ones, some or all. */
 	get strings(): Partial<Strings> {
-		return this.#strings ?? {};
+		return this.#strings;
 	}
 	set strings(v: Partial<Strings>) {
-		this.#strings = v;
+		this.#strings = v ?? {};
 		this.update();
 	}
 
@@ -162,11 +171,12 @@ export abstract class FluxElement extends Base {
 	connectedCallback(): void {
 		all.add(this);
 		// What a script set before the element was defined hides the accessors.
-		for (const k of ['userToken', 'strings'] as const) {
+		const own = this as Record<string, unknown>;
+		for (const k of (this.constructor as typeof FluxElement).settable) {
 			if (!Object.hasOwn(this, k)) continue;
-			const v = this[k];
-			delete (this as Partial<FluxElement>)[k];
-			Object.assign(this, { [k]: v });
+			const v = own[k];
+			delete own[k];
+			own[k] = v;
 		}
 		this.restart();
 	}
@@ -198,7 +208,7 @@ export abstract class FluxElement extends Base {
 				const { userToken } = this;
 				const name = this.getAttribute('name') ?? defaults.name;
 				try {
-					this.#shared = take({ url, board, ...(userToken ? { userToken } : {}), ...(name ? { name } : {}) }, this.shares, this.live);
+					this.#shared = take({ url, board, ...(userToken ? { userToken } : {}), ...(name ? { name } : {}) }, this.shares, this.follows);
 					this.start(this.#shared.flux);
 				} catch (error) {
 					console.error(error);
@@ -222,8 +232,8 @@ export abstract class FluxElement extends Base {
 	protected get shares(): boolean {
 		return false;
 	}
-	/** @internal Whether a session is needed in any case. */
-	protected get live(): boolean {
+	/** @internal Whether it follows the room, which takes a session in any case. */
+	protected get follows(): boolean {
 		return false;
 	}
 	/** @internal */
@@ -268,9 +278,12 @@ export abstract class FluxElement extends Base {
 		});
 	}
 
-	/** @internal Moves the focus to what has the id, once it is drawn. */
+	/** @internal Moves the focus to what has the id, once it is drawn, or to the first button of a group. */
 	focusOn(id: string): void {
-		this.#after.push(() => this.byId(id)?.focus());
+		this.#after.push(() => {
+			const el = this.byId(id);
+			(el?.localName === 'div' ? el.querySelector('button') : el)?.focus();
+		});
 		this.update();
 	}
 
@@ -287,11 +300,11 @@ export abstract class FluxElement extends Base {
 	/** @internal */
 	t(key: keyof Strings, values?: Record<string, string | number>): string {
 		const base = /^ko\b/i.test(this.language) ? ko : en;
-		return fill(this.#strings?.[key] ?? defaults.strings?.[key] ?? base[key], values);
+		return fill(this.#strings[key] ?? defaults.strings?.[key] ?? base[key], values);
 	}
 
 	/** @internal */
-	many(one: 'commentsOne' | 'repliesOne', other: 'comments' | 'replies', n: number): string {
+	many(one: 'commentsOne' | 'repliesOne' | 'newCommentsOne' | 'newRepliesOne', other: 'comments' | 'replies' | 'newComments' | 'newReplies', n: number): string {
 		return n === 1 ? this.t(one) : this.t(other, { n: this.number(n) });
 	}
 
@@ -302,7 +315,11 @@ export abstract class FluxElement extends Base {
 
 	/** @internal */
 	when(ts: string, style: Intl.DateTimeFormatOptions): string {
-		return new Intl.DateTimeFormat(this.#locale, style).format(new Date(ts));
+		const locale = this.#locale;
+		const key = JSON.stringify([locale, style]);
+		let format = formats.get(key);
+		if (!format) formats.set(key, (format = new Intl.DateTimeFormat(locale, style)));
+		return format.format(new Date(ts));
 	}
 
 	/** @internal "5 minutes ago", and a date for what is older than a week. */

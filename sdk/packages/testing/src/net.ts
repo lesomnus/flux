@@ -81,6 +81,11 @@ export class FaultyNet {
 		for (const f of this.#held.splice(0).reverse()) f();
 	}
 
+	/** Lets one held delivery through: that at `i` of those still held. */
+	release(i: number): void {
+		for (const f of this.#held.splice(i, 1)) f();
+	}
+
 	/** Closes every socket under the client's feet. */
 	cut(): void {
 		for (const s of this.sockets) s.close();

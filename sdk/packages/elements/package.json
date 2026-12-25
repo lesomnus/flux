@@ -11,7 +11,7 @@
     "./flux-elements.iife.js": "./dist/flux-elements.iife.js"
   },
   "types": "./dist/index.d.ts",
-  "files": ["dist", "!dist/.tsbuildinfo", "!dist/*.png"],
+  "files": ["dist", "!dist/.tsbuildinfo", "!dist/**/*.png"],
   "scripts": { "bundle": "vite build", "browser": "node scripts/browser.ts" },
   "dependencies": { "@lesomnus/flux": "0.0.0" }
 }

@@ -7,6 +7,9 @@ import { RoomElement } from './room.ts';
 const NEAR = 60;
 /** What one writes in a row is one block for so long. */
 const BLOCK_MS = 5 * 60_000;
+/** How many messages are drawn at most, and by how many that moves on; the others stay in memory. */
+const DRAWN = 300;
+const STEP = 50;
 /** How many pages back a message that was found is looked for. */
 const JUMP_PAGES = 20;
 
@@ -26,15 +29,20 @@ export class FluxChat extends RoomElement {
 	#seen = 0;
 	/** What came after it is new: where the line is drawn. */
 	#line = 0;
-	/** What was drawn last, to keep the place when older messages come in above. */
-	#top: { first: string | undefined; height: number; at: number } = { first: undefined, height: 0, at: 0 };
+	/** The first message that is drawn; while the end is in view the last ones are. */
+	#from: string | null = null;
+	/** How many there are before the drawn ones, and after them. */
+	#before = 0;
+	#after = 0;
+	/** The first message in view, and how far it is below the edge: it stays there whatever changes above. */
+	#anchor: { el: Element; top: number } | null = null;
 	readonly #rows = new Map<string, { deps: unknown[]; node: VNode }>();
 	#search: { list: SearchList; text: string; stop: () => void } | null = null;
 	#flash: string | null = null;
 	#jumping = 0;
 
 	/** @internal */
-	protected override get live(): boolean {
+	protected override get follows(): boolean {
 		return true;
 	}
 
@@ -44,7 +52,8 @@ export class FluxChat extends RoomElement {
 		const room = this.inRoom!;
 		this.#replyTo = null;
 		this.#stuck = true;
-		this.#seen = this.#line = 0;
+		this.#seen = this.#line = this.#before = this.#after = 0;
+		this.#from = this.#anchor = null;
 		this.#rows.clear();
 		for (const store of [room.timeline, room.typing, room.presence, flux.connection]) this.watch(store);
 		const sub = room.subscribe();
@@ -82,7 +91,7 @@ export class FluxChat extends RoomElement {
 			this.#stuck = true;
 			this.#line = 0;
 		} else if (event.body) {
-			this.say(`${this.nameOf(event.sender)}: ${event.body}`);
+			this.arrived(`${this.nameOf(event.sender)}: ${event.body}`, 'arrived');
 		}
 	}
 
@@ -129,21 +138,79 @@ export class FluxChat extends RoomElement {
 	/** @internal */
 	protected override beforeDraw(): void {
 		super.beforeDraw();
-		if (this.#log) this.#top = { ...this.#top, height: this.#log.scrollHeight, at: this.#log.scrollTop };
+		// The visitor may have scrolled just now, and the event of it is yet to come.
+		if (this.#log?.isConnected && this.#log.scrollTop !== this.#place) this.#scrolled();
 	}
 
 	/** @internal */
 	protected override drawn(): void {
 		super.drawn();
 		const log = this.#log;
-		const first = this.inRoom?.timeline.getSnapshot().messages[0]?.id;
 		if (log?.isConnected) {
-			if (this.#stuck) log.scrollTop = log.scrollHeight;
-			else if (first !== this.#top.first) log.scrollTop = this.#top.at + (log.scrollHeight - this.#top.height);
-			this.#place = log.scrollTop;
+			this.#keep();
+			if (!this.#stuck) this.#reachUp();
 		}
-		this.#top.first = first;
 		this.#read();
+	}
+
+	/** @internal The keys that scroll go to what has the focus. */
+	protected override resting(): HTMLElement | null {
+		return this.#log?.isConnected ? this.#log : null;
+	}
+
+	/** Keeps the end in view, or else what is being read where it is. */
+	#keep(): void {
+		const log = this.#log!;
+		if (this.#stuck) {
+			log.scrollTop = log.scrollHeight;
+		} else if (this.#anchor?.el.isConnected) {
+			const by = this.#anchor.el.getBoundingClientRect().top - log.getBoundingClientRect().top - this.#anchor.top;
+			if (Math.abs(by) > 0.5) log.scrollTop += by;
+		}
+		this.#place = log.scrollTop;
+		this.#look();
+	}
+
+	/** Notes what is being read: the first message that is in view as a whole, or else what is there of one. */
+	#look(): void {
+		const log = this.#log!;
+		const { top, bottom } = log.getBoundingClientRect();
+		const rows = log.querySelector('ol')!.children;
+		let [a, b] = [0, rows.length];
+		while (a < b) {
+			const mid = (a + b) >> 1;
+			if (rows[mid]!.getBoundingClientRect().top >= top) b = mid;
+			else a = mid + 1;
+		}
+		// The lines between messages come and go, and the first message has another look once there are some above it.
+		a = Math.min(Math.max(a, 2), rows.length);
+		while (rows[a] && !rows[a]!.id) a++;
+		if (!rows[a] || rows[a]!.getBoundingClientRect().top >= bottom) while (a > 0 && !rows[--a]!.id);
+		const el = rows[a];
+		this.#anchor = el ? { el, top: el.getBoundingClientRect().top - top } : null;
+	}
+
+	/** This near to an edge there should be more: a screen, or less where the log is short. */
+	get #reach(): number {
+		return Math.max(NEAR, Math.min(this.#log!.clientHeight, this.#log!.scrollHeight / 4));
+	}
+
+	/** Has older messages above what is in view: those in memory, or else the next page. */
+	#reachUp(): boolean {
+		if (this.#log!.scrollTop >= this.#reach) return false;
+		const { hasMore, loadingMore, error } = this.inRoom!.timeline.getSnapshot();
+		if (this.#before > 0) this.#move(-STEP);
+		else if (hasMore && !loadingMore && !error) void this.inRoom!.timeline.loadMore();
+		return true;
+	}
+
+	/** Draws other messages. */
+	#move(by: number): void {
+		const { messages } = this.inRoom!.timeline.getSnapshot();
+		const now = messages.findIndex((m) => m.id === this.#from);
+		this.#before = Math.max(0, Math.min(now + by, messages.length - DRAWN));
+		this.#from = messages[this.#before]?.id ?? null;
+		this.update();
 	}
 
 	#read(): void {
@@ -166,11 +233,14 @@ export class FluxChat extends RoomElement {
 		const log = this.#log!;
 		const was = this.#stuck;
 		// What grows below, such as a picture, moves the end away too; only going up lets go of it.
-		if (log.scrollHeight - log.scrollTop - log.clientHeight < NEAR) this.#stuck = true;
+		const below = log.scrollHeight - log.scrollTop - log.clientHeight;
+		if (this.#after === 0 && below < NEAR) this.#stuck = true;
 		else if (log.scrollTop < this.#place) this.#stuck = false;
-		this.#place = log.scrollTop;
-		const { hasMore, loadingMore, error } = this.inRoom!.timeline.getSnapshot();
-		if (log.scrollTop < NEAR && hasMore && !loadingMore && !error && !this.#stuck) void this.inRoom!.timeline.loadMore();
+		if (log.scrollTop !== this.#place) {
+			this.#place = log.scrollTop;
+			this.#look();
+			if (!this.#stuck && !this.#reachUp() && this.#after > 0 && below < this.#reach) this.#move(STEP);
+		}
 		if (was !== this.#stuck) this.update();
 	};
 
@@ -183,14 +253,15 @@ export class FluxChat extends RoomElement {
 	async #jump(id: string): Promise<void> {
 		const { timeline } = this.inRoom!;
 		const turn = ++this.#jumping;
-		const there = () => timeline.getSnapshot().messages.some((m) => m.id === id);
-		for (let n = 0; n < JUMP_PAGES && !there() && timeline.getSnapshot().hasMore; n++) {
+		const place = () => timeline.getSnapshot().messages.findIndex((m) => m.id === id);
+		for (let n = 0; n < JUMP_PAGES && place() < 0 && timeline.getSnapshot().hasMore; n++) {
 			await timeline.loadMore();
 			if (turn !== this.#jumping || timeline.getSnapshot().error) return;
 		}
-		if (!there()) return this.say(this.t('tooFar'));
+		if (place() < 0) return this.say(this.t('tooFar'));
 		this.#endSearch();
 		this.#stuck = false;
+		this.#from = timeline.getSnapshot().messages[Math.max(0, place() - DRAWN / 2)]!.id;
 		this.#flash = id;
 		this.focusOn(`m-${id}`);
 		setTimeout(() => {
@@ -218,7 +289,8 @@ export class FluxChat extends RoomElement {
 					'div',
 					{ key: 'head', class: 'head row', part: 'header' },
 					h('span', { class: 'grow', part: 'title' }, this.#title()),
-					h('span', { class: 'muted small', role: 'status' }, away ? this.t('reconnecting') : here !== null && this.t('here', { n: this.number(here) })),
+					h('span', { key: 'here', class: 'muted small' }, !away && here !== null && this.t('here', { n: this.number(here) })),
+					h('span', { key: 'away', class: 'muted small', role: 'status' }, away && this.t('reconnecting')),
 					finds &&
 						h(
 							'button',
@@ -276,23 +348,32 @@ export class FluxChat extends RoomElement {
 
 	#stage(): VNode {
 		const { messages, status, error, hasMore, loadingMore, headSeq } = this.inRoom!.timeline.getSnapshot();
-		const byId = new Map(messages.map((m) => [m.id, m]));
+		// One that is gone was the oldest, or of another life of the room.
+		let from = this.#stuck ? Math.max(0, messages.length - DRAWN) : Math.max(0, messages.findIndex((m) => m.id === this.#from));
+		// Older ones came in, and are drawn at once: at the very top there would be no room to move what is there.
+		if (!this.#stuck && this.#before === 0) from = Math.max(0, from - STEP);
+		const part = messages.slice(from, from + DRAWN);
+		this.#from = part[0]?.id ?? null;
+		this.#before = from;
+		this.#after = messages.length - from - part.length;
+		let byId: Map<string, Message> | undefined;
+		const find = (id: string) => (byId ??= new Map(messages.map((m) => [m.id, m]))).get(id) ?? null;
+		const fresh = this.#line > 0 ? messages.find((m) => m.seq !== null && m.seq > this.#line && !m.mine) : undefined;
 		const rows: Child[] = [];
-		let last: Message | undefined;
-		let drawn = false;
-		for (const m of messages) {
-			const day = new Date(m.ts).toDateString();
-			const newDay = !last || new Date(last.ts).toDateString() !== day;
-			if (newDay) rows.push(h('li', { key: `day ${day}`, class: 'rule' }, this.when(m.ts, { dateStyle: 'long' })));
-			const isNew: boolean = !drawn && this.#line > 0 && m.seq !== null && m.seq > this.#line && !m.mine;
+		// What is above and not drawn counts, or the first row would be another one once it is.
+		let last: Message | undefined = messages[from - 1];
+		for (const m of part) {
+			const newDay = !last || new Date(last.ts).toDateString() !== new Date(m.ts).toDateString();
+			if (newDay || m === part[0]) rows.push(h('li', { key: `day ${m.id}`, class: 'rule' }, this.when(m.ts, { dateStyle: 'long' })));
+			const isNew = m === fresh;
 			if (isNew) rows.push(h('li', { key: 'new', class: 'rule new', part: 'divider' }, this.t('newMessages')));
-			drawn ||= isNew;
 			const block =
 				!newDay && !isNew && last!.sender?.id === m.sender?.id && !m.replyTo && Date.parse(m.ts) - Date.parse(last!.ts) < BLOCK_MS;
-			rows.push(this.#row(m, block, m.replyTo ? (byId.get(m.replyTo) ?? null) : undefined));
+			rows.push(this.#row(m, block, m.replyTo ? find(m.replyTo) : undefined));
 			last = m;
 		}
-		for (const id of this.#rows.keys()) if (!byId.has(id)) this.#rows.delete(id);
+		const drawn = new Set(part.map((m) => m.id));
+		for (const id of this.#rows.keys()) if (!drawn.has(id)) this.#rows.delete(id);
 		return h(
 			'div',
 			{ key: 'stage', class: 'stage' },
@@ -311,7 +392,7 @@ export class FluxChat extends RoomElement {
 					ref: (el: HTMLElement) => {
 						this.#log = el;
 						if (typeof ResizeObserver === 'undefined') return;
-						const o = new ResizeObserver(() => this.#stuck && (el.scrollTop = el.scrollHeight));
+						const o = new ResizeObserver(() => this.#log === el && el.isConnected && this.#keep());
 						o.observe(el);
 						o.observe(el.querySelector('ol')!);
 					},
@@ -323,8 +404,12 @@ export class FluxChat extends RoomElement {
 				h('ol', { key: 'list', part: 'list' }, rows),
 			),
 			!this.#stuck &&
-				headSeq > this.#seen &&
-				h('button', { key: 'jump', type: 'button', class: 'jump', part: 'jump', onclick: () => this.#toEnd() }, `↓ ${this.t('newMessages')}`),
+				(headSeq > this.#seen || this.#after > 0) &&
+				h(
+					'button',
+					{ key: 'jump', type: 'button', class: 'jump', part: 'jump', onclick: () => this.#toEnd() },
+					`↓ ${this.t(headSeq > this.#seen ? 'newMessages' : 'toNewest')}`,
+				),
 		);
 	}
 
@@ -371,7 +456,7 @@ export class FluxChat extends RoomElement {
 				answers !== undefined && h('p', { key: 'answers', class: 'quote', dir: 'auto' }, answers ? `${this.nameOf(answers.sender)}: ${this.#gist(answers)}` : '…'),
 				this.body(m),
 				block && m.edited && !m.redacted && h('span', { key: 'edited', class: 'muted small' }, `(${this.t('edited')})`),
-				(chips.length > 0 || open) && h('div', { key: 'acts', class: 'acts' }, chips, open && this.actions(m, () => this.#answer(m))),
+				(chips.length > 0 || open) && h('div', { key: 'acts', id: `acts-${m.id}`, class: 'acts' }, chips, open && this.actions(m, () => this.#answer(m))),
 			),
 			acts &&
 				h(
@@ -384,7 +469,11 @@ export class FluxChat extends RoomElement {
 						part: 'button',
 						'aria-label': this.t('actions'),
 						'aria-expanded': String(open),
-						onclick: () => this.#menu(m, !open),
+						onclick: (e: MouseEvent) => {
+							this.#menu(m, !open);
+							// With the keyboard one goes on to what can be done.
+							if (!open && e.detail === 0) this.focusOn(`acts-${m.id}`);
+						},
 					},
 					'⋯',
 				),

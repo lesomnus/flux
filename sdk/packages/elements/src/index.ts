@@ -9,7 +9,7 @@ export { FluxChat, FluxComments, FluxCount };
 
 /** What the elements dispatch. They bubble, out of shadow trees too. */
 export interface FluxElementEvents {
-	/** A message was sent from here, or in a chat came in. */
+	/** A message was sent from here or, in a chat and in live comments, came in. */
 	'flux-message': CustomEvent<{ event: FluxEvent; mine: boolean }>;
 	/** Something failed. The element shows it, too. */
 	'flux-error': CustomEvent<{ error: FluxError }>;

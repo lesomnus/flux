@@ -1,64 +1,42 @@
-// Uses both elements in a real browser, and takes the pictures in docs/.
+// Uses the elements in a real browser, and takes the pictures in docs/.
 //
 //   npm run build && npm run browser -w @lesomnus/flux-elements
 //
-// Playwright is not among the dependencies: PLAYWRIGHT says where it is, when it
-// cannot be imported by name. FLUX_SHOTS is another directory for the pictures.
+// site.ts says how it finds Playwright, and how to try another browser. FLUX_SHOTS is
+// another directory for the pictures; they are of Chromium, so others put none in docs/.
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { createFlux, type Flux } from '@lesomnus/flux';
-import { FakeServer, signUserToken } from '@lesomnus/flux-testing';
+import { at, browser, browserName, close, fake, open, problems, script, token } from './site.ts';
 
-const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
-const shots = process.env['FLUX_SHOTS'] ?? at('../docs');
+const shots = process.env['FLUX_SHOTS'] ?? at(browserName === 'chromium' ? '../docs' : `../dist/${browserName}`);
+/** For the pictures that are only to be looked at. */
+const more = process.env['FLUX_SHOTS'] ?? at(`../dist/${browserName}`);
 await mkdir(shots, { recursive: true });
-const { chromium } = (await import(process.env['PLAYWRIGHT'] ?? 'playwright')) as any;
-
-const secret = 'a secret for tests, 32 bytes long';
-const files = { upload: 'anyone' } as const;
-const fake = await new FakeServer({
-	boards: [
-		{ id: 'blog', preset: 'comments', publicRead: true },
-		{ id: 'chat', preset: 'chat', files, search: true },
-		{ id: 'members', preset: 'comments', publicRead: true, write: 'users' },
-	],
-	keys: { test: secret },
-}).start();
-
-let html = '';
-const bundle = await readFile(at('../dist/flux-elements.iife.js'));
-const site = createServer((req, res) => {
-	if (req.url === '/flux.js') return void res.setHeader('Content-Type', 'text/javascript').end(bundle);
-	// The strictest policy that a page with it can have.
-	const csp = `default-src 'none'; script-src 'self'; style-src 'self'; connect-src ${fake.url} ${fake.url.replace('http', 'ws')}; img-src ${fake.url} blob:; require-trusted-types-for 'script'`;
-	res.setHeader('Content-Security-Policy', csp).setHeader('Content-Type', 'text/html; charset=utf-8').end(html);
-});
-await new Promise<void>((r) => site.listen(0, '127.0.0.1', r));
-const home = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`;
+const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 
 const clients: Flux[] = [];
 const who = (board: string, sub: string, name: string, roles: string[] = []) => {
-	const userToken = signUserToken('test', secret, { sub, name, roles, exp: Math.floor(Date.now() / 1000) + 3600 });
+	const userToken = token(sub, name, roles);
 	const flux = createFlux({ url: fake.url, board, userToken });
 	clients.push(flux);
 	return { flux, userToken };
 };
 
-const browser = await chromium.launch();
-const problems: string[] = [];
-async function open(body: string, o: Record<string, unknown> = {}, lang = 'en', dir = 'ltr') {
-	html = `<!doctype html><html lang="${lang}" dir="${dir}"><meta charset="utf-8"><title>t</title><script src="/flux.js" data-url="${fake.url}" defer></script><body>${body}</body></html>`;
-	const context = await browser.newContext({ viewport: { width: 640, height: 760 }, deviceScaleFactor: 1.5, ...o });
-	const page = await context.newPage();
-	page.setDefaultTimeout(8_000);
-	page.on('pageerror', (e: Error) => problems.push(String(e)));
-	page.on('console', (m: any) => m.type() === 'error' && !/favicon|404|403/.test(m.text()) && problems.push(m.text()));
-	await page.goto(home);
-	return page;
+/** Nothing on the page may be a serious obstacle to somebody. */
+async function accessible(page: any, what: string): Promise<void> {
+	await page.evaluate(axe);
+	const found = await page.evaluate(async () => {
+		const { violations } = await (window as any).axe.run(document, { resultTypes: ['violations'] });
+		return violations
+			.filter((v: any) => v.impact === 'serious' || v.impact === 'critical')
+			.map((v: any) => `${v.id}: ${v.nodes.map((n: any) => `${n.target.flat().join(' ')} ${n.any[0]?.message ?? ''}`).join('; ')}`);
+	});
+	if (found.length > 0) problems.push(`${what}: ${found.join('\n')}`);
 }
+const step = (what: string) => console.log(`${((performance.now() - began) / 1000).toFixed(1)} s: ${what}`);
+const began = performance.now();
 
 const texts = {
 	en: {
@@ -111,6 +89,7 @@ for (const [lang, t] of Object.entries(texts)) {
 		await comments.locator('flux-comments ol > li').nth(2).waitFor();
 		await comments.locator('flux-comments [id^=replies-]').click();
 		await comments.locator('flux-comments .replies li').waitFor();
+		await accessible(comments, `comments ${lang} ${colorScheme}`);
 		await comments.locator('flux-comments').screenshot({ path: `${shots}/comments-${lang}-${colorScheme}.png` });
 		await comments.context().close();
 
@@ -122,13 +101,15 @@ for (const [lang, t] of Object.entries(texts)) {
 		await sub.ready;
 		lobby(g).setTyping(true);
 		await chat.waitForFunction(() => document.querySelector('flux-chat')!.shadowRoot!.querySelector('.typing')!.textContent);
-		await chat.waitForFunction(() => /\d/.test(document.querySelector('flux-chat')!.shadowRoot!.querySelector('[role=status]')!.textContent!));
+		await chat.waitForFunction(() => /\d/.test(document.querySelector('flux-chat')!.shadowRoot!.querySelector('.head .muted')!.textContent!));
+		await accessible(chat, `chat ${lang} ${colorScheme}`);
 		await chat.locator('flux-chat').screenshot({ path: `${shots}/chat-${lang}-${colorScheme}.png` });
 		sub.close();
 		await chat.context().close();
 	}
 }
 
+step('elements shown');
 // Anonymous, by keyboard: write, react, reply, edit, delete.
 {
 	const page = await open('<flux-comments board="blog" room="keys"></flux-comments><flux-count board="blog" room="keys" plain></flux-count>');
@@ -160,6 +141,129 @@ for (const [lang, t] of Object.entries(texts)) {
 	await page.context().close();
 }
 
+step('comments by keyboard');
+
+/** What has the focus inside an element. */
+const focused = (page: any, tag: string) =>
+	page.evaluate((tag: string) => {
+		const el = document.querySelector(tag)!.shadowRoot!.activeElement;
+		return el && (el.getAttribute('aria-label') ?? (el.id || el.textContent));
+	}, tag);
+/** Presses Tab until something is reached. */
+async function tabTo(page: any, tag: string, what: RegExp, key = 'Tab'): Promise<void> {
+	for (let i = 0; i < 40; i++) {
+		if (what.test((await focused(page, tag)) ?? '')) return;
+		await page.keyboard.press(key);
+	}
+	assert.fail(`the keyboard does not reach ${what}`);
+}
+
+// Live comments: nothing moves until it is asked for.
+for (const colorScheme of ['light', 'dark']) {
+	const room = `live-${colorScheme}`;
+	const [ada, grace] = [who('blog', 'live-a', 'Ada').flux.room(room), who('blog', 'live-g', 'Grace').flux.room(room)];
+	const made = [];
+	for (let i = 0; i < 12; i++) made.push(await (i % 2 ? ada : grace).send(`comment ${i}: ${texts.en.comments[i % 3]}`));
+	const page = await open(`<flux-comments board="blog" room="${room}" live></flux-comments>`, { colorScheme });
+	const el = page.locator('flux-comments');
+	await el.getByText(/^comment 11/).waitFor();
+	await page.waitForFunction(() => (document.querySelector('flux-comments') as any).flux.connection.getSnapshot().status === 'open');
+	await page.waitForTimeout(200);
+	await page.evaluate(() => scrollTo(0, 500));
+	const top = () => el.getByText(/^comment 6/).evaluate((e: Element) => e.getBoundingClientRect().top);
+	const before = await top();
+	await ada.send('I was written while you read.');
+	await grace.send('So was I.');
+	await grace.react(made[8]!, '👍');
+	await el.getByRole('button', { name: '2 new comments' }).waitFor();
+	await el.getByRole('button', { name: '👍, 1' }).waitFor();
+	assert.equal(await top(), before, 'new comments do not move what is read');
+	await accessible(page, `live comments ${colorScheme}`);
+	await page.screenshot({ path: `${shots}/comments-live-${colorScheme}.png` });
+	await el.getByRole('button', { name: '2 new comments' }).press('Enter');
+	await el.getByText('So was I.', { exact: true }).waitFor();
+	assert.ok(await page.evaluate(() => /^m-/.test(document.querySelector('flux-comments')!.shadowRoot!.activeElement!.id)));
+	assert.ok(await el.getByText('So was I.', { exact: true }).evaluate((e: Element) => e.getBoundingClientRect().top > 0), 'it goes to what is new');
+	await page.context().close();
+}
+step('live comments');
+
+// A chat by keyboard alone: react, answer, report, delete, attach, search.
+for (const colorScheme of ['light', 'dark']) {
+	const room = `keys-${colorScheme}`;
+	const other = who('chat', 'other', 'Bea').flux.room(room);
+	const first = await other.send('press me');
+	const page = await open(`<flux-chat board="chat" room="${room}"></flux-chat>`, { colorScheme });
+	const el = page.locator('flux-chat');
+	await el.getByText('press me').waitFor();
+	await el.locator('#write').focus();
+	await tabTo(page, 'flux-chat', /^Actions$/, 'Shift+Tab');
+	await page.keyboard.press('Enter');
+	await page.waitForFunction(() => document.querySelector('flux-chat')!.shadowRoot!.activeElement?.getAttribute('aria-label') === 'React with 👍');
+	await accessible(page, `chat menu ${colorScheme}`);
+	await page.keyboard.press('Enter');
+	await el.getByRole('button', { name: '👍, 1' }).waitFor();
+	await tabTo(page, 'flux-chat', /^Report$/);
+	await page.keyboard.press('Enter');
+	await el.locator('.acts').getByText('Reported').waitFor();
+	assert.equal(await focused(page, 'flux-chat'), `m-${first.id}`, 'the focus stays at the message');
+	await page.keyboard.press('Escape');
+	await el.locator('.acts').getByText('Reported').waitFor({ state: 'detached' });
+	assert.equal(await focused(page, 'flux-chat'), 'Actions');
+	await page.keyboard.press('Enter');
+	await tabTo(page, 'flux-chat', /^Reply$/);
+	await page.keyboard.press('Enter');
+	await el.getByText('Replying to Bea: press me').waitFor();
+	await page.keyboard.type('pressed');
+	await page.keyboard.press('Enter');
+	await el.locator('.message .quote').waitFor();
+	await accessible(page, `chat with an answer ${colorScheme}`);
+
+	// The dialog for files is the system's; the button that opens it is reached.
+	const choosing = page.waitForEvent('filechooser'); // it takes a moment until it is waited for
+	await tabTo(page, 'flux-chat', /^Attach files$/, 'Shift+Tab');
+	await page.waitForTimeout(100);
+	await page.keyboard.press('Enter');
+	await (await choosing).setFiles([
+		{ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('a') },
+		{ name: 'b.txt', mimeType: 'text/plain', buffer: Buffer.from('b') },
+	]);
+	await el.locator('.uploads li').nth(1).waitFor();
+	await page.waitForFunction(() => document.querySelector('flux-chat')!.shadowRoot!.activeElement?.id === 'write');
+	await accessible(page, `chat with files ${colorScheme}`);
+	await tabTo(page, 'flux-chat', /^Remove a.txt$/);
+	await page.keyboard.press('Enter');
+	await page.waitForFunction(() => document.querySelector('flux-chat')!.shadowRoot!.querySelectorAll('.uploads li').length === 1);
+	assert.equal(await focused(page, 'flux-chat'), 'Write a message');
+	await page.keyboard.press('Enter');
+	await el.locator('.files a[href^=http]').waitFor();
+
+	await tabTo(page, 'flux-chat', /^Search messages$/, 'Shift+Tab');
+	await page.keyboard.press('Enter');
+	await page.waitForFunction(() => document.querySelector('flux-chat')!.shadowRoot!.activeElement?.id === 'query');
+	await page.keyboard.type('press');
+	await el.locator('.found li').nth(1).waitFor();
+	await accessible(page, `search ${colorScheme}`);
+	await tabTo(page, 'flux-chat', /press me$/);
+	await page.keyboard.press('Enter');
+	await page.waitForFunction((id: string) => document.querySelector('flux-chat')!.shadowRoot!.activeElement?.id === `m-${id}`, first.id);
+
+	// Many at once are not read out one by one.
+	await page.evaluate(() => {
+		const said: string[] = ((window as any).said = []);
+		const live = document.querySelector('flux-chat')!.shadowRoot!.querySelector('[aria-live=polite]')!;
+		new MutationObserver(() => said.push(live.textContent!)).observe(live, { childList: true, subtree: true });
+	});
+	for (let i = 0; i < 40; i++) {
+		await other.send(`quickly ${i}`);
+		await page.waitForTimeout(20);
+	}
+	await page.waitForFunction(() => (window as any).said.some((s: string) => /new messages$/.test(s)), undefined, { timeout: 12_000 });
+	const said: string[] = await page.evaluate(() => (window as any).said);
+	assert.ok(said.length <= 3, `a screen reader is told ${said.length} times: ${said.join(' | ')}`);
+	await page.context().close();
+}
+step('a chat by keyboard');
 // A long chat keeps its place, sticks to its end, and takes a picture that is pasted.
 {
 	const other = who('chat', 'other', 'Bea').flux.room('long');
@@ -185,7 +289,10 @@ for (const [lang, t] of Object.entries(texts)) {
 	await other.send('news');
 	await el.getByRole('button', { name: /New messages/ }).click();
 	await el.getByText('news', { exact: true }).waitFor();
-	assert.ok((await place()).left < 2);
+	await page.waitForFunction(() => {
+		const log = document.querySelector('flux-chat')!.shadowRoot!.querySelector('.log')!;
+		return log.scrollHeight - log.scrollTop - log.clientHeight < 2;
+	});
 	assert.equal(await el.locator('.rule.new').count(), 1);
 
 	await el.locator('#write').focus();
@@ -194,10 +301,13 @@ for (const [lang, t] of Object.entries(texts)) {
 		const data = new DataTransfer();
 		data.items.add(new File([new Uint8Array(bytes)], 'pasted.png', { type: 'image/png' }));
 		const field = document.querySelector('flux-chat')!.shadowRoot!.getElementById('write')!;
-		field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+			// Firefox leaves the files out of an event that a script makes.
+			const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+			Object.defineProperty(event, 'clipboardData', { value: data });
+			field.dispatchEvent(event);
 	}, [...png]);
 	await el.locator('.uploads li').waitFor();
-	await el.locator('.uploads').screenshot({ path: `${shots}/../dist/uploads.png` });
+	await el.locator('.uploads').screenshot({ path: `${more}/uploads.png` });
 	await page.keyboard.type('look');
 	await page.keyboard.press('Enter');
 	await page.waitForFunction(() => {
@@ -220,6 +330,104 @@ for (const [lang, t] of Object.entries(texts)) {
 	await page.context().close();
 }
 
+step('a long chat');
+
+// With thousands of messages a few hundred are drawn, and what is read stays in its place.
+{
+	const names = ['Ada', 'Grace', 'Linus'];
+	const n = 2_000;
+	fake.say('chat', 'huge', Array.from({ length: n }, (_, i) => ({ name: names[Math.floor(i / 4) % 3]!, body: `line ${i}.${' and more of it'.repeat((i * 7) % 11)}` })));
+	const page = await open('<flux-chat board="chat" room="huge"></flux-chat>');
+	const el = page.locator('flux-chat');
+	await el.getByText(`line ${n - 1}.`).waitFor();
+	/** Scrolls like a visitor and gives the largest jump of what is in view, beyond the scrolling itself. */
+	const scroll = (by: number, until: string) =>
+		page.evaluate(
+			async ([by, until]: [number, string]) => {
+				const log = document.querySelector('flux-chat')!.shadowRoot!.querySelector('.log')!;
+				const edge = log.getBoundingClientRect().top;
+				const inView = () => [...log.querySelectorAll('.message')].find((r, i) => i > 0 && r.getBoundingClientRect().top >= edge)!;
+				let worst = 0;
+				let most = 0;
+				for (let i = 0; i < 6_000; i++) {
+					const row = inView();
+					const was = row.getBoundingClientRect().top;
+					const at = log.scrollTop;
+					log.scrollTop += by;
+					const moved = log.scrollTop - at;
+					await new Promise(requestAnimationFrame);
+					await new Promise((r) => setTimeout(r));
+					if (row.isConnected) worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (was - moved)));
+					else worst = Infinity;
+					const rows = [...log.querySelectorAll('.message')];
+					most = Math.max(most, rows.length);
+					if (rows.some((r) => r.textContent!.includes(until))) return { worst, most };
+				}
+				return { worst: NaN, most };
+			},
+			[by, until],
+		);
+	const up = await scroll(-300, 'line 0.');
+	assert.ok(up.worst <= 1.5 && up.most <= 300, `up: ${JSON.stringify(up)}`);
+	await el.getByRole('button', { name: /Newest messages/ }).waitFor();
+
+	// Somebody edits a message above, and a new one comes: neither moves what is read.
+	await page.evaluate(() => (document.querySelector('flux-chat')!.shadowRoot!.querySelector('.log')!.scrollTop = 1500));
+	await page.waitForTimeout(100);
+	const seen = await page.evaluate(() => {
+		const log = document.querySelector('flux-chat')!.shadowRoot!.querySelector('.log')!;
+		const edge = log.getBoundingClientRect().top;
+		const row = [...log.querySelectorAll('.message')].find((r) => r.getBoundingClientRect().top > edge + 60)!;
+		return { id: row.id, top: row.getBoundingClientRect().top };
+	});
+	const now = () => page.evaluate((id: string) => document.querySelector('flux-chat')!.shadowRoot!.getElementById(id)!.getBoundingClientRect().top, seen.id);
+	const room = who('chat', 'Ada', 'Ada').flux.room('huge');
+	const above = (await room.log({ limit: 3 }))[1]!;
+	await room.edit(above, { body: `line 1. ${'It is much longer now. '.repeat(60)}` });
+	await el.getByText('It is much longer now.').waitFor({ state: 'attached' });
+	assert.ok(Math.abs((await now()) - seen.top) <= 1.5, 'an edit above does not move what is read');
+	fake.say('chat', 'huge', [{ name: 'Grace', body: 'the newest' }]);
+	await el.getByRole('button', { name: /New messages/ }).waitFor();
+	assert.ok(Math.abs((await now()) - seen.top) <= 1.5, 'a new message does not move what is read');
+	// So does a picture without a known size that is loaded late.
+	await page.evaluate(() => ((document.querySelector('flux-chat')!.shadowRoot!.querySelector('.message .body') as HTMLElement).style.paddingBlockEnd = '333px'));
+	await page.waitForTimeout(100);
+	assert.ok(Math.abs((await now()) - seen.top) <= 1.5, 'what grows above does not move what is read');
+	await page.screenshot({ path: `${more}/chat-long.png` });
+
+	const down = await scroll(300, 'the newest');
+	assert.ok(down.worst <= 1.5 && down.most <= 300, `down: ${JSON.stringify(down)}`);
+	await page.evaluate(() => (document.querySelector('flux-chat')!.shadowRoot!.querySelector('.log')!.scrollTop = 1e9));
+	fake.say('chat', 'huge', [{ name: 'Grace', body: 'the very newest' }]);
+	await el.getByText('the very newest', { exact: true }).waitFor();
+	await page.waitForTimeout(100);
+	assert.ok(await page.evaluate(() => {
+		const log = document.querySelector('flux-chat')!.shadowRoot!.querySelector('.log')!;
+		return log.scrollHeight - log.scrollTop - log.clientHeight < 2;
+	}), 'at the end it follows again');
+	await page.context().close();
+}
+step('a chat of thousands');
+
+// Colours where the browser has no light-dark().
+{
+	script.change = (js) => js.replaceAll('light-dark(', 'not-there(');
+	const at = (colorScheme: string, more = '') =>
+		open(`<flux-chat board="chat" room="lobby-en" ${more}></flux-chat>`, { colorScheme }).then(async (page) => {
+			await page.locator('flux-chat li.message').nth(5).waitFor();
+			const colours = await page.evaluate(() => {
+				const el = document.querySelector('flux-chat')!;
+				return [getComputedStyle(el).backgroundColor, getComputedStyle(el.shadowRoot!.querySelector('.avatar')!).color].join(' ');
+			});
+			await accessible(page, `without light-dark() ${colorScheme} ${more}`);
+			await page.context().close();
+			return colours;
+		});
+	const [light, dark] = ['rgb(255, 255, 255) rgb(255, 255, 255)', 'rgb(22, 24, 29) rgb(255, 255, 255)'];
+	assert.deepEqual([await at('light'), await at('dark'), await at('light', 'theme="dark"'), await at('dark', 'theme="light"')], [light, dark, dark, light]);
+	script.change = (js) => js;
+}
+step('colours of an older browser');
 // Right to left, narrow, and what a page with accounts says.
 {
 	const page = await open('<flux-comments board="members" room="r"></flux-comments><br><flux-chat board="chat" room="lobby-en"></flux-chat>', { viewport: { width: 340, height: 900 } }, 'ar', 'rtl');
@@ -232,14 +440,13 @@ for (const [lang, t] of Object.entries(texts)) {
 	});
 	assert.ok(left < 2, 'a narrow chat is at its end');
 	const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-	await page.screenshot({ path: `${shots}/../dist/rtl.png` });
+	await page.screenshot({ path: `${more}/rtl.png` });
 	assert.ok(wide <= 0, 'nothing sticks out');
 	await page.context().close();
 }
 
+step('right to left');
 assert.deepEqual(problems, []);
-await browser.close();
 for (const c of clients) c.close();
-site.close();
-await fake.stop();
-console.log(`all of it works; pictures are in ${shots}`);
+await close();
+console.log(`all of it works in ${browserName}; pictures are in ${shots}`);
