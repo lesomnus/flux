@@ -159,6 +159,9 @@ message Retention {
 message Features {
   bool typing = 1 [features.field_presence = EXPLICIT];
   bool presence = 2 [features.field_presence = EXPLICIT];
+  // Whether whoever reads the board may list all of its rooms. Off when nobody
+  // said, whichever the preset.
+  bool room_list = 3;
 }
 
 // Limits are rates, written `120/m:20` (120 a minute, 20 of them at once), with

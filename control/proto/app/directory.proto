@@ -101,6 +101,7 @@ message DirectoryRetention {
 message DirectoryFeatures {
   bool typing = 1;
   bool presence = 2;
+  bool room_list = 3;
 }
 
 message DirectoryTenant {

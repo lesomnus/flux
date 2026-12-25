@@ -167,8 +167,8 @@ the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` withou
   without the control plane, give a `FLUX_DIRECTORY_FILE` as well: of that only
   `operators` and `staff` count, and its boards and keys do not exist. An operator there
   sees every tenant.
-- The control plane has no rates for boards yet, so all have the defaults. `room_list` is
-  off until it answers `roomList` among a board's `features`.
+- A board for which the control plane has no rates has the defaults, and `room_list` is
+  off with a control plane that does not know it.
 
 ### The whole product
 

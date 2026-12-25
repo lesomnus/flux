@@ -170,6 +170,7 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		Features: app.DirectoryFeatures_builder{
 			Typing:   b.Features.GetTyping(),
 			Presence: b.Features.GetPresence(),
+			RoomList: b.Features.GetRoomList(),
 		}.Build(),
 		Limits: app.DirectoryLimits_builder{
 			Participant: b.Limits.GetParticipant(),

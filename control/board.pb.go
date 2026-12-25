@@ -710,6 +710,7 @@ type Features struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Typing      bool                   `protobuf:"varint,1,opt,name=typing"`
 	xxx_hidden_Presence    bool                   `protobuf:"varint,2,opt,name=presence"`
+	xxx_hidden_RoomList    bool                   `protobuf:"varint,3,opt,name=room_list,json=roomList"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -755,14 +756,25 @@ func (x *Features) GetPresence() bool {
 	return false
 }
 
+func (x *Features) GetRoomList() bool {
+	if x != nil {
+		return x.xxx_hidden_RoomList
+	}
+	return false
+}
+
 func (x *Features) SetTyping(v bool) {
 	x.xxx_hidden_Typing = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
 }
 
 func (x *Features) SetPresence(v bool) {
 	x.xxx_hidden_Presence = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *Features) SetRoomList(v bool) {
+	x.xxx_hidden_RoomList = v
 }
 
 func (x *Features) HasTyping() bool {
@@ -794,6 +806,9 @@ type Features_builder struct {
 
 	Typing   *bool
 	Presence *bool
+	// Whether whoever reads the board may list all of its rooms. Off when nobody
+	// said, whichever the preset.
+	RoomList bool
 }
 
 func (b0 Features_builder) Build() *Features {
@@ -801,13 +816,14 @@ func (b0 Features_builder) Build() *Features {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Typing != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
 		x.xxx_hidden_Typing = *b.Typing
 	}
 	if b.Presence != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
 		x.xxx_hidden_Presence = *b.Presence
 	}
+	x.xxx_hidden_RoomList = b.RoomList
 	return m0
 }
 
@@ -939,10 +955,11 @@ const file_app_board_proto_rawDesc = "" +
 	"\x0fmax_age_seconds\x18\x01 \x01(\rR\rmaxAgeSeconds\x12\x1d\n" +
 	"\n" +
 	"max_events\x18\x02 \x01(\rR\tmaxEvents\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"L\n" +
+	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"i\n" +
 	"\bFeatures\x12\x1d\n" +
 	"\x06typing\x18\x01 \x01(\bB\x05\xaa\x01\x02\b\x01R\x06typing\x12!\n" +
-	"\bpresence\x18\x02 \x01(\bB\x05\xaa\x01\x02\b\x01R\bpresence\">\n" +
+	"\bpresence\x18\x02 \x01(\bB\x05\xaa\x01\x02\b\x01R\bpresence\x12\x1b\n" +
+	"\troom_list\x18\x03 \x01(\bR\broomList\">\n" +
 	"\x06Limits\x12 \n" +
 	"\vparticipant\x18\x01 \x01(\tR\vparticipant\x12\x12\n" +
 	"\x04room\x18\x02 \x01(\tR\x04room*F\n" +

@@ -860,6 +860,7 @@ type DirectoryFeatures struct {
 	state               protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Typing   bool                   `protobuf:"varint,1,opt,name=typing"`
 	xxx_hidden_Presence bool                   `protobuf:"varint,2,opt,name=presence"`
+	xxx_hidden_RoomList bool                   `protobuf:"varint,3,opt,name=room_list,json=roomList"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -903,6 +904,13 @@ func (x *DirectoryFeatures) GetPresence() bool {
 	return false
 }
 
+func (x *DirectoryFeatures) GetRoomList() bool {
+	if x != nil {
+		return x.xxx_hidden_RoomList
+	}
+	return false
+}
+
 func (x *DirectoryFeatures) SetTyping(v bool) {
 	x.xxx_hidden_Typing = v
 }
@@ -911,11 +919,16 @@ func (x *DirectoryFeatures) SetPresence(v bool) {
 	x.xxx_hidden_Presence = v
 }
 
+func (x *DirectoryFeatures) SetRoomList(v bool) {
+	x.xxx_hidden_RoomList = v
+}
+
 type DirectoryFeatures_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Typing   bool
 	Presence bool
+	RoomList bool
 }
 
 func (b0 DirectoryFeatures_builder) Build() *DirectoryFeatures {
@@ -924,6 +937,7 @@ func (b0 DirectoryFeatures_builder) Build() *DirectoryFeatures {
 	_, _ = b, x
 	x.xxx_hidden_Typing = b.Typing
 	x.xxx_hidden_Presence = b.Presence
+	x.xxx_hidden_RoomList = b.RoomList
 	return m0
 }
 
@@ -1378,10 +1392,11 @@ const file_app_directory_proto_rawDesc = "" +
 	"\x0fmax_age_seconds\x18\x01 \x01(\rR\rmaxAgeSeconds\x12\x1d\n" +
 	"\n" +
 	"max_events\x18\x02 \x01(\rR\tmaxEvents\x12\x1b\n" +
-	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"G\n" +
+	"\tmax_bytes\x18\x03 \x01(\x03R\bmaxBytes\"d\n" +
 	"\x11DirectoryFeatures\x12\x16\n" +
 	"\x06typing\x18\x01 \x01(\bR\x06typing\x12\x1a\n" +
-	"\bpresence\x18\x02 \x01(\bR\bpresence\"b\n" +
+	"\bpresence\x18\x02 \x01(\bR\bpresence\x12\x1b\n" +
+	"\troom_list\x18\x03 \x01(\bR\broomList\"b\n" +
 	"\x0fDirectoryTenant\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05alias\x18\x02 \x01(\tR\x05alias\x12)\n" +
