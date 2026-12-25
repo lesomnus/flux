@@ -1,0 +1,22 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |       wal_bytes       | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+-----------------------+-----+--------------------------------------------------------------------------------------------
+   491 |      256 |   0.521 |    1.4 |  1.0 |  19 | 1004.1120162932790224 |   6 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, updated_at =
+(1 row)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 3684
+wal_fpi          | 6
+wal_bytes        | 429861
+wal_buffers_full | 0
+wal_write        | 403
+wal_sync         | 403
+wal_write_time   | 19.793
+wal_sync_time    | 301.51
+stats_reset      | 2026-12-25 03:31:15.038946+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+      5 IO|WalSync| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 || WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 || SELECT r.id, r.tenant, r.board, r.key, r.head_seq, r.floor_

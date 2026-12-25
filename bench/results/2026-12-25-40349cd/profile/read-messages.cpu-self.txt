@@ -1,0 +1,49 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:54:45 UTC
+Duration: 9s, Total samples = 21.76s (241.74%)
+Showing nodes accounting for 11.99s, 55.10% of 21.76s total
+Dropped 695 nodes (cum <= 0.11s)
+Showing top 40 nodes out of 241
+      flat  flat%   sum%        cum   cum%
+     3.89s 17.88% 17.88%      3.89s 17.88%  internal/runtime/syscall/linux.Syscall6
+     0.83s  3.81% 21.69%      4.62s 21.23%  encoding/json/v2.makeStructArshaler.func2
+     0.65s  2.99% 24.68%      0.85s  3.91%  runtime.tryDeferToSpanScan
+     0.64s  2.94% 27.62%      0.64s  2.94%  runtime.asyncPreempt
+     0.50s  2.30% 29.92%      0.58s  2.67%  encoding/json/internal/jsonwire.AppendQuote
+     0.38s  1.75% 31.66%      0.42s  1.93%  reflect.Value.Field
+     0.31s  1.42% 33.09%      3.14s 14.43%  github.com/jackc/pgx/v5.(*baseRows).Scan
+     0.28s  1.29% 34.38%      0.28s  1.29%  runtime.markBits.setMarked (inline)
+     0.28s  1.29% 35.66%      0.28s  1.29%  runtime.memmove
+     0.26s  1.19% 36.86%      1.16s  5.33%  runtime.wbBufFlush1
+     0.22s  1.01% 37.87%      0.40s  1.84%  github.com/jackc/pgx/v5/pgproto3.(*DataRow).Decode
+     0.22s  1.01% 38.88%      0.34s  1.56%  runtime.findObject
+     0.20s  0.92% 39.80%      1.35s  6.20%  gcWriteBarrier
+     0.19s  0.87% 40.67%      0.19s  0.87%  internal/runtime/atomic.(*Uint32).Add (inline)
+     0.19s  0.87% 41.54%      0.50s  2.30%  runtime.scanObject
+     0.18s  0.83% 42.37%      0.18s  0.83%  runtime.futex
+     0.18s  0.83% 43.20%      0.32s  1.47%  runtime.scanObjectsSmall
+     0.16s  0.74% 43.93%      2.28s 10.48%  runtime.mallocgc
+     0.16s  0.74% 44.67%      0.16s  0.74%  runtime.nextFreeFast (inline)
+     0.14s  0.64% 45.31%      0.14s  0.64%  runtime.(*mspan).moveInlineMarks
+     0.14s  0.64% 45.96%      0.14s  0.64%  runtime.memclrNoHeapPointers
+     0.13s   0.6% 46.55%      0.45s  2.07%  encoding/json/jsontext.(*encoderState).WriteToken
+     0.13s   0.6% 47.15%      0.18s  0.83%  reflect.Value.assignTo
+     0.13s   0.6% 47.75%      0.37s  1.70%  runtime.mallocgcSmallScanNoHeaderSC3
+     0.12s  0.55% 48.30%      0.89s  4.09%  encoding/json/v2.makeStringArshaler.func1
+     0.12s  0.55% 48.85%      1.62s  7.44%  github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive
+     0.12s  0.55% 49.40%      0.19s  0.87%  runtime.ifaceeq
+     0.12s  0.55% 49.95%      0.19s  0.87%  runtime.scanObjectSmall
+     0.11s  0.51% 50.46%      0.11s  0.51%  runtime.(*mspan).writeHeapBitsSmall
+     0.11s  0.51% 50.97%      0.48s  2.21%  runtime.mallocgcSmallScanSlowPath
+     0.10s  0.46% 51.42%      4.51s 20.73%  encoding/json/v2.makePointerArshaler.func2
+     0.10s  0.46% 51.88%      0.44s  2.02%  github.com/jackc/pgx/v5/pgtype.(*Map).planScan
+     0.10s  0.46% 52.34%      4.35s 19.99%  github.com/lesomnus/flux/msg/store.scanEventAfter
+     0.10s  0.46% 52.80%      0.52s  2.39%  runtime.sweepone
+     0.09s  0.41% 53.22%      0.15s  0.69%  runtime.lock2
+     0.09s  0.41% 53.63%      0.18s  0.83%  runtime.mallocgcSmallScanNoHeaderSC2
+     0.09s  0.41% 54.04%      0.11s  0.51%  runtime.mapaccess2_fast32
+     0.08s  0.37% 54.41%      0.20s  0.92%  github.com/jackc/pgx/v5/pgtype.(*scanPlanArrayCodec).Scan
+     0.08s  0.37% 54.78%      0.32s  1.47%  runtime.mallocgcTinySC2
+     0.07s  0.32% 55.10%      5.69s 26.15%  github.com/jackc/pgx/v5.AppendRows[go.shape.*uint8,go.shape.[]go.shape.*uint8]

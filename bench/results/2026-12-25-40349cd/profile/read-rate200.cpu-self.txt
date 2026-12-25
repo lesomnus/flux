@@ -1,0 +1,49 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:55:20 UTC
+Duration: 9s, Total samples = 2.24s (24.89%)
+Showing nodes accounting for 1.42s, 63.39% of 2.24s total
+Dropped 188 nodes (cum <= 0.01s)
+Showing top 40 nodes out of 208
+      flat  flat%   sum%        cum   cum%
+     0.49s 21.88% 21.88%      0.49s 21.88%  internal/runtime/syscall/linux.Syscall6
+     0.10s  4.46% 26.34%      0.43s 19.20%  encoding/json/v2.makeStructArshaler.func2
+     0.09s  4.02% 30.36%      0.09s  4.02%  runtime.futex
+     0.06s  2.68% 33.04%      0.10s  4.46%  runtime.tryDeferToSpanScan
+     0.04s  1.79% 34.82%      0.05s  2.23%  encoding/json/internal/jsonwire.AppendQuote
+     0.04s  1.79% 36.61%      0.40s 17.86%  encoding/json/v2.makePointerArshaler.func2
+     0.04s  1.79% 38.39%      0.04s  1.79%  runtime.ifaceeq
+     0.03s  1.34% 39.73%      0.03s  1.34%  encoding/json/jsontext.(*objectNameStack).ReplaceLastQuotedOffset
+     0.03s  1.34% 41.07%      0.03s  1.34%  reflect.Value.Field
+     0.03s  1.34% 42.41%      0.03s  1.34%  runtime.acquirem (inline)
+     0.02s  0.89% 43.30%      0.05s  2.23%  encoding/json/jsontext.(*encoderState).reformatValue
+     0.02s  0.89% 44.20%      0.34s 15.18%  github.com/jackc/pgx/v5.(*baseRows).Scan
+     0.02s  0.89% 45.09%      0.51s 22.77%  github.com/jackc/pgx/v5.AppendRows[go.shape.*uint8,go.shape.[]go.shape.*uint8]
+     0.02s  0.89% 45.98%      0.02s  0.89%  github.com/jackc/pgx/v5/pgproto3.(*DataRow).Decode
+     0.02s  0.89% 46.88%      0.02s  0.89%  github.com/jackc/pgx/v5/pgtype.(*arrayHeader).DecodeBinary
+     0.02s  0.89% 47.77%      0.37s 16.52%  github.com/lesomnus/flux/msg/store.scanEventAfter
+     0.02s  0.89% 48.66%      0.07s  3.12%  internal/poll.runtime_pollSetDeadline
+     0.02s  0.89% 49.55%      0.02s  0.89%  internal/runtime/atomic.(*Uint32).Add
+     0.02s  0.89% 50.45%      0.04s  1.79%  reflect.convertOp
+     0.02s  0.89% 51.34%      0.02s  0.89%  reflect.flag.kind (inline)
+     0.02s  0.89% 52.23%      0.02s  0.89%  runtime.(*mspan).base (inline)
+     0.02s  0.89% 53.12%      0.02s  0.89%  runtime.findfunc
+     0.02s  0.89% 54.02%      0.02s  0.89%  runtime.heapArenaOf (inline)
+     0.02s  0.89% 54.91%      0.02s  0.89%  runtime.lock2
+     0.02s  0.89% 55.80%      0.02s  0.89%  runtime.mallocgcSmallNoScanSC5
+     0.02s  0.89% 56.70%      0.04s  1.79%  runtime.mallocgcTinySC2
+     0.02s  0.89% 57.59%      0.10s  4.46%  runtime.scanObject
+     0.01s  0.45% 58.04%      0.02s  0.89%  encoding/json/internal/jsonwire.ReformatString
+     0.01s  0.45% 58.48%      0.02s  0.89%  encoding/json/jsontext.(*Encoder).WriteToken
+     0.01s  0.45% 58.93%      0.03s  1.34%  encoding/json/jsontext.(*encoderState).reformatObject
+     0.01s  0.45% 59.38%      0.02s  0.89%  encoding/json/v2.makeIntArshaler.func1
+     0.01s  0.45% 59.82%      0.41s 18.30%  encoding/json/v2.makeSliceArshaler.func2
+     0.01s  0.45% 60.27%      0.07s  3.12%  encoding/json/v2.makeStringArshaler.func1
+     0.01s  0.45% 60.71%      0.11s  4.91%  github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next
+     0.01s  0.45% 61.16%      0.04s  1.79%  github.com/jackc/pgx/v5/pgtype.(*underlyingTypeScanPlan).Scan
+     0.01s  0.45% 61.61%      1.46s 65.18%  github.com/lesomnus/flux/msg/api.(*Server).ServeHTTP
+     0.01s  0.45% 62.05%      0.05s  2.23%  github.com/lesomnus/flux/msg/api.(*serverMetrics).request
+     0.01s  0.45% 62.50%      0.07s  3.12%  net/http.(*conn).readRequest
+     0.01s  0.45% 62.95%      0.05s  2.23%  net/http.(*connReader).backgroundRead
+     0.01s  0.45% 63.39%      0.02s  0.89%  reflect.(*rtype).String

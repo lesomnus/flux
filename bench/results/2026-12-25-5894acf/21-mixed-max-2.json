@@ -1,0 +1,105 @@
+{
+  "scenario": "mixed",
+  "label": "mixed-max",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "32",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "payload": "120",
+    "prefill": "200",
+    "rate": "0",
+    "rooms": "50",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18491",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T03:11:50.70318146Z",
+  "seconds": 10,
+  "rate": 0,
+  "ops": 39200,
+  "ops_per_second": 3918.19,
+  "errors": {
+    "already": 2
+  },
+  "latency_ms": {
+    "count": 39200,
+    "mean": 8.155,
+    "p50": 7.274,
+    "p90": 13.631,
+    "p99": 22.806,
+    "max": 41.98
+  },
+  "kinds_ms": {
+    "react": {
+      "count": 1569,
+      "mean": 12.992,
+      "p50": 12.058,
+      "p90": 19.66,
+      "p99": 31.326,
+      "max": 36.042
+    },
+    "read": {
+      "count": 21458,
+      "mean": 7.347,
+      "p50": 6.52,
+      "p90": 12.255,
+      "p99": 20.185,
+      "max": 41.98
+    },
+    "read-session": {
+      "count": 9830,
+      "mean": 8.812,
+      "p50": 7.962,
+      "p90": 14.614,
+      "p99": 23.855,
+      "max": 38.183
+    },
+    "read-top": {
+      "count": 1983,
+      "mean": 7.438,
+      "p50": 6.619,
+      "p90": 12.189,
+      "p99": 20.316,
+      "max": 34.181
+    },
+    "room": {
+      "count": 1166,
+      "mean": 8.404,
+      "p50": 7.602,
+      "p90": 13.631,
+      "p99": 22.675,
+      "max": 28.994
+    },
+    "send": {
+      "count": 3194,
+      "mean": 9.548,
+      "p50": 8.847,
+      "p90": 14.745,
+      "p99": 23.855,
+      "max": 39.441
+    }
+  },
+  "cpu_cores": {
+    "client": 0.85,
+    "server": 2.89,
+    "server_kernel": 0.57,
+    "postgres": 2.85,
+    "other": 1.02,
+    "idle": 0.35
+  },
+  "server_rss": 155275264,
+  "notes": [
+    "the machine had 0.3 of 8 cores idle: the load generator (0.8) and the server compete for it, so this is a floor of what the server can do",
+    "other processes used 1.0 cores meanwhile"
+  ]
+}

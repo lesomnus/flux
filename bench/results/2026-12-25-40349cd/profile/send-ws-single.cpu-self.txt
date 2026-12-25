@@ -1,0 +1,49 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:53:47 UTC
+Duration: 9s, Total samples = 2.13s (23.66%)
+Showing nodes accounting for 1.32s, 61.97% of 2.13s total
+Dropped 184 nodes (cum <= 0.01s)
+Showing top 40 nodes out of 216
+      flat  flat%   sum%        cum   cum%
+     0.53s 24.88% 24.88%      0.53s 24.88%  internal/runtime/syscall/linux.Syscall6
+     0.16s  7.51% 32.39%      0.16s  7.51%  runtime.futex
+     0.04s  1.88% 34.27%      0.13s  6.10%  encoding/json/v2.makeStructArshaler.func3
+     0.03s  1.41% 35.68%      0.23s 10.80%  encoding/json/v2.Marshal
+     0.03s  1.41% 37.09%      0.03s  1.41%  runtime.(*mspan).writeHeapBitsSmall
+     0.02s  0.94% 38.03%      0.02s  0.94%  encoding/json/internal/jsonwire.AppendQuote
+     0.02s  0.94% 38.97%      0.02s  0.94%  encoding/json/internal/jsonwire.ConsumeSimpleString (inline)
+     0.02s  0.94% 39.91%      0.02s  0.94%  encoding/json/jsontext.(*encoderState).WriteToken
+     0.02s  0.94% 40.85%      0.02s  0.94%  encoding/json/jsontext.export.Encoder
+     0.02s  0.94% 41.78%      0.02s  0.94%  encoding/json/v2.makeString
+     0.02s  0.94% 42.72%      0.03s  1.41%  github.com/jackc/pgx/v5/pgtype.(*Map).planScan
+     0.02s  0.94% 43.66%      0.02s  0.94%  internal/poll.(*pollDesc).prepare
+     0.02s  0.94% 44.60%      0.02s  0.94%  internal/runtime/maps.ctrlGroupMatchH2 (inline)
+     0.02s  0.94% 45.54%      0.02s  0.94%  reflect.Value.Field
+     0.02s  0.94% 46.48%      0.03s  1.41%  regexp.(*Regexp).doOnePass
+     0.02s  0.94% 47.42%      0.02s  0.94%  runtime.interhash
+     0.02s  0.94% 48.36%      0.11s  5.16%  runtime.mallocgc
+     0.02s  0.94% 49.30%      0.02s  0.94%  runtime.nanotime (inline)
+     0.02s  0.94% 50.23%      0.02s  0.94%  runtime.nextFreeFast (inline)
+     0.02s  0.94% 51.17%      0.02s  0.94%  runtime.pMask.clear
+     0.02s  0.94% 52.11%      0.02s  0.94%  runtime.step
+     0.02s  0.94% 53.05%      0.04s  1.88%  runtime.sweepone
+     0.02s  0.94% 53.99%      0.02s  0.94%  runtime.write1
+     0.01s  0.47% 54.46%      0.08s  3.76%  context.AfterFunc.func1
+     0.01s  0.47% 54.93%      0.03s  1.41%  encoding/json/jsontext.(*decoderState).consumeObject
+     0.01s  0.47% 55.40%      0.04s  1.88%  encoding/json/jsontext.(*decoderState).consumeValue
+     0.01s  0.47% 55.87%      0.02s  0.94%  encoding/json/v2.makeMethodArshaler.func3
+     0.01s  0.47% 56.34%      0.08s  3.76%  encoding/json/v2.makePointerArshaler.func2
+     0.01s  0.47% 56.81%      0.05s  2.35%  encoding/json/v2.makeStringArshaler.func1
+     0.01s  0.47% 57.28%      0.16s  7.51%  encoding/json/v2.makeStructArshaler.func2
+     0.01s  0.47% 57.75%      0.18s  8.45%  encoding/json/v2.unmarshalDecode
+     0.01s  0.47% 58.22%      0.11s  5.16%  github.com/coder/websocket.(*Conn).readLoop
+     0.01s  0.47% 58.69%      0.13s  6.10%  github.com/coder/websocket.(*Conn).reader
+     0.01s  0.47% 59.15%      0.02s  0.94%  github.com/jackc/pgx/v5/internal/stmtcache.(*LRUCache).RemoveInvalidated
+     0.01s  0.47% 59.62%      0.10s  4.69%  github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next
+     0.01s  0.47% 60.09%      0.03s  1.41%  github.com/jackc/pgx/v5/pgtype.(*Map).FormatCodeForOID (inline)
+     0.01s  0.47% 60.56%      0.03s  1.41%  github.com/lesomnus/flux/msg/api.(*Server).review
+     0.01s  0.47% 61.03%      0.98s 46.01%  github.com/lesomnus/flux/msg/api.(*Server).send
+     0.01s  0.47% 61.50%      1.07s 50.23%  github.com/lesomnus/flux/msg/api.(*conn).handle
+     0.01s  0.47% 61.97%      1.06s 49.77%  github.com/lesomnus/flux/msg/api.(*conn).onRoom

@@ -1,0 +1,118 @@
+{
+  "scenario": "mixed",
+  "label": "mixed-rate500",
+  "params": {
+    "auth": "false",
+    "board": "demo",
+    "concurrency": "64",
+    "connections": "1000",
+    "duration": "10s",
+    "gap-wait": "200ms",
+    "hot-senders": "0",
+    "limit": "50",
+    "order": "new",
+    "payload": "120",
+    "prefill": "200",
+    "rate": "500",
+    "rooms": "50",
+    "send-url": "",
+    "senders": "5",
+    "subs": "1",
+    "subscribers": "100",
+    "url": "http://127.0.0.1:18491",
+    "view": "messages",
+    "warmup": "2s"
+  },
+  "started": "2026-12-25T03:19:58.406219339Z",
+  "seconds": 10.01,
+  "rate": 500,
+  "ops": 5001,
+  "ops_per_second": 499.51,
+  "errors": {},
+  "latency_ms": {
+    "count": 5001,
+    "mean": 3.266,
+    "p50": 2.621,
+    "p90": 5.144,
+    "p99": 14.483,
+    "max": 43.611
+  },
+  "service_ms": {
+    "count": 5001,
+    "mean": 2.703,
+    "p50": 2.113,
+    "p90": 4.325,
+    "p99": 13.172,
+    "max": 43.472
+  },
+  "late_ms": {
+    "count": 5001,
+    "mean": 0.563,
+    "p50": 0.477,
+    "p90": 0.97,
+    "p99": 3.194,
+    "max": 10.663
+  },
+  "kinds_ms": {
+    "react": {
+      "count": 212,
+      "mean": 4.654,
+      "p50": 3.653,
+      "p90": 7.176,
+      "p99": 17.694,
+      "max": 38.567
+    },
+    "read": {
+      "count": 2676,
+      "mean": 2.772,
+      "p50": 2.228,
+      "p90": 4.325,
+      "p99": 12.779,
+      "max": 43.611
+    },
+    "read-session": {
+      "count": 1255,
+      "mean": 4.129,
+      "p50": 3.391,
+      "p90": 6.488,
+      "p99": 18.219,
+      "max": 36.894
+    },
+    "read-top": {
+      "count": 248,
+      "mean": 2.901,
+      "p50": 2.392,
+      "p90": 3.555,
+      "p99": 11.796,
+      "max": 34.06
+    },
+    "room": {
+      "count": 158,
+      "mean": 2.681,
+      "p50": 1.81,
+      "p90": 3.702,
+      "p99": 25.821,
+      "max": 37.438
+    },
+    "send": {
+      "count": 452,
+      "mean": 3.55,
+      "p50": 2.834,
+      "p90": 5.701,
+      "p99": 15.532,
+      "max": 30.714
+    }
+  },
+  "cpu_cores": {
+    "client": 0.23,
+    "server": 0.51,
+    "server_kernel": 0.15,
+    "postgres": 0.49,
+    "other": 2.64,
+    "idle": 3.97
+  },
+  "server_rss": 72343552,
+  "notes": [
+    "other processes used 2.6 cores meanwhile"
+  ]
+}

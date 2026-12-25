@@ -1,0 +1,37 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |       wal_bytes        | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+------------------------+-----+--------------------------------------------------------------------------------------------
+  8894 |   186057 |  20.919 |  192.2 |  1.0 |  68 |  1016.8475376658421408 |  95 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, messages = m
+  1975 |      819 |   0.415 |    2.1 | 51.0 |  63 | 0.00000000000000000000 |   0 | SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3), (SELECT
+  1975 |      133 |   0.067 |    0.4 |  1.0 |   3 | 0.00000000000000000000 |   0 | SELECT head_seq, created_at FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3
+    45 |        4 |   0.086 |    0.2 |  1.0 |   7 | 0.00000000000000000000 |   0 | SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), coalesce(react_policy, ''), co
+    46 |        2 |   0.040 |    0.1 |  0.0 |   2 | 0.00000000000000000000 |   0 | SELECT id, filled_at IS NOT NULL FROM search_boards WHERE tenant = $1 AND board = $2 AND o
+    10 |        1 |   0.054 |    0.1 |  0.0 |   0 | 0.00000000000000000000 |   0 | SELECT tenant, id, nullif(board, ''), url, kinds, created_by, created_at, failing_since, d
+(6 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 84337
+wal_fpi          | 99
+wal_bytes        | 9604129
+wal_buffers_full | 0
+wal_write        | 9105
+wal_sync         | 9105
+wal_write_time   | 235.51
+wal_sync_time    | 3609.451
+stats_reset      | 2026-12-25 03:55:37.635976+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+   1632 Lock|transactionid| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+   1428 Lock|tuple| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    390 LWLock|LockManager| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    271 || WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     68 IO|WalSync| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     19 LWLock|BufferContent| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     17 ||SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+     17 Client|ClientRead| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      8 ||SELECT head_seq, created_at FROM rooms WHERE tenant = $1 AND
+      7 Client|ClientRead|SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+      3 Timeout|SpinDelay| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      2 IO|WalWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 || WITH fresh AS ( INSERT INTO usage_active (day, tenant, boar

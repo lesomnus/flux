@@ -1,0 +1,49 @@
+File: flux
+Build ID: 49bedc01c19d57e7096c5d56045a5066050c465d
+Type: cpu
+Time: 2026-12-25 03:52:58 UTC
+Duration: 9s, Total samples = 3.09s (34.33%)
+Showing nodes accounting for 1.82s, 58.90% of 3.09s total
+Dropped 217 nodes (cum <= 0.02s)
+Showing top 40 nodes out of 237
+      flat  flat%   sum%        cum   cum%
+     0.83s 26.86% 26.86%      0.83s 26.86%  internal/runtime/syscall/linux.Syscall6
+     0.19s  6.15% 33.01%      0.19s  6.15%  runtime.futex
+     0.04s  1.29% 34.30%      0.14s  4.53%  encoding/json/v2.makeStructArshaler.func2
+     0.04s  1.29% 35.60%      0.05s  1.62%  runtime.mapaccess2
+     0.04s  1.29% 36.89%      0.04s  1.29%  runtime.memmove
+     0.03s  0.97% 37.86%      0.03s  0.97%  runtime.getGCMask
+     0.03s  0.97% 38.83%      0.03s  0.97%  runtime.interhash
+     0.03s  0.97% 39.81%      0.04s  1.29%  runtime.mallocgcSmallScanNoHeaderSC6
+     0.03s  0.97% 40.78%      0.27s  8.74%  runtime.netpoll
+     0.03s  0.97% 41.75%      0.03s  0.97%  runtime.nextFreeFast (inline)
+     0.03s  0.97% 42.72%      0.09s  2.91%  runtime.selectgo
+     0.03s  0.97% 43.69%      0.03s  0.97%  runtime.sellock
+     0.02s  0.65% 44.34%      0.02s  0.65%  encoding/json/internal/jsonwire.AppendQuote
+     0.02s  0.65% 44.98%      0.14s  4.53%  github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read
+     0.02s  0.65% 45.63%      0.02s  0.65%  github.com/jackc/pgx/v5/pgproto3.(*DataRow).Decode
+     0.02s  0.65% 46.28%      0.07s  2.27%  github.com/jackc/pgx/v5/pgtype.(*Map).planScan
+     0.02s  0.65% 46.93%      0.02s  0.65%  github.com/jackc/pgx/v5/pgtype.(*scanPlanBinaryTimestamptzToTimestamptzScanner).Scan
+     0.02s  0.65% 47.57%      0.02s  0.65%  github.com/jackc/pgx/v5/pgtype.TryPointerPointerScanPlan
+     0.02s  0.65% 48.22%      0.08s  2.59%  github.com/jackc/pgx/v5/pgxpool.(*Conn).Release
+     0.02s  0.65% 48.87%      0.02s  0.65%  internal/poll.(*fdMutex).rwlock
+     0.02s  0.65% 49.51%      0.02s  0.65%  internal/runtime/atomic.(*Uint32).CompareAndSwap (inline)
+     0.02s  0.65% 50.16%      0.02s  0.65%  internal/runtime/atomic.(*Uint8).Load (inline)
+     0.02s  0.65% 50.81%      0.02s  0.65%  internal/sync.(*Mutex).Lock (inline)
+     0.02s  0.65% 51.46%      0.02s  0.65%  regexp.(*Regexp).doOnePass
+     0.02s  0.65% 52.10%      0.60s 19.42%  runtime.findRunnable
+     0.02s  0.65% 52.75%      0.02s  0.65%  runtime.gopark
+     0.02s  0.65% 53.40%      0.02s  0.65%  runtime.lock2
+     0.02s  0.65% 54.05%      0.17s  5.50%  runtime.mallocgc
+     0.02s  0.65% 54.69%      0.08s  2.59%  runtime.newobject
+     0.02s  0.65% 55.34%      0.03s  0.97%  runtime.scanstack
+     0.02s  0.65% 55.99%      0.02s  0.65%  runtime.usleep
+     0.01s  0.32% 56.31%      0.07s  2.27%  context.AfterFunc.func1
+     0.01s  0.32% 56.63%      0.02s  0.65%  encoding/json/jsontext.(*encoderState).WriteToken
+     0.01s  0.32% 56.96%      0.03s  0.97%  encoding/json/v2.makeStringArshaler.func1
+     0.01s  0.32% 57.28%      0.02s  0.65%  encoding/json/v2.makeStringArshaler.func2
+     0.01s  0.32% 57.61%      0.16s  5.18%  encoding/json/v2.marshalEncode
+     0.01s  0.32% 57.93%      0.35s 11.33%  github.com/coder/websocket.(*Conn).write
+     0.01s  0.32% 58.25%      0.04s  1.29%  github.com/coder/websocket.(*mu).lock
+     0.01s  0.32% 58.58%      0.18s  5.83%  github.com/coder/websocket.readFrameHeader
+     0.01s  0.32% 58.90%      0.02s  0.65%  github.com/coder/websocket.writeFrameHeader

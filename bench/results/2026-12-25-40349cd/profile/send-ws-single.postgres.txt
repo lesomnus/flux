@@ -1,0 +1,26 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |       wal_bytes        | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+------------------------+-----+--------------------------------------------------------------------------------------------
+  6638 |     1851 |   0.279 |    2.7 |  1.0 |  19 |   959.9921663151551672 |   0 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, messages = m
+    11 |        1 |   0.054 |    0.1 |  0.0 |   0 | 0.00000000000000000000 |   0 | SELECT tenant, id, nullif(board, ''), url, kinds, created_by, created_at, failing_since, d
+(2 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 67784
+wal_fpi          | 0
+wal_bytes        | 7442833
+wal_buffers_full | 0
+wal_write        | 6840
+wal_sync         | 6840
+wal_write_time   | 172.622
+wal_sync_time    | 2748.199
+stats_reset      | 2026-12-25 03:53:47.190414+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+     60 IO|WalSync| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     47 || WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      8 Client|ClientRead| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 IO|WalWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 IO|WalInitWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 IO|DataFileExtend| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by

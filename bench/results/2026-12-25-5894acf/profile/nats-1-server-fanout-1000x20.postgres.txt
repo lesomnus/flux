@@ -1,0 +1,20 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |      wal_bytes       | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+----------------------+-----+--------------------------------------------------------------------------------------------
+   197 |       93 |   0.470 |    2.7 |  1.0 |  20 | 946.7868020304568528 |   1 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, updated_at =
+(1 row)
+
+== WAL
+-[ RECORD 1 ]----+-----------------------------
+wal_records      | 1712
+wal_fpi          | 1
+wal_bytes        | 190017
+wal_buffers_full | 0
+wal_write        | 187
+wal_sync         | 187
+wal_write_time   | 8.053
+wal_sync_time    | 95.367
+stats_reset      | 2026-12-25 03:41:23.92998+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+      1 ||SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE

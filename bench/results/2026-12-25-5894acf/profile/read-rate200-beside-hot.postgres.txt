@@ -1,0 +1,36 @@
+== statements, by total time
+ calls | total_ms | mean_ms | max_ms | rows | hit |       wal_bytes        | fpi |                                           query                                            
+-------+----------+---------+--------+------+-----+------------------------+-----+--------------------------------------------------------------------------------------------
+  8265 |   187598 |  22.698 |  327.9 |  1.0 |  74 |  1005.4324258923169994 |  83 | WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, bytes = bytes + $15, updated_at =
+  1988 |      808 |   0.406 |    3.0 | 51.0 |  65 | 0.00000000000000000000 |   0 | SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3), id::tex
+  1988 |      137 |   0.069 |    0.9 |  1.0 |   4 | 0.00000000000000000000 |   0 | SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 AND key = $3
+    45 |        5 |   0.121 |    0.9 |  1.0 |   9 | 0.00000000000000000000 |   0 | SELECT id, head_seq, floor_seq, coalesce(write_policy, $4), coalesce(react_policy, $5), cl
+(4 rows)
+
+== WAL
+-[ RECORD 1 ]----+------------------------------
+wal_records      | 75232
+wal_fpi          | 108
+wal_bytes        | 8594829
+wal_buffers_full | 0
+wal_write        | 8119
+wal_sync         | 8119
+wal_write_time   | 220.559
+wal_sync_time    | 3717.528
+stats_reset      | 2026-12-25 03:39:34.192782+00
+
+== what backends that were not idle waited for, sampled every 50 ms
+   1824 Lock|transactionid| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+   1223 Lock|tuple| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    434 LWLock|LockManager| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+    208 || WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     92 IO|WalSync| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     41 LWLock|BufferContent| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+     23 ||SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+      5 ||SELECT head_seq FROM rooms WHERE tenant = $1 AND board = $2 
+      5 Client|ClientRead|SELECT (SELECT head_seq FROM rooms WHERE tenant = $1 AND boa
+      3 Timeout|SpinDelay| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      3 IO|WalWrite| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      2 IO|DataFileExtend| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      2 Client|ClientRead| WITH head AS ( UPDATE rooms SET head_seq = head_seq + 1, by
+      1 ||SELECT id, head_seq, floor_seq, coalesce(write_policy, ''), 
