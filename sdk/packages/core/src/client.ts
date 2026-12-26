@@ -219,6 +219,7 @@ export class Flux {
 				membership: (room, role) => reads.membership(room, role),
 				membersChanged: (room) => reads.membersChanged(room),
 				memberList: (room, options) => reads.memberList(room, options),
+				pagedHost: (read) => reads.pagedHost(read),
 			});
 		blocks.subscribe(() => {
 			for (const room of this.#rooms.values()) room.blocksChanged();

@@ -255,6 +255,7 @@ message are the server's summary of those events, current as of the read.
 | `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "content", "can_write", "can_react", "can_pin", "read_seq", "refused", "slow_mode", "slow_wait", "access", "history", "title", "role", "direct" }`. `access` and what follows it are in section 10. From `can_write` to `refused` they are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `slow_mode` is how many seconds everybody waits between two messages in the room, 0 for not at all, and `slow_wait` how many the caller still has to, 0 for those who are exempt. `content` is that of the session's answer (section 3), so that a reader without a session knows how to show the messages; its `polls` then say what an anonymous participant may do. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
+| `GET R/events/{event}/relations?type=&key=&cursor=&limit=` | who reacted to an event, its edits, and what else is about it, below |
 | `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true`; "Sending an id again" below |
 | `GET R/held` | `{ "events" }`: what the caller sent to the room and is not in its log, the latest 50 first; below |
 | `POST R/events/{event}/report` | `{ "reason" }`, optional, 1000 bytes at most: asks staff to look at the event; below. Answers `{ "reported": true }` |
@@ -338,6 +339,33 @@ When a message is refused for what it says, the code is `invalid` and the error 
 `reason` to tell the writer: `blocked_word`, `too_many_links`, `repeated`, `newcomer_link`
 (somebody new here sends no links yet) or `rejected`, for which `message` is what the site
 has to say and may be shown as it is; for files `file_type` or `not_uploaded`; for a reaction `reaction_not_allowed`. Sending the same again is refused again.
+
+### What relates to an event
+
+A message says how many reactions it has. Whose they are is answered by
+
+```
+GET R/events/{event}/relations?type=m.reaction&key=👍&limit=50
+{ "events": [ { "type": "m.reaction", "sender": { }, "target": "<event>", "key": "👍", ... } ], "next": "..." }
+```
+
+the events that have `{event}` as their `target`, the newest first by `seq`. `next` is the cursor of the
+next page, absent at the end, and good only for the same `{event}`, `type` and `key`.
+
+- `m.reaction`, `m.edit` and events of custom types are listed. `type` takes one of these alone, and `key`
+  the reactions with that key; with another `type` it is `invalid`. Every edit is there, with the text it gave.
+- **Only what still holds**: a reaction that was taken back is not listed, nor any other event that is redacted.
+- **An event that is redacted has none**, as nothing can target it any more: it is `not_found`, like one that is not in the
+  room, one of another room, and one from before a member joined who reads from there (section 10).
+- Who may read the log of the room may read this, and gets of each event what `view=log` has of it: the edits of a hidden
+  message have `held` and no text, and `sender.user` is there where the board shows it. Like the log it has the
+  events of those whom the caller blocks, for the client to hide.
+- **Votes are not listed**, of no poll, since who voted may be secret: `GET R/events/{id}/votes` has those of a `named`
+  one. Neither are the other types that begin with `m.`: what they do shows on the message, as `poll`, `previews`,
+  `held` and `redacted`, or in `pins`. To ask for one by `type` is `invalid`.
+- Replies are not listed, for a `thread` or `reply_to` is no `target`: `view=messages&thread=` has those of a thread.
+
+Staff have no such call; `view=log` of section 9 has all of it.
 
 ### Sending an id again
 

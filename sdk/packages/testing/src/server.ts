@@ -1044,7 +1044,8 @@ export class FakeServer {
 		const b = /^\/v1\/boards\/([^/]+)\/(counts|rooms|unread|mentions|search|notifications|follows|push|emoji|direct|blocks)(?:\/([^/]+))?$/.exec(url.pathname);
 		const report = /^(.+\/events)\/([^/]+)\/report$/.exec(url.pathname);
 		const poll = /^(.+\/events)\/([^/]+)\/(poll|votes)$/.exec(url.pathname);
-		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/members(?:\/[^/]+)?|\/follow|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? poll?.[1] ?? url.pathname);
+		const related = /^(.+\/events)\/([^/]+)\/relations$/.exec(url.pathname);
+		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/members(?:\/[^/]+)?|\/follow|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? poll?.[1] ?? related?.[1] ?? url.pathname);
 		if (!m && !b) throw new Refusal(404, 'not_found', 'no such path');
 		const board = this.#boards.get(decodeURIComponent((m ?? b)![1]!));
 		if (!board) throw new Refusal(404, 'not_found', 'no such board');
@@ -1079,6 +1080,7 @@ export class FakeServer {
 		if (m[3] === '/follow') return this.#notify(req.method!, 'follow', session, name, body, q);
 		if (report) return this.#report(session!, name, decodeURIComponent(report[2]!));
 		if (poll) return this.#readPoll(board, name, poll[2]!, poll[3]!, session?.participant?.id, q);
+		if (related && req.method === 'GET') return this.#readRelations(board, name, decodeURIComponent(related[2]!), floor, session?.participant?.id, q);
 		const file = /^\/files\/(.+)$/.exec(m[3] ?? '')?.[1];
 		if (file && req.method === 'GET') {
 			const f = this.#files.get(file);
@@ -1213,6 +1215,31 @@ export class FakeServer {
 		if (!e.poll.named || !poll.votes) throw forbidden('the poll does not say who voted, or not yet');
 		const { page, next } = cut(Object.values(e.poll.votes).reverse(), q, (v) => v.id);
 		return { votes: page.map(({ id: _, participant, ...v }) => ({ ...v, participant: named(board, participant) })), next };
+	}
+
+	/** Votes and what else flux writes about an event are not listed, as on the server. */
+	#readRelations(board: FakeBoard, name: string, id: string, floor: number, me: string | undefined, q: URLSearchParams): unknown {
+		const listed = (t: string) => t === 'm.reaction' || t === 'm.edit' || !t.startsWith('m.');
+		const type = q.get('type') || null;
+		const key = q.get('key') || null;
+		if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw invalid('not an event id');
+		if (type && !listed(type)) throw invalid(`${type} is not listed here`);
+		if (key && type && type !== 'm.reaction') throw invalid('only m.reaction has a key');
+		const room = this.#rooms.get(keyOf(board.id, name));
+		const target = room?.byId.get(id);
+		if (!room || !target || target.redacted || target.seq < floor) throw new Refusal(404, 'not_found', 'no such event in the room');
+		const all = room.log.filter((e) => e.target === id && !e.redacted && e.seq >= floor && listed(e.type) && (!type || e.type === type) && (!key || e.key === key));
+		// By seq, since what the page before ended with may be gone.
+		const cursor = q.get('cursor') || null;
+		if (cursor && !/^r\d+$/.test(cursor)) throw invalid('the cursor is not one of this list');
+		const limit = Math.min(200, intOf(q, 'limit') ?? 50);
+		if (limit < 1) throw invalid('limit');
+		const rest = all.filter((e) => !cursor || e.seq < Number(cursor.slice(1))).reverse();
+		const page = rest.slice(0, limit);
+		return {
+			events: conceal(page, room.log, me, (e, v) => this.#show(keyOf(board.id, name), e, v)),
+			...(rest.length > limit ? { next: `r${page.at(-1)!.seq}` } : {}),
+		};
 	}
 
 	#mayAttach(board: FakeBoard, who: Participant | null): boolean {

@@ -19,7 +19,8 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useFlux } from './context.ts';
 import { browser, useStore } from './use-store.ts';
 
-interface Pager {
+/** What every list has beside its snapshot. */
+export interface Pager {
 	/** Whether the first page is being read. */
 	loading: boolean;
 	/** Reads the next page in. */
@@ -36,11 +37,12 @@ interface List<S> {
 	refresh(): Promise<void>;
 }
 
-function useList<S extends { status: string }>(list: List<S>): S & Pager {
+/** @internal With `enabled` false nothing is read yet. */
+export function useList<S extends { status: string }>(list: List<S>, enabled = true): S & Pager {
 	const snapshot = useStore(list);
-	useEffect(() => void list.load(), [list]);
+	useEffect(() => void (enabled && list.load()), [list, enabled]);
 	const pager = useMemo(() => ({ loadMore: () => list.loadMore(), refresh: () => list.refresh() }), [list]);
-	return { ...snapshot, loading: snapshot.status === 'idle' || snapshot.status === 'loading', ...pager };
+	return { ...snapshot, loading: (enabled && snapshot.status === 'idle') || snapshot.status === 'loading', ...pager };
 }
 
 function useSocket(live: boolean): void {

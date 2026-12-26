@@ -178,6 +178,11 @@ export class BoardReads {
 		return new MemberList(room, this.#host((q) => readMembers(this.#api, path, q)), o);
 	}
 
+	/** What a list in pages needs that is about one room. */
+	pagedHost<T>(read: PagedHost<T>['read']): PagedHost<T> {
+		return this.#host(read);
+	}
+
 	countList(names: readonly string[]): CountList {
 		return new CountList(this.counter, names);
 	}

@@ -18,6 +18,7 @@ import {
 	useMessages,
 	usePoll,
 	usePresence,
+	useReactors,
 	useRoom,
 	useSend,
 	useSession,
@@ -451,6 +452,26 @@ it('usePoll votes and closes, and useEmoji reads the emoji of the board', async 
 	expect(poll.result.current.error).toMatchObject({ name: 'FluxError' });
 	await waitFor(() => expect(result.current.emoji.status).toBe('ready'));
 	expect(result.current.emoji.url('no_such')).toBeUndefined();
+});
+
+it('useReactors reads who reacted once it is asked, and follows the room', async () => {
+	const { flux, net, wrapper } = client();
+	const other = client().flux;
+	const name = freshRoom();
+	const m = await other.room(name).send('hello');
+	for (const key of ['👍', '🎉']) await other.room(name).react(m, key);
+	const { result, rerender } = renderHook(
+		({ enabled }) => ({ messages: useMessages(name, { live: true }), who: useReactors(name, m.id, { key: '👍', limit: 1, enabled }) }),
+		{ wrapper, initialProps: { enabled: false } },
+	);
+	await waitFor(() => expect(result.current.messages.messages).toHaveLength(1));
+	expect(result.current.who).toMatchObject({ status: 'idle', loading: false, reactors: [] });
+	expect(net.requests.filter((r) => r.includes('/relations'))).toEqual([]);
+	rerender({ enabled: true });
+	await waitFor(() => expect(result.current.who).toMatchObject({ status: 'ready', hasMore: false }));
+	expect(result.current.who.reactors).toMatchObject([{ key: '👍', participant: { id: other.session.getSnapshot().participant!.id } }]);
+	await act(async () => void (await flux.room(name).react(m, '👍')));
+	await waitFor(() => expect(result.current.who.reactors).toHaveLength(2));
 });
 
 it('useDirects, useMembers and useBlocks follow what this page and others do', async () => {

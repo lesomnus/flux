@@ -9,7 +9,8 @@ import type { Kept, Outbox } from './unsent.ts';
 import type { Notifications } from './notifications.ts';
 import { type Blocks, call, type MemberChange, type MemberList, type MemberPage, type MemberRole, nameOf, type PersonRef, readMembers } from './people.ts';
 import type { PageQuery } from './board.ts';
-import type { PagedOptions } from './paged.ts';
+import type { ItemPage, PagedHost, PagedOptions } from './paged.ts';
+import { type Reactor, ReactorList, type ReactorListOptions, reactorOf, type ReactorPage, type RelationPage, type RelationsQuery } from './reactors.ts';
 import type { SearchPage, SearchQuery } from './search.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
@@ -183,6 +184,7 @@ export interface RoomHost {
 	/** This page changed who is in the room. */
 	membersChanged(room: string): void;
 	memberList(room: string, options: PagedOptions): MemberList;
+	pagedHost<T>(read: PagedHost<T>['read']): PagedHost<T>;
 }
 
 /** The numbers are those of docs/protocol.md, and the others go by them. */
@@ -635,6 +637,45 @@ export class Room {
 	}
 
 	/**
+	 * Reads one page of the events that have a message, or another event, as their target and still hold, the
+	 * newest first: reactions that were not taken back, edits, and events of the site's own types. Like `log()`
+	 * it has those of participants whom the visitor blocks. `not_found` once the target is redacted.
+	 */
+	async relations(target: Target, query: RelationsQuery = {}): Promise<RelationPage> {
+		const { items, next } = await this.#relations(target, query);
+		return { events: items, next };
+	}
+
+	/**
+	 * Reads one page of who reacted to a message, the newest first, with `key` only of those with that reaction.
+	 * Those whom the visitor blocks are left out, though `reactions` of the message counts them.
+	 */
+	async reactors(target: Target, key?: string, query: PageQuery = {}): Promise<ReactorPage> {
+		const { items, next } = await this.#reactors(target, key, query);
+		return { reactors: items, next };
+	}
+
+	/** The same as a self-paging store. Nothing is read before its `load()`. */
+	reactorList(target: Target, { key, ...options }: ReactorListOptions = {}): ReactorList {
+		const of = { room: this.name, target: idOf(target), key, hides: this.#hides };
+		return new ReactorList(this.#host.pagedHost((q) => this.#reactors(target, key, q)), of, options);
+	}
+
+	async #relations(target: Target, { signal, ...query }: RelationsQuery): Promise<ItemPage<FluxEvent>> {
+		const { answer, as } = await this.#get<{ events: WireEvent[]; next?: string }>(
+			`/events/${encodeURIComponent(idOf(target))}/relations`, { ...query }, signal, { mine: true },
+		);
+		const items = answer.events.map(decodeEvent);
+		for (const e of items) this.#note(e);
+		return { items, next: answer.next || null, as };
+	}
+
+	async #reactors(target: Target, key: string | undefined, query: PageQuery): Promise<ItemPage<Reactor>> {
+		const page = await this.#relations(target, { ...query, type: 'm.reaction', ...(key === undefined ? {} : { key }) });
+		return { ...page, items: page.items.map(reactorOf).filter((r) => r !== null && !this.#hides(r.participant.id)) as Reactor[] };
+	}
+
+	/**
 	 * Votes in a poll for one option, or for several where it is `multiple`; the first is 0.
 	 * Who voted already votes anew: the vote before is taken back, and is gone also when
 	 * the new one fails then. `forbidden` once the poll is closed.
@@ -932,9 +973,12 @@ export class Room {
 		this.#host.membership(this.name, null);
 	}
 
-	/** What a message of somebody who is blocked shows, which is nothing. Two people in a conversation see all of it. */
+	/** Whether what somebody does is not shown, since the visitor blocks them. Two people in a conversation see all of it. */
+	readonly #hides = (id: string | undefined): boolean => this.#host.blocks.has(id) && this.#state.info?.direct?.people.length !== 2;
+
+	/** What a message of somebody who is blocked shows, which is nothing. */
 	readonly #veil = (m: Message): Message => {
-		if (m.mine || m.redacted || !this.#host.blocks.has(m.sender?.id) || this.#state.info?.direct?.people.length === 2) return m;
+		if (m.mine || m.redacted || !this.#hides(m.sender?.id)) return m;
 		let v = this.#veils.get(m);
 		if (!v) this.#veils.set(m, (v = veiled(m)));
 		return v;

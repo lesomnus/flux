@@ -26,6 +26,7 @@ beforeAll(async () => {
 			{ id: 'members', publicRead: true, write: 'users' },
 			{ id: 'chat', preset: 'chat', files: { upload: 'anyone' }, search: true },
 			{ id: 'plain', preset: 'chat' },
+			{ id: 'watched', publicRead: true, react: 'users' },
 			{ id: 'pinned', preset: 'chat', pin: 'moderators' },
 			{ id: 'told', publicRead: true, notifications: true },
 			{ id: 'quiet', preset: 'chat', notifications: { level: 'mentions', autoFollow: true } },
@@ -77,6 +78,60 @@ const hear = (type: string) => {
 const me = (el: FluxElement) => until(() => el.flux?.session.getSnapshot().participant?.id);
 
 describe('<flux-comments>', () => {
+	it('names who reacted when a reaction is pointed at or has the focus, and not before', async () => {
+		const name = freshRoom();
+		const room = other('blog', { name: 'Ann' }).room(name);
+		const m = await room.send('hello');
+		await room.react(m, '👍');
+		for (const who of ['Bob', 'Cat', ...Array.from({ length: 10 }, (_, i) => `p${i}`)]) await other('blog', { name: who }).room(name).react(m, '🎉');
+		const { ui } = comments('blog', name);
+		const chip = await ui.findByRole('button', { name: '👍, 1' });
+		const asked = () => server.requests.filter((r) => r.includes('/relations')).length;
+		expect(asked()).toBe(0);
+		// Passing over it asks nothing.
+		fireEvent.mouseEnter(chip);
+		fireEvent.mouseLeave(chip);
+		await new Promise((r) => setTimeout(r, 300));
+		expect(asked()).toBe(0);
+
+		fireEvent.mouseEnter(chip);
+		const tip = await ui.findByRole('tooltip');
+		expect(tip.textContent).toBe('👍 Ann');
+		expect(chip.getAttribute('aria-describedby')).toBe(tip.id);
+		expect(asked()).toBe(1);
+		fireEvent.mouseLeave(chip);
+		await until(() => !ui.queryByRole('tooltip'));
+
+		ui.getByRole('button', { name: '🎉, 12' }).focus();
+		expect((await ui.findByRole('tooltip')).textContent).toBe('🎉 p9, p8, p7, p6, p5, p4, p3, p2, p1, p0 and 2 more');
+		fireEvent.keyDown(ui.getByRole('button', { name: '🎉, 12' }), { key: 'Escape' });
+		await until(() => !ui.queryByRole('tooltip'));
+
+		// Nothing keeps the browser from pressing it.
+		expect(fireEvent.keyDown(chip, { key: 'Enter' })).toBe(true);
+		// One's own shows at once, where one is looking.
+		fireEvent.mouseEnter(chip);
+		fireEvent.click(chip);
+		await until(() => /^👍 .*, Ann$/.test(ui.queryByRole('tooltip')?.textContent ?? ''));
+		expect(ui.getByRole('tooltip').textContent).toBe('👍 You, Ann');
+	});
+
+	it('names who reacted to who may not react', async () => {
+		const name = freshRoom();
+		const room = other('watched', { userToken: token('ann', 'Ann') }).room(name);
+		const m = await room.send('hello');
+		await room.react(m, '👍');
+		const { ui } = comments('watched', name);
+		const chip = await ui.findByRole('button', { name: '👍, 1' });
+		expect(chip.getAttribute('aria-disabled')).toBe('true');
+		chip.focus();
+		expect(ui.getByRole('button', { name: '👍, 1' }).getRootNode()).toHaveProperty('activeElement', chip);
+		expect((await ui.findByRole('tooltip')).textContent).toBe('👍 Ann');
+		fireEvent.click(chip);
+		await new Promise((r) => setTimeout(r, 100));
+		expect(ui.getByRole('button', { name: '👍, 1' }).getAttribute('aria-pressed')).toBe('false');
+	});
+
 	it('writes, replies, reacts, edits and deletes, without a socket', async () => {
 		const sent = hear('flux-message');
 		const { el, ui } = comments('blog', freshRoom());

@@ -46,6 +46,9 @@ const REASONS: Record<string, keyof Strings> = {
 /** A screen reader is told no more often what came in, and of so many at once each by itself. */
 const SPEAK_MS = 5_000;
 const SPEAK = 3;
+/** How long the pointer rests on a reaction before it is asked who reacted, in ms, and how many are named. */
+const REST_MS = 200;
+const NAMED = 10;
 
 /** A room on a page: what comments and chat have in common. */
 export abstract class RoomElement extends FluxElement {
@@ -69,6 +72,8 @@ export abstract class RoomElement extends FluxElement {
 	#files: Attachments | null = null;
 	/** The message for which any emoji is looked for. */
 	#picking: string | null = null;
+	/** The reaction that is pointed at or has the focus, and whose it is once that was read. */
+	#who: { id: string; key: string; of: string; names: string } | null = null;
 	/** The one that is asked about before it is deleted. */
 	#sure: string | null = null;
 	#problem: FluxError | null = null;
@@ -100,12 +105,12 @@ export abstract class RoomElement extends FluxElement {
 		if (this.#in !== place) this.main.text = '';
 		this.#in = place;
 		this.inRoom = room;
-		this.editing = this.opened = this.#sure = this.#problem = this.#picking = null;
+		this.editing = this.opened = this.#sure = this.#problem = this.#picking = this.#who = null;
 		this.#polls = null;
 		this.#reported.clear();
 		this.#files = null;
 		this.main.uploads = room.uploadList();
-		this.onStop(() => (this.main.uploads = null));
+		this.onStop(() => (this.main.uploads = this.#who = null));
 		this.onStop(() => {
 			clearTimeout(this.#hush);
 			this.#hush = undefined;
@@ -478,6 +483,30 @@ export abstract class RoomElement extends FluxElement {
 		return h('button', { key: text, type: 'button', class: 'link', part: 'button', onclick, ...more }, this.t(text));
 	}
 
+	/** Shows who reacted, while a reaction is pointed at or has the focus. It is read then and not before. */
+	#ask(m: Message, key: string): void {
+		const was = this.#who?.id === m.id && this.#who.key === key ? this.#who : null;
+		const of = `${m.reactions[key]} ${m.myReactions.includes(key)}`;
+		if (was?.of === of) return;
+		const who = (this.#who = { id: m.id, key, of, names: was?.names ?? '' });
+		setTimeout(async () => {
+			if (this.#who !== who) return;
+			const page = await this.inRoom?.reactors(m, key, { limit: NAMED }).catch(() => null); // it is no loss
+			if (this.#who !== who || !page) return;
+			const me = this.session.participant?.id;
+			const names = page.reactors.map((r) => (r.participant.id === me ? this.t('you') : this.called(r.participant))).join(', ');
+			const more = m.reactions[key]! - page.reactors.length;
+			who.names = names && more > 0 ? this.t('reactedMore', { names, n: this.number(more) }) : names;
+			this.redraw();
+		}, REST_MS);
+	}
+
+	#unask(): void {
+		const shown = this.#who?.names;
+		this.#who = null;
+		if (shown) this.redraw();
+	}
+
 	/** @internal The reactions that a message has, and with `all` those one can add. */
 	chips(m: Message, all: boolean): Child[] {
 		if (m.redacted || m.blocked || m.status !== 'sent') return [];
@@ -488,8 +517,18 @@ export abstract class RoomElement extends FluxElement {
 		const offered = wanted.length > 0 || !only ? wanted : only.filter((k) => k !== ':*:').slice(0, 4);
 		const has = Object.keys(m.reactions).filter((k) => m.reactions[k]! > 0);
 		const keys = all ? [...new Set([...offered, ...has])] : [...offered.filter((k) => has.includes(k)), ...has.filter((k) => !offered.includes(k))];
-		const chips = keys.map((key) => {
+		let names = '';
+		const chips: Child[] = keys.map((key) => {
 			const n = m.reactions[key] ?? 0;
+			const mine = m.myReactions.includes(key);
+			// One that the board does not take any more can still be taken back.
+			const able = this.state.canReact && (taken(key) || mine);
+			const told = this.#who?.id === m.id && this.#who.key === key;
+			// Somebody reacted, or took it back, while it is looked at.
+			if (told) queueMicrotask(() => this.#who?.id === m.id && this.#who.key === key && (n > 0 ? this.#ask(m, key) : this.#unask()));
+			if (told && n > 0) names = this.#who!.names;
+			const ask = n > 0 ? () => this.#ask(m, key) : undefined;
+			const unask = () => this.#unask();
 			return h(
 				'button',
 				{
@@ -497,16 +536,25 @@ export abstract class RoomElement extends FluxElement {
 					type: 'button',
 					class: 'chip',
 					part: 'reaction',
-					'aria-pressed': String(m.myReactions.includes(key)),
+					'aria-pressed': String(mine),
 					'aria-label': n > 0 ? this.t('reacted', { key, n: this.number(n) }) : this.t('reactWith', { key }),
-					// One that the board does not take any more can still be taken back.
-					disabled: !this.state.canReact || !(taken(key) || m.myReactions.includes(key)),
-					onclick: () => this.act(this.inRoom?.toggleReaction(m, key)),
+					'aria-describedby': told && n > 0 && names ? `who-${m.id}` : undefined,
+					// Whoever may not react may still look who did, and a disabled button takes no focus.
+					disabled: !able && n === 0,
+					'aria-disabled': !able && n > 0 ? 'true' : undefined,
+					onclick: () => void (able && this.act(this.inRoom?.toggleReaction(m, key))),
+					onmouseenter: ask,
+					onfocus: ask,
+					onmouseleave: unask,
+					onblur: unask,
+					// Were it to return false, Enter would press nothing.
+					onkeydown: (e: KeyboardEvent) => void (e.key === 'Escape' && unask()),
 				},
 				this.key(key),
 				n > 0 && ` ${this.number(n)}`,
 			);
 		});
+		if (names) chips.push(h('div', { key: 'who', id: `who-${m.id}`, class: 'tip', part: 'reactors', role: 'tooltip' }, this.key(this.#who!.key), ` ${names}`));
 		if (!all) return chips;
 		const { picker, pickable } = this.use('rich') ?? {};
 		if (!picker || !pickable) return chips;

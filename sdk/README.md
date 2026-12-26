@@ -45,11 +45,11 @@ all of `dist/flux-elements.*.js`**. With gzip:
 | a page | loads |
 | --- | --- |
 | counts alone, by [their own script](#counts-alone) | 5 kB |
-| comments in plain words | 53 kB |
-| comments with links, emoji or markup | 56 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
-| a chat | 57 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
-| all there is | 71 kB |
-| `dist/flux-elements.all.iife.js`, the same in **one file** | 67 kB |
+| comments in plain words | 55 kB |
+| comments with links, emoji or markup | 58 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
+| a chat | 60 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
+| all there is | 73 kB |
+| `dist/flux-elements.all.iife.js`, the same in **one file** | 69 kB |
 
 What a button needs begins to load when the pointer or the focus comes to it; on a slow connection it may
 still open a moment after it is pressed, and what is typed before its field is there is lost.
@@ -102,7 +102,8 @@ comments `--flux-top`, how far below the top of the window the button stays: mor
 rest there are parts: `flux-chat::part(message)`, `mine`, `mentioned`, `author`, `avatar`, `badge`, `body`,
 `files`, `file`, `image`, `reaction`, `button`, `submit`, `composer`, `input`, `uploads`, `people`, `notice`,
 `error`, `header`, `title`, `list`; of comments `comments`, `sort`, `replies`, `fresh`; of the chat `chat`, `log`, `pins`,
-`divider`, `jump`, `typing`, `found`; and `count`.
+`divider`, `jump`, `typing`, `found`; and `count`. `reactors` is the small box that names who reacted, while a
+reaction is pointed at or has the focus.
 
 ### Pictures of who writes
 
@@ -333,7 +334,7 @@ No hook suspends or throws what flux answers. Each has a state to show:
 | | not there yet | failed |
 | --- | --- | --- |
 | `useRoom` | `info` is null and `error` too | `error`, until `refresh()` works |
-| `useMessages`, `useRooms`, `useUnread`, `useMentions`, `useDirects`, `useMembers`, `useBlocks` | `loading` | `error` |
+| `useMessages`, `useRooms`, `useUnread`, `useMentions`, `useDirects`, `useMembers`, `useBlocks`, `useReactors` | `loading` | `error` |
 | `useCount`, `useCounts` | the count is null | `error` |
 | `useTimeline` | `status` is `idle` or `loading`; `reconnecting` when it had messages | `status` is `error` |
 | `useSession` | `status` is `idle` or `opening` | `error` |
@@ -581,6 +582,30 @@ Mark who has `sender.kind` `system`, since the name of such a sender is whatever
 const { poll, myVote, canVote, vote, unvote, close, error } = usePoll(room, message);
 const { emoji, url } = useEmoji(); // read once for the page
 ```
+
+### Who reacted
+
+A message has how many, `reactions`, and which are the visitor's, `myReactions`. Whose they are is asked for:
+
+```ts
+const { reactors, next } = await room.reactors(message, '👍'); // or without a key, of all; the newest first
+reactors.map((r) => `${r.participant.name} ${r.key} ${r.at}`);
+await room.reactors(message, '👍', { cursor: next, limit: 20 });
+
+const { events } = await room.relations(message, { type: 'm.edit' }); // the edits, or events of your own types
+```
+
+```tsx
+const { reactors, loading, hasMore, loadMore } = useReactors(room, message, { key: '👍', enabled: open });
+```
+
+- Each message is a request, so ask when somebody looks: put the hook in what opens, or pass `enabled`.
+- `room.reactorList()` is the store behind the hook. While the room is live it changes with what comes in.
+- **Whom the visitor blocks is left out** of `reactors`, and counted in `reactions`. `relations` has them, as
+  `room.log()` does; and a page may so have fewer than `limit`.
+- Reactions that were taken back are not there, and a deleted message has none: `not_found`. Votes are never
+  among them: `room.votes()`.
+- The tags name the latest 10 when one points at a reaction or comes to it with the keyboard.
 
 ## Search
 

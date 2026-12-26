@@ -150,6 +150,9 @@ time { color: var(--_muted); font-size: .867em; }
 .state { color: var(--_muted); font-size: .867em; font-style: italic; }
 .chip { border: 1px solid var(--_border); border-radius: 99px; padding: 0 9px; min-block-size: 26px; font-size: .867em; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed='true'] { border-color: var(--_accent); background: color-mix(in srgb, var(--_accent) 14%, transparent); }
+/* It is as wide as the line of reactions at most, so that it never makes a chat scroll sideways. */
+.acts, .comments .foot { position: relative; }
+.tip { position: absolute; inset-block-end: calc(100% + 4px); inset-inline-start: 0; z-index: 1; max-inline-size: 100%; padding: 4px 10px; border-radius: calc(var(--_radius) / 2); background: var(--_fg); color: var(--_bg); font-size: .867em; overflow-wrap: anywhere; pointer-events: none; }
 .files { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 6px; }
 .files a:has(img) { display: block; max-inline-size: 100%; }
 .files img { display: block; max-inline-size: 100%; block-size: auto; border-radius: var(--_radius); background: var(--_surface); }
