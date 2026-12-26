@@ -709,7 +709,7 @@ Client to server:
 | op | fields | answer |
 | --- | --- | --- |
 | `hello` | `token` | `ready`. Must be first. Sent again later, it renews the session |
-| `sub` | `ref`, `board`, `room` | `sub` with `ref`, `board`, `room`, `head_seq`, `floor_seq`, `generation` |
+| `sub` | `ref`, `board`, `room`, and `typing` if it is `false` | `sub` with `ref`, `board`, `room`, `head_seq`, `floor_seq`, `generation` |
 | `unsub` | `board`, `room` | |
 | `send` | `ref`, `board`, `room`, `event` | `ack` with `ref`, `event` and `duplicate`, or `err` |
 | `typing` | `board`, `room`, `on` | |
@@ -786,20 +786,38 @@ connected to plus what it last heard from the others: an estimate.
 
 `typing` is not sent to the participant who is typing, and is dropped silently when
 the board has the feature off, or the sender may not write in the room or is not
-subscribed to it. Its `participant` is `{ "id", "kind", "name" }`. Too many signals
+subscribed to it. Its `participant` is `{ "id", "kind", "name" }`, and `user` where the board
+has `user_ids`. Too many signals
 are answered with `err: rate_limited`, without a `ref` unless the signal had one.
+
+**A client that has no use for them asks for none**: with `"typing": false` in its `sub` the server
+sends no `typing` of that room on that socket, and all else as before. Without the field
+they are sent. Another `sub` for a room that is subscribed says it anew, either way, and
+is answered like the first; without a `ref` its answer looks like one that comes unasked, which a client
+that is not behind ignores. It takes no second subscription. Such a client may still send `typing`.
+A server from before the field sends them all the same, so a client that wants none ignores what comes.
+
+Where more than 200 sockets of one server want the typing of a room, that server passes none of it on.
 
 The server keeps no time for `typing`: it passes signals on, and does not take one back
 for somebody who left. The clients do, all by the same numbers:
 
 | | |
 | --- | --- |
-| while somebody types | `on: true` at once, and again every 3 s |
-| after 5 s without a keystroke, and when the message is sent | `on: false` |
-| nothing heard of somebody for 6 s | the others take them for having stopped |
+| at a keystroke | `on: true`, unless one was sent in the last 8 s. After a message was sent, at the next one in any case |
+| after a pause, when the text is emptied, when the message is sent | nothing |
+| an `m.message` of somebody comes | the others take them for having stopped |
+| nothing heard of somebody for 10 s | the same |
 
-So one lost signal shows only when it is the last. By default a socket may send 2
-signals a second, 10 at once, over all its rooms.
+So somebody who types without a pause costs 8 signals a minute at most, and a short message one. They
+are hints: somebody who stopped shows for up to 10 s more, and one lost signal leaves them out for 8 s.
+
+`on: false` says that somebody stopped. Clients need not send it, and the SDK does not any more; the server
+passes it on, and a client that hears it takes them for having stopped at once. Clients
+from before send it, repeat `on: true` every 3 s, and forget after 6 s, so there somebody with a
+newer client goes away and comes back while they type.
+
+By default a socket may send 2 signals a second, 10 at once, over all its rooms.
 
 A session is for one board, so one connection is too. A renewing `hello` names the
 same board; the participant may change, as it does when a visitor signs in. A first

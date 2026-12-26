@@ -44,6 +44,7 @@ import {
 	type WirePoll,
 	veiled,
 } from './types.ts';
+import type { TypingSwitch } from './typing.ts';
 import { Due } from './util.ts';
 import { uuidv7 } from './uuid.ts';
 
@@ -137,6 +138,12 @@ export interface LogQuery {
 	signal?: AbortSignal;
 }
 
+/** What {@link Room.subscribe} takes. */
+export interface SubscribeOptions {
+	/** False where nothing shows who is typing. */
+	typing?: boolean;
+}
+
 /** A hold on a room's live updates. */
 export interface Subscription {
 	/** Resolves when the timeline has its first page and follows the room; rejects when it cannot. */
@@ -170,6 +177,7 @@ export interface RoomHost {
 	notifications: Notifications;
 	blocks: Blocks;
 	unsent: Outbox;
+	typing: TypingSwitch;
 	/** The visitor is something else in the room, or with null out of it. */
 	membership(room: string, role: MemberRole | null): void;
 	/** This page changed who is in the room. */
@@ -177,9 +185,9 @@ export interface RoomHost {
 	memberList(room: string, options: PagedOptions): MemberList;
 }
 
-const TYPING_REPEAT_MS = 3_000;
-const TYPING_STOP_MS = 5_000;
-const TYPING_EXPIRE_MS = 6_000;
+/** The numbers are those of docs/protocol.md, and the others go by them. */
+const TYPING_REPEAT_MS = 8_000;
+const TYPING_EXPIRE_MS = 10_000;
 /** How far `unreact` looks for a reaction it does not know the id of. */
 const SCAN_PAGES = 10;
 /** Over how long those who are in a new room spread their asking about it, in ms. */
@@ -200,7 +208,10 @@ export class Room {
 	readonly name: string;
 	/** The room's messages as a store. It follows the room while {@link Room.subscribe} is held. */
 	readonly timeline: Timeline;
-	/** Who else is typing. Filled while the room is subscribed. */
+	/**
+	 * Who else is typing, as a hint: somebody who stopped is there for up to 10 seconds more. Filled while
+	 * the room is subscribed, unless that or {@link Flux.typing} says otherwise.
+	 */
 	readonly typing: Store<readonly Participant[]>;
 	/** About how many sockets are on the room; null when unknown. Filled while the room is subscribed. */
 	readonly presence: Store<number | null>;
@@ -231,7 +242,10 @@ export class Room {
 	#bannedOut = false;
 	#tail: Promise<unknown> = Promise.resolve();
 	#typingSent = 0;
-	#typingStop: ReturnType<typeof setTimeout> | undefined;
+	/** How many of the holds want to know who is typing. */
+	#watching = 0;
+	/** Whether the server was last told so. */
+	#wanted = true;
 	#read = 0;
 	#wasDown = false;
 	/** Which life of the room is known: null before it exists, undefined when nobody said. */
@@ -512,7 +526,7 @@ export class Room {
 			error: null,
 			view: null,
 		};
-		this.setTyping(false);
+		this.#typingSent = 0; // the message ends it for the others, and the next one begins it anew
 		this.#keep(o);
 		return this.#dispatch(o);
 	}
@@ -944,10 +958,15 @@ export class Room {
 	/**
 	 * Follows the room live. The client's one socket is opened for the first
 	 * subscription and shared by all; it closes a few seconds after the last one.
+	 *
+	 * With `typing: false` the server does not send who is typing, for a page that does not show it, unless
+	 * another subscription of the room wants it.
 	 */
-	subscribe(): Subscription {
+	subscribe({ typing = true }: SubscribeOptions = {}): Subscription {
 		this.#holds++;
+		if (typing) this.#watching++;
 		if (!this.#held) this.#acquire();
+		this.typingChanged();
 
 		let stop: () => void = () => {};
 		const ready = new Promise<void>((resolve, reject) => {
@@ -971,8 +990,8 @@ export class Room {
 				if (!open) return;
 				open = false;
 				stop();
-				if (--this.#holds > 0) return;
-				this.setTyping(false);
+				if (typing) this.#watching--;
+				if (--this.#holds > 0) return this.typingChanged();
 				if (this.#held) {
 					this.#held = false;
 					this.#host.socket.release(this.name);
@@ -995,30 +1014,36 @@ export class Room {
 	}
 
 	/**
-	 * Says whether this participant is typing. Call it with true on every
-	 * keystroke: it is sent once per few seconds, and taken back after 5 seconds
-	 * without a call or when a message is sent. Does nothing without a live
-	 * subscription, or when the board has typing off.
+	 * Says that this participant is typing. Call it with true on every keystroke: it is sent every
+	 * 8 seconds at most. False sends nothing, so it need not be called: the others take somebody for having
+	 * stopped when a message of theirs comes, or 10 seconds after the last signal. Does nothing without a live
+	 * subscription, when the board has typing off, or while `flux.typing.send` is false.
 	 */
 	setTyping(on: boolean): void {
-		clearTimeout(this.#typingStop);
-		if (!on) {
-			if (this.#typingSent > 0) this.#sayTyping(false);
-			this.#typingSent = 0;
-			return;
-		}
+		if (!on || !this.#held || !this.#host.typing.send) return;
 		if (this.#host.sessions.state.getSnapshot().board?.features?.typing === false) return;
-		if (Date.now() - this.#typingSent >= TYPING_REPEAT_MS && this.#sayTyping(true)) {
-			this.#typingSent = Date.now();
-		}
-		this.#typingStop = setTimeout(() => this.setTyping(false), TYPING_STOP_MS);
+		if (Date.now() - this.#typingSent < TYPING_REPEAT_MS) return;
+		if (this.#fire({ op: 'typing', on: true })) this.#typingSent = Date.now();
 	}
 
 	// Inside.
 
+	get #wantsTyping(): boolean {
+		return this.#watching > 0 && this.#host.typing.receive;
+	}
+
+	/** @internal Somebody may want to know who is typing now, or nobody any more. */
+	typingChanged(): void {
+		const wanted = this.#wantsTyping;
+		if (!wanted) this.#nobodyTypes();
+		// The answer has no ref, and is taken for one that comes unasked. Without a socket the next one is told.
+		if (this.#held && wanted !== this.#wanted && this.#fire({ op: 'sub', typing: wanted })) this.#wanted = wanted;
+	}
+
 	/** @internal */
 	viewerChanged(): void {
 		this.#read = 0;
+		this.#typingSent = 0;
 		for (const [id, o] of this.#outbox) {
 			const waits = o.status === 'held' || o.status === 'rejected';
 			if (waits && !this.#host.sessions.isMe(o.event?.sender?.id)) this.#outbox.delete(id);
@@ -1065,7 +1090,6 @@ export class Room {
 
 	/** @internal */
 	dispose(): void {
-		clearTimeout(this.#typingStop);
 		this.#quiet();
 		for (const u of this.#uploads) u.cancel();
 		this.#state.dispose();
@@ -1075,7 +1099,9 @@ export class Room {
 	}
 
 	readonly #sink: RoomSink = {
+		wantsTyping: () => this.#wantsTyping,
 		onAsk: () => {
+			this.#wanted = this.#wantsTyping;
 			this.#subLife = this.#lives;
 			this.timeline.asking();
 		},
@@ -1096,7 +1122,8 @@ export class Room {
 			this.timeline.receive(e);
 		},
 		onTyping: (p, on) => {
-			if (this.#host.sessions.isMe(p.id) || this.#host.blocks.has(p.id)) return;
+			// A server from before it could be asked not to sends them all the same.
+			if (!this.#wantsTyping || this.#host.sessions.isMe(p.id) || this.#host.blocks.has(p.id)) return;
 			clearTimeout(this.#typists.get(p.id));
 			this.#typists.delete(p.id);
 			if (on) {
@@ -1298,15 +1325,19 @@ export class Room {
 
 	/** Forgets what only a live socket can tell. */
 	#quiet(): void {
-		for (const t of this.#typists.values()) clearTimeout(t);
-		this.#typists.clear();
-		if (this.#typing.getSnapshot().length > 0) this.#typing.set(none);
+		this.#nobodyTypes();
 		this.#presence.set(null);
 		this.#typingSent = 0;
 	}
 
-	#sayTyping(on: boolean): boolean {
-		return this.#host.socket.fire({ op: 'typing', board: this.#host.board, room: this.name, on });
+	#nobodyTypes(): void {
+		for (const t of this.#typists.values()) clearTimeout(t);
+		this.#typists.clear();
+		if (this.#typing.getSnapshot().length > 0) this.#typing.set(none);
+	}
+
+	#fire(frame: { op: string; [key: string]: unknown }): boolean {
+		return this.#host.socket.fire({ ...frame, board: this.#host.board, room: this.name });
 	}
 
 	#changed(): void {
@@ -1501,7 +1532,8 @@ export class Room {
 		this.#note(e);
 		this.#seen(e, e.seq, false);
 		this.#polls.heard(e);
-		if (e.sender) this.#stopped(e.sender.id);
+		// Who reacts to something meanwhile is still at it, and is not heard of again for a while.
+		if (e.type === 'm.message' && e.sender) this.#stopped(e.sender.id);
 		for (const list of this.#lists) list.receive(e, () => this.#message(e));
 		const waited = this.#outbox.get(e.id);
 		if (waited?.status === 'held' || waited?.status === 'rejected') {

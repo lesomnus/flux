@@ -92,6 +92,8 @@ it('talks, reacts, reads lists and counts', async () => {
 	await until(() => ra.timeline.getSnapshot().messages[0]?.reactions['👍'] === 1);
 	ra.setTyping(true);
 	await until(() => rb.typing.getSnapshot().length === 1);
+	b.flux.typing.receive = false;
+	expect(rb.typing.getSnapshot()).toEqual([]);
 	for (const body of ['2', '3', '4']) await ra.send(body);
 	const page = await rb.messages({ limit: 2, order: 'old' });
 	expect(page.messages.map((m) => m.body)).toEqual(['안녕 👋', '2']);

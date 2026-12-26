@@ -12,6 +12,10 @@ export class FluxDirects extends FluxElement {
 	/** @internal */
 	static override readonly sources: readonly string[] = ['url', 'board', 'user-token', 'name'];
 
+	static override get observedAttributes(): string[] {
+		return [...super.observedAttributes, 'typing'];
+	}
+
 	#view: DirectsView | null = null;
 
 	/** Shows the conversation with somebody, which begins when there was none. It rejects, as when one blocks the other. */

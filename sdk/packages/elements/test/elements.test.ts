@@ -304,6 +304,45 @@ describe('<flux-chat>', () => {
 		await until(() => bob.room(room).timeline.getSnapshot().messages[2]?.replyTo === hello.id);
 	});
 
+	it('tells and shows who types, as `typing` says', async () => {
+		const name = freshRoom();
+		const { el, ui } = chat('plain', name, 'typing="off"');
+		await ui.findByText('No messages yet.');
+		const bob = other('plain', { name: 'Bob' }).room(name);
+		await bob.subscribe().ready;
+		const field = ui.getByLabelText('Write a message') as HTMLTextAreaElement;
+		const frames = (op: string) => server.frames.filter((f) => f.op === op && f['room'] === name);
+		const types = (value: string) => fireEvent.input(field, { target: { value } });
+		types('a');
+		expect(frames('sub')[0]).toMatchObject({ typing: false });
+		bob.setTyping(true);
+		await until(() => frames('typing').length === 1); // Bob's alone
+		await bob.send('one');
+		await ui.findByText('one');
+		expect(ui.queryByText('Bob is typing…')).toBeNull();
+
+		el.setAttribute('typing', 'receive');
+		await until(() => frames('sub').length === 3);
+		types('ab');
+		bob.setTyping(true);
+		await ui.findByText('Bob is typing…');
+		expect(frames('typing')).toHaveLength(2);
+
+		el.setAttribute('typing', 'send');
+		await until(() => !ui.queryByText('Bob is typing…'));
+		types('abc');
+		await until(() => bob.typing.getSnapshot().length === 1);
+		expect(frames('sub').map((f) => f['typing'])).toEqual([false, undefined, true, false]);
+
+		// What the page says is for those that do not say it themselves.
+		configure({ typing: 'off' });
+		const second = freshRoom();
+		const two = chat('plain', second);
+		await two.ui.findByText('No messages yet.');
+		configure({ typing: undefined });
+		expect(server.frames.find((f) => f.op === 'sub' && f['room'] === second)).toMatchObject({ typing: false });
+	});
+
 	it('offers a pin to moderators alone, where the board has it so', async () => {
 		const room = freshRoom();
 		await other('pinned').room(room).send('look');

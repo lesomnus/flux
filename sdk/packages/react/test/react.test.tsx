@@ -230,8 +230,16 @@ it('useTyping and usePresence tell of the others', async () => {
 	act(() => one.result.current.setTyping(true));
 	await waitFor(() => expect(two.result.current.typing).toHaveLength(1));
 	expect(one.result.current.typing).toHaveLength(0);
-	act(() => one.result.current.setTyping(false));
+	await act(() => a.flux.room(name).send('done'));
 	await waitFor(() => expect(two.result.current.typing).toHaveLength(0));
+
+	// The switches of the client are those of its hooks.
+	b.flux.typing.receive = false;
+	a.flux.typing.send = false;
+	act(() => one.result.current.setTyping(true));
+	act(() => two.result.current.setTyping(true));
+	await waitFor(() => expect(one.result.current.typing).toHaveLength(1));
+	expect(two.result.current.typing).toHaveLength(0);
 });
 
 it('useSession opens a session and follows a sign-in', async () => {

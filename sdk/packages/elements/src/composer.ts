@@ -23,7 +23,7 @@ export interface ComposerOptions {
 	cancel?: () => void;
 	/** It is no new message, which slow mode is about. */
 	free?: boolean;
-	typing?: (on: boolean) => void;
+	typing?: () => void;
 }
 
 const CLIP = 'M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.8 17a1.7 1.7 0 0 1-2.4-2.4L15 7';
@@ -132,7 +132,6 @@ export class Composer {
 		this.text = '';
 		this.error = null;
 		this.#offer = null;
-		this.options.typing?.(false);
 		this.#host.focusOn(this.options.id);
 		try {
 			await this.options.submit({ body, ...(files.length ? { files } : {}), ...(mentions.length ? { mentions } : {}), ...(poll ? { poll } : {}) });
@@ -157,7 +156,7 @@ export class Composer {
 	#typed(field: HTMLTextAreaElement): void {
 		if (!this.text && field.value) this.#host.begun();
 		this.text = field.value;
-		this.options.typing?.(this.text !== '');
+		if (this.text) this.options.typing?.();
 		grow(field);
 		const word = /(?:^|\s)@([^\s@]*)$/.exec(field.value.slice(0, field.selectionStart));
 		const like = word?.[1]?.toLowerCase();

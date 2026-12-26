@@ -235,6 +235,8 @@ interface Client {
 	ws: WebSocket;
 	session: Session | null;
 	subs: Set<string>;
+	/** Of those, the ones that want no typing. */
+	deaf: Set<string>;
 	timer: NodeJS.Timeout | undefined;
 }
 
@@ -1961,7 +1963,7 @@ export class FakeServer {
 	}
 
 	#accept(ws: WebSocket): void {
-		const c: Client = { ws, session: null, subs: new Set(), timer: undefined };
+		const c: Client = { ws, session: null, subs: new Set(), deaf: new Set(), timer: undefined };
 		this.#clients.add(c);
 		ws.on('error', () => {});
 		ws.on('close', () => {
@@ -2015,6 +2017,8 @@ export class FakeServer {
 				this.#admit(participant, name, false);
 				if (!c.subs.has(key) && c.subs.size >= MAX_SUBS) throw new Refusal(413, 'too_large', 'a connection holds 50 subscriptions');
 				c.subs.add(key);
+				if (f['typing'] === false) c.deaf.add(key);
+				else c.deaf.delete(key);
 				const frame = this.#subFrame(board.id, name);
 				frame.floor_seq = Math.max(frame.floor_seq, floor);
 				if (this.#cross.left > 0) {
@@ -2038,7 +2042,7 @@ export class FakeServer {
 				if (!allowed(this.#policy(board, name).write, participant)) return;
 				const { roles: _, ...who } = participant;
 				for (const o of this.#clients) {
-					if (o.session?.participant?.id !== participant.id && o.subs.has(key)) {
+					if (o.session?.participant?.id !== participant.id && o.subs.has(key) && !o.deaf.has(key)) {
 						say(o, { op: 'typing', board: board.id, room: name, participant: named(board, who), on: f['on'] === true });
 					}
 				}

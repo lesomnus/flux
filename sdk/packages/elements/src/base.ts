@@ -37,6 +37,8 @@ export interface Defaults {
 	 * whose site is told by a webhook.
 	 */
 	push?: ((flux: Flux) => PushLike) | undefined;
+	/** Whether the visitor's typing is told of, and that of others shown: as the attribute `typing` of `<flux-chat>`. */
+	typing?: 'on' | 'off' | 'send' | 'receive' | undefined;
 	/** Where messages are kept until they are sent, or false for nowhere: see `createFlux`. */
 	outbox?: FluxOptions['outbox'];
 	/** Where the worker for proof of work is, when it is not next to the script: see `createFlux`. */
@@ -159,6 +161,9 @@ const Base = class extends ((globalThis.HTMLElement ?? class {}) as typeof HTMLE
 		super();
 	}
 } as typeof HTMLElement;
+
+/** @internal What the page says of typing. */
+export const typingOf = (): string => defaults.typing ?? 'on';
 
 /** What the elements have in common: where they connect, their language, and drawing. */
 export abstract class FluxElement extends Base {

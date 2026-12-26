@@ -85,7 +85,7 @@ export class FluxComments extends RoomElement {
 
 	#follow(): void {
 		const room = this.inRoom!;
-		const sub = room.subscribe();
+		const sub = room.subscribe({ typing: false }); // it is not shown
 		sub.ready.catch((error) => this.failed(error));
 		this.onStop(() => sub.close());
 		this.onStop(

@@ -5,6 +5,10 @@ import { setup } from './harness.ts';
 
 const t = setup();
 const shown = (r: Room) => r.timeline.getSnapshot().messages.map((m) => m.body);
+type Frames = readonly { op: string; [key: string]: unknown }[];
+const typings = (frames: Frames) => frames.filter((f) => f.op === 'typing').map((f) => f['on']);
+/** Whether each `sub` wants typing. */
+const subs = (frames: Frames) => frames.filter((f) => f.op === 'sub').map((f) => f['typing'] !== false);
 const live = async (r: Room) => {
 	const s = r.subscribe();
 	await s.ready;
@@ -426,7 +430,7 @@ describe('close()', () => {
 });
 
 describe('typing and presence', () => {
-	it('shows who else types, until they stop or send', async () => {
+	it('shows who else types, until they send', async () => {
 		const name = freshRoom();
 		const { flux, net } = t.client({ name: 'Ann' });
 		const a = flux.room(name);
@@ -437,13 +441,17 @@ describe('typing and presence', () => {
 		const [who] = await until(() => b.typing.getSnapshot().length > 0 && b.typing.getSnapshot());
 		expect(who!.id).toBe(flux.session.getSnapshot().participant!.id);
 		expect(a.typing.getSnapshot()).toEqual([]);
-		a.setTyping(false);
-		await until(() => b.typing.getSnapshot().length === 0);
-
-		a.setTyping(true);
-		await until(() => b.typing.getSnapshot().length === 1);
+		// A reaction meanwhile does not end it, and a message does.
+		const m = await b.send('hi');
+		await a.react(m, '👍');
+		await until(() => b.timeline.getSnapshot().messages[0]?.reactions['👍'] === 1);
+		expect(b.typing.getSnapshot()).toHaveLength(1);
 		await a.send('done');
 		await until(() => b.typing.getSnapshot().length === 0);
+
+		a.setTyping(true); // the next message, at once
+		await until(() => b.typing.getSnapshot().length === 1);
+		expect(typings(net.sent)).toEqual([true, true]);
 	});
 
 	it('forgets a typist who went silent', async () => {
@@ -456,7 +464,142 @@ describe('typing and presence', () => {
 		await until(() => b.typing.getSnapshot().length === 1);
 		net.refuseSockets = true;
 		net.cut();
-		await until(() => b.typing.getSnapshot().length === 0, 'typing to expire', 9_000);
+		await until(() => b.typing.getSnapshot().length === 0, 'typing to expire', 13_000);
+	});
+
+	it('says it every 8 s at most, and never that it stopped', async () => {
+		const { flux, net } = t.client();
+		const a = flux.room(freshRoom());
+		const sub = a.subscribe();
+		await sub.ready;
+		vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+		try {
+			for (let ms = 0; ms < 60_000; ms += 200) {
+				a.setTyping(true);
+				vi.advanceTimersByTime(200);
+			}
+			expect(typings(net.sent)).toEqual(Array(8).fill(true));
+			a.setTyping(false);
+			a.setTyping(true); // emptied, and begun anew
+			vi.advanceTimersByTime(7_000);
+			expect(typings(net.sent)).toHaveLength(8);
+			vi.advanceTimersByTime(60_000);
+			sub.close();
+			a.setTyping(true);
+			expect(typings(net.sent)).toHaveLength(8);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('forgets who is not heard of for 10 s, and at once who says so, as older clients do', async () => {
+		const name = freshRoom();
+		const { flux, net } = t.client();
+		const a = flux.room(name);
+		await live(a);
+		const hears = (id: string, on = true) => {
+			for (const s of net.sockets) (s as unknown as { inject(f: object): void }).inject({ op: 'typing', board: t.target.chat, room: name, participant: { id, kind: 'anon', name: '' }, on });
+		};
+		const who = () => a.typing.getSnapshot().map((p) => p.id);
+		vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+		try {
+			hears('x');
+			vi.advanceTimersByTime(8_000);
+			hears('x');
+			hears('y');
+			vi.advanceTimersByTime(9_900);
+			expect(who()).toEqual(['x', 'y']);
+			hears('y', false);
+			expect(who()).toEqual(['x']);
+			vi.advanceTimersByTime(200);
+			expect(who()).toEqual([]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('says nothing with `send` off, and goes on when it is on again', async () => {
+		const name = freshRoom();
+		const { flux, net } = t.client({ typing: { send: false } });
+		const a = flux.room(name);
+		const b = t.client().flux.room(name);
+		await Promise.all([live(a), live(b)]);
+		a.setTyping(true);
+		expect(typings(net.sent)).toEqual([]);
+		b.setTyping(true); // it still sees the others
+		await until(() => a.typing.getSnapshot().length === 1);
+
+		flux.typing.send = true;
+		a.setTyping(true);
+		await until(() => b.typing.getSnapshot().length === 1);
+		flux.typing.send = false;
+		a.setTyping(true);
+		await a.send('x');
+		a.setTyping(true);
+		expect(typings(net.sent)).toEqual([true]);
+	});
+
+	it('is told nothing with `receive` off, and is when it is on again', async () => {
+		const name = freshRoom();
+		const { flux, net } = t.client({ typing: { receive: false } });
+		const heard = net.received;
+		const a = flux.room(name);
+		const other = () => t.client().flux.room(name);
+		const [b, c, d] = [other(), other(), other()];
+		await Promise.all([a, b, c, d].map(live));
+		expect(subs(net.sent)).toEqual([false]);
+		b.setTyping(true);
+		await until(() => c.typing.getSnapshot().length === 1);
+		await b.send('1');
+		await until(() => shown(a).length === 1);
+		expect(typings(heard)).toEqual([]);
+
+		flux.typing.receive = true;
+		flux.typing.receive = true;
+		expect(subs(net.sent)).toEqual([false, true]);
+		await until(() => heard.filter((f) => f.op === 'sub').length === 2);
+		c.setTyping(true);
+		await until(() => a.typing.getSnapshot().length === 1);
+
+		flux.typing.receive = false;
+		expect(a.typing.getSnapshot()).toEqual([]);
+		await until(() => heard.filter((f) => f.op === 'sub').length === 3);
+		d.setTyping(true);
+		await until(() => b.typing.getSnapshot().length === 2);
+		await d.send('2');
+		await until(() => shown(a).length === 2);
+		expect(typings(heard)).toHaveLength(1);
+
+		// The next socket is told as well.
+		net.cut();
+		await until(() => subs(net.sent).length === 4);
+		expect(subs(net.sent).at(-1)).toBe(false);
+	});
+
+	it('is told of it for as long as one subscription wants it', async () => {
+		const { flux, net } = t.client();
+		const room = flux.room(freshRoom());
+		const one = room.subscribe({ typing: false });
+		await one.ready;
+		const two = room.subscribe();
+		const three = room.subscribe();
+		three.close();
+		expect(subs(net.sent)).toEqual([false, true]);
+		two.close();
+		expect(subs(net.sent)).toEqual([false, true, false]);
+		one.close();
+		expect(subs(net.sent)).toHaveLength(3);
+		await until(() => net.received.filter((f) => f.op === 'sub').length === 3);
+		expect(room.timeline.getSnapshot().status).toBe('idle');
+	});
+
+	it('shows nothing it did not ask for, from a server that does not know better', async () => {
+		const name = freshRoom();
+		const { flux, net } = t.client({ typing: { receive: false } });
+		const room = flux.room(name);
+		await live(room);
+		for (const s of net.sockets) (s as unknown as { inject(f: object): void }).inject({ op: 'typing', board: t.target.chat, room: name, participant: { id: 'x', kind: 'anon', name: '' }, on: true });
+		expect(room.typing.getSnapshot()).toEqual([]);
 	});
 
 	it('counts who is there', async () => {

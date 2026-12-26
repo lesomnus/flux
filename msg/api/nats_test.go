@@ -70,6 +70,12 @@ func TestNATS(t *testing.T) {
 
 	a.send(obj{"op": "typing", "board": "chat", "room": "r", "on": true})
 	b.next("typing")
+	// A server none of whose sockets want them drops what the others say.
+	b.send(obj{"op": "sub", "board": "chat", "room": "r", "typing": false})
+	b.next("sub")
+	a.send(obj{"op": "typing", "board": "chat", "room": "r", "on": true})
+	a.say("after typing")
+	b.quietUntil("after typing")
 
 	// So is what is for a participant, on whatever server the socket is.
 	m := message("hey")

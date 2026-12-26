@@ -33,7 +33,7 @@ export type {
 	RoomDraft,
 } from './people.ts';
 export type { CaptchaParams, ProofSnapshot } from './proof.ts';
-export type { LogQuery, MessagePage, MessagesQuery, Room, Subscription, Vote, VotePage, VotesQuery } from './room.ts';
+export type { LogQuery, MessagePage, MessagesQuery, Room, SubscribeOptions, Subscription, Vote, VotePage, VotesQuery } from './room.ts';
 export type { RoomList, RoomListOptions, RoomListSnapshot } from './room-list.ts';
 export type { RoomSnapshot, RoomWait } from './room-state.ts';
 export {
@@ -82,4 +82,5 @@ export {
 	type RoomListing,
 	type Target,
 } from './types.ts';
+export type { TypingOptions, TypingSwitch } from './typing.ts';
 export { setRandomSource, uuidv7 } from './uuid.ts';

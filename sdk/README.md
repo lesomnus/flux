@@ -73,6 +73,7 @@ its own of what is loaded later. [`examples/embed`](examples/embed/index.html) i
 | `reactions` | what to offer, `👍 ❤️ 😂 🎉` without it |
 | `sort` | on comments: `new`, `old` or `top` to begin with |
 | `live` | on comments: follow what others write, [below](#live-comments) |
+| `typing` | on a chat and the conversations: `on` tells others when the visitor types and shows who else does, as without it; `send` and `receive` do one of the two, `off` neither. It may change at any time: [who is typing](#who-is-typing) |
 | `plain` | on a count: the number alone |
 
 ```js
@@ -373,6 +374,29 @@ outlive a reload: see [unsent messages](#unsent-messages).
 
 `room.sendEvent({ type: 'com.example.poke', content })` and `room.onEvent(fn)`
 carry events of the site's own.
+
+### Who is typing
+
+`room.setTyping(true)` at every keystroke is all there is to do: it is sent every 8 seconds at most, and nothing is sent when
+somebody stops. The others see them in `room.typing` until their message comes, or for 10 seconds after the last signal.
+So it is a hint, and somebody who only pauses to think, or gave up, is there for a moment more.
+
+```ts
+const flux = createFlux({ url, board, typing: { send: prefs.showTyping } }); // both are on by default
+flux.typing.send = false; // a switch in the visitor's settings: nobody is told, from now on
+flux.typing.receive = false; // the server sends nothing of who is typing, and room.typing is empty
+room.subscribe({ typing: false }); // the same for one room, where nothing on the page shows it
+```
+
+`setTyping` does nothing while `send` is off, so what calls it stays as it is. The hooks and
+`createNativeFlux` go by the same: `useFlux().typing.send = false`. For the tags it is the attribute `typing`,
+or `configure({ typing: 'receive' })` for all that do not have it; `<flux-comments live>` never asks for it.
+
+**For your privacy notice.** That somebody types goes to everybody who may subscribe to the room, with the participant: the
+id, the name and, on a board with `user_ids`, the site's own id of them. It is not stored. To keep it back is up to your app:
+the server does not know what a person chose, and the SDK does not keep it, so set it on every page and in every app that the person uses.
+For a whole board, turn the feature `typing` off. A room with more than 200 such sockets on one server shows
+nobody: [limits.md](../docs/limits.md).
 
 ## Unsent messages
 
@@ -1053,7 +1077,7 @@ do not reject: they resolve to undefined and leave the reason in `error`.
   edit or redact them (`forbidden`), and a reaction made before the renewal is
   somebody else's: it cannot be taken back, and the visitor can react again. A message
   that was not sent does not outlive a reload there.
-- Typing and presence are hints. Somebody who goes silent stops typing after 6
+- Typing and presence are hints. Somebody who goes silent stops typing after 10
   seconds; presence is an estimate.
 - On a board whose anonymity is `session` somebody who is banned could come back as a new
   participant. The SDK does not, and gives an error in place of a session.

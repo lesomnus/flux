@@ -1,4 +1,5 @@
-import type { Flux, Message, Restriction } from '@lesomnus/flux';
+import type { Flux, Message, Restriction, Subscription } from '@lesomnus/flux';
+import { typingOf } from './base.ts';
 import type { ChatView } from './chat-view.ts';
 import { Composer } from './composer.ts';
 import { isMissing } from './later.ts';
@@ -10,7 +11,14 @@ import { RoomElement } from './room.ts';
  * files. It is as high as `--flux-height`, 30rem without it.
  */
 export class FluxChat extends RoomElement {
+	static override get observedAttributes(): string[] {
+		return [...super.observedAttributes, 'typing'];
+	}
+
 	#view: ChatView | null = null;
+	#sub: Subscription | null = null;
+	/** Whether it asked for who is typing. */
+	#watches = false;
 
 	/** @internal */
 	override get follows(): boolean {
@@ -20,11 +28,27 @@ export class FluxChat extends RoomElement {
 	/** @internal */
 	override start(flux: Flux): void {
 		super.start(flux);
-		const sub = this.inRoom!.subscribe();
-		sub.ready.catch((error) => this.failed(error));
-		this.onStop(() => sub.close());
-		this.onStop(() => (this.#view = null));
+		this.#follow();
+		this.#sub!.ready.catch((error) => this.failed(error));
+		this.onStop(() => {
+			this.#sub!.close();
+			this.#sub = this.#view = null;
+		});
 		this.#begin();
+	}
+
+	/** Whether typing is told of that way. What is neither of the words is neither of them. */
+	#typing(way: 'send' | 'receive'): boolean {
+		return ['', 'on', way].includes(this.getAttribute('typing') ?? typingOf());
+	}
+
+	/** Follows the room, or goes on to when typing is wanted there, or not any more. */
+	#follow(): void {
+		const typing = this.#typing('receive');
+		if (this.#sub && typing === this.#watches) return;
+		const before = this.#sub;
+		this.#sub = this.inRoom!.subscribe({ typing: (this.#watches = typing) });
+		before?.close();
 	}
 
 	#begin(): ChatView | null {
@@ -42,7 +66,7 @@ export class FluxChat extends RoomElement {
 			enter: true,
 			people: () => this.people(),
 			polls: true,
-			typing: (on) => this.inRoom?.setTyping(on),
+			typing: () => this.#typing('send') && this.inRoom?.setTyping(true),
 			above: () => this.#view?.above(),
 			submit: (draft) => this.#view!.submit(draft),
 		});
@@ -56,6 +80,7 @@ export class FluxChat extends RoomElement {
 	/** @internal */
 	override beforeDraw(): void {
 		super.beforeDraw();
+		this.#follow();
 		this.#begin()?.beforeDraw();
 	}
 
