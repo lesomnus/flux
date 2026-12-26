@@ -12,6 +12,8 @@ export class FaultyNet {
 	readonly requests: string[] = [];
 	/** Frames the client sent. */
 	readonly sent: Frame[] = [];
+	/** Those that came, whatever became of them. */
+	readonly received: Frame[] = [];
 	readonly sockets = new Set<WebSocket>();
 	opened = 0;
 
@@ -54,6 +56,7 @@ export class FaultyNet {
 				this.addEventListener('message', (ev) => {
 					const pass = () => this.#onmessage?.(ev);
 					const f = JSON.parse(String(ev.data)) as Frame;
+					net.received.push(f);
 					const fate = f.op === 'event' ? (net.onDelivery?.(f) ?? 'pass') : 'pass';
 					if (fate === 'pass') pass();
 					else if (fate === 'hold') net.#held.push(pass);

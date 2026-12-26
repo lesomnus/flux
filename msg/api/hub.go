@@ -51,7 +51,8 @@ type room struct {
 	sub      bus.Subscription
 
 	mu     sync.RWMutex
-	conns  map[*conn]struct{}
+	conns  map[*conn]bool   // whether it is told who is typing
+	typing int              // how many are
 	others map[string]heard // presence of other processes
 	shown  int              // the count last sent
 }
@@ -88,6 +89,11 @@ const (
 	signalTyping   = "typing"
 	signalPresence = "presence"
 )
+
+// maxTypingSockets is how many sockets of a room may be told who is typing. When this
+// process has more of them, it tells none: each signal would be that many frames, and
+// nobody reads a line about so many people.
+const maxTypingSockets = 200
 
 func newHub(b bus.Bus, st *store.Store, dir directory.Directory, log *slog.Logger, interval time.Duration, m hubMetrics) *hub {
 	h := &hub{
@@ -146,7 +152,14 @@ func (r *room) deliver(node string, payload []byte) {
 	case signalEvent, signalTyping:
 		r.mu.RLock()
 		defer r.mu.RUnlock()
-		for c := range r.conns {
+		typing := sig.Kind == signalTyping
+		if typing && (r.typing == 0 || r.typing > maxTypingSockets) {
+			return
+		}
+		for c, hears := range r.conns {
+			if typing && !hears {
+				continue
+			}
 			if sig.From == "" || sig.From != c.participantID() {
 				c.enqueue(frame)
 			}
@@ -191,7 +204,7 @@ func (r *room) presenceFrame(count int) []byte {
 	return b
 }
 
-func (h *hub) join(c *conn, k store.RoomKey, presence bool) (*room, error) {
+func (h *hub) join(c *conn, k store.RoomKey, presence, typing bool) (*room, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -199,7 +212,7 @@ func (h *hub) join(c *conn, k store.RoomKey, presence bool) (*room, error) {
 	if r == nil {
 		r = &room{
 			key: k, subject: subject(k), presence: presence,
-			conns: map[*conn]struct{}{}, others: map[string]heard{},
+			conns: map[*conn]bool{}, others: map[string]heard{},
 		}
 		sub, err := h.bus.Subscribe(r.subject, func(p []byte) { r.deliver(h.node, p) })
 		if err != nil {
@@ -209,15 +222,42 @@ func (h *hub) join(c *conn, k store.RoomKey, presence bool) (*room, error) {
 		h.rooms[r.subject] = r
 	}
 	r.mu.Lock()
-	r.conns[c] = struct{}{}
+	if _, in := r.conns[c]; !in {
+		r.conns[c] = false
+	}
 	r.mu.Unlock()
+	r.hear(c, typing)
 	return r, nil
+}
+
+// hear changes whether a socket is told who is typing, unless it was put out of the room meanwhile.
+func (r *room) hear(c *conn, typing bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	was, in := r.conns[c]
+	if !in || was == typing {
+		return
+	}
+	r.conns[c] = typing
+	if typing {
+		r.typing++
+	} else {
+		r.typing--
+	}
+}
+
+// forget takes a socket out. It is called with the lock of the room.
+func (r *room) forget(c *conn) {
+	if r.conns[c] {
+		r.typing--
+	}
+	delete(r.conns, c)
 }
 
 func (h *hub) leave(c *conn, r *room) {
 	h.mu.Lock()
 	r.mu.Lock()
-	delete(r.conns, c)
+	r.forget(c)
 	empty := len(r.conns) == 0
 	r.mu.Unlock()
 	if empty && h.rooms[r.subject] == r {

@@ -19,9 +19,9 @@ func TestLargeRoomsAreToldBitByBit(t *testing.T) {
 			return n
 		}
 		with := func(n int) *room {
-			r := &room{conns: map[*conn]struct{}{}}
+			r := &room{conns: map[*conn]bool{}}
 			for range n {
-				r.conns[&conn{out: queue{more: make(chan struct{}, 1)}}] = struct{}{}
+				r.conns[&conn{out: queue{more: make(chan struct{}, 1)}}] = true
 			}
 			return r
 		}

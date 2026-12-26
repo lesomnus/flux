@@ -45,6 +45,8 @@ export interface SocketOptions {
 
 /** @internal What a subscribed room hears. */
 export interface RoomSink {
+	/** Whether it is to be told who is typing. */
+	wantsTyping(): boolean;
 	/** The subscription is being asked for. */
 	onAsk(): void;
 	/** It was granted; the room's head was at `head`. */
@@ -455,7 +457,7 @@ export class Connection {
 		}, ANSWER_MS);
 		this.#pending.set(ref, { room, timer });
 		sink.onAsk();
-		this.#raw({ op: 'sub', ref, board: this.#board, room });
+		this.#raw({ op: 'sub', ref, board: this.#board, room, ...(sink.wantsTyping() ? {} : { typing: false }) });
 	}
 
 	#refused(ref: unknown, error: FluxError): void {

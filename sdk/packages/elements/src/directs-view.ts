@@ -68,7 +68,7 @@ export class DirectsView {
 	}
 
 	#chat(room: string): Child {
-		const given = Object.fromEntries(['url', 'board', 'name', 'theme', 'reactions'].map((a) => [a, this.#host.getAttribute(a)]));
+		const given = Object.fromEntries(['url', 'board', 'name', 'theme', 'reactions', 'typing'].map((a) => [a, this.#host.getAttribute(a)]));
 		return [
 			h(
 				'div',

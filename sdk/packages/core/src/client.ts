@@ -18,6 +18,7 @@ import { defaultStorage, loadSeed, type SeedStorage } from './storage.ts';
 import type { Activity, Store } from './store.ts';
 import type { TimelineOptions } from './timeline.ts';
 import type { Mention, RoomCount } from './types.ts';
+import { type TypingOptions, TypingSwitch } from './typing.ts';
 import { Outbox, type OutboxStorage } from './unsent.ts';
 import { baseURL, checkRoom } from './util.ts';
 
@@ -79,6 +80,12 @@ export interface FluxOptions {
 	 * between other things, as it does wherever a worker cannot be had.
 	 */
 	proofWorker?: string | false;
+	/**
+	 * Whether others are told that the visitor is typing, and the visitor who else is: `{ send: false }` for
+	 * who wants to keep it to themselves, `{ receive: false }` where nothing shows it. Both are on by default,
+	 * and {@link Flux.typing} changes them later.
+	 */
+	typing?: TypingOptions;
 	/** How the socket is kept. */
 	socket?: SocketOptions;
 	/** How timelines are kept. */
@@ -109,6 +116,8 @@ export class Flux {
 	readonly blocks: Blocks;
 	/** The messages that are kept until the server has them. */
 	readonly outbox: Outbox;
+	/** Whether typing is told of, in all rooms: `flux.typing.send = false`. */
+	readonly typing: TypingSwitch;
 
 	readonly #api: Api;
 	readonly #path: string;
@@ -175,6 +184,9 @@ export class Flux {
 		this.#path = path;
 		this.blocks = blocks;
 		this.outbox = outbox;
+		this.typing = new TypingSwitch(options.typing ?? {}, () => {
+			for (const room of this.#rooms.values()) room.typingChanged();
+		});
 		this.emoji = new EmojiList(api, options.board);
 		this.session = sessions.state;
 		this.proof = sessions.proof;
@@ -203,6 +215,7 @@ export class Flux {
 				notifications,
 				blocks,
 				unsent: outbox,
+				typing: this.typing,
 				membership: (room, role) => reads.membership(room, role),
 				membersChanged: (room) => reads.membersChanged(room),
 				memberList: (room, options) => reads.memberList(room, options),

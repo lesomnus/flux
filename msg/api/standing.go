@@ -290,7 +290,7 @@ func (h *hub) onControl(payload []byte, own bool) {
 func (h *hub) onStanding(sig signal) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var in map[*conn]struct{} // subscribed to the room
+	var in map[*conn]bool // subscribed to the room
 	if r := h.rooms[subject(store.RoomKey{Tenant: sig.Tenant, Board: sig.Board, Room: sig.Room})]; sig.Room != "" && r != nil {
 		r.mu.RLock()
 		defer r.mu.RUnlock()

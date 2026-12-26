@@ -39,6 +39,8 @@ type clientFrame struct {
 	Event *clientEvent    `json:"event"`
 	On    bool            `json:"on"`
 	Seq   int64           `json:"seq"`
+	// Typing is of a sub: whether to be told who is typing. Without it, yes.
+	Typing *bool `json:"typing"`
 }
 
 type (
@@ -521,12 +523,13 @@ func (c *conn) onRoom(ctx context.Context, f *clientFrame) error {
 func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	r := c.rooms[subject(q.key)]
 	fresh := r == nil || !r.has(c) // or it was ended from here
+	typing := f.Typing == nil || *f.Typing
 	if fresh {
 		if r == nil && len(c.rooms) >= maxSubs {
 			return refuse("too_large", "a connection holds 50 subscriptions")
 		}
 		var err error
-		if r, err = c.srv.hub.join(c, q.key, q.board.Features.Presence); err != nil {
+		if r, err = c.srv.hub.join(c, q.key, q.board.Features.Presence, typing); err != nil {
 			return err
 		}
 		c.rooms[r.subject] = r
@@ -534,6 +537,8 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 			c.srv.Log.Warn("bus flush", "error", err)
 			c.srv.hub.gaps.add(r.subject)
 		}
+	} else {
+		r.hear(c, typing)
 	}
 	rctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
