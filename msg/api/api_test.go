@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,7 @@ type env struct {
 	tenant string
 	api    *Server
 	bus    *flakyBus
+	dir    string // the path of the file that is api.Directory
 }
 
 // flakyBus loses payloads on demand, as a real one may.
@@ -126,7 +128,7 @@ boards:
 		srv.Close()
 		st.Close()
 	})
-	return &env{T: t, url: srv.URL, tenant: tenant, api: s, bus: b}
+	return &env{T: t, url: srv.URL, tenant: tenant, api: s, bus: b, dir: path}
 }
 
 type obj = map[string]any
@@ -410,21 +412,21 @@ func (s *socket) send(o obj) {
 	}
 }
 
-// next waits for a frame of the op and drops those before it.
-func (s *socket) next(op string) obj {
+// next waits for a frame of one of the ops and drops those before it.
+func (s *socket) next(ops ...string) obj {
 	s.Helper()
 	ctx, cancel := context.WithTimeout(s.Context(), 10*time.Second)
 	defer cancel()
 	for {
 		_, raw, err := s.ws.Read(ctx)
 		if err != nil {
-			s.Fatalf("waiting for %s: %v", op, err)
+			s.Fatalf("waiting for %s: %v", strings.Join(ops, " or "), err)
 		}
 		var o obj
 		if err := json.Unmarshal(raw, &o); err != nil {
 			s.Fatal(err)
 		}
-		if o["op"] == op {
+		if op, _ := o["op"].(string); slices.Contains(ops, op) {
 			return o
 		}
 	}

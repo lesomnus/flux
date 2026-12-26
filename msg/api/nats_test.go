@@ -37,10 +37,23 @@ func startOnNATS(t *testing.T, tenant string, s *server.Server) *env {
 	return startWith(t, 0, tenant, &flakyBus{Bus: b})
 }
 
+// say sends a message and waits for the ack and for the event itself, which the sender hears
+// as well. Either may come first.
 func (s *socket) say(body string) {
 	s.Helper()
-	s.send(obj{"op": "send", "board": "chat", "room": "r", "event": message(body)})
-	s.next("ack")
+	m := message(body)
+	s.send(obj{"op": "send", "board": "chat", "room": "r", "event": m})
+	for acked, heard := false, false; !acked || !heard; {
+		f := s.next("ack", "event")
+		if f["event"].(obj)["id"] != m["id"] {
+			continue
+		}
+		if f["op"] == "ack" {
+			acked = true
+		} else {
+			heard = true
+		}
+	}
 }
 
 func (s *socket) hears(body string) {

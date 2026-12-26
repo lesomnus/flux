@@ -82,6 +82,7 @@ boards:
 	if e.api.Files, err = files.New(files.Config{Backend: d, URL: e.url, Secrets: secrets}); err != nil {
 		t.Fatal(err)
 	}
+	e.dir = path
 	e.api.Directory, e.api.Admin, e.api.Sessions = dir, dir, issuer
 	e.api.Previews = preview.New(preview.Config{
 		Store: e.api.Store, Directory: dir, URL: e.url, Private: private, Metrics: metrics.New(),

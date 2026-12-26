@@ -60,6 +60,7 @@ boards:
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.dir = path
 	e.api.Directory, e.api.hub.boards = dir, dir
 	backend, err := files.NewDir(t.TempDir())
 	if err == nil {

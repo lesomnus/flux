@@ -1,22 +1,49 @@
 package api
 
 import (
+	"os"
+	"slices"
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
+
+	"github.com/lesomnus/flux/msg/directory"
 	"github.com/lesomnus/flux/msg/session"
 	"github.com/lesomnus/flux/msg/store"
 )
 
-// shows has boards show the site's own ids of its users.
+// shows has boards show the site's own ids of its users. It edits the file of the directory
+// and has it read again, as a deployment does: what the server holds of a board is shared
+// with what it still does for requests that were answered, so it is replaced and never changed.
 func (e *env) shows(on bool, boards ...string) {
 	e.Helper()
-	for _, id := range boards {
-		b, err := e.api.Directory.Board(e.Context(), id)
-		if err != nil {
-			e.Fatal(err)
+	raw, err := os.ReadFile(e.dir)
+	if err != nil {
+		e.Fatal(err)
+	}
+	var doc obj
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		e.Fatal(err)
+	}
+	found := 0
+	for _, b := range list(doc, "boards") {
+		if b := b.(obj); slices.Contains(boards, b["id"].(string)) {
+			b["user_ids"] = on
+			found++
 		}
-		b.UserIDs = on
+	}
+	if found != len(boards) {
+		e.Fatalf("%d of the boards %v are in the directory", found, boards)
+	}
+	if raw, err = yaml.Marshal(doc); err != nil {
+		e.Fatal(err)
+	}
+	if err := os.WriteFile(e.dir, raw, 0o600); err != nil {
+		e.Fatal(err)
+	}
+	if _, err := e.api.Directory.(*directory.File).Reload(); err != nil {
+		e.Fatal(err)
 	}
 }
 
