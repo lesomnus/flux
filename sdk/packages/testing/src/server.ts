@@ -924,7 +924,7 @@ export class FakeServer {
 	/** Erases something that waits; its sender sees that it was. */
 	reject(board: string, room: string, id: string): void {
 		const h = this.#takeHeld(board, room, id);
-		Object.assign(h.event, { redacted: true, body: null, content: null, held: undefined, files: undefined });
+		Object.assign(h.event, { redacted: true, body: null, content: null, files: undefined });
 		this.#removeFiles((f) => f.event === id);
 		this.#held.get(keyOf(board, room))!.push(h);
 	}
@@ -1666,6 +1666,7 @@ export class FakeServer {
 			return answer(old, true);
 		}
 
+		// Whether or not it would be held now, and before anything of it is looked at again.
 		const waits = this.#held.get(key)?.find((h) => h.event.id === id);
 		if (waits && !decided) {
 			if (waits.event.sender.id !== participant.id) throw new Refusal(409, 'already', 'the id is taken');

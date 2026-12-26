@@ -43,7 +43,8 @@ type Draft struct {
 // Append writes an event to the room's log, and what it changes to the summary of
 // its target. The room and the sender are created when they are not there yet.
 //
-// An event sent before is answered as it is now, with duplicate set.
+// An event sent before is answered as it is now, with duplicate set. That goes for one
+// that waits for staff or was rejected too, whether or not it would be held now.
 func (s *Store) Append(ctx context.Context, k RoomKey, from *session.Participant, d Draft) (e *Event, duplicate bool, err error) {
 	// It goes around when the room was deleted since it was remembered, or when a
 	// reaction that stood in the way was taken back meanwhile.
@@ -65,7 +66,11 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 	effect, relatesTo, key, err := s.prepare(ctx, k, from, d)
 	if refusal := (*Refusal)(nil); errors.As(err, &refusal) {
 		// What refuses it may be itself, sent before: a second redaction, say.
-		if e, dup, err := s.sent(ctx, k, from, d.ID); err != nil || dup {
+		sent := s.Sent
+		if d.Held != 0 { // it is itself what waits
+			sent = s.sent
+		}
+		if e, dup, err := sent(ctx, k, from, d.ID); err != nil || dup {
 			return e, dup, err
 		}
 	}
@@ -128,7 +133,7 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 	if _, known := s.joined.get(joined); known || !somebody || d.Type != TypeMessage {
 		joined = joinedKey{}
 	}
-	w := &write{key: k, e: e, size: size, row: []any{
+	w := &write{key: k, e: e, size: size, approved: d.Held != 0, row: []any{
 		d.ID, d.Type, from.ID, string(from.Kind), from.Name, d.Body, content, d.Target, d.Thread, d.ReplyTo,
 		key, relatesTo, size, d.Mentions, files, rawExtra, expires,
 	}}
@@ -179,6 +184,12 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		s.rooms.drop(k)
 		return nil, false, errAgain
 	case errors.As(err, &pg) && pg.Code == "22012" && d.Held == 0:
+		if e, dup, err := s.Sent(ctx, k, from, d.ID); err != nil || dup { // see insertEvents
+			return e, dup, err
+		}
+		if len(d.Files) == 0 { // it was taken back, or approved, at this very moment
+			return nil, false, errAgain
+		}
 		return nil, false, errFileTaken
 	case errors.As(err, &pg) && pg.Code == "22012": // division by zero, see above
 		return nil, false, errDecided

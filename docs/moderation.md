@@ -62,6 +62,10 @@ who find it in the queue and approve or reject it, one or up to 100 at a time.
 - **Reject**: its text and its files are erased. The writer sees that it was removed, not why.
 - Do nothing for 30 days, and it is dropped. So is what waits on a board that you delete.
 
+What waits goes on waiting when you turn the `mode` off or give its writer a role: decide on it, or
+it is dropped after those 30 days. The writer cannot get it, or what you rejected, posted by sending it once more; the
+same words in a new message are a new message.
+
 An edit waits as well, or somebody could write something harmless and change it later.
 Until you approve it everybody sees the old text.
 

@@ -640,7 +640,9 @@ is what makes it one of their rooms.
 
 A message that waits for staff is a row of `held`, not of `events`: it needs no seq there, so
 the log stays gapless and no read has to know of it. Approval deletes the row and appends
-the event in one transaction. A message hidden by reports has its seq already, and is
+the event in one transaction. An id that is there, waiting or rejected, does not get into the log
+otherwise: the insert of events looks for it in the index of `held` (`insertEvents`), one probe for each
+event and no query of its own, on boards that hold nothing as well. A message hidden by reports has its seq already, and is
 marked in its row (`events.held`); the text is taken out when it is read
 (`Event.Conceal`), so whatever reads events for a participant has to go through that.
 

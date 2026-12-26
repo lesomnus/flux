@@ -255,7 +255,7 @@ message are the server's summary of those events, current as of the read.
 | `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "content", "can_write", "can_react", "can_pin", "read_seq", "refused", "slow_mode", "slow_wait", "access", "history", "title", "role", "direct" }`. `access` and what follows it are in section 10. From `can_write` to `refused` they are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `slow_mode` is how many seconds everybody waits between two messages in the room, 0 for not at all, and `slow_wait` how many the caller still has to, 0 for those who are exempt. `content` is that of the session's answer (section 3), so that a reader without a session knows how to show the messages; its `polls` then say what an anonymous participant may do. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
-| `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true` |
+| `POST R/events` | body is an event's client fields plus `id` and `type`; answers `{ "event", "duplicate" }`. The same `id` again answers the first event and `duplicate: true`; "Sending an id again" below |
 | `GET R/held` | `{ "events" }`: what the caller sent to the room and is not in its log, the latest 50 first; below |
 | `POST R/events/{event}/report` | `{ "reason" }`, optional, 1000 bytes at most: asks staff to look at the event; below. Answers `{ "reported": true }` |
 | `POST R/files` | asks to upload a file, for a message to carry; "Files" below |
@@ -339,6 +339,33 @@ When a message is refused for what it says, the code is `invalid` and the error 
 (somebody new here sends no links yet) or `rejected`, for which `message` is what the site
 has to say and may be shown as it is; for files `file_type` or `not_uploaded`; for a reaction `reaction_not_allowed`. Sending the same again is refused again.
 
+### Sending an id again
+
+A client that does not know whether a send arrived sends it again with the same `id`, over
+HTTP or a socket. One that the server knows in the room is answered with 200 (`ack`) and
+`duplicate: true`, as it is now, and what came with it this time is not looked at:
+
+| what became of the first | `event` |
+| --- | --- |
+| it is in the log | as it is now: with its `seq`, edited, or `redacted: true` without its text |
+| it waits for staff | `held: true`, `seq: 0`, with its text |
+| staff rejected it | `held: true`, `seq: 0`, `redacted: true`, without its text |
+| nothing is known of it: it was never here, its sender withdrew it from the queue, or it is no longer kept (section 8) | it is a new event, `duplicate: false` |
+
+An id that another participant used in the room is `already`.
+
+**Whether the caller may send now is asked first**, so these are answered to a repeat too, and
+do not say that the first was not stored:
+
+- `invalid` or `too_large` for a request that is malformed, or for a reaction that the board does not take;
+- `unauthenticated`, `not_member`, `banned`, `muted`, `restricted`, and `forbidden` in a closed room, by the policy of
+  the room or of the board, by a block, or for want of a proof (`challenge`);
+- `rate_limited` for sending too fast, or to a room that is too busy.
+
+A client keeps the message and sends it again when that is over, or looks for its `id` in the
+log and in `GET R/held`. What is asked after that does not refuse a repeat: slow mode, `daily`, blocklists and the other rules for
+what is in a message, and its files.
+
 ### Held messages
 
 A board may have messages wait for staff: all, those of anonymous participants, those
@@ -353,7 +380,9 @@ approve it, and is an ordinary new event of that moment, `ts` included.
 
 - `POST R/events` and `ack` answer the event with `"held": true` and `"seq": 0`, which is
   no seq. It is accepted: a client shows it to its writer as waiting, and does not send it
-  again. The same `id` again answers it with `duplicate: true`.
+  again. The same `id` again answers it with `duplicate: true`, whatever the room holds back by then:
+  what waits goes on waiting, as staff decide, and what was rejected stays so. Turning the
+  moderation off, or giving the sender a role, posts nothing that waits already.
 - `GET R/held` lists what the caller has waiting there. Once approved a message leaves
   that list and arrives as an `event` with the `id` it was sent with, by which the client
   replaces its own copy. One that staff rejected stays in the list for up to 30 days, with
@@ -857,7 +886,8 @@ Between sweeps a room holds more than its limit.
 - Nobody is told of a sweep. A client hears of the new floor from its next `sub`,
   `GET R` or `view=log`, and what it already shows stays until it reads again.
 - An event is remembered for the idempotency of its id for as long as it is kept.
-  The same `id` sent after that is a new event.
+  The same `id` sent after that is a new event. One that waits for staff or was rejected is
+  remembered for 30 days from when it was sent.
 
 ## 9. Administration
 

@@ -37,6 +37,8 @@ type write struct {
 	size int
 	// row is what [insertEvents] takes of it.
 	row []any
+	// approved is set on what comes from the queue of staff. Its id is there.
+	approved bool
 	// after adds what goes with the event once its row is there. By then the head of the
 	// room is back seqs past that of the event, for the events that were inserted with it.
 	// It may be called again when the transaction failed for another's sake.
@@ -216,6 +218,10 @@ var eventRow = [...]struct{ name, typ string }{
 //
 // The room's row stays locked until the transaction ends, so the events of a room commit
 // in the order of their seqs, and a failed insert gives the seqs back.
+//
+// It fails, dividing by zero, when one of the ids in $5 waits for staff or was rejected:
+// that is looked up here, in the index of the ids, so that no send asks for it on its own.
+// It has to be an error, as what goes with the events is in the same batch.
 var insertEvents = func() (sqls []string) {
 	names := make([]string, len(eventRow))
 	for i, c := range eventRow {
@@ -223,7 +229,7 @@ var insertEvents = func() (sqls []string) {
 	}
 	columns := strings.Join(names, ", ")
 	for n := 1; n <= maxCommitted; n *= 2 {
-		rows, arg := make([]string, n), 4
+		rows, arg := make([]string, n), 5
 		for i := range rows {
 			row := []string{strconv.Itoa(i + 1)}
 			for _, c := range eventRow {
@@ -235,7 +241,9 @@ var insertEvents = func() (sqls []string) {
 		sqls = append(sqls, `
 	WITH head AS (
 		UPDATE rooms SET head_seq = head_seq + $2::integer, bytes = bytes + $3::bigint, messages = messages + $4::integer, updated_at = now()
-		WHERE id = $1 RETURNING head_seq
+		WHERE id = $1
+			AND 1 / CASE WHEN EXISTS (SELECT 1 FROM held WHERE room_id = $1 AND event_id = ANY($5::uuid[])) THEN 0 ELSE 1 END = 1
+		RETURNING head_seq
 	)
 	INSERT INTO events (room_id, seq, ts, `+columns+`)
 	SELECT $1::bigint, head.head_seq - $2::integer + n, clock_timestamp(), `+columns+`
@@ -247,16 +255,19 @@ var insertEvents = func() (sqls []string) {
 
 // queueInsert adds the insert of the events, as many as sql is for, and what goes with each.
 func queueInsert(b *pgx.Batch, room int64, sql string, ws []*write) {
-	args := make([]any, 4, 4+len(ws)*len(eventRow))
-	size, messages := int64(0), 0
+	args := make([]any, 5, 5+len(ws)*len(eventRow))
+	size, messages, ids := int64(0), 0, make([]string, 0, len(ws))
 	for _, w := range ws {
 		size += int64(w.size)
 		if w.e.Type == TypeMessage {
 			messages++
 		}
+		if !w.approved {
+			ids = append(ids, w.e.ID)
+		}
 		args = append(args, w.row...)
 	}
-	args[0], args[1], args[2], args[3] = room, len(ws), size, messages
+	args[0], args[1], args[2], args[3], args[4] = room, len(ws), size, messages, ids
 	b.Queue(sql, args...).Query(func(rows pgx.Rows) error {
 		type place struct {
 			Seq int64

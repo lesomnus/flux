@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -735,5 +736,94 @@ func TestSentAgain(t *testing.T) {
 	}
 	if len(e.queue("")) != 0 {
 		t.Error("it waits again")
+	}
+}
+
+// TestSentAgainUnheld is of what waited for staff, or was rejected, and is sent again when
+// the same message would not be held any more: it stays what it was.
+func TestSentAgainUnheld(t *testing.T) {
+	e := startAdmin(t)
+	r := roomPath("chat", "r")
+	ann, bob := e.anon("chat", "ann"), e.anon("chat", "bob")
+	hold := func(mode string) {
+		t.Helper()
+		e.want(200, "PATCH", adminRoom("chat", "r"), e.admin, obj{"moderation": mode})
+	}
+	root := message("root")
+	e.want(200, "POST", r+"/events", ann, root)
+
+	hold("hold_all")
+	waits, rejected := message("waits"), message("rejected")
+	edit := related("m.edit", root["id"], "body", "rejected as well")
+	reply := message("a rejected reply")
+	reply["thread"] = root["id"]
+	refused := []obj{rejected, edit, reply}
+	for _, m := range append([]obj{waits}, refused...) {
+		if ev := e.want(200, "POST", r+"/events", ann, m)["event"].(obj); ev["held"] != true {
+			t.Fatalf("it does not wait: %v", ev)
+		}
+	}
+	queue := e.queue("")
+	var ids []any
+	for _, h := range queue[1:] {
+		ids = append(ids, h.(obj)["id"])
+	}
+	e.want(200, "POST", e.of(e.a, "/held/reject"), e.mod, obj{"ids": ids})
+	hold("none")
+
+	again := func(m obj) obj {
+		t.Helper()
+		out := e.want(200, "POST", r+"/events", ann, m)
+		if out["duplicate"] != true {
+			t.Errorf("taken for a new one: %v", out)
+		}
+		return out["event"].(obj)
+	}
+	for _, m := range refused {
+		if ev := again(m); ev["held"] != true || ev["seq"] != 0.0 || ev["redacted"] != true || ev["body"] != nil {
+			t.Errorf("rejected: %v", ev)
+		}
+	}
+	if ev := again(waits); ev["held"] != true || ev["seq"] != 0.0 || ev["redacted"] != false || ev["body"] != "waits" {
+		t.Errorf("it waits: %v", ev)
+	}
+	if er := e.want(409, "POST", r+"/events", bob, waits)["error"].(obj); er["code"] != "already" {
+		t.Errorf("another participant: %v", er)
+	}
+	if out := e.want(200, "POST", roomPath("chat", "other")+"/events", ann, waits); out["duplicate"] != false {
+		t.Errorf("another room: %v", out)
+	}
+	// Nothing of it is left in the room, on what it is about neither.
+	es := e.events("chat", "r", ann, "view=log")
+	if len(es) != 1 {
+		t.Errorf("in the log: %v", es)
+	}
+	if ev := es[0].(obj); ev["body"] != "root" || ev["edited_seq"] != nil || ev["reply_count"] != 0.0 {
+		t.Errorf("the root: %v", ev)
+	}
+
+	// Staff still decide, and then it is there once.
+	if q := e.queue(""); len(q) != 1 {
+		t.Fatalf("the queue: %v", q)
+	}
+	e.want(200, "POST", e.of(e.a, "/held/approve"), e.mod, obj{"ids": []any{queue[0].(obj)["id"]}})
+	if ev := again(waits); ev["held"] != nil || ev["seq"] != 2.0 {
+		t.Errorf("approved: %v", ev)
+	}
+	if es := e.events("chat", "r", ann, "view=log"); len(es) != 2 {
+		t.Errorf("in the log: %v", es)
+	}
+
+	// What a shadow ban kept from the others is kept from them after it, too.
+	id, sly := e.whoami("chat", "sly")
+	ban := e.want(200, "POST", e.of(e.a, "/bans"), e.mod, obj{"participant": id, "kind": "shadow", "board": "chat"})
+	m := message("unseen")
+	e.want(200, "POST", r+"/events", sly, m)
+	e.want(204, "DELETE", e.of(e.a, "/bans/"+strconv.Itoa(int(ban["id"].(float64)))), e.mod, nil)
+	if out := e.want(200, "POST", r+"/events", sly, m); out["duplicate"] != true {
+		t.Errorf("a shadow: %v", out)
+	}
+	if es := e.events("chat", "r", bob, "view=log"); len(es) != 2 {
+		t.Errorf("bob sees: %v", es)
 	}
 }

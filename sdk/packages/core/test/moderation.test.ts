@@ -63,6 +63,36 @@ describe('a message that waits', () => {
 		expect(shown(room)).toHaveLength(1);
 	});
 
+	it('stays what it is when it is sent again after the room holds nothing back any more', async () => {
+		const name = freshRoom();
+		const session = await fetch(`${server.url}/v1/session`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ board: 'held', seed: crypto.randomUUID() }),
+		});
+		const { token } = (await session.json()) as { token: string };
+		const post = async (id: string, body: string) => {
+			const r = await fetch(`${server.url}/v1/boards/held/rooms/${encodeURIComponent(name)}/events`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+				body: JSON.stringify({ id, type: 'm.message', body }),
+			});
+			return (await r.json()) as { event: object; duplicate: boolean };
+		};
+		const [waits, rejected] = [crypto.randomUUID(), crypto.randomUUID()];
+		for (const id of [waits, rejected]) expect(await post(id, 'please')).toMatchObject({ duplicate: false, event: { held: true, seq: 0 } });
+		server.reject('held', name, rejected);
+		server.setRoom('held', name, { moderation: 'none' });
+
+		expect(await post(waits, 'please')).toMatchObject({ duplicate: true, event: { held: true, seq: 0, redacted: false, body: 'please' } });
+		expect(await post(rejected, 'please')).toMatchObject({ duplicate: true, event: { held: true, seq: 0, redacted: true, body: null } });
+		expect(server.waiting('held', name)).toEqual([waits]);
+		expect(await client('held').room(name).log()).toEqual([]);
+
+		server.approve('held', name, waits);
+		expect(await post(waits, 'please')).toMatchObject({ duplicate: true, event: { seq: 1 } });
+	});
+
 	it('stays with its writer until it is let through', async () => {
 		const name = freshRoom();
 		const mine = client('held').room(name);

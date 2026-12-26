@@ -193,6 +193,10 @@ func TestCommitTogetherWithBad(t *testing.T) {
 	first := x.must(who("a"), msg("0"))
 	taken := x.must(who("b"), msg("b"))
 	standing := x.must(who("a"), react(first.ID, "x"))
+	waits := msg("waits")
+	if _, _, err := x.s.Hold(t.Context(), x.k, who("a"), waits, "policy"); err != nil {
+		t.Fatal(err)
+	}
 
 	lock := x.hold()
 	ds := make([]Draft, 12)
@@ -202,6 +206,7 @@ func TestCommitTogetherWithBad(t *testing.T) {
 	ds[2].ID = taken.ID            // somebody else's
 	ds[4] = ds[3]                  // the same twice at once
 	ds[6] = react(first.ID, "x")   // there already
+	ds[7].ID = waits.ID            // waits for staff
 	ds[8].Body = ptr("no \x00")    // the database takes no NUL
 	ds[9].ID = first.ID            // sent long ago
 	ds[10] = react(first.ID, "xx") // good
@@ -225,6 +230,10 @@ func TestCommitTogetherWithBad(t *testing.T) {
 		case 6:
 			if no == nil || no.Code != "already" || no.EventID != standing.ID {
 				t.Errorf("a standing reaction: %+v", r)
+			}
+		case 7:
+			if !r.dup || !r.e.Held || r.e.Seq != 0 || *r.e.Body != "waits" {
+				t.Errorf("one that waits: %+v", r)
 			}
 		case 8:
 			if no == nil || no.Code != "invalid" {

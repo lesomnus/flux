@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { createFlux, type Flux, type FluxOptions, type Room } from '@lesomnus/flux';
 import { createFluxAdmin, type FluxAdmin, type TenantAdmin } from '@lesomnus/flux-admin';
 import { signUserToken, verifyWebhook, type WebhookPayload } from '@lesomnus/flux-server';
-import { freshRoom, startTarget, testKeys, type TestTarget, until } from '@lesomnus/flux-testing';
+import { FaultyNet, freshRoom, startTarget, testKeys, type TestTarget, until } from '@lesomnus/flux-testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 let target: TestTarget;
@@ -285,6 +285,40 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		expect((await room.held()).map((m) => m.status)).toEqual(['rejected']);
 		await until(() => status(room).length === 2);
 		expect(status(room).sort()).toEqual(['rejected ', 'sent one']);
+	});
+
+	it('does not post what waits or was rejected when a page sends it again after the room holds nothing back', async () => {
+		const names = { held: freshRoom(), rejected: freshRoom() };
+		const tenant = moe.tenant(target.staff!.tenant);
+		const kept = new Map<string, string>();
+		const same = {
+			board: target.held,
+			seed: crypto.randomUUID(),
+			storage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) },
+		};
+		const net = new FaultyNet();
+		const first = visitor({ ...same, fetch: net.fetch, retryDelay: 600_000 });
+		await first.open();
+		net.onRequest = (method, url) => (method === 'POST' && url.endsWith('/events') ? 'after' : 'pass');
+		const waiting = (room: string) => tenant.held({ board: target.held, room }).take(9);
+		for (const room of Object.values(names)) {
+			first.room(room).send('please').catch(() => {});
+			await expect.poll(async () => (await waiting(room)).length).toBe(1);
+		}
+		await tenant.reject(await waiting(names.rejected));
+
+		const next = visitor(same);
+		for (const [status, name] of Object.entries(names)) {
+			await ann.board(target.held).room(name).set({ moderation: 'none' });
+			const room = next.room(name);
+			await room.subscribe().ready;
+			await until(() => !kept.get(`flux.outbox.${target.held}`)!.includes(JSON.stringify(name)));
+			await until(() => room.timeline.getSnapshot().messages.map((m) => m.status).join() === status);
+			expect(await room.log()).toEqual([]);
+			expect(await waiting(name)).toHaveLength(status === 'held' ? 1 : 0);
+		}
+		await tenant.approve(await waiting(names.held));
+		await expect.poll(async () => (await next.room(names.held).log()).map((e) => e.body)).toEqual(['please']);
 	});
 
 	it('refuses, masks and holds by a blocklist and the rules of a board', async () => {
