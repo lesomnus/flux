@@ -50,8 +50,8 @@ export const uploaders = (): Option<Who>[] => [
 ];
 
 export const formats = (): Option<BodyFormat>[] => [
+	{ value: BodyFormat.MARKDOWN, label: t.form.formatMarkdownDefault, hint: t.form.formatMarkdownHint },
 	{ value: BodyFormat.PLAIN, label: t.form.formatPlain },
-	{ value: BodyFormat.MARKDOWN, label: t.form.formatMarkdown, hint: t.form.formatMarkdownHint },
 ];
 
 export const pictures = (): Option<PreviewImages>[] => [

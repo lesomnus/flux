@@ -130,7 +130,7 @@ export async function renderComments(options: RenderCommentsOptions): Promise<Re
 /** The object of schema.org with the comments below it. */
 function describe(data: CommentsData, subject: Record<string, unknown> = {}): Record<string, unknown> {
 	const threads = data.threads as Record<string, WirePage>;
-	const format = (data.info as { content?: { format?: 'plain' | 'markdown' } }).content?.format ?? 'plain';
+	const format = (data.info as { content?: { format?: 'plain' | 'markdown' } }).content?.format ?? 'markdown';
 	const read = (body: string) => (format === 'plain' ? body : toText(body, { format, urls: false, name: () => 'someone' }));
 	const one = (e: Wire): Record<string, unknown> | null => {
 		const below = (threads[e.id]?.events ?? []).map(one).filter((c) => c !== null);

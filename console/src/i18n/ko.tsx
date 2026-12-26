@@ -376,6 +376,7 @@ export const ko: Messages = {
 		formatHint: '이미 작성된 메시지의 표시 방식도 바뀝니다. flux는 입력한 텍스트를 그대로 저장하므로, 서식은 사이트의 페이지에서 표시해야 합니다.',
 		formatPlain: '일반 텍스트',
 		formatMarkdown: 'Markdown 서식',
+		formatMarkdownDefault: 'Markdown 서식 (기본값)',
 		formatMarkdownHint: '굵게, 기울임, 목록, 인용, 코드, 링크, 스포일러를 사용할 수 있습니다.',
 		images: '외부 주소의 이미지 표시',
 		imagesHint: '독자의 브라우저가 작성자가 지정한 사이트에서 이미지를 직접 불러오므로, 그 사이트에 독자의 IP 주소가 노출됩니다. 첨부 파일에는 이런 문제가 없습니다.',

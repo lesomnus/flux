@@ -24,7 +24,7 @@ describe('what a board takes', () => {
 		expect(room.state.getSnapshot()).toMatchObject({ canPoll: true, canVote: true, content: said });
 
 		const plain = t.client().flux;
-		expect((await plain.open()).board!.content).toEqual({ format: 'plain', images: false, previews: 0, polls: null, reactions: null });
+		expect((await plain.open()).board!.content).toEqual({ format: 'markdown', images: false, previews: 0, polls: null, reactions: null });
 		await plain.room('x').info();
 		expect(plain.room('x').state.getSnapshot()).toMatchObject({ canPoll: false, canVote: false });
 	});

@@ -87,7 +87,7 @@ tenant's row is `NotFound`.
   | `features` | `typing`, `presence`, `room_list`, `files`, `search`, `notifications` | the first two on for chat and off for comments; the others off. `files` also takes a store at the message server ([files.md](files.md)); `search` about doubles what a message takes on disk ([search.md](search.md)) |
   | `files` | `max_bytes` (5 GiB at most), `max_count` (20 at most), `types` (100 at most: `image/png`, `image/*` or `*/*`), `upload` (`WHO_USERS`, `_WRITERS`, `_ANYONE`) | 10 MiB, 10, images, audio, video, PDF and plain text, `WHO_USERS`: written into the board when left out |
   | `notifications` | `level` (`NOTIFY_LEVEL_OFF`, `_MENTIONS`, `_ALL`), `auto_follow`, `window_seconds` (3600 at most), `pause_seconds` (86400 at most), `daily` (1000 at most), `snippet`, `digest_hour` (0 to 23, UTC); see [notifications.md](notifications.md) | `NOTIFY_LEVEL_ALL`, false, 60, 600, 20, false, 0: written into the board when left out |
-  | `content` | `format` (`BODY_FORMAT_PLAIN`, `_MARKDOWN`), `images`, `previews` (5 at most), `preview_images` (`PREVIEW_IMAGES_LINK`, `_PROXY`, `_NONE`), `polls` (`POLLERS_OFF`, `_ANYONE`, `_USERS`, `_WRITERS`), `vote` (as `write`), `reactions` (100 at most, of 64 bytes); see [content.md](content.md) | plain, false, 0, link, off, `WHO_USERS`, empty, which is any: written into the board when left out |
+  | `content` | `format` (`BODY_FORMAT_PLAIN`, `_MARKDOWN`), `images`, `previews` (5 at most), `preview_images` (`PREVIEW_IMAGES_LINK`, `_PROXY`, `_NONE`), `polls` (`POLLERS_OFF`, `_ANYONE`, `_USERS`, `_WRITERS`), `vote` (as `write`), `reactions` (100 at most, of 64 bytes); see [content.md](content.md) | Markdown, false, 0, link, off, `WHO_USERS`, empty, which is any. All but the format are written into the board when left out; a format that is left out stays `BODY_FORMAT_UNSPECIFIED`, which is Markdown |
   | `member_rooms` | `access` of rooms that do not say (`ROOM_ACCESS_OPEN`, `_MEMBERS`), `create` (`ROOM_MAKERS_OFF`, `_ANYONE`, `_USERS`, `_WRITERS`), `max` that one participant owns (10,000 at most); see [private-rooms.md](private-rooms.md) | open, off, 20: written into the board when left out |
   | `direct` | `from` (`DIRECT_FROM_OFF`, `_USERS`, `_SHARED`, `_STAFF`), `anonymous`, `max_people` (2 to 20), `staff` (`DIRECT_STAFF_REPORTED`, `_ALL`). Conversations are not end-to-end encrypted, whatever is set | off, false, 8, reported: written into the board when left out |
   | `limits` | `participant`, `room`: rates such as `120/m:20`, or `off`; empty is the message server's default ([rates](msg.md#rates)) | empty |
@@ -178,7 +178,7 @@ strings here, and not base64.
   "features": {"typing": false, "presence": false, "roomList": false, "files": false, "search": false, "notifications": false},
   "files": {"maxBytes": "10485760", "maxCount": 10, "types": ["image/*", "audio/*", "video/*", "application/pdf", "text/plain"], "upload": "users"},
   "notifications": {"level": "all", "autoFollow": false, "windowSeconds": 60, "pauseSeconds": 600, "daily": 20, "snippet": false, "digestHour": 0},
-  "content": {"format": "plain", "images": false, "previews": 0, "previewImages": "link", "polls": "off", "vote": "users", "reactions": []},
+  "content": {"format": "markdown", "images": false, "previews": 0, "previewImages": "link", "polls": "off", "vote": "users", "reactions": []},
   "access": "open",
   "memberRooms": {"create": "off", "max": 20},
   "direct": {"from": "off", "anonymous": false, "maxPeople": 8, "staff": "reported"},
@@ -200,7 +200,7 @@ list and an empty `upload` are the message server's defaults, as of a board from
 were files; `upload` is one of those of `write` otherwise. **`maxBytes` is a string.** `anonymousSecret` is base64 of the bytes that key the HMAC.
 In `notifications` `level` is `off`, `mentions` or `all`, and an empty one or 0 is the message server's default as well.
 In `content` `format` is `plain` or `markdown`, `previewImages` is `link`, `proxy` or `none`, and `polls` is `off` or one of those of
-`write`, as is `vote`; an empty one is the default. It is not a matter of the plan.
+`write`, as is `vote`; an empty one is the default, which is `markdown` for `format`: a board whose format nobody chose has it empty. It is not a matter of the plan.
 `access` is `open` or `members`; here it stands by itself, and in the board it is in `member_rooms`. `create` is `off` or one of
 those of `write`, `from` is `off`, `users`, `shared` or `staff`, and `staff` is `reported` or `all`. Empty and 0 are the defaults
 here, too, and none of it is a matter of the plan.

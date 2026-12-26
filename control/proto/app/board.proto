@@ -327,7 +327,7 @@ enum Pollers {
 
 // Content is what docs/content.md says of a board. What is left out of it is filled in.
 message Content {
-  // Unsaid is stored as `BODY_FORMAT_PLAIN`.
+  // Unsaid is stored as it is, and is markdown.
   BodyFormat format = 1;
   // Whether markdown shows images by their URL.
   bool images = 2;

@@ -122,7 +122,7 @@ export interface RoomFacts {
 
 /** What messages of a board may have in them. */
 export interface BoardContent {
-	/** What bodies are written in. `toHTML` and `parse` of `@lesomnus/flux-content` read both. */
+	/** What bodies are written in: `markdown` unless the board says `plain`. `toHTML` and `parse` of `@lesomnus/flux-content` read both. */
 	readonly format: 'plain' | 'markdown';
 	/** Whether markdown shows images by their URL. */
 	readonly images: boolean;
@@ -544,10 +544,10 @@ export function veiled(m: Message): Message {
 	return { ...m, blocked: true, body: '', content: null, mentions: [], files: [], previews: [], poll: null, myVote: null };
 }
 
-/** @internal A server that does not know of it has plain text, and nothing else. */
+/** @internal What is not said is markdown, and nothing else. */
 export function contentOf(w: WireContent | null | undefined): BoardContent {
 	return {
-		format: w?.format === 'markdown' ? 'markdown' : 'plain',
+		format: !w?.format || w.format === 'markdown' ? 'markdown' : 'plain',
 		images: w?.images ?? false,
 		previews: w?.previews ?? 0,
 		polls: w?.polls ?? null,

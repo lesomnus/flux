@@ -2178,7 +2178,7 @@ func (x *Content) SetReactions(v []string) {
 type Content_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Unsaid is stored as `BODY_FORMAT_PLAIN`.
+	// Unsaid is stored as it is, and is markdown.
 	Format BodyFormat
 	// Whether markdown shows images by their URL.
 	Images bool

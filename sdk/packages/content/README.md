@@ -13,8 +13,8 @@ toText("**hi** ||x||"); // hi ▒▒▒
 parse("**hi**");       // [{ type: "paragraph", children: [{ type: "bold", children: [{ type: "text", text: "hi" }] }] }]
 ```
 
-Give it what the board says, which is `content` of the board in the session's answer. A `plain` board
-has only links, emoji and mentions:
+Give it what the board says, which is `content` of the board in the session's answer. The format is `markdown`
+unless the board says `plain`, which has only links, emoji and mentions. Images are links without `images: true`:
 
 ```ts
 const options = {

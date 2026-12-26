@@ -230,7 +230,7 @@ function moderationText({ moderation: m }: Board): string {
 
 function contentText({ content: c }: Board): string {
 	return [
-		labelOf(formats(), c?.format || BodyFormat.PLAIN),
+		c?.format === BodyFormat.PLAIN ? t.form.formatPlain : t.form.formatMarkdown,
 		c?.previews ? t.boards.previews(count(c.previews)) : '',
 		c?.polls && c.polls !== Pollers.OFF ? t.boards.polls(labelOf(pollers(), c.polls)) : '',
 		c?.reactions.length ? t.boards.reactionsOf(c.reactions.slice(0, 12).join(' ') + (c.reactions.length > 12 ? ' …' : '')) : '',

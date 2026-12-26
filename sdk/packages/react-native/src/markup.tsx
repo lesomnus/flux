@@ -18,7 +18,7 @@ export interface MarkupStyles {
 
 export interface MarkupProps {
 	body: string;
-	/** `content.format` of the room or the board. Until it is known a body is `plain`: links and mentions only. */
+	/** `content.format` of the room or the board. Until it is known, and without it, a body is `plain`: links and mentions only. */
 	format?: 'plain' | 'markdown' | undefined;
 	/** The name of a participant, for a mention. Without one the id shows. */
 	name?: (id: string) => string | undefined;

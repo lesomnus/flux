@@ -366,7 +366,7 @@ export abstract class RoomElement extends FluxElement {
 
 	/** Whether there may be more to a text than what it says. */
 	#marked(body: string): boolean {
-		return this.state.content?.format === 'markdown' || /https?:\/\/|<@|:\w+:/i.test(body);
+		return /https?:\/\/|<@|:\w+:/i.test(body) || (this.state.content?.format === 'markdown' && /[*_~|`[\\\n]|^\s*[>+\-\d]/.test(body));
 	}
 
 	#poll(m: Message, poll: Poll): Child {

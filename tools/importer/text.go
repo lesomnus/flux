@@ -18,8 +18,8 @@ var (
 	gaps    = regexp.MustCompile(`\n{3,}`)
 )
 
-// Text is what HTML of a comment says, since a message of flux is plain text. It is
-// shown as text wherever it goes, so what this misses is ugly, and never dangerous.
+// Text is what HTML of a comment says, since a message of flux has no HTML. It is
+// shown as text or small markup wherever it goes, so what this misses is ugly, and never dangerous.
 func Text(s string) string {
 	s = unread.ReplaceAllString(comment.ReplaceAllString(s, ""), "")
 	var (

@@ -291,7 +291,7 @@ func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 			MaxPeople int        `json:"maxPeople"`
 			Staff     StaffReads `json:"staff"`
 		} `json:"direct"`
-		// What is absent is the default, which is plain text and nothing else.
+		// What is absent is the default, which is markdown and nothing else.
 		Content struct {
 			Format        Format        `json:"format"`
 			Images        bool          `json:"images"`

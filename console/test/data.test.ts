@@ -146,8 +146,9 @@ describe('a board as a form', () => {
 	});
 	it('has what messages may have as the server fills it in, and replaces it whole', () => {
 		const d = draftOf(board);
-		expect(d).toMatchObject({ format: 1, images: false, previews: 0, previewImages: 1, polls: 1, vote: Who.USERS, reactions: '' });
-		expect(toUpdate(board, { ...d, previews: 3, reactions: '👍  :*: 👍' })).toEqual({ content: { format: 1, images: false, previews: 3, previewImages: 1, polls: 1, vote: Who.USERS, reactions: ['👍', ':*:'] }, ref: expect.anything(), dateUpdated: board.dateUpdated });
+		expect(d).toMatchObject({ format: 2, images: false, previews: 0, previewImages: 1, polls: 1, vote: Who.USERS, reactions: '' });
+		expect(toUpdate(board, { ...d, previews: 3, reactions: '👍  :*: 👍' })).toEqual({ content: { format: 2, images: false, previews: 3, previewImages: 1, polls: 1, vote: Who.USERS, reactions: ['👍', ':*:'] }, ref: expect.anything(), dateUpdated: board.dateUpdated });
+		expect(toUpdate(board, { ...d, format: 1 })).toMatchObject({ content: { format: 1 } });
 		expect(Object.keys(mistakes({ ...d, reactions: '가'.repeat(22) }))).toEqual(['reactions']);
 		expect(mistakes({ ...d, reactions: Array.from({ length: 101 }, (_, i) => i).join(' ') }).reactions).toBe('100 reactions at most');
 	});

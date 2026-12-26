@@ -381,6 +381,7 @@ export const en = {
 		formatHint: 'Changes how messages show, those already written too. The page of your site has to draw it; flux keeps the text as it was typed.',
 		formatPlain: 'Plain text',
 		formatMarkdown: 'Markdown',
+		formatMarkdownDefault: 'Markdown (default)',
 		formatMarkdownHint: 'Bold, italic, lists, quotes, code, links and spoilers.',
 		images: 'Show images by their address',
 		imagesHint: 'Every reader loads them from wherever the writer said, and that site learns their addresses. Files have no such problem.',

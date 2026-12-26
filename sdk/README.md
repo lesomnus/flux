@@ -157,8 +157,8 @@ With the client or the hooks and your own screens it is `message.sender.user`.
 
 ### Markup, polls and emoji
 
-They come with the board: see [docs/content.md](../docs/content.md). On a board with `format: markdown` bodies are
-drawn as such. Where the board has polls, whoever may make one has a button for it in the form. The emoji of
+They come with the board: see [docs/content.md](../docs/content.md). Bodies are drawn as Markdown,
+unless the board has `format: plain`, and as they were typed until the board is known. Where the board has polls, whoever may make one has a button for it in the form. The emoji of
 the board are in the pickers, and `reactions` offers only what the board takes. A message of
 the site itself has the badge "Automated", since its name may be any. More parts: `poll`, `option`,
 `new-poll`, `picker`, `previews`, `preview`.

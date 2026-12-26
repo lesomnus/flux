@@ -196,7 +196,7 @@ boards:
     member_rooms: { create: off, max: 20 } # who makes rooms for members: anyone, users or writers
     direct: { from: off, anonymous: false, max_people: 8, staff: reported } # direct messages: users, shared or staff
     content:                 # content.md says what comes of these
-      format: plain          # or markdown: what clients take bodies for
+      format: markdown       # or plain: what clients take bodies for
       images: false          # markdown shows images by their URL
       previews: 0            # links of a message that are looked at, 5 at most
       preview_images: link   # proxy, or none

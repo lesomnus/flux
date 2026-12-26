@@ -7,6 +7,7 @@ import { FakeServer, freshRoom, signUserToken, until } from '@lesomnus/flux-test
 import { configure as configureTests, fireEvent, within } from '@testing-library/dom';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
+import { plain } from '../src/rich.ts';
 
 configureTests({ asyncUtilTimeout: 6_000 });
 const secret = 'a secret for tests, 32 bytes long';
@@ -19,7 +20,8 @@ beforeAll(async () => {
 		boards: [
 			{ id: 'rich', publicRead: true, content: { format: 'markdown', images: true, previews: 3, polls } },
 			{ id: 'chat', preset: 'chat', content: { format: 'markdown', polls } },
-			{ id: 'plain', publicRead: true },
+			{ id: 'plain', publicRead: true, content: { format: 'plain' } },
+			{ id: 'unsaid', publicRead: true },
 			{ id: 'picky', publicRead: true, content: { reactions: ['👏', ':*:'] } },
 		],
 		keys: { test: secret },
@@ -91,6 +93,30 @@ it('leaves a plain board as it is written', async () => {
 	expect(body.textContent).toBe('**not bold**\nhttps://example.com/x.');
 	expect(body.querySelector('a')!.getAttribute('href')).toBe('https://example.com/x');
 	expect(body.querySelector('strong')).toBeNull();
+});
+
+it('takes a board that says nothing for markdown, without images', async () => {
+	const room = freshRoom();
+	const flux = other('unsaid');
+	await flux.room(room).send('**bold** ![pic](https://example.com/p.png)');
+	await flux.room(room).send('- one');
+	const { root } = comments('unsaid', room);
+	const strong = await until(() => root.querySelector('.body strong'));
+	expect(strong.textContent).toBe('bold');
+	expect(strong.closest('.body')!.querySelector('a')!.getAttribute('href')).toBe('https://example.com/p.png');
+	expect(root.querySelector('.body img')).toBeNull();
+	expect((await until(() => root.querySelector('.body li'))).textContent).toBe('one');
+
+	const { html, jsonLd } = await renderComments({ url: server.url, board: 'unsaid', room });
+	expect(html).toContain('<strong>bold</strong>');
+	expect(html).not.toContain('class="flux-image"');
+	expect(JSON.stringify(jsonLd)).not.toContain('**');
+});
+
+it('leaves marks alone until the board is known', () => {
+	const looks = { emoji: () => undefined, name: () => 'Ada' };
+	expect(plain('**a**', { ...looks, content: null })).toBe('**a**');
+	expect(plain('**a**', { ...looks, content: { format: 'markdown', images: false, previews: 0, polls: null, reactions: null } })).toBe('a');
 });
 
 it('shows previews, whose texts are strangers’', async () => {

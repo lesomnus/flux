@@ -62,7 +62,7 @@ POST /v1/session
 - `can_write` answers for the board's own policy. A room may override it, so what
   a room allows is in `GET R`.
 - `content` says what messages of the board may have in them:
-  `{ "format": "plain" | "markdown", "images": false, "previews": 0, "polls": { "create": true, "vote": true } | null,
+  `{ "format": "markdown" | "plain", "images": false, "previews": 0, "polls": { "create": true, "vote": true } | null,
   "reactions": ["👍", ":*:"] | null }`. "Richer messages" in section 5 has them all.
 - `features.files` says whether messages of the board may carry files, and `files` what
   this participant may attach; it is null when that is nothing. "Files" in section 5.
@@ -490,8 +490,9 @@ photo, and looks for no viruses ([files.md](files.md)).
 `content` of the session's answer.
 
 **Formatting.** `body` is stored as it was sent, and the server reads nothing into it. `format`
-says what the board's bodies are written in: `plain`, or `markdown` for the small markup in
-[content.md](content.md#the-markup). `images` lets that show images by their URL. In both,
+says what the board's bodies are written in: `markdown` for the small markup in
+[content.md](content.md#the-markup), which a board has that does not say, or `plain`. The answer always has one of
+the two; take one without it for `markdown`. `images` lets that show images by their URL. In both,
 `:name:` may be an emoji and `<@p_...>` the name of a participant. The latter mentions nobody:
 `mentions` does.
 

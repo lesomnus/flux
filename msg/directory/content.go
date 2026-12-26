@@ -37,9 +37,10 @@ const (
 	maxReactions = 100
 )
 
-// Content is what messages of a board may have in them. The zero value is plain text
-// that is not looked at.
+// Content is what messages of a board may have in them. The zero value is markdown
+// without images, whose links are not looked at.
 type Content struct {
+	// Format is markdown when it is empty.
 	Format Format `yaml:"format"`
 	// Images lets markdown show images by their URL.
 	Images bool `yaml:"images"`
@@ -55,7 +56,7 @@ type Content struct {
 }
 
 func (c *Content) normalize() error {
-	def(&c.Format, FormatPlain)
+	def(&c.Format, FormatMarkdown)
 	def(&c.PreviewImages, ImagesLinked)
 	def(&c.Polls, PollsOff)
 	def(&c.Vote, AccessUsers)

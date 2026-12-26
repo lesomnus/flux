@@ -41,7 +41,7 @@ export interface FakeBoard {
 	};
 	/** What messages may carry; nothing without it. */
 	files?: { maxBytes?: number; maxCount?: number; types?: string[]; /** `users` by default. */ upload?: Policy };
-	/** What messages may have in them; plain text without it. `create` and `vote` are who may, and there are no polls without. */
+	/** What messages may have in them; markdown and nothing else without it. `create` and `vote` are who may, and there are no polls without. */
 	content?: {
 		format?: 'plain' | 'markdown';
 		images?: boolean;
@@ -856,7 +856,7 @@ export class FakeServer {
 	}
 
 	#contentOf(board: FakeBoard, who: Participant | null, reader: boolean): object {
-		const { format = 'plain', images = false, previews = 0, polls, reactions } = board.content ?? {};
+		const { format = 'markdown', images = false, previews = 0, polls, reactions } = board.content ?? {};
 		const may = (p: Policy) => (who || !reader ? allowed(p, who) : p === 'anyone');
 		return { format, images, previews, reactions: reactions?.length ? reactions : null, polls: polls ? { create: may(polls.create), vote: may(polls.vote) } : null };
 	}

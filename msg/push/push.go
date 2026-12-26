@@ -467,7 +467,7 @@ func textOf(b *directory.Board, e *store.Event) string {
 		return ""
 	}
 	text := *e.Body
-	if b.Content.Format == directory.FormatMarkdown {
+	if b.Content.Format != directory.FormatPlain {
 		text = markup.Text(text)
 	}
 	return cut(text, snippetSize)

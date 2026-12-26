@@ -503,7 +503,7 @@ export const NotificationsSchema: GenMessage<Notifications> = /*@__PURE__*/
  */
 export type Content = Message<"flux.Content"> & {
   /**
-   * Unsaid is stored as `BODY_FORMAT_PLAIN`.
+   * Unsaid is stored as it is, and is markdown.
    *
    * @generated from field: flux.BodyFormat format = 1;
    */

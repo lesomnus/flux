@@ -57,6 +57,10 @@ describe("toHTML", () => {
 		expect(toHTML("![a](http://x.example/i.png)", options)).not.toContain("<img");
 	});
 
+	it("is markdown without images when nothing is said", () => {
+		expect(toHTML("**a** ![pic](https://x.example/i.png)")).toBe(`<p><strong>a</strong> !${a("https://x.example/i.png", "pic")}</p>`);
+	});
+
 	it("finds only links, emoji and mentions in plain text", () => {
 		expect(toHTML("**a** `b`\n\n> https://x.example/", { format: "plain" })).toBe(
 			`<p>**a** \`b\`<br><br>&gt; ${a("https://x.example/")}</p>`,

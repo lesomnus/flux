@@ -52,7 +52,7 @@ tenants:
     staff: [{name: sam, role: admin, token: %[5]s}]
 boards:
   - {id: rich, tenant: %[1]s, preset: chat, public_read: true, moderation: {hide_after: 1, max_links: 9}, content: {format: markdown, previews: 3, polls: anyone, vote: anyone}}
-  - {id: strict, tenant: %[1]s, content: {polls: writers, reactions: ["👍", ":*:"]}}
+  - {id: strict, tenant: %[1]s, content: {format: plain, polls: writers, reactions: ["👍", ":*:"]}}
   - {id: vetted, tenant: %[1]s, moderation: {mode: hold_all}, content: {polls: anyone, vote: anyone}}
   - {id: proxied, tenant: %[1]s, content: {previews: 1, preview_images: proxy}}
   - {id: chat, tenant: %[1]s}
@@ -911,7 +911,8 @@ func TestContentPolicy(t *testing.T) {
 	if c := of("strict"); c["format"] != "plain" || c["polls"].(obj)["vote"] != false || len(c["reactions"].([]any)) != 2 {
 		t.Error(c)
 	}
-	if c := of("chat"); c["polls"] != nil {
+	// This one says nothing of what messages may have.
+	if c := of("chat"); c["format"] != "markdown" || c["images"] != false || c["polls"] != nil {
 		t.Error(c)
 	}
 	// Whoever only reads has no session to be told by.

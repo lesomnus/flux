@@ -50,7 +50,7 @@ var (
 // Links finds the first max links of a text that have a scheme, each once. Those in code
 // and in spoilers are not meant to be opened.
 func Links(body string, format directory.Format, max int) []string {
-	if format == directory.FormatMarkdown {
+	if format != directory.FormatPlain {
 		body = unshown.ReplaceAllString(body, " ")
 	}
 	var out []string
@@ -74,7 +74,7 @@ func Links(body string, format directory.Format, max int) []string {
 
 // trimLink takes off what belongs to the sentence and not to the link.
 func trimLink(raw string, format directory.Format) string {
-	if i := strings.Index(raw, "]("); i > 0 && format == directory.FormatMarkdown { // [https://a](https://a)
+	if i := strings.Index(raw, "]("); i > 0 && format != directory.FormatPlain { // [https://a](https://a)
 		raw = raw[:i]
 	}
 	for raw != "" {

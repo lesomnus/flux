@@ -706,15 +706,22 @@ func TestMadeUpPassesDoNotHoldUpBoards(t *testing.T) {
 	wg.Wait()
 }
 
-// A control plane that does not know of it yet says nothing, which is plain text.
+// A control plane that does not know of it yet says nothing, which is markdown.
 func TestRemoteContent(t *testing.T) {
 	c := serveControl(t)
 	b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Content{Format: FormatPlain, PreviewImages: ImagesLinked, Polls: PollsOff, Vote: AccessUsers}); !reflect.DeepEqual(b.Content, want) {
+	if want := (Content{Format: FormatMarkdown, PreviewImages: ImagesLinked, Polls: PollsOff, Vote: AccessUsers}); !reflect.DeepEqual(b.Content, want) {
 		t.Errorf("%+v", b.Content)
+	}
+	for said, want := range map[string]Format{"": FormatMarkdown, "plain": FormatPlain} {
+		c = serveControl(t)
+		c.board["content"] = obj{"format": said}
+		if b, err = c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil || b.Content.Format != want || b.Content.Images {
+			t.Errorf("%q: %+v %v", said, b, err)
+		}
 	}
 	c = serveControl(t)
 	c.board["content"] = obj{"format": "markdown", "images": true, "previews": 2, "previewImages": "proxy", "polls": "users", "vote": "anyone", "reactions": []string{":*:"}}

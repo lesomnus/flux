@@ -476,11 +476,9 @@ func direct(v *app.Direct) error {
 	return nil
 }
 
-// content checks and fills in what was left out, as moderation does.
+// content checks and fills in what was left out, as moderation does, but for the format:
+// that is stored as unsaid, which the message server takes for markdown.
 func content(v *app.Content) error {
-	if v.GetFormat() == app.BodyFormat_BODY_FORMAT_UNSPECIFIED {
-		v.SetFormat(app.BodyFormat_BODY_FORMAT_PLAIN)
-	}
 	if v.GetPreviewImages() == app.PreviewImages_PREVIEW_IMAGES_UNSPECIFIED {
 		v.SetPreviewImages(app.PreviewImages_PREVIEW_IMAGES_LINK)
 	}
@@ -491,7 +489,7 @@ func content(v *app.Content) error {
 		v.SetVote(app.Who_WHO_USERS)
 	}
 	switch {
-	case !named(app.BodyFormat_name, int32(v.GetFormat())):
+	case v.GetFormat() != app.BodyFormat_BODY_FORMAT_UNSPECIFIED && !named(app.BodyFormat_name, int32(v.GetFormat())):
 		return invalid("content.format: no such format")
 	case !named(app.PreviewImages_name, int32(v.GetPreviewImages())):
 		return invalid("content.preview_images: no such way")

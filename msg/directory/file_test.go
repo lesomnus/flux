@@ -115,6 +115,23 @@ func TestUserIDs(t *testing.T) {
 	}
 }
 
+func TestFormat(t *testing.T) {
+	s, err := parse([]byte(base + `
+  - {id: unsaid, tenant: acme}
+  - {id: other, tenant: acme, content: {previews: 1}}
+  - {id: empty, tenant: acme, content: {format: ""}}
+  - {id: plain, tenant: acme, content: {format: plain}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]Format{"unsaid": FormatMarkdown, "other": FormatMarkdown, "empty": FormatMarkdown, "plain": FormatPlain} {
+		if c := s.boards[id].Content; c.Format != want || c.Images {
+			t.Errorf("%s: %+v", id, c)
+		}
+	}
+}
+
 func TestLimits(t *testing.T) {
 	s, err := parse([]byte(base + `
   - {id: plain, tenant: acme}

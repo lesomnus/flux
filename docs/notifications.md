@@ -33,7 +33,7 @@ does not work for anonymous visitors of a board whose `anonymity` is `session`.
 | `window` | 1 min | how long to wait for more messages; 1 s to 1 h |
 | `pause` | 10 min | between two notifications of a room that is not read; 1 s to 24 h |
 | `daily` | 20 | for each person, by the day in UTC; 1000 at most |
-| `snippet` | off | the name of the sender and the first 200 characters go in the push message, on a `markdown` board without marks and spoilers |
+| `snippet` | off | the name of the sender and the first 200 characters go in the push message, without marks and spoilers unless the board is `plain` |
 | `digest_hour` | 0 | when the digests of the day are sent, in UTC |
 
 Think about `snippet`. The message is encrypted from flux to the browser, and the push service

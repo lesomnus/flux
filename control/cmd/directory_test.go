@@ -95,7 +95,7 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(map[string]any{"typing": true, "presence": true, "roomList": true, "files": false, "search": false, "notifications": false}, v["features"])
 	u.Equal(map[string]any{"maxBytes": "10485760", "maxCount": 10.0, "types": []any{"image/*", "audio/*", "video/*", "application/pdf", "text/plain"}, "upload": "users"}, v["files"])
 	u.Equal(map[string]any{"level": "all", "autoFollow": false, "windowSeconds": 60.0, "pauseSeconds": 600.0, "daily": 20.0, "snippet": false, "digestHour": 0.0}, v["notifications"])
-	u.Equal(map[string]any{"format": "plain", "images": false, "previews": 0.0, "previewImages": "link", "polls": "off", "vote": "users", "reactions": []any{}}, v["content"])
+	u.Equal(map[string]any{"format": "", "images": false, "previews": 0.0, "previewImages": "link", "polls": "off", "vote": "users", "reactions": []any{}}, v["content"])
 	u.Equal("open", v["access"])
 	u.Equal(map[string]any{"create": "off", "max": 20.0}, v["memberRooms"])
 	u.Equal(map[string]any{"from": "off", "anonymous": false, "maxPeople": 8.0, "staff": "reported"}, v["direct"])
@@ -154,6 +154,15 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(true, v2["userIds"])
 	u.Equal(map[string]any{"create": "writers", "max": 3.0}, v2["memberRooms"])
 	u.Equal(map[string]any{"from": "shared", "anonymous": true, "maxPeople": 2.0, "staff": "all"}, v2["direct"])
+
+	// Plain is what somebody asked for, and unsaid is unsaid again.
+	for f, want := range map[app.BodyFormat]string{app.BodyFormat_BODY_FORMAT_PLAIN: "plain", app.BodyFormat_BODY_FORMAT_UNSPECIFIED: ""} {
+		b, err = u.app.Board().Update(as(t, "@acme/admin"), app.BoardUpdateRequest_builder{Ref: by, Content: app.Content_builder{Format: f}.Build()}.Build())
+		u.NoError(err)
+		u.Equal(f, b.GetContent().GetFormat())
+		_, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
+		u.Equal(want, v2["content"].(map[string]any)["format"])
+	}
 
 	_, tenant := d.get("GetTenant", `{"id":"`+u.acme.String()+`"}`)
 	u.Equal(v["anonymousSecret"], tenant["anonymousSecret"])

@@ -6,14 +6,23 @@ board do, how to show it all, and what it costs. flux renders nothing: it stores
 and `@lesomnus/flux-content` in [`sdk/packages/content`](../sdk/packages/content) makes HTML of it.
 The tags `<flux-comments>` and `<flux-chat>` show all of it, and [the SDK](../sdk/README.md#more-than-text) has calls and hooks.
 
-All of it is off until the board says otherwise, but for emoji, `silent`, `expires_in` and
+Bodies are Markdown unless the board says `format: plain`. The rest is off until the board says otherwise, but for emoji, `silent`, `expires_in` and
 messages of the site, which nobody gets who does not ask. The settings are `content` of a board, in
 [the directory file](msg.md#the-directory-file), or in the answer of a control plane.
 
 ## The markup
 
-`format: markdown` tells clients that bodies are in the markup below. The server does not look, but
-to leave links in code and spoilers without previews. Turning it on changes how old messages show.
+`format: markdown` tells clients that bodies are in the markup below. It is the default: a board whose `format` is
+left out or empty has it. The server does not look, but to leave links in code and spoilers without
+previews, and the marks out of notifications. `format: plain` is for bodies that show as they were typed. A
+change of it changes how old messages show.
+
+**It was `plain` before.** A board that never set a format goes over to Markdown with the update of the
+server, and its old messages are read as markup from then on: a `*word*` becomes italic, a line that begins with
+`- ` a list. The text of its notifications has no marks any more. To keep it as it was, set
+`format: plain` before the update. Nothing stored changes, so it can be set later as well. Images by URL stay off.
+Boards of [the control plane](control.md) stay as they are: until then it wrote `plain` into each that said nothing.
+Choose Markdown in the console for those. Only one from before there was `content` has none, and goes over.
 
 It is a small part of Markdown with no HTML in it: `<b>` is the text `<b>`. Any text is
 good, and what does not match is text as it stands.
@@ -45,6 +54,7 @@ inline     = "**" inline "**"                   ; bold
 - Quotes and lists go 4 deep together. What is deeper is text.
 - There are no headings, tables, footnotes or HTML entities.
 - Notifications have a text without its marks, and `▒▒▒` for a spoiler. flux makes that itself (`msg/markup`).
+- `![text](url)` is a `!` and a link to it, unless the board has `images: true`.
 - On a `plain` board only `url`, `:name:` and `<@...>` are looked for.
 - An image by URL is loaded by every reader from wherever the writer said, who learns their
   addresses. That is why `images` is off; [files](files.md) do not have that.

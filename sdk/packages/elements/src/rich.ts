@@ -21,6 +21,9 @@ export function emoji(name: string, url: string | undefined): Child {
 	return src ? h('img', { class: 'flux-emoji', src, alt: `:${name}:`, title: `:${name}:` }) : `:${name}:`;
 }
 
+/** Until the board is known a body shows as it was typed, with its links. */
+const formatOf = (content: BoardContent | null) => content?.format ?? 'plain';
+
 export function rich(body: string, { content, emoji: find, name }: Looks): Child[] {
 	const inline = (nodes: Inline[]): Child[] =>
 		nodes.map((n) => {
@@ -58,13 +61,13 @@ export function rich(body: string, { content, emoji: find, name }: Looks): Child
 					return h(n.ordered ? 'ol' : 'ul', n.ordered && n.start !== 1 ? { start: n.start } : null, n.items.map((i) => h('li', null, blocks(i))));
 			}
 		});
-	const tree = parse(body, { format: content?.format ?? 'plain', images: content?.images ?? false });
+	const tree = parse(body, { format: formatOf(content), images: content?.images ?? false });
 	const [first] = tree;
 	return tree.length === 1 && first?.type === 'paragraph' ? inline(first.children) : blocks(tree);
 }
 
 /** A text in one line, without its marks. */
-export const plain = (body: string, { content, name }: Looks): string => toText(body, { format: content?.format ?? 'plain', name, urls: false });
+export const plain = (body: string, { content, name }: Looks): string => toText(body, { format: formatOf(content), name, urls: false });
 
 /** What is behind a link. All of it was written by strangers. */
 export function card(p: Preview): Child {

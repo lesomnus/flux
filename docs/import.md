@@ -81,7 +81,8 @@ grace,43
 
 Texts, times, names, and replies, whatever the depth: flux has one level, so a reply to a reply is in
 the thread of the first comment and names the one it answers. HTML becomes text with its links
-written out, and Markdown stays as it was typed.
+written out, and Markdown stays as it was typed. A board reads all of it as
+[its markup](content.md#the-markup) unless it has `format: plain`, so a `*` in an old text may become italic.
 
 What was deleted, spam or not approved is left out and counted. When something that is kept
 answers it, it stays as a removed message, without its text and name.
