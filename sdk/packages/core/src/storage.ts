@@ -1,6 +1,6 @@
 import { randomBytes } from './uuid.ts';
 
-/** Where the SDK keeps the seed it makes. `localStorage` fits. */
+/** Where the SDK keeps the seed it makes, and messages not sent yet unless `outbox` says otherwise. `localStorage` fits. */
 export interface SeedStorage {
 	getItem(key: string): string | null;
 	setItem(key: string, value: string): void;

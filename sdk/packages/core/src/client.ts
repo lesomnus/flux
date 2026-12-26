@@ -18,6 +18,7 @@ import { defaultStorage, loadSeed, type SeedStorage } from './storage.ts';
 import type { Activity, Store } from './store.ts';
 import type { TimelineOptions } from './timeline.ts';
 import type { Mention, RoomCount } from './types.ts';
+import { Outbox, type OutboxStorage } from './unsent.ts';
 import { baseURL, checkRoom } from './util.ts';
 
 /** What {@link createFlux} takes. */
@@ -43,6 +44,11 @@ export interface FluxOptions {
 	name?: string;
 	/** Where the made seed is kept: `localStorage` when there is one, memory otherwise. */
 	storage?: SeedStorage;
+	/**
+	 * Where messages are kept, as plain text, until the server has them, so that a reload does not lose
+	 * them: in `storage` by default. False keeps them in memory alone.
+	 */
+	outbox?: OutboxStorage | false;
 	/**
 	 * Set it when the board has public reads. Reading then takes no session, so a
 	 * page of comments needs one cacheable request; the answer may be a few
@@ -101,6 +107,8 @@ export class Flux {
 	readonly emoji: EmojiList;
 	/** Whom the visitor blocks. */
 	readonly blocks: Blocks;
+	/** The messages that are kept until the server has them. */
+	readonly outbox: Outbox;
 
 	readonly #api: Api;
 	readonly #path: string;
@@ -120,9 +128,11 @@ export class Flux {
 
 		const http = new Http(base, options.fetch ?? ((...args) => globalThis.fetch(...args)));
 		let kept: string | undefined;
+		let place: SeedStorage | undefined;
+		const stored = () => (place ??= storage ?? defaultStorage());
 		const sessions = new Sessions(http, options.board, {
 			seed: () =>
-				typeof seed === 'function' ? seed() : seed === undefined ? (kept ??= loadSeed(storage ?? defaultStorage())) : seed,
+				typeof seed === 'function' ? seed() : seed === undefined ? (kept ??= loadSeed(stored())) : seed,
 			userToken: typeof userToken === 'string' ? () => userToken : userToken,
 			name: options.name,
 			keeper: options.sessionKeeper,
@@ -135,6 +145,7 @@ export class Flux {
 		const blocks = new Blocks(api, path);
 		const reads = new BoardReads(api, options.board, blocks, options.activity);
 		const notifications = new Notifications(api, options.board);
+		const outbox = new Outbox(options.board, () => (options.outbox === false ? null : (options.outbox ?? stored())));
 		const socket = new Connection(
 			`${base.replace(/^http/, 'ws')}/v1/ws`,
 			options.board,
@@ -163,6 +174,7 @@ export class Flux {
 		this.#api = api;
 		this.#path = path;
 		this.blocks = blocks;
+		this.outbox = outbox;
 		this.emoji = new EmojiList(api, options.board);
 		this.session = sessions.state;
 		this.proof = sessions.proof;
@@ -190,6 +202,7 @@ export class Flux {
 				counted: (count) => reads.counter.prime(count),
 				notifications,
 				blocks,
+				unsent: outbox,
 				membership: (room, role) => reads.membership(room, role),
 				membersChanged: (room) => reads.membersChanged(room),
 				memberList: (room, options) => reads.memberList(room, options),
@@ -442,7 +455,8 @@ export class Flux {
 
 	/**
 	 * Closes the socket and stops every timer. The client cannot be used after: what was being read or
-	 * waited to be tried again fails with `closed`. A write that is on its way gets there, or not, as it was.
+	 * waited to be tried again fails with `closed`. A write that is on its way gets there, or not, as it was;
+	 * messages that did not are still in the {@link Flux.outbox}, for the next client.
 	 */
 	close(): void {
 		this.#http.close();

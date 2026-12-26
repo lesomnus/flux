@@ -44,6 +44,25 @@ const shown = (r: Room) => r.timeline.getSnapshot().messages.map((m) => `${m.sta
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('a message that waits', () => {
+	it('is shown as rejected when it was, before the next page sends it again', async () => {
+		const name = freshRoom();
+		const m = new Map<string, string>();
+		const o = { storage: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }, seed: 'the same one for both of the pages' };
+		const net = new FaultyNet();
+		const flux = client('held', { ...o, fetch: net.fetch, retryDelay: 600_000 });
+		await flux.open();
+		net.onRequest = (method, url) => (method === 'POST' && url.endsWith('/events') ? 'after' : 'pass');
+		flux.room(name).send('please').catch(() => {});
+		const id = await until(() => server.waiting('held', name)[0]);
+		server.reject('held', name, id);
+
+		const room = client('held', o).room(name);
+		await room.subscribe().ready;
+		await until(() => m.get('flux.outbox.held') === '[]');
+		await until(() => shown(room)[0]?.startsWith('rejected'));
+		expect(shown(room)).toHaveLength(1);
+	});
+
 	it('stays with its writer until it is let through', async () => {
 		const name = freshRoom();
 		const mine = client('held').room(name);

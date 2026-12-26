@@ -49,6 +49,7 @@ export {
 export type { SessionKeeper, SessionSnapshot } from './session.ts';
 export type { ConnectionSnapshot, SocketOptions, WebSocketConstructor, WebSocketLike } from './socket.ts';
 export type { SeedStorage } from './storage.ts';
+export type { Outbox, OutboxStorage } from './unsent.ts';
 export type { Activity, Store } from './store.ts';
 export type { Timeline, TimelineOptions, TimelineSnapshot } from './timeline.ts';
 export {

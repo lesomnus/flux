@@ -1638,17 +1638,6 @@ export class FakeServer {
 
 		const key = keyOf(board.id, name);
 		const answer = (e: Event, duplicate = false) => ({ event: clone(this.#show(key, e, participant.id)), duplicate });
-		const old = this.#rooms.get(key)?.byId.get(id);
-		if (old) {
-			if (old.sender.id !== participant.id) throw new Refusal(409, 'already', 'the id is taken');
-			return answer(old, true);
-		}
-
-		const waits = this.#held.get(key)?.find((h) => h.event.id === id);
-		if (waits && !decided) {
-			if (waits.event.sender.id !== participant.id) throw new Refusal(409, 'already', 'the id is taken');
-			return answer(waits.event, true);
-		}
 		if (!decided && (type === 'm.hold' || type === 'm.release' || type === 'm.preview')) throw invalid('only the server writes this');
 
 		if (!decided && type !== 'm.redaction') this.#refuseRestricted(board);
@@ -1669,6 +1658,20 @@ export class FakeServer {
 		}
 
 		if (!decided && type !== 'm.redaction') this.#unproven(session);
+
+		// As in msg/api/send.go: whoever may not write now is refused also what they wrote before.
+		const old = this.#rooms.get(key)?.byId.get(id);
+		if (old) {
+			if (old.sender.id !== participant.id) throw new Refusal(409, 'already', 'the id is taken');
+			return answer(old, true);
+		}
+
+		const waits = this.#held.get(key)?.find((h) => h.event.id === id);
+		if (waits && !decided) {
+			if (waits.event.sender.id !== participant.id) throw new Refusal(409, 'already', 'the id is taken');
+			return answer(waits.event, true);
+		}
+
 		const paced = !decided && type === 'm.message' && participant.roles.length === 0;
 		const { dailyMessages = 0 } = board.guard ?? {};
 		const slowKey = JSON.stringify([key, participant.id]);

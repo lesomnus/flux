@@ -80,7 +80,8 @@ not looked at; the option goes for both.
 
 - **Signed in to your app:** `userToken`, as on the web. Call `flux.renew()` when somebody signs in or out.
 - **Anonymous:** a random seed, kept in `secureStorage` if given and in `storage` otherwise. Whoever has it is
-  that visitor. `forgetVisitor(flux)` removes it and begins as somebody new.
+  that visitor. `forgetVisitor(flux)` removes it, and all messages on this board that were not sent yet, and begins
+  as somebody new.
 
 | when | then |
 | --- | --- |
@@ -110,7 +111,8 @@ With `netInfo` nothing is tried while the device has no network, and at once whe
 one. Without it, the client tries again after a pause that grows to 30 seconds while the app is in front.
 
 - A message that is being sent when the app leaves may go out, or show as `failed` when it is back; retrying cannot
-  send it twice. **Messages not sent yet are lost when the system ends the app.** There is no outbox on the disk.
+  send it twice. When the system ends the app before, it is in `storage` as plain text, and goes out when the room is
+  opened at a later start: see [unsent messages](../sdk/README.md#unsent-messages). `outbox: false` turns that off.
 - An upload stops when the system stops the app, some seconds after it left the screen, and starts over from
   zero, or fails after three tries. There are no background uploads.
 - Comments read without `live` are not read again by themselves. Offer a pull to refresh.

@@ -168,6 +168,7 @@ describe('who the visitor is', () => {
 		const { flux } = t.client({ storage, onStorageError: (_, doing) => errors.push(doing) });
 		await flux.room(freshRoom()).send('somebody new for now');
 		expect(errors).toEqual(['read']);
+		await until(() => storage.items.size === 1); // the message was in the outbox
 		expect([...storage.items]).toEqual([['flux.seed', 'the seed from before, 32 bytes long']]);
 	});
 
@@ -188,7 +189,7 @@ describe('who the visitor is', () => {
 		await flux.room(freshRoom()).send('hi');
 		const me = flux.session.getSnapshot().participant!.id;
 		expect((await flux.renew()).participant!.id).toBe(me);
-		expect(errors).toEqual(['write']);
+		expect(new Set(errors)).toEqual(new Set(['write'])); // the seed, and the outbox
 	});
 
 	it('can be forgotten', async () => {
@@ -198,6 +199,27 @@ describe('who the visitor is', () => {
 		await forgetVisitor(flux);
 		expect(flux.session.getSnapshot().participant!.id).not.toBe(me);
 		expect(storage.items.get('flux.seed')).not.toBe(seed);
+	});
+
+	it('has what was not sent when the app was ended go out at the next start', async () => {
+		const storage = new FakeStorage();
+		const name = freshRoom();
+		const a = t.client({ storage, retryDelay: 600_000 });
+		await a.flux.open();
+		a.net.onRequest = (m, url) => (m === 'POST' && url.endsWith('/events') ? 'before' : 'pass');
+		a.flux.room(name).send('hi').catch(() => {});
+		const kept = () => storage.items.has('flux.outbox.chat');
+		await until(kept);
+		const { flux } = t.client({ storage });
+		const room = flux.room(name);
+		await room.subscribe().ready;
+		await until(() => !kept());
+		expect((await room.log()).map((e) => e.body)).toEqual(['hi']);
+
+		a.flux.room(name).send('never').catch(() => {});
+		await until(kept);
+		await forgetVisitor(flux);
+		expect(kept()).toBe(false);
 	});
 
 	it('is whoever the app says, and that is kept nowhere', async () => {

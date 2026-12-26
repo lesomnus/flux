@@ -45,11 +45,11 @@ all of `dist/flux-elements.*.js`**. With gzip:
 | a page | loads |
 | --- | --- |
 | counts alone, by [their own script](#counts-alone) | 5 kB |
-| comments in plain words | 52 kB |
-| comments with links, emoji or markup | 55 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
-| a chat | 56 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
-| all there is | 70 kB |
-| `dist/flux-elements.all.iife.js`, the same in **one file** | 65 kB |
+| comments in plain words | 53 kB |
+| comments with links, emoji or markup | 56 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
+| a chat | 57 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
+| all there is | 71 kB |
+| `dist/flux-elements.all.iife.js`, the same in **one file** | 67 kB |
 
 What a button needs begins to load when the pointer or the focus comes to it; on a slow connection it may
 still open a moment after it is pressed, and what is typed before its field is there is lost.
@@ -368,10 +368,51 @@ In React, `useTimeline(name)` subscribes while mounted; `useTyping(name)` and
 from one snapshot to the next, so `memo` on a row works.
 
 A message being sent is in the list at once with `status: 'pending'`. When the
-SDK gives up it stays as `failed`, for `room.retry(id)` or `room.discard(id)`.
+SDK gives up it stays as `failed`, for `room.retry(id)` or `room.discard(id)`. Both
+outlive a reload: see [unsent messages](#unsent-messages).
 
 `room.sendEvent({ type: 'com.example.poke', content })` and `room.onEvent(fn)`
 carry events of the site's own.
+
+## Unsent messages
+
+A message is kept in the browser from `room.send()` until the server has it. When the page is
+reloaded or closed before that, the next page that opens the room, as a timeline or a list, shows it
+at the end again, where messages that are being sent are, and goes on:
+
+- One that was `pending` is sent again. It has the id it had, and the server stores an id once in a
+  room, so it does not matter whether the first try arrived.
+- One that was `failed` stays so, with its `error`, for `room.retry(id)` or `room.discard(id)`. The SDK
+  does not send it by itself, whether it was refused or there was no answer.
+
+Only new messages are kept. Reactions, votes, edits, redactions, events of `sendEvent()` that are no
+messages, and what is typed but not sent are not. `room.discard()`, and `room.edit()` or `room.redact()` of a
+message that is still on its way, take it out: the next page does not send it.
+
+**Whose it is.** A message is kept with its participant, and only a page where the visitor is that
+participant shows and sends it. When somebody else signs in, it leaves the page and waits for its writer. One
+exception: who writes anonymously and signs in on the same page takes along what they wrote on it.
+Before the SDK has a session it does not know who writes, so a message is kept from then on.
+
+**Files.** A message goes with files that are uploaded, and is kept once all of them are. An upload cannot be
+taken up by another page, so a message that waits for one is lost with the page.
+
+**Where.** In `localStorage` under `flux.outbox.<board>`, or in what `createFlux` has as `storage`.
+`outbox` is another place, with `getItem`, `setItem` and `removeItem` that may return promises; `outbox: false`
+keeps messages in memory alone, as does a browser without storage. For the tags it is
+`configure({ outbox })`.
+
+**It is plain text**, which any script of the page's origin and whoever uses the browser can read, until the message is
+sent or 7 days are over. `flux.close()` and signing out leave it there, or the message would be lost. Where
+people share a machine, forget it when they sign out:
+
+```ts
+await flux.outbox.clear(); // for this board, of everybody who wrote in this browser
+await flux.renew();
+```
+
+With the tags, `flux` is a property of each element. How much is kept, and when a message may
+come twice after all, is in [limits.md](../docs/limits.md).
 
 ## Many rooms: counts, channels, unread, mentions
 
@@ -1010,7 +1051,8 @@ do not reject: they resolve to undefined and leave the reason in `error`.
   a session is renewed about once an hour. The SDK keeps showing the visitor's
   earlier messages as `mine` until the page is reloaded, but the server refuses to
   edit or redact them (`forbidden`), and a reaction made before the renewal is
-  somebody else's: it cannot be taken back, and the visitor can react again.
+  somebody else's: it cannot be taken back, and the visitor can react again. A message
+  that was not sent does not outlive a reload there.
 - Typing and presence are hints. Somebody who goes silent stops typing after 6
   seconds; presence is an estimate.
 - On a board whose anonymity is `session` somebody who is banned could come back as a new

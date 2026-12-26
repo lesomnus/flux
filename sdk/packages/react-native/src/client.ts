@@ -6,8 +6,8 @@ import { type AsyncStorageLike, Identity, type SecureStoreLike, type StorageErro
 /** What {@link createNativeFlux} takes: what `createFlux` does, and what only the app can give. */
 export interface NativeFluxOptions extends Omit<FluxOptions, 'storage' | 'activity' | 'sessionKeeper' | 'proofWorker'> {
 	/**
-	 * Where the visitor is remembered: AsyncStorage. With null an anonymous visitor is
-	 * somebody new each time the app starts.
+	 * Where the visitor is remembered, and messages are kept until they are sent (`outbox`): AsyncStorage.
+	 * With null an anonymous visitor is somebody new each time the app starts, and such messages are lost.
 	 */
 	storage: AsyncStorageLike | SecureStoreLike | null;
 	/** Where the seed goes instead, which is all it takes to be that visitor: `expo-secure-store`. */
@@ -87,6 +87,7 @@ export function createNativeFlux(options: NativeFluxOptions): Flux {
 		...(keepSession && !own ? { sessionKeeper: identity.keeper } : {}),
 		...(origin === undefined ? {} : { WebSocket: from(origin, rest.WebSocket) }),
 		activity,
+		outbox: rest.outbox ?? identity.outbox,
 	});
 	setActivity(flux, activity);
 	identities.set(flux, identity);
@@ -95,10 +96,12 @@ export function createNativeFlux(options: NativeFluxOptions): Flux {
 
 /**
  * Makes the anonymous visitor somebody new, for a "forget me" or a device that others
- * use. What they wrote stays, and nobody can change it any more but staff. It rejects
+ * use. What they wrote stays, and nobody can change it any more but staff; what was not sent
+ * yet is forgotten, of everybody on this board. It rejects
  * when the storage does.
  */
 export async function forgetVisitor(flux: Flux): Promise<void> {
+	await flux.outbox.clear();
 	await identities.get(flux)?.forget();
 	await flux.renew();
 }

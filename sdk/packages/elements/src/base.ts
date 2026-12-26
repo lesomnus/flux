@@ -37,6 +37,8 @@ export interface Defaults {
 	 * whose site is told by a webhook.
 	 */
 	push?: ((flux: Flux) => PushLike) | undefined;
+	/** Where messages are kept until they are sent, or false for nowhere: see `createFlux`. */
+	outbox?: FluxOptions['outbox'];
 	/** Where the worker for proof of work is, when it is not next to the script: see `createFlux`. */
 	proofWorker?: string | false;
 	/**
@@ -95,6 +97,7 @@ function take(o: Pick<FluxOptions, 'url' | 'board' | 'userToken' | 'name'>, any:
 				...o,
 				publicRead: any || !(known || live),
 				proofWorker: defaults.proofWorker ?? worker,
+				outbox: defaults.outbox,
 				captcha: (params) => {
 					if (!made.writer || !defaults.captcha) throw new Error(`the board asks for a captcha of ${params.provider}: give configure() a \`captcha\``);
 					return made.writer.captcha(params, defaults.captcha);

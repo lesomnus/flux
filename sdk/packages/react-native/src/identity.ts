@@ -1,4 +1,4 @@
-import { FluxError, type SessionKeeper } from '@lesomnus/flux';
+import { FluxError, type OutboxStorage, type SessionKeeper } from '@lesomnus/flux';
 
 /** `@react-native-async-storage/async-storage`, and whatever has these three. */
 export interface AsyncStorageLike {
@@ -137,6 +137,22 @@ export class Identity {
 			}
 		},
 	};
+
+	/** `storage` for the messages that are not sent yet. */
+	get outbox(): OutboxStorage | false {
+		const s = this.#storage;
+		if (!s) return false;
+		const told = <T>(p: Promise<T>, doing: 'read' | 'write') =>
+			p.catch((e: unknown) => {
+				this.#failed(e, doing);
+				throw e;
+			});
+		return {
+			getItem: async (k) => told(s.getItem(k), 'read'),
+			setItem: async (k, v) => told(s.setItem(k, v), 'write'),
+			removeItem: async (k) => told(s.removeItem(k), 'write'),
+		};
+	}
 
 	/** Removes both from the device. The next session is of somebody new. */
 	async forget(): Promise<void> {

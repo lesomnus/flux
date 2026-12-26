@@ -4,7 +4,8 @@ import { checkCount, isSource, type LocalFile, Upload, UploadList, type UploadOp
 import { type Request, retrying } from './http.ts';
 import { type InitialRoom, isFresh } from './initial.ts';
 import { type ListHost, type ListOptions, gone, MessageList, type Page } from './list.ts';
-import { type Attached, heldBack, type Outgoing, outgoingView } from './outbox.ts';
+import { type Attached, heldBack, type Outgoing, outgoingView, restored, unsentOf } from './outbox.ts';
+import type { Kept, Outbox } from './unsent.ts';
 import type { Notifications } from './notifications.ts';
 import { type Blocks, call, type MemberChange, type MemberList, type MemberPage, type MemberRole, nameOf, type PersonRef, readMembers } from './people.ts';
 import type { PageQuery } from './board.ts';
@@ -168,6 +169,7 @@ export interface RoomHost {
 	counted(count: RoomCount): void;
 	notifications: Notifications;
 	blocks: Blocks;
+	unsent: Outbox;
 	/** The visitor is something else in the room, or with null out of it. */
 	membership(room: string, role: MemberRole | null): void;
 	/** This page changed who is in the room. */
@@ -245,6 +247,12 @@ export class Room {
 	#opened = false;
 	/** Messages of this visitor that came into the log, and rejected ones it dropped. */
 	readonly #settled = new Set<string>();
+	/** For whom the messages were taken up that an earlier page did not send; null for nobody known. */
+	#restored: string | null | undefined;
+	/** Messages that were read before that, and need not be sent. */
+	#landed: Set<string> | null = new Set();
+	/** Who the visitor was when last told. */
+	#viewer: string | undefined;
 	readonly #revealing = new Set<string>();
 	readonly #uploads = new Set<Upload>();
 	readonly #links = new Map<string, Promise<string | null>>();
@@ -262,6 +270,7 @@ export class Room {
 	constructor(name: string, host: RoomHost) {
 		this.name = name;
 		this.#host = host;
+		this.#viewer = host.sessions.participant?.id;
 		this.#path = `/v1/boards/${encodeURIComponent(host.board)}/rooms/${encodeURIComponent(name)}`;
 		this.typing = this.#typing;
 		this.presence = this.#presence;
@@ -489,7 +498,8 @@ export class Room {
 	 * `held` and have the seq 0; it shows as `held` until they do, and to nobody else.
 	 *
 	 * One with `files` goes out when all of them are uploaded, so what is sent
-	 * meanwhile comes before it.
+	 * meanwhile comes before it. What goes out is kept in the client's `outbox` until the server has it, and
+	 * is sent by the next page when this one is left before.
 	 */
 	send(message: MessageDraft | string): Promise<FluxEvent> {
 		const draft = typeof message === 'string' ? { body: message } : message;
@@ -503,6 +513,7 @@ export class Room {
 			view: null,
 		};
 		this.setTyping(false);
+		this.#keep(o);
 		return this.#dispatch(o);
 	}
 
@@ -513,6 +524,7 @@ export class Room {
 			return Promise.reject(new FluxError('not_found', 'no failed message has this id'));
 		}
 		this.#progress(o, 'pending', null);
+		this.#keep(o);
 		return this.#dispatch(o);
 	}
 
@@ -527,6 +539,7 @@ export class Room {
 		if (status !== 'failed' && status !== 'rejected' && !o?.uploading) return;
 		for (const u of uploadsOf(o)) u.cancel();
 		if (status === 'rejected') this.#settled.add(id);
+		this.#unkeep(id);
 		this.#outbox.delete(id);
 		this.#changed();
 	}
@@ -690,6 +703,7 @@ export class Room {
 	 * let it through.
 	 */
 	edit(target: Target, change: { body?: string; content?: Json }): Promise<FluxEvent> {
+		this.#unkeep(idOf(target));
 		return this.#write({ type: 'm.edit', target: idOf(target), ...change });
 	}
 
@@ -698,6 +712,7 @@ export class Room {
 	 * message of one's own that is `held` is withdrawn, and nobody ever sees it.
 	 */
 	redact(target: Target): Promise<FluxEvent> {
+		this.#unkeep(idOf(target));
 		return this.#write({ type: 'm.redaction', target: idOf(target) });
 	}
 
@@ -1007,7 +1022,20 @@ export class Room {
 		for (const [id, o] of this.#outbox) {
 			const waits = o.status === 'held' || o.status === 'rejected';
 			if (waits && !this.#host.sessions.isMe(o.event?.sender?.id)) this.#outbox.delete(id);
+			if (waits || o.status === 'sent') continue;
+			// It is kept for who wrote it, and what was written before anybody was known is this visitor's.
+			if (o.by !== undefined && !this.#host.sessions.isMe(o.by)) {
+				const me = this.#host.sessions.participant;
+				if (o.guest && me?.kind === 'user') {
+					if (uploadsOf(o).length > 0) this.#host.unsent.forget(id);
+					o.by = me.id;
+					o.guest = false;
+					this.#keep(o);
+				} else this.#outbox.delete(id);
+			} else if (this.#viewer === undefined) this.#keep(o);
 		}
+		this.#viewer = this.#host.sessions.participant?.id;
+		this.#restored = undefined;
 		this.#heldAt = 0;
 		if (this.#opened) this.#open();
 		this.#polls.viewerChanged();
@@ -1165,11 +1193,64 @@ export class Room {
 	/** The room is shown: its visitor's messages that wait belong there. */
 	#open(): void {
 		this.#opened = true;
+		this.#restore();
 		const { board } = this.#host.sessions.state.getSnapshot();
 		if (this.#host.sessions.participant && (board?.direct || board?.memberRooms)) void this.#host.blocks.load();
 		if (!this.#host.sessions.participant || Date.now() - this.#heldAt < HELD_GAP_MS) return;
 		this.#heldAt = Date.now();
 		this.held().catch(() => {}); // the room is there without them
+	}
+
+	/** Takes up what this visitor wrote here on an earlier page and was not sent. */
+	#restore(): void {
+		const { sessions, unsent } = this.#host;
+		const me = sessions.participant?.id ?? null;
+		if (this.#restored === me) return;
+		this.#restored = me;
+		if (!unsent.on) return void (this.#landed = null);
+		unsent.load(this.name, (kept) => {
+			if (this.#restored !== me) return;
+			if (me === null && kept.length > 0) {
+				// It takes a session to know whose they are; with it this is called again.
+				sessions.get().catch(() => (this.#restored = undefined));
+				return;
+			}
+			const mine = kept.filter((x) => x.by === me && !this.#outbox.has(x.id));
+			const landed = this.#landed;
+			this.#landed = null;
+			const before = [...this.#outbox];
+			this.#outbox.clear();
+			const again: Outgoing[] = [];
+			for (const x of mine) {
+				if (landed?.has(x.id)) {
+					unsent.forget(x.id);
+					continue;
+				}
+				const o = restored(x);
+				this.#outbox.set(o.id, o);
+				if (o.status === 'pending') again.push(o);
+			}
+			for (const [id, o] of before) this.#outbox.set(id, o);
+			if (mine.length > 0) this.#changed();
+			for (const o of again) this.#dispatch(o).catch(() => {}); // it shows as failed
+		});
+	}
+
+	/** Keeps a message for the next page, until the server has it. One with files, once they are uploaded. */
+	#keep(o: Outgoing, files = o.draft.files): void {
+		const { sessions, unsent } = this.#host;
+		const { id: by, kind } = sessions.participant ?? {};
+		if (by === undefined || !unsent.on || files?.some((f) => f instanceof Upload)) return;
+		if (o.by === undefined) o.guest = kind === 'anon';
+		o.by = by;
+		unsent.keep(unsentOf(o, this.name, by, files as Kept[] | undefined));
+		if (o.error) unsent.failed(o.id, o.error);
+	}
+
+	/** The server has it, or its writer does not want it sent. */
+	#unkeep(id: string): void {
+		if (this.#outbox.get(id)?.by !== undefined) this.#host.unsent.forget(id);
+		else this.#landed?.add(id);
 	}
 
 	#tookHeld(held: Outgoing[], began: number): void {
@@ -1179,6 +1260,7 @@ export class Room {
 			// It may have been let through while the answer was on its way.
 			if (this.#settled.has(o.id) || this.#find(o.id)) continue;
 			const was = before.get(o.id);
+			if (was?.by !== undefined) this.#host.unsent.forget(o.id);
 			this.#outbox.set(o.id, was && (was.status === 'pending' || was.status === o.status) ? was : o);
 		}
 		const me = this.#host.sessions.participant?.id;
@@ -1245,25 +1327,30 @@ export class Room {
 		try {
 			// What has no files goes out in the order it was sent.
 			const draft = o.draft.files?.length ? await this.#attach(o) : { ...o.draft, files: [] };
+			if (uploadsOf(o).length > 0) this.#keep(o, draft.files);
 			return await this.#write(draft, o.id, (event) => {
+				this.#host.unsent.forget(o.id);
 				for (const u of uploadsOf(o)) u.release();
 				o.event = event;
 				o.since = Date.now();
-				if (event.seq === 0) this.#progress(o, 'held', null);
+				// One that is sent again may have been rejected since.
+				if (event.seq === 0) this.#progress(o, event.redacted ? 'rejected' : 'held', null);
 				else if (this.timeline.awaits(event.seq)) this.#progress(o, 'sent', null);
 				else this.#outbox.delete(o.id);
-			});
+			}, o);
 		} catch (e) {
 			const error = asFluxError(e);
 			// So that another try uploads what the server does not have, or has of somebody else.
 			if (error.reason === 'not_uploaded' || error.code === 'not_found') for (const u of uploadsOf(o)) u.lost();
 			this.#progress(o, 'failed', error);
+			// A client that is closed gave up nothing, and neither did who left.
+			if (error.code !== 'closed' && this.#outbox.get(o.id) === o) this.#host.unsent.failed(o.id, error);
 			throw e;
 		}
 	}
 
 	/** Waits for the files of a message, and names them. */
-	async #attach(o: Outgoing): Promise<Omit<EventDraft, 'files'> & { files: { id: string }[] }> {
+	async #attach(o: Outgoing): Promise<Omit<EventDraft, 'files'> & { files: Kept[] }> {
 		const files = o.draft.files ?? [];
 		o.uploading = true;
 		const stops = uploadsOf(o).map((u) => {
@@ -1279,9 +1366,9 @@ export class Room {
 			const limits = await this.#limits();
 			const wrong = limits && checkCount(limits, files.length);
 			if (wrong) throw wrong;
-			const ids = await Promise.all(files.map(async (f) => ({ id: f instanceof Upload ? (await f.done).id : f.id })));
+			const there = await Promise.all(files.map((f) => (f instanceof Upload ? f.done : f)));
 			if (this.#outbox.get(o.id) !== o) throw new FluxError('aborted', 'the message was discarded');
-			return { ...o.draft, files: ids };
+			return { ...o.draft, files: there };
 		} finally {
 			o.uploading = false;
 			for (const stop of stops) stop();
@@ -1298,10 +1385,10 @@ export class Room {
 	 * Writes one event, after the ones before it: a room's writes go out one at a
 	 * time so they are stored in the order they were made.
 	 */
-	#write(draft: Parameters<typeof encodeDraft>[1], id = uuidv7(), stored?: (e: FluxEvent) => void): Promise<FluxEvent> {
+	#write(draft: Parameters<typeof encodeDraft>[1], id = uuidv7(), stored?: (e: FluxEvent) => void, o?: Outgoing): Promise<FluxEvent> {
 		const run = async () => {
 			const joins = this.#joins;
-			const event = await this.#deliver(encodeDraft(id, draft)).catch((e: unknown) => {
+			const event = await this.#deliver(encodeDraft(id, draft), o).catch((e: unknown) => {
 				this.#state.refused(asFluxError(e));
 				return this.#asRefused(e, joins);
 			});
@@ -1323,10 +1410,14 @@ export class Room {
 		return p;
 	}
 
-	#deliver(event: ReturnType<typeof encodeDraft>): Promise<FluxEvent> {
+	#deliver(event: ReturnType<typeof encodeDraft>, o?: Outgoing): Promise<FluxEvent> {
 		const { api, sessions, socket, sendAttempts, retryDelay } = this.#host;
+		const check = () => {
+			if (o?.by !== undefined && !sessions.isMe(o.by)) throw new FluxError('aborted', 'the visitor is not who wrote it any more');
+		};
 		const attempt = async (n: number): Promise<FluxEvent> => {
 			// A socket that just failed may look open for a while: retry over HTTP.
+			check();
 			if (n === 0 && socket.ready) {
 				try {
 					return await socket.send(this.name, event);
@@ -1335,14 +1426,15 @@ export class Room {
 					await sessions.renew(sessions.current?.token);
 				}
 			}
-			const w = await api.authed((token) =>
-				api.http.once<{ event: WireEvent }>({
+			const w = await api.authed(async (token) => {
+				check();
+				return api.http.once<{ event: WireEvent }>({
 					method: 'POST',
 					path: `${this.#path}/events`,
 					body: event,
 					token,
-				}),
-			);
+				});
+			});
 			return decodeEvent(w.event);
 		};
 		const write = () => retrying(sendAttempts, retryDelay, undefined, this.#host.api.http.closing, async (n) => {
@@ -1424,7 +1516,9 @@ export class Room {
 
 	/** A message was read, or came: what of it changes without an event about it is kept apart. */
 	#seen(e: FluxEvent, asOf: number, whole: boolean): void {
-		if (e.type !== 'm.message' || e.redacted) return;
+		if (e.type !== 'm.message') return;
+		this.#unkeep(e.id);
+		if (e.redacted) return;
 		this.#polls.saw(e, asOf, whole);
 		if (e.expiresAt) this.#ending.add(e.id, Date.parse(e.expiresAt));
 	}

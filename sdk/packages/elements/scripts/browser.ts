@@ -778,6 +778,46 @@ for (const lang of ['en', 'ko'] as const) {
 }
 step('proof of work, a captcha and slow mode');
 
+// A page that is reloaded while it sends, before the server has the message and after.
+for (const reached of [false, true]) {
+	const room = `left-${reached}`;
+	const page = await open(`<flux-comments board="blog" room="${room}"></flux-comments>`);
+	let release!: () => void;
+	const released = new Promise<void>((r) => (release = r));
+	let asked = 0;
+	const events = (url: URL) => url.pathname.endsWith('/events');
+	await page.route(events, async (route: any) => {
+		if (route.request().method() !== 'POST') return route.continue();
+		asked++;
+		// The first is of the page that is left: its answer comes when nobody waits for it.
+		const res = reached || asked > 1 ? await route.fetch() : null;
+		await released;
+		await (res ? route.fulfill({ response: res }) : route.abort()).catch(() => {});
+	});
+	await page.getByLabel('Write a comment').fill('do not lose me');
+	await page.keyboard.press('Control+Enter');
+	const mine = page.locator('flux-comments .body', { hasText: 'do not lose me' });
+	await mine.waitFor();
+	const reader = createFlux({ url: fake.url, board: 'blog', seed: null });
+	clients.push(reader);
+	const stored = async () => (await reader.room(room).log()).length;
+	while (asked < 1 || (reached && (await stored()) === 0)) await page.waitForTimeout(10);
+	assert.equal(await stored(), reached ? 1 : 0);
+
+	await page.reload();
+	await mine.waitFor();
+	release();
+	await page.waitForFunction(() => localStorage.getItem('flux.outbox.blog') === null);
+	await page.waitForTimeout(200);
+	assert.equal(await mine.count(), 1, 'the message is there once');
+	assert.equal(await stored(), 1, 'and was stored once');
+	await page.reload();
+	await mine.waitFor();
+	assert.equal(await mine.count(), 1);
+	await page.context().close();
+}
+step('a reload while a message is sent');
+
 // Right to left, narrow, and what a page with accounts says.
 {
 	const page = await open('<flux-comments board="members" room="r"></flux-comments><br><flux-chat board="chat" room="lobby-en"></flux-chat>', { viewport: { width: 340, height: 900 } }, 'ar', 'rtl');

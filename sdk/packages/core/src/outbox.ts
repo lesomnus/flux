@@ -1,9 +1,10 @@
 import type { FluxError } from './errors.ts';
 import { Upload } from './files.ts';
 import type { EventDraft, FileInfo, FluxEvent, Message, Participant, Poll } from './types.ts';
+import { errorOf, type Kept, type Unsent } from './unsent.ts';
 
 /** @internal */
-export type Attached = Upload | { readonly id: string };
+export type Attached = Upload | Kept;
 
 /** @internal A message on its way out. */
 export interface Outgoing {
@@ -11,6 +12,10 @@ export interface Outgoing {
 	draft: Omit<EventDraft, 'files'> & { files?: Attached[] };
 	/** Its files are not all there yet, so it did not go out. */
 	uploading?: boolean;
+	/** The participant it was kept for: it is not sent as anybody else. */
+	by?: string;
+	/** It was written on this page by somebody anonymous, and goes with them when they sign in. */
+	guest?: boolean;
 	ts: string;
 	status: 'pending' | 'failed' | 'sent' | 'held' | 'rejected';
 	/** Since when it is held, by the clock here. */
@@ -63,7 +68,24 @@ function asked({ draft: { poll } }: Outgoing): Poll | null {
 
 function fileOf(f: Attached): FileInfo {
 	if (f instanceof Upload) return { ...f.getSnapshot().file, upload: f };
-	return { id: f.id, name: '', size: 0, type: '', width: null, height: null, url: null };
+	const { id, name = '', size = 0, type = '', width = null, height = null } = f;
+	return { id, name, size, type, width, height, url: null };
+}
+
+/** @internal What is kept of a message whose files are all there. */
+export function unsentOf(o: Outgoing, room: string, by: string, files: readonly Kept[] = []): Unsent {
+	const { type: _, files: __, ...draft } = o.draft;
+	// The addresses of files are good for an hour, or for this page alone.
+	const kept = files.map(({ id, name, size, type, width, height }) => ({ id, name, size, type, width, height }));
+	return { id: o.id, room, by, at: o.ts, draft: kept.length > 0 ? { ...draft, files: kept } : draft };
+}
+
+/** @internal */
+export function restored({ id, by, at, draft, error }: Unsent): Outgoing {
+	return {
+		id, by, ts: at, draft: { ...draft, type: 'm.message' },
+		status: error ? 'failed' : 'pending', event: null, error: error ? errorOf(error) : null, view: null,
+	};
 }
 
 /** @internal A message that the server has and that waits for staff, or was rejected. */

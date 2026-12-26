@@ -679,3 +679,61 @@ func TestSocketSlow(t *testing.T) {
 	}
 	slow.closed()
 }
+
+// TestSentAgain is what a client counts on that sends a message again since it does not know
+// whether the first try arrived, maybe days later: see "Unsent messages" in sdk/README.md.
+func TestSentAgain(t *testing.T) {
+	e := startAdmin(t)
+	ann, bob := e.anon("chat", "ann"), e.anon("chat", "bob")
+	r := roomPath("chat", "r")
+	again := func(m obj) obj {
+		t.Helper()
+		out := e.want(200, "POST", r+"/events", ann, m)
+		if out["duplicate"] != true {
+			t.Errorf("stored twice: %v", out)
+		}
+		return out["event"].(obj)
+	}
+
+	m := message("first")
+	e.want(200, "POST", r+"/events", ann, m)
+	other := message("second")
+	other["id"] = m["id"]
+	if ev := again(other); ev["body"] != "first" || ev["seq"] != 1.0 {
+		t.Errorf("other content: %v", ev)
+	}
+	if er := e.want(409, "POST", r+"/events", bob, m)["error"].(obj); er["code"] != "already" || er["event_id"] != nil {
+		t.Errorf("another participant: %v", er)
+	}
+	if out := e.want(200, "POST", roomPath("chat", "other")+"/events", ann, m); out["duplicate"] != false {
+		t.Errorf("another room: %v", out)
+	}
+
+	e.want(200, "POST", r+"/events", ann, related("m.edit", m["id"], "body", "edited"))
+	if ev := again(m); ev["body"] != "edited" {
+		t.Errorf("edited: %v", ev)
+	}
+	e.want(200, "POST", r+"/events", ann, related("m.redaction", m["id"]))
+	if ev := again(m); ev["redacted"] != true || ev["body"] != nil || ev["seq"] != 1.0 {
+		t.Errorf("redacted: %v", ev)
+	}
+
+	// Who may not write now is not told that it was stored.
+	e.want(200, "PATCH", adminRoom("chat", "r"), e.mod, obj{"closed": true})
+	if er := e.want(403, "POST", r+"/events", ann, m)["error"].(obj); er["code"] != "forbidden" {
+		t.Errorf("a closed room: %v", er)
+	}
+
+	// What staff rejected is not put into the queue again.
+	ann = e.anon("careful", "ann")
+	r = roomPath("careful", "r")
+	m = message("please")
+	e.want(200, "POST", r+"/events", ann, m)
+	e.want(200, "POST", e.of(e.a, "/held/reject"), e.mod, obj{"ids": []any{e.queue("")[0].(obj)["id"]}})
+	if ev := again(m); ev["redacted"] != true || ev["held"] != true || ev["seq"] != 0.0 || ev["body"] != nil {
+		t.Errorf("rejected: %v", ev)
+	}
+	if len(e.queue("")) != 0 {
+		t.Error("it waits again")
+	}
+}

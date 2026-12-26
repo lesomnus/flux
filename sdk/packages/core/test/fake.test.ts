@@ -44,6 +44,26 @@ it('fills in deliveries the server lost and reorders those it mixed up', async (
 	expect(shown(b)).toEqual(['0', '1', '2', '3', '4', '5']);
 });
 
+it('drops a message from the outbox that is in the log, though the room is closed now', async () => {
+	const m = new Map<string, string>();
+	const o = { storage: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }, seed: 'the same one for both of the pages' };
+	const name = freshRoom();
+	const flux = client({ ...o, retryDelay: 600_000 });
+	await flux.open();
+	server.loseAnswers(1);
+	flux.room(name).send('there').catch(() => {});
+	await until(() => server.requests.some((r) => r.startsWith('POST') && r.endsWith('/events')));
+	await new Promise((r) => setTimeout(r, 50));
+	server.setRoom('chat', name, { closed: true });
+
+	const room = client(o).room(name);
+	await room.subscribe().ready;
+	await until(() => m.get('flux.outbox.chat') === '[]');
+	await new Promise((r) => setTimeout(r, 100));
+	expect(room.timeline.getSnapshot().messages).toMatchObject([{ body: 'there', status: 'sent' }]);
+	expect(m.get('flux.outbox.chat')).toBe('[]');
+});
+
 describe('a head told unasked', () => {
 	const pause = () => new Promise((r) => setTimeout(r, 300));
 	const reads = () => server.requests.filter((r) => r.startsWith('GET')).length;
