@@ -74,6 +74,8 @@ export abstract class RoomElement extends FluxElement {
 	#picking: string | null = null;
 	/** The reaction that is pointed at or has the focus, and whose it is once that was read. */
 	#who: { id: string; key: string; of: string; names: string } | null = null;
+	/** Lets go of the list of them. */
+	#unlook: (() => void) | undefined;
 	/** The one that is asked about before it is deleted. */
 	#sure: string | null = null;
 	#problem: FluxError | null = null;
@@ -110,7 +112,10 @@ export abstract class RoomElement extends FluxElement {
 		this.#reported.clear();
 		this.#files = null;
 		this.main.uploads = room.uploadList();
-		this.onStop(() => (this.main.uploads = this.#who = null));
+		this.onStop(() => {
+			this.main.uploads = this.#who = null;
+			this.#unlook?.();
+		});
 		this.onStop(() => {
 			clearTimeout(this.#hush);
 			this.#hush = undefined;
@@ -489,21 +494,33 @@ export abstract class RoomElement extends FluxElement {
 		const of = `${m.reactions[key]} ${m.myReactions.includes(key)}`;
 		if (was?.of === of) return;
 		const who = (this.#who = { id: m.id, key, of, names: was?.names ?? '' });
-		setTimeout(async () => {
-			if (this.#who !== who) return;
-			const page = await this.inRoom?.reactors(m, key, { limit: NAMED }).catch(() => null); // it is no loss
-			if (this.#who !== who || !page) return;
-			const me = this.session.participant?.id;
-			const names = page.reactors.map((r) => (r.participant.id === me ? this.t('you') : this.called(r.participant))).join(', ');
-			const more = m.reactions[key]! - page.reactors.length;
-			who.names = names && more > 0 ? this.t('reactedMore', { names, n: this.number(more) }) : names;
-			this.redraw();
+		setTimeout(() => {
+			if (this.#who !== who || !this.inRoom) return;
+			this.#unlook?.();
+			const list = this.inRoom.reactorList(m, { key, limit: NAMED });
+			const show = () => {
+				const { status, reactors } = list.getSnapshot();
+				if (status !== 'ready') return; // when it cannot be read, it is no loss
+				const me = this.session.participant?.id;
+				const named = reactors.slice(0, NAMED);
+				const names = named.map((r) => (r.participant.id === me ? this.t('you') : this.called(r.participant))).join(', ');
+				const more = m.reactions[key]! - named.length;
+				const text = names && more > 0 ? this.t('reactedMore', { names, n: this.number(more) }) : names;
+				if (text === who.names) return;
+				who.names = text;
+				this.redraw();
+			};
+			this.#unlook = list.subscribe(show);
+			void list.load();
+			show();
 		}, REST_MS);
 	}
 
 	#unask(): void {
 		const shown = this.#who?.names;
 		this.#who = null;
+		this.#unlook?.();
+		this.#unlook = undefined;
 		if (shown) this.redraw();
 	}
 

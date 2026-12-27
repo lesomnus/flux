@@ -34,6 +34,7 @@ export type {
 } from './people.ts';
 export type { CaptchaParams, ProofSnapshot } from './proof.ts';
 export type { Reactor, ReactorList, ReactorListOptions, ReactorListSnapshot, ReactorPage, RelationPage, RelationsQuery } from './reactors.ts';
+export type { ListsOptions } from './remembered.ts';
 export type { LogQuery, MessagePage, MessagesQuery, Room, SubscribeOptions, Subscription, Vote, VotePage, VotesQuery } from './room.ts';
 export type { RoomList, RoomListOptions, RoomListSnapshot } from './room-list.ts';
 export type { RoomSnapshot, RoomWait } from './room-state.ts';

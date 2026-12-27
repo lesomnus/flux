@@ -39,6 +39,11 @@ export interface ReactorPage {
 export interface ReactorListOptions extends PagedOptions {
 	/** Only those with this reaction. */
 	key?: string | undefined;
+	/**
+	 * Whoever asks for the same list gets the same one, also for some minutes after nobody listened to it any
+	 * more. With false it is a list of its own that nobody else gets.
+	 */
+	remember?: boolean;
 }
 
 /** What a {@link ReactorList} holds. */
@@ -74,7 +79,7 @@ export class ReactorList extends Paged<Reactor, ReactorListSnapshot> {
 
 	/** @internal */
 	protected compute(base: PagedSnapshot): ReactorListSnapshot {
-		return { ...base, reactors: this.items };
+		return { ...base, reactors: this.items.filter((r) => !this.#of.hides(r.participant.id)) };
 	}
 
 	/** @internal */
@@ -84,13 +89,13 @@ export class ReactorList extends Paged<Reactor, ReactorListSnapshot> {
 
 	/** @internal */
 	protected apply(h: Happening): void {
-		const { room, target, key, hides } = this.#of;
+		const { room, target, key } = this.#of;
 		if (h.room !== room) return;
 		if ('event' in h) {
 			const e = h.event;
 			if (e.type === 'm.redaction') this.items = e.target === target ? [] : this.items.filter((r) => r.id !== e.target);
 			const r = e.target === target ? reactorOf(e) : null;
-			if (r && (key ?? r.key) === r.key && !hides(r.participant.id) && !this.items.some((x) => x.id === r.id)) this.items = [r, ...this.items];
+			if (r && (key ?? r.key) === r.key && !this.items.some((x) => x.id === r.id)) this.items = [r, ...this.items];
 		} else if ('replaced' in h || ('change' in h && h.change.deleted) || ('role' in h && h.role === null)) {
 			this.items = [];
 		}

@@ -20,6 +20,7 @@ import type { TimelineOptions } from './timeline.ts';
 import type { Mention, RoomCount } from './types.ts';
 import { type TypingOptions, TypingSwitch } from './typing.ts';
 import { Outbox, type OutboxStorage } from './unsent.ts';
+import { type ListsOptions, Remembered } from './remembered.ts';
 import { baseURL, checkRoom } from './util.ts';
 
 /** What {@link createFlux} takes. */
@@ -88,6 +89,8 @@ export interface FluxOptions {
 	typing?: TypingOptions;
 	/** How the socket is kept. */
 	socket?: SocketOptions;
+	/** How lists are kept: `{ remember: false }` has each read anew when it is shown again. */
+	lists?: ListsOptions;
 	/** How timelines are kept. */
 	timeline?: TimelineOptions;
 	/** How many times to try a write before it fails. 5 by default, which is some 5 to 15 seconds when nothing answers at once. */
@@ -129,6 +132,7 @@ export class Flux {
 	readonly #notifications: Notifications;
 	readonly #rooms = new Map<string, Room>();
 	readonly #make: (name: string) => Room;
+	readonly #lists: Remembered;
 
 	/** @internal */
 	constructor(options: FluxOptions) {
@@ -196,6 +200,7 @@ export class Flux {
 		this.#reads = reads;
 		this.#notifications = notifications;
 
+		const lists = (this.#lists = new Remembered(options.lists));
 		this.#make = (name) =>
 			new Room(name, {
 				board: options.board,
@@ -220,6 +225,7 @@ export class Flux {
 				membersChanged: (room) => reads.membersChanged(room),
 				memberList: (room, options) => reads.memberList(room, options),
 				pagedHost: (read) => reads.pagedHost(read),
+				lists,
 			});
 		blocks.subscribe(() => {
 			for (const room of this.#rooms.values()) room.blocksChanged();
@@ -476,6 +482,7 @@ export class Flux {
 		this.#http.close();
 		this.#sessions.close();
 		this.#socket.dispose();
+		this.#lists.close();
 		for (const room of this.#rooms.values()) room.dispose();
 		this.#reads.dispose();
 	}

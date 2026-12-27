@@ -45,11 +45,11 @@ all of `dist/flux-elements.*.js`**. With gzip:
 | a page | loads |
 | --- | --- |
 | counts alone, by [their own script](#counts-alone) | 5 kB |
-| comments in plain words | 55 kB |
-| comments with links, emoji or markup | 58 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
-| a chat | 60 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
-| all there is | 73 kB |
-| `dist/flux-elements.all.iife.js`, the same in **one file** | 69 kB |
+| comments in plain words | 56 kB |
+| comments with links, emoji or markup | 59 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
+| a chat | 61 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
+| all there is | 74 kB |
+| `dist/flux-elements.all.iife.js`, the same in **one file** | 70 kB |
 
 What a button needs begins to load when the pointer or the focus comes to it; on a slow connection it may
 still open a moment after it is pressed, and what is typed before its field is there is lost.
@@ -327,6 +327,36 @@ const { messages, waiting, showNew } = useMessages(post, { live: true });
 {waiting > 0 && <button onClick={showNew}>{waiting} new comments</button>}
 ```
 
+### Lists that are shown again
+
+Another order, another reaction, replies that are closed and opened: who comes back to a list within a few
+minutes finds it as it was, with all the pages that were read, and nothing loads. That is so for messages, replies
+and who reacted, in `room.list()`, `room.reactorList()`, the hooks and the tags. Whether it is asked for again goes
+by whether the room is live, not by how old it is:
+
+| the room | what shows | requests |
+| --- | --- | --- |
+| is live, by anything on the page | the list, which followed the room meanwhile | none |
+| is not | the list as it was, then as it is; `loading` stays false | one each time, for up to 200 messages or reactions |
+
+- **The same options give the same list**, to all who ask, with one request: `order`, `thread`, `limit` and `hold`, or
+  the message, `key`, `limit` and `poll`. `remember: false` among them makes one of its own.
+- When the visitor becomes somebody else, is not let into the room any more or the client is closed, what is
+  remembered is gone at once. A list that is on the page then empties and loads for who it is now.
+- A list that nobody shows keeps no socket open and does not poll. The room is live for as long as something
+  subscribes to it; when it was not for a while and caught up, the lists have too.
+- When it cannot be read again, `error` says so and the list stays. When the server refuses it, it goes.
+- `refresh()` reads the first page and has `loading` meanwhile, as ever.
+- 20 lists of a room are remembered and 100 in all, for 5 minutes: [limits.md](../docs/limits.md).
+
+```ts
+createFlux({ url, board, lists: { remember: false } }); // each is read anew
+```
+
+Not remembered are the lists of rooms, conversations, mentions, members and search results, and what
+`room.messages()`, `room.reactors()` and `room.relations()` give. `room.timeline` keeps its messages by itself. On
+a server that renders, no hook remembers anything.
+
 ### While it loads, on a server, and when it breaks
 
 No hook suspends or throws what flux answers. Each has a state to show:
@@ -600,7 +630,8 @@ const { reactors, loading, hasMore, loadMore } = useReactors(room, message, { ke
 ```
 
 - Each message is a request, so ask when somebody looks: put the hook in what opens, or pass `enabled`.
-- `room.reactorList()` is the store behind the hook. While the room is live it changes with what comes in.
+- `room.reactorList()` is the store behind the hook. While the room is live it changes with what comes in. It is
+  there at once when one comes back to it: [above](#lists-that-are-shown-again).
 - **Whom the visitor blocks is left out** of `reactors`, and counted in `reactions`. `relations` has them, as
   `room.log()` does; and a page may so have fewer than `limit`.
 - Reactions that were taken back are not there, and a deleted message has none: `not_found`. Votes are never

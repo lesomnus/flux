@@ -231,6 +231,52 @@ describe('<flux-comments>', () => {
 		await until(() => bodies()[0] === 'c24' && bodies().length === 20);
 	});
 
+	it('shows an order, replies and who reacted at once when one comes back to them', async () => {
+		const name = freshRoom();
+		const room = other('blog', { name: 'Ann' }).room(name);
+		const root = await room.send('c0');
+		await room.react(root, '👍');
+		for (let i = 1; i < 25; i++) await room.send(`c${i}`);
+		for (let i = 0; i < 25; i++) await room.send({ body: `r${i}`, thread: root.id });
+		const { el, ui } = comments('blog', name, 'sort="old" live');
+		await until(() => el.flux?.room(name).timeline.getSnapshot().status === 'live');
+		await ui.findByText('c0');
+		const asked = () => server.requests.filter((r) => r.includes('view=messages') || r.includes('/relations')).length;
+		const texts = (what: string) => [...el.shadowRoot!.querySelectorAll(what)].map((b) => b.textContent);
+		/** What is there as soon as it is drawn again. */
+		const drawn = () => new Promise((r) => setTimeout(r));
+		const sort = (value: string) => fireEvent.change(ui.getByLabelText('Sort by'), { target: { value } });
+
+		fireEvent.click(ui.getByRole('button', { name: '25 replies' }));
+		await ui.findByText('r19');
+		fireEvent.click(ui.getAllByRole('button', { name: 'Show more' })[0]!);
+		await ui.findByText('r24');
+		const n = asked();
+		fireEvent.click(ui.getByRole('button', { name: 'Hide replies' }));
+		await until(() => !ui.queryByText('r0'));
+		fireEvent.click(ui.getByRole('button', { name: '25 replies' }));
+		await drawn();
+		expect(texts('.replies .body')).toHaveLength(25);
+		fireEvent.click(ui.getByRole('button', { name: 'Hide replies' }));
+
+		sort('new');
+		await ui.findByText('c24');
+		expect(asked()).toBe(n + 1);
+		sort('old');
+		await drawn();
+		expect(texts('.body')[0]).toBe('c0');
+		expect(ui.queryByText('Loading…')).toBeNull();
+
+		const chip = () => ui.getByRole('button', { name: '👍, 1' });
+		for (let i = 0; i < 2; i++) {
+			fireEvent.mouseEnter(chip());
+			expect((await ui.findByRole('tooltip')).textContent).toBe('👍 Ann');
+			fireEvent.mouseLeave(chip());
+			await until(() => !ui.queryByRole('tooltip'));
+		}
+		expect(asked()).toBe(n + 2);
+	});
+
 	it('says what waits for staff, and what they did not let through', async () => {
 		const room = freshRoom();
 		const { el, ui } = comments('held', room);

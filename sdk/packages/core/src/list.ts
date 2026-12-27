@@ -1,6 +1,7 @@
 import { asFluxError, type FluxError } from './errors.ts';
 import type { InitialRoom } from './initial.ts';
 import { type Outgoing, outgoingView, weave } from './outbox.ts';
+import type { Rememberable } from './remembered.ts';
 import { Derived, type Store } from './store.ts';
 import type { PollView } from './polls.ts';
 import { erased, type FluxEvent, type Message, type Order, type Participant, previewsIn } from './types.ts';
@@ -25,6 +26,11 @@ export interface ListOptions {
 	 * is of another room or order, or has nothing of `thread`.
 	 */
 	initial?: InitialRoom | undefined;
+	/**
+	 * Whoever asks for the same list gets the same one, also for some minutes after nobody listened to it any
+	 * more. With false it is a list of its own that nobody else gets.
+	 */
+	remember?: boolean;
 }
 
 /** What a {@link MessageList} holds. */
@@ -64,6 +70,8 @@ interface Heard {
 
 /** How much of what was heard is kept, for pages that are behind it. */
 const RECENT = 500;
+/** The most messages the server gives at once. */
+const MAX_PAGE = 200;
 
 /** @internal What a list needs of its room. */
 export interface ListHost {
@@ -77,6 +85,10 @@ export interface ListHost {
 	/** A message as the visitor sees it, who may block its sender. */
 	veil(m: Message): Message;
 	attach(list: MessageList): () => void;
+	/** The seq after which what is attached now hears all that comes; Infinity when that is not known. */
+	from(): number;
+	/** Whether the room is followed right now. */
+	live(): boolean;
 }
 
 /**
@@ -86,7 +98,7 @@ export interface ListHost {
  * acknowledged, and while the room is subscribed for another reason what others
  * write is put in too; anything else is seen on `refresh()`.
  */
-export class MessageList implements Store<ListSnapshot> {
+export class MessageList implements Store<ListSnapshot>, Rememberable {
 	readonly #host: ListHost;
 	readonly #order: Order;
 	readonly #thread: string | null;
@@ -118,6 +130,19 @@ export class MessageList implements Store<ListSnapshot> {
 	#detach: (() => void) | null = null;
 	/** What is shown was read by somebody else, and is to be read again. */
 	#stale = false;
+	/** Nobody listened for a while, however short; to stop and begin in one go, as React does to try an effect, is none. */
+	#away = false;
+	/** It was shown before, and may have missed something since. */
+	#behind = false;
+	/** Whether it was ever remembered, and whether it is. */
+	#known = false;
+	#kept = false;
+	/** All after this seq was heard. */
+	#from = Infinity;
+	/** Whom it was read for. */
+	#by: string | undefined;
+	/** @internal */
+	onShown: ((shown: boolean) => void) | null = null;
 
 	/** @internal */
 	constructor(host: ListHost, opts: ListOptions, first?: { page: Page; fresh: boolean }) {
@@ -132,17 +157,21 @@ export class MessageList implements Store<ListSnapshot> {
 		this.#generation = first.page.generation;
 		this.#status = 'ready';
 		this.#stale = !first.fresh;
+		this.#by = host.me()?.id;
 		this.#take(first.page);
 	}
 
 	/** The list now. The same object until something changes. */
 	readonly getSnapshot = (): ListSnapshot => this.#store.getSnapshot();
 
-	/** Calls `listener` when the snapshot changed. The list hears of writes only while somebody listens. */
+	/** Calls `listener` when the snapshot changed. The list hears of writes while somebody listens or it is remembered. */
 	readonly subscribe = (listener: () => void): (() => void) => {
+		if (this.#listeners === 0) this.look();
 		if (this.#listeners++ === 0) {
-			this.#detach = this.#host.attach(this);
+			this.#follow();
+			this.#away = false;
 			this.#store.invalidate();
+			this.onShown?.(true);
 		}
 		const stop = this.#store.subscribe(listener);
 		let stopped = false;
@@ -150,23 +179,37 @@ export class MessageList implements Store<ListSnapshot> {
 			if (stopped) return;
 			stopped = true;
 			stop();
-			if (--this.#listeners === 0) this.#detach?.();
+			if (--this.#listeners > 0) return;
+			queueMicrotask(() => (this.#away ||= this.#listeners === 0));
+			this.#follow();
+			this.onShown?.(false);
 		};
 	};
 
 	/** Reads the first page unless it was read already. Never rejects: see `error` in the snapshot. */
 	load(): Promise<void> {
 		if (this.#first) return this.#first;
-		return this.#status === 'ready' && !this.#stale ? Promise.resolve() : this.refresh();
+		if (this.#status !== 'ready') return this.refresh();
+		return this.#stale ? this.refresh() : this.#behind ? this.#begin(true) : Promise.resolve();
 	}
 
 	/** Reads the first page again and forgets the others. Never rejects. */
 	refresh(): Promise<void> {
+		return this.#begin(false);
+	}
+
+	/**
+	 * Reads from the start. `quietly` what is held stays `ready` meanwhile, and as much is read as there was, so
+	 * that all of it is brought up to date and the next page follows on it.
+	 */
+	#begin(quietly: boolean): Promise<void> {
 		const gen = ++this.#gen;
-		this.#stale = false;
-		this.#status = 'loading';
+		this.#stale = this.#behind = false;
+		if (!quietly) this.#status = 'loading';
+		this.#from = this.#host.from();
+		this.#by = this.#host.me()?.id;
 		this.#store.invalidate();
-		const p = this.#read(undefined)
+		const p = this.#read(undefined, quietly ? Math.min(MAX_PAGE, Math.max(this.#limit, this.#pages.length)) : this.#limit)
 			.then(
 				(page) => {
 					if (gen !== this.#gen) return;
@@ -180,13 +223,22 @@ export class MessageList implements Store<ListSnapshot> {
 				},
 				(e: unknown) => {
 					if (gen !== this.#gen) return;
-					this.#status = 'error';
 					this.#error = asFluxError(e);
+					if (this.#status === 'ready' && this.#error.retryable) {
+						this.#behind = true;
+						return;
+					}
+					this.#status = 'error';
+					if (!quietly) return;
+					// The server does not give it to the visitor any more.
+					this.#pages = this.#tail = this.#waiting = [];
+					this.#next = null;
 				},
 			)
 			.finally(() => {
 				if (gen !== this.#gen) return;
 				this.#first = null;
+				this.#away ||= this.#listeners === 0;
 				this.#store.invalidate();
 			});
 		this.#first = p;
@@ -196,6 +248,8 @@ export class MessageList implements Store<ListSnapshot> {
 	/** Reads the next page in. Never rejects. */
 	loadMore(): Promise<void> {
 		if (this.#more) return this.#more;
+		// While what is shown is read again, the page after it is not known yet.
+		if (this.#first && this.#status === 'ready') return this.#first.then(() => this.loadMore());
 		if (this.#first || this.#next === null) return Promise.resolve();
 		const gen = this.#gen;
 		this.#more = this.#read(this.#next)
@@ -233,6 +287,59 @@ export class MessageList implements Store<ListSnapshot> {
 	}
 
 	/** @internal */
+	keep(on: boolean): void {
+		this.#kept = on;
+		if (on) this.#known = true;
+		this.#follow();
+	}
+
+	/** @internal */
+	look(): void {
+		if (!this.#known || this.#listeners > 0) return;
+		if (this.#isOther()) return this.wipe();
+		if (this.#status !== 'ready' || this.#first || !this.#away) return;
+		if (!this.#detach || !this.#host.live() || this.#from > this.#firstHead) this.#behind = true;
+	}
+
+	/** @internal */
+	wipe(error?: FluxError): void {
+		if (error) return this.shut(error);
+		this.#forget();
+		this.#pages = this.#tail = this.#waiting = [];
+		this.#next = null;
+		this.#error = null;
+		this.#stale = this.#behind = false;
+		if (this.#first && this.#isOther()) return void this.refresh();
+		if (!this.#first) this.#gen++;
+		this.#status = this.#first ? 'loading' : 'idle';
+		if (!this.#first) this.#by = undefined;
+		this.#store.invalidate();
+	}
+
+	/** @internal From this seq on everything is heard. */
+	hears(from: number): void {
+		this.#from = from;
+	}
+
+	/** Hears of the room while somebody listens or it is remembered. */
+	#follow(): void {
+		if (this.#listeners > 0 || this.#kept) {
+			if (this.#detach) return;
+			// What came until now was not heard.
+			this.#from = Infinity;
+			this.#detach = this.#host.attach(this);
+		} else {
+			this.#detach?.();
+			this.#detach = null;
+		}
+	}
+
+	/** Whether it was read for somebody who is not the visitor. */
+	#isOther(): boolean {
+		return this.#by !== undefined && !(this.#host.me() && this.#host.isMe(this.#by));
+	}
+
+	/** @internal */
 	invalidate(): void {
 		this.#store.invalidate();
 	}
@@ -263,6 +370,12 @@ export class MessageList implements Store<ListSnapshot> {
 
 	/** @internal The viewer is somebody else now. */
 	viewerChanged(): void {
+		if (this.#isOther()) {
+			// It has what that one may see, and which reactions are theirs.
+			this.wipe();
+			return void this.load();
+		}
+		this.#by = this.#host.me()?.id;
 		const look = (m: Message): Message => {
 			const mine = this.#host.isMe(m.sender?.id);
 			return m.mine === mine ? m : { ...m, mine };
@@ -433,10 +546,10 @@ export class MessageList implements Store<ListSnapshot> {
 		this.#firstHead = this.#lastHead = 0;
 	}
 
-	#read(cursor: string | undefined): Promise<Page> {
+	#read(cursor: string | undefined, limit = this.#limit): Promise<Page> {
 		return this.#host.read({
 			order: this.#order,
-			limit: this.#limit,
+			limit,
 			...(this.#thread === null ? {} : { thread: this.#thread }),
 			...(cursor === undefined ? {} : { cursor }),
 		});

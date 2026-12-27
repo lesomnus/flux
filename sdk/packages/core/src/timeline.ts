@@ -62,8 +62,8 @@ export interface TimelineHost extends Known {
 	outbox: Map<string, Outgoing>;
 	/** An event was applied; they come in seq order and once. */
 	applied(e: FluxEvent): void;
-	/** The newest page was read, on opening or after too much was missed. */
-	loaded(events: readonly FluxEvent[]): void;
+	/** The newest page was read, on opening or after too much was missed: all there is after the seq `from`. */
+	loaded(events: readonly FluxEvent[], from: number): void;
 	/** A message is shown again, and its text has to be read. */
 	reveal(id: string, seq: number): void;
 	/** The room was deleted and began again: what was known of it is void. */
@@ -166,6 +166,16 @@ export class Timeline implements Store<TimelineSnapshot> {
 			});
 		this.#store.invalidate();
 		return this.#more;
+	}
+
+	/** @internal Whether it follows the room right now. */
+	get live(): boolean {
+		return this.#status === 'live';
+	}
+
+	/** @internal The seq after which it tells of everything, now or once it is live again; Infinity when it holds nothing. */
+	get from(): number {
+		return this.#hi ?? Infinity;
 	}
 
 	/** @internal */
@@ -426,7 +436,7 @@ export class Timeline implements Store<TimelineSnapshot> {
 				if (page.length === 0) this.#floor = head + 1;
 				this.#state.add(page, 'end');
 				this.#reveal(page);
-				this.#host.loaded(page);
+				this.#host.loaded(page, this.#lo);
 				this.#target = Math.max(head, this.#hi, this.#target, ...this.#ahead.keys());
 				this.#drain();
 				this.#store.invalidate();

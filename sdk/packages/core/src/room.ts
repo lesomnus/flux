@@ -11,6 +11,7 @@ import { type Blocks, call, type MemberChange, type MemberList, type MemberPage,
 import type { PageQuery } from './board.ts';
 import type { ItemPage, PagedHost, PagedOptions } from './paged.ts';
 import { type Reactor, ReactorList, type ReactorListOptions, reactorOf, type ReactorPage, type RelationPage, type RelationsQuery } from './reactors.ts';
+import type { Remembered } from './remembered.ts';
 import type { SearchPage, SearchQuery } from './search.ts';
 import type { Sessions } from './session.ts';
 import type { Connection, RoomSink } from './socket.ts';
@@ -185,6 +186,8 @@ export interface RoomHost {
 	membersChanged(room: string): void;
 	memberList(room: string, options: PagedOptions): MemberList;
 	pagedHost<T>(read: PagedHost<T>['read']): PagedHost<T>;
+	/** The lists that are remembered, of all rooms. */
+	lists: Remembered;
 }
 
 /** The numbers are those of docs/protocol.md, and the others go by them. */
@@ -279,6 +282,8 @@ export class Room {
 	#out: FluxError | null = null;
 	/** Bumped when the visitor may have been let in, so that an answer from before is told apart. */
 	#joins = 0;
+	/** Since when all that happens in the room is heard. */
+	#since = Infinity;
 	/** Messages of who is blocked, as they are shown. */
 	readonly #veils = new WeakMap<Message, Message>();
 
@@ -331,8 +336,10 @@ export class Room {
 					for (const fn of [...this.#listeners]) fn(e);
 				},
 				// A list may have been read before the room was live, and knows what it has seen.
-				loaded: (events) => {
+				loaded: (events, from) => {
 					for (const e of events) for (const list of this.#lists) list.receive(e, () => this.#message(e));
+					for (const list of this.#lists) list.hears(from);
+					this.#since = Date.now();
 					if (events.length > 0) host.joined(name, events.at(-1)!.seq);
 				},
 				reveal: (id, seq) => this.#reveal(id, seq),
@@ -341,6 +348,7 @@ export class Room {
 					this.#generation = undefined;
 					this.#lives++;
 					this.#forget();
+					this.#host.lists.drop(this.name);
 					for (const list of this.#lists) list.restarted();
 					host.replaced(name);
 					this.#state.reread();
@@ -377,14 +385,17 @@ export class Room {
 	async messages(query: MessagesQuery = {}): Promise<MessagePage> {
 		const { signal, ...q } = query;
 		const life = this.#lives;
-		const { answer: w, shared } = await this.#get<WirePage>(
+		const { answer: w, shared, as } = await this.#get<WirePage>(
 			'/events',
 			{ view: 'messages', order: 'new', ...q },
 			signal,
 		);
 		this.#heard(w.generation, w.head_seq, life, shared);
-		for (const e of w.events) for (const [key, id] of Object.entries(e.my_reactions ?? {})) this.#noteMine(id, e.id, key);
-		return this.#pageOf(w, !shared);
+		for (const e of w.events) for (const [key, id] of Object.entries(e.my_reactions ?? {})) this.#noteMine(id, e.id, key, as ?? undefined);
+		// It may come when the visitor is somebody else already, whose votes these are not.
+		const own = !shared && as === (this.#host.sessions.participant?.id ?? null);
+		if (!own) for (const e of w.events) delete e.my_vote;
+		return this.#pageOf(w, own);
 	}
 
 	#infoOf(w: WireRoom): RoomInfo {
@@ -451,7 +462,10 @@ export class Room {
 		return (await this.#log(query, false)).events;
 	}
 
-	/** Makes a self-paging list for the comments path. Nothing is read before its `load()`. */
+	/**
+	 * A self-paging list for the comments path. Nothing is read before its `load()`. The same options give
+	 * the same list for as long as it is remembered, unless `remember` is false.
+	 */
 	list(options: ListOptions = {}): MessageList {
 		const host: ListHost = {
 			read: async (o) => {
@@ -467,16 +481,23 @@ export class Room {
 			veil: this.#veil,
 			attach: (list) => {
 				this.#lists.add(list);
+				// Of a room that was closed to the visitor meanwhile nothing is shown.
+				if (this.#out) list.shut(this.#out);
 				return () => void this.#lists.delete(list);
 			},
+			from: () => this.timeline.from,
+			live: () => this.timeline.live,
 		};
-		const { initial, thread = null } = options;
-		if (!this.#isOfThis(initial)) return new MessageList(host, options);
+		const { initial, order = 'new', thread = null, limit = 50, hold = false, remember = true } = options;
 		// Replies are read in the order they came.
-		const page = (options.order ?? 'new') !== (thread === null ? initial.order : 'old') ? undefined : thread === null ? initial.page : initial.threads[thread];
-		if (!page) return new MessageList(host, options);
-		const fresh = this.#host.api.bare && isFresh(initial);
-		return new MessageList(host, options, { page: this.#pageOf(page as WirePage, false) as Page, fresh });
+		const page =
+			!this.#isOfThis(initial) || order !== (thread === null ? initial.order : 'old') ? undefined : thread === null ? initial.page : initial.threads[thread];
+		const make = () => {
+			if (!page) return new MessageList(host, options);
+			const fresh = this.#host.api.bare && isFresh(initial!);
+			return new MessageList(host, options, { page: this.#pageOf(page as WirePage, false) as Page, fresh });
+		};
+		return remember ? this.#host.lists.get(this.name, ['messages', order, thread, limit, hold], make, page && initial!.at) : make();
 	}
 
 	/**
@@ -651,14 +672,20 @@ export class Room {
 	 * Those whom the visitor blocks are left out, though `reactions` of the message counts them.
 	 */
 	async reactors(target: Target, key?: string, query: PageQuery = {}): Promise<ReactorPage> {
-		const { items, next } = await this.#reactors(target, key, query);
-		return { reactors: items, next };
+		const { items, next } = await this.#reactionsTo(target, key, query);
+		return { reactors: items.filter((r) => !this.#hides(r.participant.id)), next };
 	}
 
-	/** The same as a self-paging store. Nothing is read before its `load()`. */
-	reactorList(target: Target, { key, ...options }: ReactorListOptions = {}): ReactorList {
-		const of = { room: this.name, target: idOf(target), key, hides: this.#hides };
-		return new ReactorList(this.#host.pagedHost((q) => this.#reactors(target, key, q)), of, options);
+	/** The same as a self-paging store. Nothing is read before its `load()`. The same options give the same list, as with {@link Room.list}. */
+	reactorList(target: Target, { key, remember = true, ...options }: ReactorListOptions = {}): ReactorList {
+		const id = idOf(target);
+		const { limit = 50, poll = 0 } = options;
+		const make = () => {
+			const host = this.#host.pagedHost((q) => this.#reactionsTo(id, key, q));
+			host.unbroken = () => (this.timeline.live ? this.#since : Infinity);
+			return new ReactorList(host, { room: this.name, target: id, key, hides: this.#hides }, options);
+		};
+		return remember ? this.#host.lists.get(this.name, ['reactors', id, key ?? null, limit, poll], make) : make();
 	}
 
 	async #relations(target: Target, { signal, ...query }: RelationsQuery): Promise<ItemPage<FluxEvent>> {
@@ -670,9 +697,10 @@ export class Room {
 		return { items, next: answer.next || null, as };
 	}
 
-	async #reactors(target: Target, key: string | undefined, query: PageQuery): Promise<ItemPage<Reactor>> {
+	/** With those of whom the visitor blocks. */
+	async #reactionsTo(target: Target, key: string | undefined, query: PageQuery): Promise<ItemPage<Reactor>> {
 		const page = await this.#relations(target, { ...query, type: 'm.reaction', ...(key === undefined ? {} : { key }) });
-		return { ...page, items: page.items.map(reactorOf).filter((r) => r !== null && !this.#hides(r.participant.id)) as Reactor[] };
+		return { ...page, items: page.items.map(reactorOf).filter((r) => r !== null) };
 	}
 
 	/**
@@ -935,6 +963,7 @@ export class Room {
 		for (const { id } of this.#typing.getSnapshot()) if (this.#host.blocks.has(id)) this.#stopped(id);
 		this.#state.invalidate();
 		this.#changed();
+		this.#host.lists.invalidate(this.name);
 	}
 
 	get #shows(): boolean {
@@ -968,6 +997,7 @@ export class Room {
 			this.#host.socket.release(this.name);
 		}
 		this.timeline.shut(error);
+		this.#host.lists.drop(this.name, error);
 		for (const list of this.#lists) list.shut(error);
 		this.#state.shut(error);
 		this.#host.membership(this.name, null);
@@ -1103,7 +1133,10 @@ export class Room {
 				} else this.#outbox.delete(id);
 			} else if (this.#viewer === undefined) this.#keep(o);
 		}
-		this.#viewer = this.#host.sessions.participant?.id;
+		// They may be told apart no more than by the session, and are the same visitor then.
+		const { participant } = this.#host.sessions;
+		if (this.#viewer !== undefined && !(participant && this.#host.sessions.isMe(this.#viewer))) this.#host.lists.drop(this.name);
+		this.#viewer = participant?.id;
 		this.#restored = undefined;
 		this.#heldAt = 0;
 		if (this.#opened) this.#open();
@@ -1208,8 +1241,10 @@ export class Room {
 			this.#generation = null;
 			this.#lives++;
 			this.#forget();
+			this.#host.lists.drop(this.name);
 			for (const list of this.#lists) list.emptied();
 			this.timeline.deleted();
+			for (const list of this.#lists) list.hears(this.timeline.from);
 		}
 		this.#state.changed(change);
 		this.#host.changed(this.name, change);
@@ -1230,6 +1265,7 @@ export class Room {
 		this.#lives++;
 		if (known == null) return;
 		this.#forget();
+		this.#host.lists.drop(this.name);
 		for (const list of this.#lists) list.restarted();
 		this.timeline.replaced(head);
 		this.#host.replaced(this.name);
@@ -1561,8 +1597,8 @@ export class Room {
 		return { events, head: w.head_seq ?? null };
 	}
 
-	#noteMine(id: string, target: string, key: string): void {
-		this.#reactions.set(id, { target, key, sender: this.#host.sessions.participant?.id });
+	#noteMine(id: string, target: string, key: string, sender = this.#host.sessions.participant?.id): void {
+		this.#reactions.set(id, { target, key, sender });
 	}
 
 	/** Remembers what a reaction was about: a redaction names only its id. */
