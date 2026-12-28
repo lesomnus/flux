@@ -60,6 +60,8 @@ type Board struct {
 	Pin int32 `json:"pin,omitempty"`
 	// UserIds holds the value of the "user_ids" field.
 	UserIds bool `json:"user_ids,omitempty"`
+	// PresenceList holds the value of the "presence_list" field.
+	PresenceList int32 `json:"presence_list,omitempty"`
 	// DateUpdated holds the value of the "date_updated" field.
 	DateUpdated time.Time `json:"date_updated,omitempty"`
 	// DateErased holds the value of the "date_erased" field.
@@ -101,7 +103,7 @@ func (*Board) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case entboard.FieldPublicRead, entboard.FieldUserIds:
 			values[i] = new(sql.NullBool)
-		case entboard.FieldPreset, entboard.FieldAnonymity, entboard.FieldWrite, entboard.FieldReact, entboard.FieldPin:
+		case entboard.FieldPreset, entboard.FieldAnonymity, entboard.FieldWrite, entboard.FieldReact, entboard.FieldPin, entboard.FieldPresenceList:
 			values[i] = new(sql.NullInt64)
 		case entboard.FieldAlias, entboard.FieldName, entboard.FieldDesc:
 			values[i] = new(sql.NullString)
@@ -270,6 +272,12 @@ func (_m *Board) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.UserIds = value.Bool
 			}
+		case entboard.FieldPresenceList:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field presence_list", values[i])
+			} else if value.Valid {
+				_m.PresenceList = int32(value.Int64)
+			}
 		case entboard.FieldDateUpdated:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field date_updated", values[i])
@@ -395,6 +403,9 @@ func (_m *Board) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("user_ids=")
 	builder.WriteString(fmt.Sprintf("%v", _m.UserIds))
+	builder.WriteString(", ")
+	builder.WriteString("presence_list=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PresenceList))
 	builder.WriteString(", ")
 	builder.WriteString("date_updated=")
 	builder.WriteString(_m.DateUpdated.Format(time.ANSIC))

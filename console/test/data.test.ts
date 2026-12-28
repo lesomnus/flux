@@ -169,7 +169,7 @@ describe('a board as a form', () => {
 		expect(toUpdate(board, { ...d, pin: Pinners.MODERATORS })).toEqual({ pin: Pinners.MODERATORS, ref: expect.anything(), dateUpdated: board.dateUpdated });
 		expect(toUpdate(board, { ...d, userIds: true })).toEqual({ userIds: true, ref: expect.anything(), dateUpdated: board.dateUpdated });
 		expect(toAdd({ ...newDraft(), pin: Pinners.MODERATORS, userIds: true })).toMatchObject({ pin: Pinners.MODERATORS, userIds: true });
-		expect(settingsOf([10, 26, 27])).toEqual(['Public reading', 'Who may pin', 'Show your users’ ids to readers']);
+		expect(settingsOf([10, 26, 27, 28])).toEqual(['Public reading', 'Who may pin', 'Show your users’ ids to readers', 'Who is here']);
 	});
 	it('refuses what the server would', () => {
 		expect(mistakes({ ...newDraft(), alias: 'blog', origins: 'https://a.example/\nhttp://localhost:3000' })).toEqual({});

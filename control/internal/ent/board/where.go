@@ -106,6 +106,11 @@ func UserIds(v bool) predicate.Board {
 	return predicate.Board(sql.FieldEQ(FieldUserIds, v))
 }
 
+// PresenceList applies equality check predicate on the "presence_list" field. It's identical to PresenceListEQ.
+func PresenceList(v int32) predicate.Board {
+	return predicate.Board(sql.FieldEQ(FieldPresenceList, v))
+}
+
 // DateUpdated applies equality check predicate on the "date_updated" field. It's identical to DateUpdatedEQ.
 func DateUpdated(v time.Time) predicate.Board {
 	return predicate.Board(sql.FieldEQ(FieldDateUpdated, v))
@@ -659,6 +664,56 @@ func UserIdsIsNil() predicate.Board {
 // UserIdsNotNil applies the NotNil predicate on the "user_ids" field.
 func UserIdsNotNil() predicate.Board {
 	return predicate.Board(sql.FieldNotNull(FieldUserIds))
+}
+
+// PresenceListEQ applies the EQ predicate on the "presence_list" field.
+func PresenceListEQ(v int32) predicate.Board {
+	return predicate.Board(sql.FieldEQ(FieldPresenceList, v))
+}
+
+// PresenceListNEQ applies the NEQ predicate on the "presence_list" field.
+func PresenceListNEQ(v int32) predicate.Board {
+	return predicate.Board(sql.FieldNEQ(FieldPresenceList, v))
+}
+
+// PresenceListIn applies the In predicate on the "presence_list" field.
+func PresenceListIn(vs ...int32) predicate.Board {
+	return predicate.Board(sql.FieldIn(FieldPresenceList, vs...))
+}
+
+// PresenceListNotIn applies the NotIn predicate on the "presence_list" field.
+func PresenceListNotIn(vs ...int32) predicate.Board {
+	return predicate.Board(sql.FieldNotIn(FieldPresenceList, vs...))
+}
+
+// PresenceListGT applies the GT predicate on the "presence_list" field.
+func PresenceListGT(v int32) predicate.Board {
+	return predicate.Board(sql.FieldGT(FieldPresenceList, v))
+}
+
+// PresenceListGTE applies the GTE predicate on the "presence_list" field.
+func PresenceListGTE(v int32) predicate.Board {
+	return predicate.Board(sql.FieldGTE(FieldPresenceList, v))
+}
+
+// PresenceListLT applies the LT predicate on the "presence_list" field.
+func PresenceListLT(v int32) predicate.Board {
+	return predicate.Board(sql.FieldLT(FieldPresenceList, v))
+}
+
+// PresenceListLTE applies the LTE predicate on the "presence_list" field.
+func PresenceListLTE(v int32) predicate.Board {
+	return predicate.Board(sql.FieldLTE(FieldPresenceList, v))
+}
+
+// PresenceListIsNil applies the IsNil predicate on the "presence_list" field.
+func PresenceListIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldPresenceList))
+}
+
+// PresenceListNotNil applies the NotNil predicate on the "presence_list" field.
+func PresenceListNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldPresenceList))
 }
 
 // DateUpdatedEQ applies the EQ predicate on the "date_updated" field.

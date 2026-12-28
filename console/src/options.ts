@@ -1,6 +1,6 @@
 // The choices that more than one page gives, in the language in use.
 
-import { Anonymity, BodyFormat, DirectFrom, DirectStaff, ModerationMode, NotifyLevel, Pinners, Pollers, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../gen/app/board_pb.js';
+import { Anonymity, BodyFormat, DirectFrom, DirectStaff, ModerationMode, NotifyLevel, Pinners, Pollers, PresenceList, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../gen/app/board_pb.js';
 import { compact } from './format.ts';
 import { t } from './i18n/index.ts';
 import type { Option } from './ui/index.tsx';
@@ -27,6 +27,13 @@ export const whos = (): Option<Who>[] => [
 export const pinners = (): Option<Pinners>[] => [
 	{ value: Pinners.WRITERS, label: t.form.pinWriters, hint: t.who.writersHint },
 	{ value: Pinners.MODERATORS, label: t.form.pinModerators },
+];
+
+/** Whether a room tells who is in it. */
+export const presenceLists = (): Option<PresenceList>[] => [
+	{ value: PresenceList.OFF, label: t.form.listOff, hint: t.form.listOffHint },
+	{ value: PresenceList.OPTIONAL, label: t.form.listOptional, hint: t.form.listOptionalHint },
+	{ value: PresenceList.REQUIRED, label: t.form.listRequired, hint: t.form.listRequiredHint },
 ];
 
 export const modes = (): Option<ModerationMode>[] => [

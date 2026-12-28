@@ -73,6 +73,7 @@ message BoardAddRequest {
   Direct direct = 25;
   Pinners pin = 26;
   bool user_ids = 27;
+  PresenceList presence_list = 28;
   google.protobuf.Timestamp date_created = 15;
 }
 
@@ -116,6 +117,7 @@ message BoardSelect {
   bool direct = 25;
   bool pin = 26;
   bool user_ids = 27;
+  bool presence_list = 28;
   bool date_updated = 13;
   bool date_erased = 14;
   bool date_created = 15;
@@ -193,6 +195,7 @@ message BoardPatchRequest {
   bool direct_null = 51;
   Pinners pin = 52;
   bool user_ids = 54;
+  PresenceList presence_list = 56;
   // The version this update requires the stored date_updated to be.
   // It is a precondition, not a write: the update applies only if the row
   // still holds this value, and the server stamps the new version itself.
@@ -351,4 +354,5 @@ message BoardUpdateRequest {
   Direct direct = 25;
   Pinners pin = 26;
   bool user_ids = 27;
+  PresenceList presence_list = 28;
 }

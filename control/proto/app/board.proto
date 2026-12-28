@@ -88,6 +88,9 @@ message Board {
   // of their tokens, with what they write (docs/security.md).
   bool user_ids = 27 [(orm.field) = {default: "false"}];
 
+  // Whether whoever reads a room is told who is in it, by name.
+  PresenceList presence_list = 28 [(orm.field) = {default: "PRESENCE_LIST_OFF"}];
+
   google.protobuf.Timestamp date_updated = 13 [(orm.field) = {version: {}}];
   google.protobuf.Timestamp date_erased = 14 [(orm.field) = {erased: {}}];
   google.protobuf.Timestamp date_created = 15 [(orm.field) = {
@@ -178,6 +181,18 @@ enum Pinners {
   // Writers and moderators.
   PINNERS_WRITERS = 1;
   PINNERS_MODERATORS = 2;
+}
+
+// Whether a room tells who is in it. All but off bring the count, `features.presence`,
+// with them.
+enum PresenceList {
+  PRESENCE_LIST_UNSPECIFIED = 0;
+  // How many are there, at most.
+  PRESENCE_LIST_OFF = 1;
+  // Who is there, but for those who ask to be left out.
+  PRESENCE_LIST_OPTIONAL = 2;
+  // Who is there, and nobody can hide.
+  PRESENCE_LIST_REQUIRED = 3;
 }
 
 message Origins {

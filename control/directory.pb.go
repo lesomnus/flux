@@ -447,6 +447,7 @@ type DirectoryBoard struct {
 	xxx_hidden_Direct          *DirectoryDirect        `protobuf:"bytes,23,opt,name=direct"`
 	xxx_hidden_Pin             string                  `protobuf:"bytes,24,opt,name=pin"`
 	xxx_hidden_UserIds         bool                    `protobuf:"varint,25,opt,name=user_ids,json=userIds"`
+	xxx_hidden_PresenceList    string                  `protobuf:"bytes,26,opt,name=presence_list,json=presenceList"`
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -644,6 +645,13 @@ func (x *DirectoryBoard) GetUserIds() bool {
 	return false
 }
 
+func (x *DirectoryBoard) GetPresenceList() string {
+	if x != nil {
+		return x.xxx_hidden_PresenceList
+	}
+	return ""
+}
+
 func (x *DirectoryBoard) SetId(v string) {
 	x.xxx_hidden_Id = v
 }
@@ -741,6 +749,10 @@ func (x *DirectoryBoard) SetPin(v string) {
 
 func (x *DirectoryBoard) SetUserIds(v bool) {
 	x.xxx_hidden_UserIds = v
+}
+
+func (x *DirectoryBoard) SetPresenceList(v string) {
+	x.xxx_hidden_PresenceList = v
 }
 
 func (x *DirectoryBoard) HasRetention() bool {
@@ -892,6 +904,9 @@ type DirectoryBoard_builder struct {
 	Pin string
 	// Whether readers are told the site's own ids of its users.
 	UserIds bool
+	// Whether whoever reads a room is told who is in it: off, optional, required. Empty for a
+	// board of before that was a choice, which is off.
+	PresenceList string
 }
 
 func (b0 DirectoryBoard_builder) Build() *DirectoryBoard {
@@ -922,6 +937,7 @@ func (b0 DirectoryBoard_builder) Build() *DirectoryBoard {
 	x.xxx_hidden_Direct = b.Direct
 	x.xxx_hidden_Pin = b.Pin
 	x.xxx_hidden_UserIds = b.UserIds
+	x.xxx_hidden_PresenceList = b.PresenceList
 	return m0
 }
 
@@ -2366,7 +2382,7 @@ const file_app_directory_proto_rawDesc = "" +
 	"\x19DirectoryGetTenantRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"*\n" +
 	"\x16DirectoryGetKeyRequest\x12\x10\n" +
-	"\x03kid\x18\x01 \x01(\tR\x03kid\"\xa7\a\n" +
+	"\x03kid\x18\x01 \x01(\tR\x03kid\"\xcc\a\n" +
 	"\x0eDirectoryBoard\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06tenant\x18\x02 \x01(\tR\x06tenant\x12\x16\n" +
@@ -2397,7 +2413,8 @@ const file_app_directory_proto_rawDesc = "" +
 	"\fmember_rooms\x18\x16 \x01(\v2\x1a.flux.DirectoryMemberRoomsR\vmemberRooms\x12-\n" +
 	"\x06direct\x18\x17 \x01(\v2\x15.flux.DirectoryDirectR\x06direct\x12\x10\n" +
 	"\x03pin\x18\x18 \x01(\tR\x03pin\x12\x19\n" +
-	"\buser_ids\x18\x19 \x01(\bR\auserIds\"\xcd\x01\n" +
+	"\buser_ids\x18\x19 \x01(\bR\auserIds\x12#\n" +
+	"\rpresence_list\x18\x1a \x01(\tR\fpresenceList\"\xcd\x01\n" +
 	"\x10DirectoryContent\x12\x16\n" +
 	"\x06format\x18\x01 \x01(\tR\x06format\x12\x16\n" +
 	"\x06images\x18\x02 \x01(\bR\x06images\x12\x1a\n" +

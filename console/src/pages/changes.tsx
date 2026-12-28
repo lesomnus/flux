@@ -31,6 +31,7 @@ export function settingsOf(fields: number[]): string[] {
 		react: () => t.boards.mayReact,
 		pin: () => t.boards.mayPin,
 		userIds: () => t.form.userIds,
+		presenceList: () => t.boards.presenceList,
 		origins: () => t.boards.sites,
 		retention: () => t.boards.keeps,
 		features: () => t.boards.features,

@@ -125,6 +125,19 @@ describe('boards', () => {
 		await screen.findByText('Saved.');
 		expect(f.did[0]?.[1]).toMatchObject({ memberRooms: { access: 2, create: 1, max: 20 }, direct: { from: 3, anonymous: false, maxPeople: 8, staff: 1 } });
 	});
+	it('has whether a room tells who is in it, which brings the count', async () => {
+		const { f, user } = open(`/boards/${blog}/settings`);
+		const list = within(await screen.findByRole('group', { name: 'Who is here' }));
+		const count = screen.getByLabelText('Show how many are in a room') as HTMLInputElement;
+		expect((list.getByLabelText('Not shown') as HTMLInputElement).checked).toBe(true);
+		expect([count.checked, count.disabled]).toEqual([false, false]);
+		await user.click(list.getByLabelText('Shown, and nobody can hide'));
+		expect([count.checked, count.disabled]).toEqual([true, true]);
+		await screen.findByText(/anybody on the internet can see who is in a room/);
+		await user.click(screen.getByRole('button', { name: 'Save' }));
+		await screen.findByText('Saved.');
+		expect(f.did[0]?.[1]).toMatchObject({ presenceList: 3 });
+	});
 	it('says who gets to see the ids of users, louder where reading is public', async () => {
 		const { f, user } = open(`/boards/${blog}/settings`);
 		await user.click(await screen.findByLabelText('Show your users’ ids to readers'));

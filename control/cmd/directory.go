@@ -184,16 +184,17 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 	}
 
 	return app.DirectoryBoard_builder{
-		Id:         b.Id.String(),
-		Tenant:     b.TenantId.String(),
-		Preset:     word(app.Preset(b.Preset).String()),
-		Anonymity:  word(app.Anonymity(b.Anonymity).String()),
-		PublicRead: b.PublicRead,
-		Write:      word(app.Who(b.Write).String()),
-		React:      word(app.Who(b.React).String()),
-		Pin:        named(app.Pinners(b.Pin), "PINNERS_"),
-		UserIds:    b.UserIds,
-		Origins:    b.Origins.GetItems(),
+		Id:           b.Id.String(),
+		Tenant:       b.TenantId.String(),
+		Preset:       word(app.Preset(b.Preset).String()),
+		Anonymity:    word(app.Anonymity(b.Anonymity).String()),
+		PublicRead:   b.PublicRead,
+		Write:        word(app.Who(b.Write).String()),
+		React:        word(app.Who(b.React).String()),
+		Pin:          named(app.Pinners(b.Pin), "PINNERS_"),
+		UserIds:      b.UserIds,
+		PresenceList: named(app.PresenceList(b.PresenceList), "PRESENCE_LIST_"),
+		Origins:      b.Origins.GetItems(),
 		Retention: app.DirectoryRetention_builder{
 			MaxAgeSeconds: b.Retention.GetMaxAgeSeconds(),
 			MaxEvents:     b.Retention.GetMaxEvents(),

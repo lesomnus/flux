@@ -34,13 +34,13 @@ func TestAMessageServerHoldsToTheDirectory(t *testing.T) {
 	u := setup(t)
 	d := u.directory()
 	acme := as(t, "@acme/admin")
-	add := func(alias string, pin app.Pinners, ids bool) string {
-		b, err := u.app.Board().Add(acme, app.BoardAddRequest_builder{Alias: alias, Pin: &pin, UserIds: &ids}.Build())
+	add := func(alias string, pin app.Pinners, ids bool, list app.PresenceList) string {
+		b, err := u.app.Board().Add(acme, app.BoardAddRequest_builder{Alias: alias, Pin: &pin, UserIds: &ids, PresenceList: &list}.Build())
 		u.NoError(err)
 		return str(b.GetId())
 	}
-	strict := add("strict", app.Pinners_PINNERS_MODERATORS, true)
-	loose := add("loose", app.Pinners_PINNERS_UNSPECIFIED, false)
+	strict := add("strict", app.Pinners_PINNERS_MODERATORS, true, app.PresenceList_PRESENCE_LIST_REQUIRED)
+	loose := add("loose", app.Pinners_PINNERS_UNSPECIFIED, false, app.PresenceList_PRESENCE_LIST_UNSPECIFIED)
 	issue := func(boards ...string) *app.OperatorKeyIssueResponse {
 		k, err := u.app.OperatorKey().Issue(acme, app.OperatorKeyIssueRequest_builder{Alg: new(app.KeyAlg_KEY_ALG_HS256), Boards: boards}.Build())
 		u.NoError(err)
@@ -95,9 +95,14 @@ func TestAMessageServerHoldsToTheDirectory(t *testing.T) {
 	code, v = session(loose, whole, "writer")
 	u.Equal(200, code, "%v", v)
 	free := v["token"].(string)
+	listed := func(v map[string]any) any {
+		return v["board"].(map[string]any)["presence"].(map[string]any)["list"]
+	}
+	u.Equal("off", listed(v))
 	code, v = session(strict, limited, "writer")
 	u.Equal(200, code, "%v", v)
 	writer := v["token"].(string)
+	u.Equal("required", listed(v))
 	code, v = session(strict, limited, "moderator")
 	u.Equal(200, code, "%v", v)
 	moderator := v["token"].(string)

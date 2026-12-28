@@ -54,6 +54,8 @@ const (
 	FieldPin = "pin"
 	// FieldUserIds holds the string denoting the user_ids field in the database.
 	FieldUserIds = "user_ids"
+	// FieldPresenceList holds the string denoting the presence_list field in the database.
+	FieldPresenceList = "presence_list"
 	// FieldDateUpdated holds the string denoting the date_updated field in the database.
 	FieldDateUpdated = "date_updated"
 	// FieldDateErased holds the string denoting the date_erased field in the database.
@@ -98,6 +100,7 @@ var Columns = []string{
 	FieldDirect,
 	FieldPin,
 	FieldUserIds,
+	FieldPresenceList,
 	FieldDateUpdated,
 	FieldDateErased,
 	FieldDateCreated,
@@ -119,6 +122,8 @@ var (
 	DefaultPin int32
 	// DefaultUserIds holds the default value on creation for the "user_ids" field.
 	DefaultUserIds bool
+	// DefaultPresenceList holds the default value on creation for the "presence_list" field.
+	DefaultPresenceList int32
 	// ValueScanner of all Board fields.
 	ValueScanner struct {
 		Origins       field.TypeValueScanner[*control.Origins]
@@ -190,6 +195,11 @@ func ByPin(opts ...sql.OrderTermOption) OrderOption {
 // ByUserIds orders the results by the user_ids field.
 func ByUserIds(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldUserIds, opts...).ToFunc()
+}
+
+// ByPresenceList orders the results by the presence_list field.
+func ByPresenceList(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPresenceList, opts...).ToFunc()
 }
 
 // ByDateUpdated orders the results by the date_updated field.

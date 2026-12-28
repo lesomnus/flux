@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Anonymity, type Board, BodyFormat, DirectFrom, DirectStaff, ModerationMode, Pinners, Pollers, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../../gen/app/board_pb.js';
+import { Anonymity, type Board, BodyFormat, DirectFrom, DirectStaff, ModerationMode, Pinners, Pollers, PresenceList, Preset, PreviewImages, Reporters, RoomAccess, RoomMakers, Who } from '../../gen/app/board_pb.js';
 import { byId, dateOf, mostRows } from '../api/control.ts';
 import { uuid } from '../api/ids.ts';
 import { useApp, useArea } from '../context.tsx';
@@ -7,7 +7,7 @@ import { ageUnits, byteUnits, type Draft, draftOf, fileDefaults, type Mistakes, 
 import { count, duration, size } from '../format.ts';
 import { t } from '../i18n/index.ts';
 import { useAction, useLoad } from '../load.ts';
-import { accesses, anonymities, beginners, formats, labelOf, levels, makers, modes, pictures, pinners, pollers, presets, rateText, reporters, staffReads, uploaders, whos } from '../options.ts';
+import { accesses, anonymities, beginners, formats, labelOf, levels, makers, modes, pictures, pinners, pollers, presenceLists, presets, rateText, reporters, staffReads, uploaders, whos } from '../options.ts';
 import { navigate } from '../router.tsx';
 import { Badge, Button, Card, Check, Choices, Confirm, Empty, Facts, Id, Link, LinkButton, Note, Problem, Read, say, Segments, SelectField, Snippet, Table, Tabs, TextArea, TextField, Time, Title } from '../ui/index.tsx';
 import { setGuided, wasGuided } from './guide.tsx';
@@ -159,6 +159,7 @@ function Overview({ board: b }: { board: Board }) {
 						[t.boards.mayWrite, labelOf(whos(), b.write)],
 						[t.boards.mayReact, labelOf(whos(), b.react)],
 						[t.boards.mayPin, labelOf(pinners(), b.pin || Pinners.WRITERS)],
+						[t.boards.presenceList, labelOf(presenceLists(), b.presenceList || PresenceList.OFF)],
 						[t.boards.sites, b.origins?.items.length ? b.origins.items.join(', ') : t.common.any],
 						[t.boards.keeps, kept.length ? t.boards.keepsAbout(kept) : t.boards.keepsAll],
 						[t.boards.rates, t.boards.rateOf(rateText(b.limits?.participant), rateText(b.limits?.room))],
@@ -494,7 +495,9 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 			</Card>
 			<Card title={t.form.features}>
 				<Check label={t.form.typing} hint={t.form.typingHint} checked={d.typing} onChange={(e) => set({ typing: e.target.checked })} />
-				<Check label={t.form.presence} hint={t.form.presenceHint} checked={d.presence} onChange={(e) => set({ presence: e.target.checked })} />
+				<Check label={t.form.presence} hint={t.form.presenceHint} checked={d.presence || d.presenceList !== PresenceList.OFF} disabled={d.presenceList !== PresenceList.OFF} onChange={(e) => set({ presence: e.target.checked })} />
+				<Choices legend={t.boards.presenceList} hint={t.form.listHint} options={presenceLists()} value={d.presenceList} onChange={(presenceList) => set({ presenceList })} />
+				{d.presenceList !== PresenceList.OFF && d.publicRead && <Note tone="warn">{t.form.listPublic}</Note>}
 				<Check label={t.form.roomList} hint={t.form.roomListHint} checked={d.roomList} onChange={(e) => set({ roomList: e.target.checked })} />
 				<Check label={t.form.search} hint={lacks('search') ?? t.form.searchHint} {...gate('search')} checked={d.search} onChange={(e) => set({ search: e.target.checked })} />
 				{d.search && !d.roomList && d.publicRead && <Note>{t.form.searchRooms}</Note>}

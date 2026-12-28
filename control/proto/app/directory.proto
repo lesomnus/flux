@@ -101,6 +101,9 @@ message DirectoryBoard {
   string pin = 24;
   // Whether readers are told the site's own ids of its users.
   bool user_ids = 25;
+  // Whether whoever reads a room is told who is in it: off, optional, required. Empty for a
+  // board of before that was a choice, which is off.
+  string presence_list = 26;
 }
 
 // What messages may have in them. Empty and 0 are for the message server's defaults.

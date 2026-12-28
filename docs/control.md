@@ -82,6 +82,7 @@ tenant's row is `NotFound`.
   | `user_ids` | whether whoever reads the board gets your own ids of your users, the `sub` of their tokens, with what they write. With `public_read` that is everybody: read [security.md](security.md) first | false |
   | `write`, `react` | `WHO_ANYONE`, `WHO_USERS`, `WHO_WRITERS` | anyone |
   | `pin` | who pins, of those who may write: `PINNERS_WRITERS` (moderators too), `PINNERS_MODERATORS` | writers |
+  | `presence_list` | whether whoever reads a room is told who is in it, by name: `PRESENCE_LIST_OFF`, `_OPTIONAL` (a participant may stay out of it), `_REQUIRED` (nobody can hide). The last two bring `features.presence`, the count, with them ([protocol.md](protocol.md#who-is-here)). Tell your visitors | off |
   | `origins.items` | `https://host[:port]`; empty is any | empty |
   | `retention` | `max_age_seconds`, `max_events`, `max_bytes`; 0 is no bound | none |
   | `features` | `typing`, `presence`, `room_list`, `files`, `search`, `notifications` | the first two on for chat and off for comments; the others off. `files` also takes a store at the message server ([files.md](files.md)); `search` about doubles what a message takes on disk ([search.md](search.md)) |
@@ -173,6 +174,7 @@ strings here, and not base64.
   "write": "anyone",
   "react": "anyone",
   "pin": "writers",
+  "presenceList": "off",
   "origins": ["https://www.example.com"],
   "retention": {"maxAgeSeconds": 0, "maxEvents": 0, "maxBytes": "0"},
   "features": {"typing": false, "presence": false, "roomList": false, "files": false, "search": false, "notifications": false},
@@ -193,7 +195,7 @@ strings here, and not base64.
 
 `preset` is `comments` or `chat`; `anonymity` is `tenant`, `board`, `session` or
 `off`; `write` and `react` are `anyone`, `users` or `writers`, and `pin` is `writers` or `moderators`,
-an empty one being `writers`. An empty rate in `limits`
+an empty one being `writers`. `presenceList` is `off`, `optional` or `required`, and empty is `off`. An empty rate in `limits`
 is for the message server's default; `repeat` is never empty. `mode` is `none`,
 `hold_anonymous`, `hold_all` or `hold_links`, and `reports` is `anyone`, `users` or `off`. In `files`, 0, an empty
 list and an empty `upload` are the message server's defaults, as of a board from before there

@@ -68,4 +68,8 @@ func init() {
 	boardDescUserIds := boardFields[20].Descriptor()
 	// entboard.DefaultUserIds holds the default value on creation for the user_ids field.
 	entboard.DefaultUserIds = boardDescUserIds.Default.(bool)
+	// boardDescPresenceList is the schema descriptor for presence_list field.
+	boardDescPresenceList := boardFields[21].Descriptor()
+	// entboard.DefaultPresenceList holds the default value on creation for the presence_list field.
+	entboard.DefaultPresenceList = boardDescPresenceList.Default.(int32)
 }

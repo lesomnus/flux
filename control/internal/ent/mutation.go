@@ -1643,6 +1643,23 @@ func (m *BoardMutation) OldUserIds(ctx context.Context) (v bool, err error) {
 	return oldValue.UserIds, nil
 }
 
+// OldPresenceList returns the old "presence_list" field's value of the Board entity.
+// If the Board object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BoardMutation) OldPresenceList(ctx context.Context) (v int32, err error) {
+	if !m.Op().Is(OpUpdateOne) {
+		return v, errors.New("OldPresenceList is only allowed on UpdateOne operations")
+	}
+	if _, exists := m.Id(); !exists || m.oldValue == nil {
+		return v, errors.New("OldPresenceList requires an Id field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPresenceList: %w", err)
+	}
+	return oldValue.PresenceList, nil
+}
+
 // OldDateUpdated returns the old "date_updated" field's value of the Board entity.
 // If the Board object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
@@ -1756,6 +1773,8 @@ func (m *BoardMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldPin(ctx)
 	case entboard.FieldUserIds:
 		return m.OldUserIds(ctx)
+	case entboard.FieldPresenceList:
+		return m.OldPresenceList(ctx)
 	case entboard.FieldDateUpdated:
 		return m.OldDateUpdated(ctx)
 	case entboard.FieldDateErased:

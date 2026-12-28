@@ -59,6 +59,7 @@ func (e *Board) Proto() *control.Board {
 	}
 	x.SetPin(control.Pinners(e.Pin))
 	x.SetUserIds(e.UserIds)
+	x.SetPresenceList(control.PresenceList(e.PresenceList))
 	x.SetDateUpdated(timestamppb.New(e.DateUpdated))
 	if e.DateErased != nil {
 		x.SetDateErased(timestamppb.New(*e.DateErased))

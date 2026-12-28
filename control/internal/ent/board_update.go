@@ -337,6 +337,33 @@ func (_u *BoardUpdate) ClearUserIds() *BoardUpdate {
 	return _u
 }
 
+// SetPresenceList sets the "presence_list" field.
+func (_u *BoardUpdate) SetPresenceList(v int32) *BoardUpdate {
+	_u.mutation.ResetPresenceList()
+	_u.mutation.SetPresenceList(v)
+	return _u
+}
+
+// SetNillablePresenceList sets the "presence_list" field if the given value is not nil.
+func (_u *BoardUpdate) SetNillablePresenceList(v *int32) *BoardUpdate {
+	if v != nil {
+		_u.SetPresenceList(*v)
+	}
+	return _u
+}
+
+// AddPresenceList adds value to the "presence_list" field.
+func (_u *BoardUpdate) AddPresenceList(v int32) *BoardUpdate {
+	_u.mutation.AddPresenceList(v)
+	return _u
+}
+
+// ClearPresenceList clears the value of the "presence_list" field.
+func (_u *BoardUpdate) ClearPresenceList() *BoardUpdate {
+	_u.mutation.ClearPresenceList()
+	return _u
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_u *BoardUpdate) SetDateUpdated(v time.Time) *BoardUpdate {
 	_u.mutation.SetDateUpdated(v)
@@ -669,6 +696,18 @@ func (_u *BoardUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.UserIdsCleared() {
 		_spec.ClearField(entboard.FieldUserIds, field.TypeBool)
+	}
+	if value, ok := _u.mutation.PresenceList(); ok {
+		_spec.SetField(entboard.FieldPresenceList, field.TypeInt32, value)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldPresenceList); ok {
+		_spec.SetField(entboard.FieldPresenceList, field.TypeInt32, e)
+	}
+	if value, ok := _u.mutation.AddedPresenceList(); ok {
+		_spec.AddField(entboard.FieldPresenceList, field.TypeInt32, value)
+	}
+	if _u.mutation.PresenceListCleared() {
+		_spec.ClearField(entboard.FieldPresenceList, field.TypeInt32)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)
@@ -1014,6 +1053,33 @@ func (_u *BoardUpdateOne) SetNillableUserIds(v *bool) *BoardUpdateOne {
 // ClearUserIds clears the value of the "user_ids" field.
 func (_u *BoardUpdateOne) ClearUserIds() *BoardUpdateOne {
 	_u.mutation.ClearUserIds()
+	return _u
+}
+
+// SetPresenceList sets the "presence_list" field.
+func (_u *BoardUpdateOne) SetPresenceList(v int32) *BoardUpdateOne {
+	_u.mutation.ResetPresenceList()
+	_u.mutation.SetPresenceList(v)
+	return _u
+}
+
+// SetNillablePresenceList sets the "presence_list" field if the given value is not nil.
+func (_u *BoardUpdateOne) SetNillablePresenceList(v *int32) *BoardUpdateOne {
+	if v != nil {
+		_u.SetPresenceList(*v)
+	}
+	return _u
+}
+
+// AddPresenceList adds value to the "presence_list" field.
+func (_u *BoardUpdateOne) AddPresenceList(v int32) *BoardUpdateOne {
+	_u.mutation.AddPresenceList(v)
+	return _u
+}
+
+// ClearPresenceList clears the value of the "presence_list" field.
+func (_u *BoardUpdateOne) ClearPresenceList() *BoardUpdateOne {
+	_u.mutation.ClearPresenceList()
 	return _u
 }
 
@@ -1379,6 +1445,18 @@ func (_u *BoardUpdateOne) sqlSave(ctx context.Context) (_node *Board, err error)
 	}
 	if _u.mutation.UserIdsCleared() {
 		_spec.ClearField(entboard.FieldUserIds, field.TypeBool)
+	}
+	if value, ok := _u.mutation.PresenceList(); ok {
+		_spec.SetField(entboard.FieldPresenceList, field.TypeInt32, value)
+	}
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldPresenceList); ok {
+		_spec.SetField(entboard.FieldPresenceList, field.TypeInt32, e)
+	}
+	if value, ok := _u.mutation.AddedPresenceList(); ok {
+		_spec.AddField(entboard.FieldPresenceList, field.TypeInt32, value)
+	}
+	if _u.mutation.PresenceListCleared() {
+		_spec.ClearField(entboard.FieldPresenceList, field.TypeInt32)
 	}
 	if value, ok := _u.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

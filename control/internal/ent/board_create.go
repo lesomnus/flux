@@ -161,6 +161,20 @@ func (_c *BoardCreate) SetNillableUserIds(v *bool) *BoardCreate {
 	return _c
 }
 
+// SetPresenceList sets the "presence_list" field.
+func (_c *BoardCreate) SetPresenceList(v int32) *BoardCreate {
+	_c.mutation.SetPresenceList(v)
+	return _c
+}
+
+// SetNillablePresenceList sets the "presence_list" field if the given value is not nil.
+func (_c *BoardCreate) SetNillablePresenceList(v *int32) *BoardCreate {
+	if v != nil {
+		_c.SetPresenceList(*v)
+	}
+	return _c
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (_c *BoardCreate) SetDateUpdated(v time.Time) *BoardCreate {
 	_c.mutation.SetDateUpdated(v)
@@ -257,6 +271,12 @@ func (_c *BoardCreate) defaults() {
 		if _, ok := _c.mutation.FieldExpr(entboard.FieldUserIds); !ok {
 			v := entboard.DefaultUserIds
 			_c.mutation.SetUserIds(v)
+		}
+	}
+	if _, ok := _c.mutation.PresenceList(); !ok {
+		if _, ok := _c.mutation.FieldExpr(entboard.FieldPresenceList); !ok {
+			v := entboard.DefaultPresenceList
+			_c.mutation.SetPresenceList(v)
 		}
 	}
 }
@@ -502,6 +522,10 @@ func (_c *BoardCreate) createSpec() (*Board, *sqlgraph.CreateSpec, error) {
 	if value, ok := _c.mutation.UserIds(); ok {
 		_spec.SetField(entboard.FieldUserIds, field.TypeBool, value)
 		_node.UserIds = value
+	}
+	if value, ok := _c.mutation.PresenceList(); ok {
+		_spec.SetField(entboard.FieldPresenceList, field.TypeInt32, value)
+		_node.PresenceList = value
 	}
 	if value, ok := _c.mutation.DateUpdated(); ok {
 		_spec.SetField(entboard.FieldDateUpdated, field.TypeTime, value)

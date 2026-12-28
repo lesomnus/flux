@@ -37,4 +37,5 @@ message BoardUpdateRequest {
   Direct direct = 25;
   Pinners pin = 26;
   bool user_ids = 27;
+  PresenceList presence_list = 28;
 }

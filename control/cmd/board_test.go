@@ -74,6 +74,7 @@ func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
 		"a slash":       {Alias: "a", Origins: app.Origins_builder{Items: []string{"https://a.test/"}}.Build()},
 		"no such who":   {Alias: "a", Write: 99},
 		"no pinners":    {Alias: "a", Pin: new(app.Pinners(99))},
+		"no such list":  {Alias: "a", PresenceList: new(app.PresenceList(99))},
 		"a rate":        {Alias: "a", Limits: app.Limits_builder{Participant: "often"}.Build()},
 		"no such unit":  {Alias: "a", Limits: app.Limits_builder{Room: "10/d"}.Build()},
 		"a zero rate":   {Alias: "a", Limits: app.Limits_builder{Room: "0/m"}.Build()},
@@ -153,8 +154,12 @@ func TestAnUpdateChangesWhatItNames(t *testing.T) {
 	_, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Pin: new(app.Pinners(99))}.Build())
 	u.code(codes.InvalidArgument, err)
 
-	v, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Pin: new(app.Pinners_PINNERS_MODERATORS), UserIds: new(true)}.Build())
+	_, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, PresenceList: new(app.PresenceList_PRESENCE_LIST_UNSPECIFIED)}.Build())
+	u.code(codes.InvalidArgument, err)
+
+	v, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, Pin: new(app.Pinners_PINNERS_MODERATORS), UserIds: new(true), PresenceList: new(app.PresenceList_PRESENCE_LIST_REQUIRED)}.Build())
 	u.NoError(err)
+	u.Equal(app.PresenceList_PRESENCE_LIST_REQUIRED, v.GetPresenceList())
 	u.Equal(app.Pinners_PINNERS_MODERATORS, v.GetPin())
 	u.True(v.GetUserIds())
 	// Neither is touched by an update that does not name it, and `false` is a name.
@@ -162,6 +167,7 @@ func TestAnUpdateChangesWhatItNames(t *testing.T) {
 	u.NoError(err)
 	u.Equal(app.Pinners_PINNERS_MODERATORS, v.GetPin())
 	u.True(v.GetUserIds())
+	u.Equal(app.PresenceList_PRESENCE_LIST_REQUIRED, v.GetPresenceList())
 	v, err = u.app.Board().Update(ctx, app.BoardUpdateRequest_builder{Ref: by, UserIds: new(false)}.Build())
 	u.NoError(err)
 	u.False(v.GetUserIds())

@@ -57,6 +57,9 @@ func (Board) Fields() []ent.Field {
 		field.Bool("user_ids").
 			Optional().
 			Default(false),
+		field.Int32("presence_list").
+			Optional().
+			Default(1),
 		field.Time("date_updated"),
 		field.Time("date_erased").
 			Nillable().

@@ -68,6 +68,12 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if req.GetPin() == app.Pinners_PINNERS_UNSPECIFIED {
 		req.SetPin(app.Pinners_PINNERS_WRITERS)
 	}
+	if req.GetPresenceList() == app.PresenceList_PRESENCE_LIST_UNSPECIFIED {
+		req.SetPresenceList(app.PresenceList_PRESENCE_LIST_OFF)
+	}
+	if err := presenceList(req.GetPresenceList()); err != nil {
+		return nil, err
+	}
 	if req.GetRetention() == nil {
 		req.SetRetention(&app.Retention{})
 	}
@@ -197,6 +203,12 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 	if req.HasUserIds() {
 		p.SetUserIds(req.GetUserIds())
 	}
+	if req.HasPresenceList() {
+		if err := presenceList(req.GetPresenceList()); err != nil {
+			return nil, err
+		}
+		p.SetPresenceList(req.GetPresenceList())
+	}
 	if v := req.GetRetention(); v != nil {
 		p.SetRetention(v)
 	}
@@ -299,6 +311,13 @@ func (s coreBoard) settings(preset app.Preset, anonymity app.Anonymity, write, r
 		return invalid("retention.max_bytes: negative")
 	}
 
+	return nil
+}
+
+func presenceList(v app.PresenceList) error {
+	if !named(app.PresenceList_name, int32(v)) {
+		return invalid("presence_list: no such list")
+	}
 	return nil
 }
 

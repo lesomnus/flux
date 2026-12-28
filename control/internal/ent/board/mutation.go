@@ -16,41 +16,43 @@ import (
 
 // Mutation represents an operation that mutates the Board nodes in the graph.
 type Mutation struct {
-	op            ent.Op
-	typ           string
-	alias         *string
-	name          *string
-	desc          *string
-	preset        *int32
-	addpreset     *int32
-	anonymity     *int32
-	addanonymity  *int32
-	public_read   *bool
-	write         *int32
-	addwrite      *int32
-	react         *int32
-	addreact      *int32
-	origins       **control.Origins
-	retention     **control.Retention
-	features      **control.Features
-	limits        **control.Limits
-	moderation    **control.Moderation
-	files         **control.Files
-	notifications **control.Notifications
-	content       **control.Content
-	member_rooms  **control.MemberRooms
-	direct        **control.Direct
-	pin           *int32
-	addpin        *int32
-	user_ids      *bool
-	date_updated  *time.Time
-	date_erased   *time.Time
-	date_created  *time.Time
-	clearedFields map[string]struct{}
-	exprs         map[string]sql.Querier
-	tenant        *uuid.UUID
-	clearedtenant bool
-	predicates    []predicate.Board
+	op               ent.Op
+	typ              string
+	alias            *string
+	name             *string
+	desc             *string
+	preset           *int32
+	addpreset        *int32
+	anonymity        *int32
+	addanonymity     *int32
+	public_read      *bool
+	write            *int32
+	addwrite         *int32
+	react            *int32
+	addreact         *int32
+	origins          **control.Origins
+	retention        **control.Retention
+	features         **control.Features
+	limits           **control.Limits
+	moderation       **control.Moderation
+	files            **control.Files
+	notifications    **control.Notifications
+	content          **control.Content
+	member_rooms     **control.MemberRooms
+	direct           **control.Direct
+	pin              *int32
+	addpin           *int32
+	user_ids         *bool
+	presence_list    *int32
+	addpresence_list *int32
+	date_updated     *time.Time
+	date_erased      *time.Time
+	date_created     *time.Time
+	clearedFields    map[string]struct{}
+	exprs            map[string]sql.Querier
+	tenant           *uuid.UUID
+	clearedtenant    bool
+	predicates       []predicate.Board
 }
 
 // NewMutation creates a new Mutation for the Board entity.
@@ -768,6 +770,63 @@ func (m *Mutation) ResetUserIds() {
 	delete(m.exprs, FieldUserIds)
 }
 
+// SetPresenceList sets the "presence_list" field.
+func (m *Mutation) SetPresenceList(i int32) {
+	m.presence_list = &i
+	m.addpresence_list = nil
+	delete(m.clearedFields, FieldPresenceList)
+	delete(m.exprs, FieldPresenceList)
+}
+
+// PresenceList returns the value of the "presence_list" field in the mutation.
+func (m *Mutation) PresenceList() (r int32, exists bool) {
+	v := m.presence_list
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// AddPresenceList adds i to the "presence_list" field.
+func (m *Mutation) AddPresenceList(i int32) {
+	if m.addpresence_list != nil {
+		*m.addpresence_list += i
+	} else {
+		m.addpresence_list = &i
+	}
+}
+
+// AddedPresenceList returns the value that was added to the "presence_list" field in this mutation.
+func (m *Mutation) AddedPresenceList() (r int32, exists bool) {
+	v := m.addpresence_list
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearPresenceList clears the value of the "presence_list" field.
+func (m *Mutation) ClearPresenceList() {
+	m.presence_list = nil
+	m.addpresence_list = nil
+	delete(m.exprs, FieldPresenceList)
+	m.clearedFields[FieldPresenceList] = struct{}{}
+}
+
+// PresenceListCleared returns if the "presence_list" field was cleared in this mutation.
+func (m *Mutation) PresenceListCleared() bool {
+	_, ok := m.clearedFields[FieldPresenceList]
+	return ok
+}
+
+// ResetPresenceList resets all changes to the "presence_list" field.
+func (m *Mutation) ResetPresenceList() {
+	m.presence_list = nil
+	m.addpresence_list = nil
+	delete(m.clearedFields, FieldPresenceList)
+	delete(m.exprs, FieldPresenceList)
+}
+
 // SetDateUpdated sets the "date_updated" field.
 func (m *Mutation) SetDateUpdated(t time.Time) {
 	m.date_updated = &t
@@ -938,7 +997,7 @@ func (m *Mutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *Mutation) Fields() []string {
-	fields := make([]string, 0, 24)
+	fields := make([]string, 0, 25)
 	if m.alias != nil || m.exprs[FieldAlias] != nil {
 		fields = append(fields, FieldAlias)
 	}
@@ -998,6 +1057,9 @@ func (m *Mutation) Fields() []string {
 	}
 	if m.user_ids != nil || m.exprs[FieldUserIds] != nil {
 		fields = append(fields, FieldUserIds)
+	}
+	if m.presence_list != nil || m.exprs[FieldPresenceList] != nil {
+		fields = append(fields, FieldPresenceList)
 	}
 	if m.date_updated != nil || m.exprs[FieldDateUpdated] != nil {
 		fields = append(fields, FieldDateUpdated)
@@ -1065,6 +1127,8 @@ func (m *Mutation) Field(name string) (ent.Value, bool) {
 		return m.Pin()
 	case FieldUserIds:
 		return m.UserIds()
+	case FieldPresenceList:
+		return m.PresenceList()
 	case FieldDateUpdated:
 		return m.DateUpdated()
 	case FieldDateErased:
@@ -1292,6 +1356,16 @@ func (m *Mutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetUserIds(v)
 		return nil
+	case FieldPresenceList:
+		v, ok := value.(int32)
+		if !ok {
+			if e, ok := value.(sql.Querier); ok {
+				return m.SetFieldExpr(name, e)
+			}
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPresenceList(v)
+		return nil
 	case FieldDateUpdated:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -1394,6 +1468,8 @@ func (m *Mutation) SetFieldExpr(name string, expr sql.Querier) error {
 		m.ResetPin()
 	case FieldUserIds:
 		m.ResetUserIds()
+	case FieldPresenceList:
+		m.ResetPresenceList()
 	case FieldDateUpdated:
 		m.ResetDateUpdated()
 	case FieldDateErased:
@@ -1483,6 +1559,9 @@ func (m *Mutation) ExprFields() []string {
 	if _, ok := m.exprs[FieldUserIds]; ok {
 		fields = append(fields, FieldUserIds)
 	}
+	if _, ok := m.exprs[FieldPresenceList]; ok {
+		fields = append(fields, FieldPresenceList)
+	}
 	if _, ok := m.exprs[FieldDateUpdated]; ok {
 		fields = append(fields, FieldDateUpdated)
 	}
@@ -1511,6 +1590,9 @@ func (m *Mutation) AddedFields() []string {
 	if m.addpin != nil {
 		fields = append(fields, FieldPin)
 	}
+	if m.addpresence_list != nil {
+		fields = append(fields, FieldPresenceList)
+	}
 	return fields
 }
 
@@ -1529,6 +1611,8 @@ func (m *Mutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedReact()
 	case FieldPin:
 		return m.AddedPin()
+	case FieldPresenceList:
+		return m.AddedPresenceList()
 	}
 	return nil, false
 }
@@ -1573,6 +1657,13 @@ func (m *Mutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddPin(v)
 		return nil
+	case FieldPresenceList:
+		v, ok := value.(int32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPresenceList(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Board numeric field %s", name)
 }
@@ -1616,6 +1707,9 @@ func (m *Mutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(FieldUserIds) {
 		fields = append(fields, FieldUserIds)
+	}
+	if m.FieldCleared(FieldPresenceList) {
+		fields = append(fields, FieldPresenceList)
 	}
 	if m.FieldCleared(FieldDateErased) {
 		fields = append(fields, FieldDateErased)
@@ -1672,6 +1766,9 @@ func (m *Mutation) ClearField(name string) error {
 		return nil
 	case FieldUserIds:
 		m.ClearUserIds()
+		return nil
+	case FieldPresenceList:
+		m.ClearPresenceList()
 		return nil
 	case FieldDateErased:
 		m.ClearDateErased()
@@ -1746,6 +1843,9 @@ func (m *Mutation) ResetField(name string) error {
 		return nil
 	case FieldUserIds:
 		m.ResetUserIds()
+		return nil
+	case FieldPresenceList:
+		m.ResetPresenceList()
 		return nil
 	case FieldDateUpdated:
 		m.ResetDateUpdated()
