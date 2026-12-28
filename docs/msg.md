@@ -187,6 +187,8 @@ boards:
       search: false          # whoever reads the board may search it; costs disk, see search.md
       files: false           # messages may carry files; needs FLUX_FILES
       notifications: false   # participants may be told of what they miss
+    presence: { list: off }  # who is here, by name: optional, where one may stay out, or required, where nobody may.
+                             # It brings features.presence, the count, with it. protocol.md, "Who is here"
     files:                   # files.md says what comes of these
       max_bytes: 10485760    # of one file
       max_count: 10          # in one message
@@ -346,7 +348,7 @@ With `FLUX_DIRECTORY=remote` tenants, boards and keys are those of the control p
 FLUX_DIRECTORY=remote FLUX_DIRECTORY_URL=http://control:18081 FLUX_DIRECTORY_TOKEN=... flux serve
 ```
 
-`pin` and `user_ids` of a board and the `boards` of a key are set there as in the file, but that a key names
+`pin`, `user_ids` and `presence.list` (`presence_list` there) of a board and the `boards` of a key are set there as in the file, but that a key names
 boards by their whole ids and not by a prefix with a `*`. A board's id is the UUID that the control plane shows. Each server remembers what it
 used and asks every `FLUX_DIRECTORY_INTERVAL` what changed, so requests do not wait for
 the control plane, and what was in use goes on for `FLUX_DIRECTORY_STALE` without it.
@@ -366,7 +368,7 @@ secrets into the backups of the message database, if only for who has that key.
   sees every tenant. `boards` of such `staff` are ids of the control plane, UUIDs; a pass is always for
   the whole tenant.
 - What a control plane does not know of a board, one of an earlier version, is the default:
-  the rates above, no `room_list`, no `user_ids`, no `moderation`, and no [private rooms](private-rooms.md);
+  the rates above, no `room_list`, no `user_ids`, no list of who is here, no `moderation`, and no [private rooms](private-rooms.md);
   writers pin, and a key is for all boards of its tenant.
 - A board there has its `features`, `files` and `search` among them, and the rules for its
   files, `maxBytes`, `maxCount`, `types` and `upload`, where what is absent is the

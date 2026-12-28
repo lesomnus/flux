@@ -32,6 +32,7 @@ type hub struct {
 	gaps     *gaps
 	people   *people
 	metrics  hubMetrics
+	alone    bool // there are no other processes on the bus
 
 	controlMu sync.Mutex
 	control   bus.Subscription
@@ -45,16 +46,25 @@ type hub struct {
 }
 
 type room struct {
-	key      store.RoomKey
-	subject  string
-	presence bool
-	sub      bus.Subscription
+	key     store.RoomKey
+	subject string
+	sub     bus.Subscription
+	since   time.Time
+	stale   time.Duration // after which the count of another process is not counted
 
-	mu     sync.RWMutex
-	conns  map[*conn]bool   // whether it is told who is typing
-	typing int              // how many are
-	others map[string]heard // presence of other processes
-	shown  int              // the count last sent
+	mu       sync.RWMutex
+	presence bool // the count is told
+	conns    map[*conn]*sock
+	typing   int              // how many are told who is typing
+	others   map[string]heard // presence of other processes
+	counted  int              // the count last sent
+	whoIsHere
+
+	// telling is held while the other processes are told who is here, so that they hear it in
+	// the order it happened. It comes before mu.
+	telling  sync.Mutex
+	told     map[string]seat
+	toldOver bool
 }
 
 type heard struct {
@@ -101,6 +111,9 @@ func newHub(b bus.Bus, st *store.Store, dir directory.Directory, log *slog.Logge
 		rooms: map[string]*room{}, conns: map[*conn]struct{}{},
 		people: newPeople(), metrics: m,
 	}
+	if k, ok := b.(interface{ Kind() string }); ok {
+		h.alone = k.Kind() == "local"
+	}
 	h.listen()
 	go h.countPresence()
 	go h.keepOutsidersOut()
@@ -142,6 +155,17 @@ func (h *hub) publishTyping(ctx context.Context, k store.RoomKey, p *session.Par
 }
 
 // deliver is called by the bus.
+func (h *hub) deliver(r *room, payload []byte) {
+	if head, line, _ := bytes.Cut(payload, []byte("\n")); bytes.HasPrefix(head, []byte(`{"k":"`+signalHere+`"`)) {
+		var sig signal
+		if json.Unmarshal(head, &sig) == nil && sig.Node != h.node {
+			h.hearHere(r, sig.Node, line)
+		}
+		return
+	}
+	r.deliver(h.node, payload)
+}
+
 func (r *room) deliver(node string, payload []byte) {
 	head, frame, _ := bytes.Cut(payload, []byte("\n"))
 	var sig signal
@@ -156,8 +180,8 @@ func (r *room) deliver(node string, payload []byte) {
 		if typing && (r.typing == 0 || r.typing > maxTypingSockets) {
 			return
 		}
-		for c, hears := range r.conns {
-			if typing && !hears {
+		for c, s := range r.conns {
+			if typing && !s.typing {
 				continue
 			}
 			if sig.From == "" || sig.From != c.participantID() {
@@ -204,17 +228,17 @@ func (r *room) presenceFrame(count int) []byte {
 	return b
 }
 
-func (h *hub) join(c *conn, k store.RoomKey, presence, typing bool) (*room, error) {
+func (h *hub) join(c *conn, k store.RoomKey, b *directory.Board, typing bool) (*room, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	r := h.rooms[subject(k)]
 	if r == nil {
 		r = &room{
-			key: k, subject: subject(k), presence: presence,
-			conns: map[*conn]bool{}, others: map[string]heard{},
+			key: k, subject: subject(k), presence: b.Features.Presence, since: time.Now(), stale: 3 * h.interval,
+			conns: map[*conn]*sock{}, others: map[string]heard{}, whoIsHere: whoIsHere{mode: b.Presence.List},
 		}
-		sub, err := h.bus.Subscribe(r.subject, func(p []byte) { r.deliver(h.node, p) })
+		sub, err := h.bus.Subscribe(r.subject, func(p []byte) { h.deliver(r, p) })
 		if err != nil {
 			return nil, err
 		}
@@ -222,8 +246,8 @@ func (h *hub) join(c *conn, k store.RoomKey, presence, typing bool) (*room, erro
 		h.rooms[r.subject] = r
 	}
 	r.mu.Lock()
-	if _, in := r.conns[c]; !in {
-		r.conns[c] = false
+	if r.conns[c] == nil {
+		r.conns[c] = &sock{}
 	}
 	r.mu.Unlock()
 	r.hear(c, typing)
@@ -234,11 +258,11 @@ func (h *hub) join(c *conn, k store.RoomKey, presence, typing bool) (*room, erro
 func (r *room) hear(c *conn, typing bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	was, in := r.conns[c]
-	if !in || was == typing {
+	s := r.conns[c]
+	if s == nil || s.typing == typing {
 		return
 	}
-	r.conns[c] = typing
+	s.typing = typing
 	if typing {
 		r.typing++
 	} else {
@@ -248,20 +272,28 @@ func (r *room) hear(c *conn, typing bool) {
 
 // forget takes a socket out. It is called with the lock of the room.
 func (r *room) forget(c *conn) {
-	if r.conns[c] {
+	s := r.conns[c]
+	if s == nil {
+		return
+	}
+	if s.typing {
 		r.typing--
 	}
 	delete(r.conns, c)
+	s.person = nil
+	r.settle(r.take(s), nil)
 }
 
 func (h *hub) leave(c *conn, r *room) {
 	h.mu.Lock()
 	r.mu.Lock()
 	r.forget(c)
-	empty := len(r.conns) == 0
+	empty, presence := len(r.conns) == 0, r.presence
 	r.mu.Unlock()
 	if empty && h.rooms[r.subject] == r {
 		delete(h.rooms, r.subject)
+		// Before anybody can begin the room anew, as this would undo what that one says.
+		h.tellHere(r, false)
 		if err := r.sub.Unsubscribe(); err != nil {
 			h.log.Warn("unsubscribe", "error", err)
 		}
@@ -270,7 +302,9 @@ func (h *hub) leave(c *conn, r *room) {
 	}
 	h.mu.Unlock()
 
-	if empty && r.presence {
+	if !empty {
+		h.tellHere(r, false)
+	} else if presence {
 		h.publishPresence(r, 0)
 	}
 }
@@ -288,9 +322,10 @@ func (h *hub) publishPresence(r *room, count int) error {
 // showPresence tells one socket the count as this process knows it now.
 func (h *hub) showPresence(c *conn, r *room) {
 	r.mu.Lock()
-	n := r.count(3 * h.interval)
-	r.mu.Unlock()
-	c.enqueue(r.presenceFrame(n))
+	defer r.mu.Unlock()
+	if r.presence {
+		c.enqueue(r.presenceFrame(r.count(r.stale)))
+	}
 }
 
 // countPresence exchanges the counts with the other processes, and tells the
@@ -298,7 +333,7 @@ func (h *hub) showPresence(c *conn, r *room) {
 func (h *hub) countPresence() {
 	t := time.NewTicker(h.interval)
 	defer t.Stop()
-	for {
+	for round := 1; ; round++ {
 		select {
 		case <-h.stop:
 			return
@@ -306,20 +341,19 @@ func (h *hub) countPresence() {
 		}
 		h.listen()
 		h.mu.Lock()
-		rooms := make([]*room, 0, len(h.rooms))
-		for _, r := range h.rooms {
-			if r.presence {
-				rooms = append(rooms, r)
-			}
-		}
+		rooms := slices.Collect(maps.Values(h.rooms))
 		h.mu.Unlock()
 
 		down := false
 		for _, r := range rooms {
 			r.mu.Lock()
-			local, n := len(r.conns), r.count(3*h.interval)
-			if n != r.shown {
-				r.shown = n
+			if !r.presence {
+				r.mu.Unlock()
+				continue
+			}
+			local, n, list := len(r.conns), r.count(r.stale), r.mode.Given()
+			if n != r.counted {
+				r.counted = n
 				frame := r.presenceFrame(n)
 				for c := range r.conns {
 					c.enqueue(frame)
@@ -328,6 +362,12 @@ func (h *hub) countPresence() {
 			r.mu.Unlock()
 			if local > 0 && !down {
 				down = h.publishPresence(r, local) != nil // one failure a round is enough to log
+			}
+			if list && !h.alone {
+				r.dropStale(hereStale * h.interval)
+				if round%wholeEvery == 0 && !down {
+					h.tellHere(r, true)
+				}
 			}
 		}
 	}

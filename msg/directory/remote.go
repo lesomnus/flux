@@ -261,6 +261,8 @@ func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 			Files         bool `json:"files"`
 			Notifications bool `json:"notifications"`
 		} `json:"features"`
+		// Absent from a control plane that has none, which is off.
+		PresenceList PresenceList `json:"presenceList"`
 		// Empty, and absent from a control plane that has none, is the default.
 		Limits struct {
 			Participant string `json:"participant"`
@@ -326,6 +328,7 @@ func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 			MaxEvents: a.Retention.MaxEvents, MaxBytes: a.Retention.MaxBytes,
 		},
 		Features:   Features(a.Features),
+		Presence:   Presence{List: a.PresenceList},
 		Moderation: Moderation(a.Moderation),
 		Files:      Files(a.Files),
 		Content:    Content(a.Content),

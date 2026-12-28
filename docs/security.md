@@ -63,6 +63,10 @@ test now, most of them in `msg/api/security_test.go`. Severity is of a public de
   wrote, before it was turned on as well. With `public_read` that is everybody, and what they read they keep, so turning it
   off takes nothing back. It is off by default. Leave it so where that id is an e-mail address, or is
   taken for a secret anywhere. Without it nobody gets from a participant id to the user but who guesses the user's id: `p_...` is a hash without a key.
+- **`presence.list` of a board shows who is in a room to every reader of it**, by name and at the moment they come and go, also to
+  scripts that keep a record of it. With `public_read` that is everybody, with no token. `required` shows who is connected to flux with a user token, and proves
+  nothing about who saw what the room is about: anonymous visitors are only counted, and whoever gets the content another way is
+  not there at all. Put the content behind the same check that opens the session.
 - **Spoilers are for politeness.** The text is in every read, webhook and export; only notifications leave it out.
 - **Messages are not end-to-end encrypted**, direct ones neither: the operator, exports, webhooks and
   backups have them as text. What staff see of them is a setting ([private-rooms.md](private-rooms.md)).

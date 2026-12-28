@@ -37,6 +37,7 @@ POST /v1/session
   "board": { "id": "demo", "preset": "comments" | "chat", "write": "...", "react": "...", "pin": "writers" | "moderators",
              "features": { "typing": true, "presence": true, "room_list": false, "search": false, "files": true, "notifications": false },
              "files": { "max_bytes": 10485760, "max_count": 10, "types": ["image/*", "application/pdf"] },
+             "presence": { "list": "off" | "optional" | "required" },
              "access": "open" | "members", "member_rooms": { "max": 20 },
              "direct": { "from": "users", "max_people": 8, "staff": "reported" } },
   "challenge": null }
@@ -72,6 +73,10 @@ POST /v1/session
   "Challenges" below. `can_write` does not count it.
 - `session` in the request is optional: the token that this one follows. What was proven
   with it stays proven, if it is good still and of the same participant on the same board.
+- `presence.list` says whether whoever reads a room is told who is in it: `off`, `optional`, where one may
+  stay out of it, or `required`, where nobody may. **Tell your visitors that they are seen** where it is not `off`. "Who is
+  here" in section 6. `features.presence` is the count alone; a board with a list has it too. A server that does not
+  send `presence` has no lists.
 - `access` is that of rooms which do not say. `member_rooms` and `direct` are null where this
   participant can make no rooms and begin no conversations. Section 10.
 - `name` names an anonymous participant only. Without it the server makes one from
@@ -261,6 +266,7 @@ message are the server's summary of those events, current as of the read.
 | `POST R/events/{event}/report` | `{ "reason" }`, optional, 1000 bytes at most: asks staff to look at the event; below. Answers `{ "reported": true }` |
 | `POST R/files` | asks to upload a file, for a message to carry; "Files" below |
 | `GET R/files/{file}` | `{ "file" }`: a file of a message, with a new `url` |
+| `GET R/presence` | `{ "count", "participants", "truncated" }`: who is in the room now, "Who is here" in section 6 |
 | `PUT R/read` | `{ "seq" }`; a participant's read-through position, which only moves forward and never past the head. Answers `{ "read_seq" }` |
 | `GET /v1/boards/{board}/counts?room=&room=` | how much is in each of the rooms named, below |
 | `GET /v1/boards/{board}/rooms?mine=1&order=recent\|name&cursor=&limit=` | rooms, below |
@@ -767,7 +773,7 @@ Client to server:
 | op | fields | answer |
 | --- | --- | --- |
 | `hello` | `token` | `ready`. Must be first. Sent again later, it renews the session |
-| `sub` | `ref`, `board`, `room`, and `typing` if it is `false` | `sub` with `ref`, `board`, `room`, `head_seq`, `floor_seq`, `generation` |
+| `sub` | `ref`, `board`, `room`, `typing` if it is `false`, and `presence` as in "Who is here" | `sub` with `ref`, `board`, `room`, `head_seq`, `floor_seq`, `generation`, and `present` and `present_truncated` where there is a list |
 | `unsub` | `board`, `room` | |
 | `send` | `ref`, `board`, `room`, `event` | `ack` with `ref`, `event` and `duplicate`, or `err` |
 | `typing` | `board`, `room`, `on` | |
@@ -781,7 +787,7 @@ Server to client:
 | `ready` | `participant`, `expires_at`, `expires_in` |
 | `event` | `board`, `room`, `event` |
 | `typing` | `board`, `room`, `participant`, `on` |
-| `presence` | `board`, `room`, `count` |
+| `presence` | `board`, `room`, `count`, and `joined`, `left`, `present` or `truncated` when the list changed |
 | `read` | `board`, `room`, `read_seq`: the participant's read position moved, by this socket, another one or over HTTP |
 | `mention` | `board`, `room`, `event`: a message that mentions the participant |
 | `room` | `board`, `room`, `write`, `react`, `closed`, `slow_mode`, `deleted`: staff changed the room |
@@ -876,6 +882,63 @@ from before send it, repeat `on: true` every 3 s, and forget after 6 s, so there
 newer client goes away and comes back while they type.
 
 By default a socket may send 2 signals a second, 10 at once, over all its rooms.
+
+### Who is here
+
+`presence.count` says how many sockets a room has. A board with `presence.list` also says **who**, to whoever may
+read the room; a room for members tells its members alone. "Here" is a socket subscribed to the room, and not that somebody looks
+at the screen. Nothing of it is stored, so nobody can ask who was here earlier.
+
+| `presence.list` | |
+| --- | --- |
+| `off` | the count only. The default |
+| `optional` | the list; a participant may choose not to be in it |
+| `required` | the list, and nobody can hide: whatever a client asks for, the server lists them. For rooms whose content is itself sensitive, a camera say, where everybody has to see who else looks |
+
+- A participant with one socket subscribed is in the list, once, however many they have. An entry is a participant as in
+  `typing`: `{ "id", "kind", "name" }`, and `user` where the board has `user_ids`. The order means nothing.
+- **Anonymous participants are not in it**, nor are sessions without one. They are in `count`, as everybody is, also with `required`.
+- Somebody whom staff shadow banned is in the list for themselves alone. Whom the reader blocks is in it: a client
+  leaves them out, as with their messages.
+
+The answer to a `sub` has the list, and what changes is told **at once**, in a `presence` with more than a count:
+
+```
+{ "op": "sub", "ref": "1", ..., "present": [ { "id": "p_...", "kind": "user", "name": "Ann" } ] }
+{ "op": "presence", "board": "demo", "room": "r", "count": 3, "joined": [ { "id": "p_...", ... } ] }
+{ "op": "presence", "board": "demo", "room": "r", "count": 2, "left": [ "p_..." ] }
+```
+
+- `joined` are those whose first socket subscribed; one who is there already has a new name, and replaces the entry. `left` are the ids of those
+  whose last one is gone, by `unsub` or since it closed. The server does not wait to see whether they come back, so somebody
+  who reloads a page leaves and joins: a page that does not want the flicker waits a moment before it takes them away.
+- `present` in a `presence` is the whole list and replaces what there was, as when the board changed its setting.
+- **More than 200 are not listed**: the `sub` has `"present": []` and `"present_truncated": true`, or a `presence` says `"truncated": true`
+  when the room gets that full. The list is unknown from then on, and nothing is told of who comes and goes, until a
+  `presence` has `present` again without `truncated`: when there are 180.
+- `present` is absent where the board has no list, and for who asked for none. A `sub` that comes unasked has none either, and that says nothing.
+- Right after its server began to have sockets in the room, the first answer may lack those at other servers; they come as `joined` some ms later.
+- An older client reads the `count` of these frames, which is right.
+
+What a client wants is in its `sub`, both `true` when absent:
+
+```
+{ "op": "sub", "ref": "1", "board": "demo", "room": "r", "presence": { "show": false, "receive": false } }
+```
+
+- `"show": false` asks not to be listed. It holds with `optional` alone, and is **ignored without a word** with `required`: tell by the
+  board's setting. One is still counted, and staff see them. Whoever has another socket in the room that shows them is listed.
+- `"receive": false` asks for no list and no changes of it, to save the traffic. The counts come as before. It does not hide anybody.
+- Another `sub` for the room says both anew, and what it does not have is back to `true`: a client that hides
+  says so in every `sub`. With `"show": false` on a room where they were listed, the others hear `left`.
+- On a board with a list a socket may subscribe 120 times a minute, 100 at once; more are `rate_limited`, and are not subscribed.
+
+`GET R/presence` answers the same without a socket: `{ "count": 3, "participants": [ ... ], "truncated": false }`. `participants` is null where the board has no
+list, and `count` where it has no `features.presence`. A server with no sockets in the room asks the others, which takes 0.3 s. With `public_read` it takes no
+token, like the messages: then **everybody may read who is there**.
+
+A frame may be lost, and a client that missed one is wrong until it reads again: by the next `sub`, or this call. The SDK
+does so every 2 minutes while something shows the list.
 
 A session is for one board, so one connection is too. A renewing `hello` names the
 same board; the participant may change, as it does when a visitor signs in. A first
@@ -979,6 +1042,7 @@ grants and log entries are integers.
 | `DELETE B/rooms/{room}` | admin | 204 |
 | `GET B/rooms/{room}/events` | moderator | as `GET R/events` in section 5, without `my_reactions`; of a conversation see section 10 |
 | `GET B/rooms/{room}/members` | moderator | `members`; section 10 |
+| `GET B/rooms/{room}/presence` | moderator | `{ "count", "participants", "truncated" }`: who is in the room now, below |
 | `POST B/rooms/{room}/members` | admin | `{ "added", "removed" }`; section 10 |
 | `POST B/direct` | admin | a conversation; section 10 |
 | `POST B/rooms/{room}/import` | admin | how much of the lines was written; "Moving in" |
@@ -1095,6 +1159,10 @@ written.
   A field that is absent stays as it is, and null goes back to the board's. A room
   that does not exist is created, so that it can be set up before anybody writes.
   An announcement room is `{ "write": "writers" }`.
+- `GET B/rooms/{room}/presence` has who has a socket in the room, **whatever `presence.list` of the board says**:
+  `{ "id", "kind", "name", "hidden", "shadowed" }`, and `user` with `user_ids`. Anonymous participants are among them, after the others. `hidden` is one
+  whom nobody else sees since they asked for it, and `shadowed` one who is shadow banned. A room that nobody is in, or that does not exist, has none. Each
+  server tells of 200 at most, users first; `truncated` says that there are more. It is about now, and asks every server: 0.3 s.
 - A closed room can be read, and takes nothing but redactions, and what staff do.
 - `DELETE` removes the room with its events, its overrides and its read positions.
   Bans and grants that name it stay. Whoever writes to it again starts it over.

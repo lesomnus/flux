@@ -41,7 +41,19 @@ type clientFrame struct {
 	Seq   int64           `json:"seq"`
 	// Typing is of a sub: whether to be told who is typing. Without it, yes.
 	Typing *bool `json:"typing"`
+	// Presence is of a sub as well.
+	Presence presenceWish `json:"presence"`
 }
+
+// presenceWish is what a client says of the list of who is in the room. Without a word it
+// is in it, and is told of it.
+type presenceWish struct {
+	Show    *bool `json:"show"`
+	Receive *bool `json:"receive"`
+}
+
+func (w presenceWish) shows() bool    { return w.Show == nil || *w.Show }
+func (w presenceWish) receives() bool { return w.Receive == nil || *w.Receive }
 
 type (
 	readyFrame struct {
@@ -58,6 +70,9 @@ type (
 		HeadSeq    int64           `json:"head_seq"`
 		FloorSeq   int64           `json:"floor_seq"`
 		Generation *string         `json:"generation"`
+		// Present is nil where there is no list, or none was asked for.
+		Present          []store.Sender `json:"present,omitzero"`
+		PresentTruncated bool           `json:"present_truncated,omitempty"`
 	}
 	ackFrame struct {
 		Op        string          `json:"op"`
@@ -83,6 +98,11 @@ type (
 		Board string `json:"board"`
 		Room  string `json:"room"`
 		Count int    `json:"count"`
+		// Joined and Left are changes of the list, and Present is all of it.
+		Joined    []store.Sender `json:"joined,omitempty"`
+		Left      []string       `json:"left,omitempty"`
+		Present   []store.Sender `json:"present,omitzero"`
+		Truncated bool           `json:"truncated,omitempty"`
 	}
 	errFrame struct {
 		Op  string          `json:"op"`
@@ -114,6 +134,7 @@ type conn struct {
 	timer *time.Timer      // of the hello, then of the session
 	rooms map[string]*room // by subject; the reader's own
 	typed ratelimit.Bucket // the reader's own
+	subs  ratelimit.Bucket // the same
 	// person is who the socket is filed under in the hub; the reader's own.
 	person participantKey
 
@@ -179,10 +200,11 @@ func (c *conn) run(ctx context.Context) {
 		}
 	}
 	c.bye("")
-	<-written
+	// It is gone at once, and does not wait for the other end to say goodbye as well.
 	for _, r := range c.rooms {
 		c.srv.hub.leave(c, r)
 	}
+	<-written
 }
 
 // take does what a frame asks for, unless a goodbye is on its way.
@@ -451,8 +473,16 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 		c.sess.Store(old)
 		return err
 	}
+	who, err := c.srv.seatOf(ctx, b, s)
+	if err != nil {
+		c.sess.Store(old)
+		return err
+	}
 	c.srv.hub.people.move(c, personOf(s))
 	c.stay(ctx, b, s)
+	for _, r := range c.rooms {
+		c.srv.hub.reseat(c, r, who)
+	}
 	c.timer.Reset(time.Until(s.ExpiresAt))
 	c.enqueue(encode(readyFrame{Op: "ready", Participant: asSelf(b, s.Participant), ExpiresAt: s.ExpiresAt, ExpiresIn: secondsLeft(s.ExpiresAt)}))
 	return nil
@@ -524,12 +554,18 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	r := c.rooms[subject(q.key)]
 	fresh := r == nil || !r.has(c) // or it was ended from here
 	typing := f.Typing == nil || *f.Typing
+	if q.board.Presence.List.Given() {
+		if wait, ok := c.subs.Take(subRate, time.Now()); !ok {
+			c.srv.metrics.refused.Inc("sub")
+			return limited("too many subscriptions", wait)
+		}
+	}
 	if fresh {
 		if r == nil && len(c.rooms) >= maxSubs {
 			return refuse("too_large", "a connection holds 50 subscriptions")
 		}
 		var err error
-		if r, err = c.srv.hub.join(c, q.key, q.board.Features.Presence, typing); err != nil {
+		if r, err = c.srv.hub.join(c, q.key, q.board, typing); err != nil {
 			return err
 		}
 		c.rooms[r.subject] = r
@@ -553,6 +589,10 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	if err == nil {
 		room.HeadSeq, err = c.srv.headFor(rctx, q, room.HeadSeq)
 	}
+	var who *seat
+	if err == nil {
+		who, err = c.srv.seatOf(rctx, q.board, q.sess)
+	}
 	if err != nil {
 		if fresh {
 			delete(c.rooms, r.subject)
@@ -560,13 +600,12 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 		}
 		return err
 	}
-	c.enqueue(encode(subFrame{
+	c.srv.hub.follow(r, q.board)
+	c.srv.hub.seat(c, r, who, f.Presence, subFrame{
 		Op: "sub", Ref: f.Ref, Board: q.key.Board, Room: q.key.Room,
 		HeadSeq: room.HeadSeq, FloorSeq: max(room.FloorSeq, q.member.Floor), Generation: room.Generation(),
-	}))
-	if r.presence {
-		c.srv.hub.showPresence(c, r)
-	}
+	})
+	c.srv.hub.showPresence(c, r)
 	return nil
 }
 

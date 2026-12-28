@@ -27,6 +27,10 @@ type presentLine struct {
 	// Answer is the Ask it is to, and Here the places in Who of those who are there.
 	Answer string `json:"answer,omitempty"`
 	Here   []int  `json:"here,omitempty"`
+
+	// Room asks who is in it, as tenant, board and room, and Roll is the answer.
+	Room *[3]string `json:"room,omitempty"`
+	Roll *roll      `json:"roll,omitempty"`
 }
 
 // present finds out who has a socket subscribed to a room, at any process.
@@ -35,12 +39,12 @@ type present struct {
 
 	mu      sync.Mutex
 	sub     bus.Subscription
-	waiting map[string]func(here []int)
+	waiting map[string]func(presentLine)
 	closed  bool
 }
 
 func newPresent(h *hub) *present {
-	p := &present{hub: h, waiting: map[string]func([]int){}}
+	p := &present{hub: h, waiting: map[string]func(presentLine){}}
 	p.listen()
 	return p
 }
@@ -79,7 +83,7 @@ func (p *present) hear(payload []byte) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if take := p.waiting[l.Answer]; take != nil {
-			take(l.Here)
+			take(l)
 		}
 		return
 	}
@@ -95,14 +99,20 @@ func (p *present) hear(payload []byte) {
 			here = append(here, i)
 		}
 	}
-	if here == nil {
+	var in *roll
+	if k := l.Room; k != nil {
+		if of := p.hub.roll(store.RoomKey{Tenant: k[0], Board: k[1], Room: k[2]}); of.Count > 0 {
+			in = &of
+		}
+	}
+	if here == nil && in == nil {
 		return // most of the time
 	}
 	// Not from here: the bus must not be called by what it calls.
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), presentWait)
 		defer cancel()
-		raw, _ := json.Marshal(presentLine{Answer: l.Ask, Here: here})
+		raw, _ := json.Marshal(presentLine{Answer: l.Ask, Here: here, Roll: in})
 		_ = p.hub.bus.Publish(ctx, presentSubject, raw)
 	}()
 }
@@ -129,31 +139,22 @@ func (p *present) here(k store.RoomKey, participant string) bool {
 	return false
 }
 
-// ask answers for each whether they are there.
-func (p *present) ask(ctx context.Context, who []store.DueNotice) []bool {
-	out := make([]bool, len(who))
-	l := presentLine{Ask: uuid.NewString()}
-	var at []int // of who, for each of l.Who
-	for i, d := range who {
-		if out[i] = p.here(d.Key, d.Participant); !out[i] {
-			l.Who = append(l.Who, [4]string{d.Key.Tenant, d.Key.Board, d.Key.Room, d.Participant})
-			at = append(at, i)
-		}
-	}
-	if k, ok := p.hub.bus.(interface{ Kind() string }); len(at) == 0 || ok && k.Kind() == "local" {
-		return out
+// question waits for the answers of the other processes, if there are any.
+func (p *present) question(ctx context.Context, l presentLine) []presentLine {
+	if p.hub.alone {
+		return nil
 	}
 	p.listen()
-	var mu sync.Mutex
+	l.Ask = uuid.NewString()
+	var (
+		mu      sync.Mutex
+		answers []presentLine
+	)
 	p.mu.Lock()
-	p.waiting[l.Ask] = func(here []int) {
+	p.waiting[l.Ask] = func(a presentLine) {
 		mu.Lock()
 		defer mu.Unlock()
-		for _, i := range here {
-			if i >= 0 && i < len(at) {
-				out[at[i]] = true
-			}
-		}
+		answers = append(answers, a)
 	}
 	p.mu.Unlock()
 	raw, _ := json.Marshal(l)
@@ -168,5 +169,31 @@ func (p *present) ask(ctx context.Context, who []store.DueNotice) []bool {
 	p.mu.Unlock()
 	mu.Lock()
 	defer mu.Unlock()
+	return answers
+}
+
+// ask answers for each whether they are there.
+func (p *present) ask(ctx context.Context, who []store.DueNotice) []bool {
+	out := make([]bool, len(who))
+	var (
+		l  presentLine
+		at []int // of who, for each of l.Who
+	)
+	for i, d := range who {
+		if out[i] = p.here(d.Key, d.Participant); !out[i] {
+			l.Who = append(l.Who, [4]string{d.Key.Tenant, d.Key.Board, d.Key.Room, d.Participant})
+			at = append(at, i)
+		}
+	}
+	if len(at) == 0 {
+		return out
+	}
+	for _, a := range p.question(ctx, l) {
+		for _, i := range a.Here {
+			if i >= 0 && i < len(at) {
+				out[at[i]] = true
+			}
+		}
+	}
 	return out
 }

@@ -124,6 +124,7 @@ func New(c Config) *Server {
 	s.mux.HandleFunc("POST "+room+"/events/{event}/report", s.postReport)
 	s.mux.HandleFunc("GET "+room+"/events/{event}/relations", s.onRoom(true, s.getRelations))
 	s.mux.HandleFunc("GET "+room+"/held", s.listHeld)
+	s.mux.HandleFunc("GET "+room+"/presence", s.onRoom(true, s.getPresence))
 	s.mux.HandleFunc("GET /v1/ws", s.serveWS)
 	s.mux.HandleFunc("OPTIONS /v1/", preflight)
 	s.readRoutes()

@@ -744,3 +744,18 @@ func TestContentSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestRemotePresenceList(t *testing.T) {
+	c := serveControl(t)
+	if b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil || b.Presence.List != PresenceListOff {
+		t.Error(b, err) // of a control plane that has none
+	}
+	c.board["presenceList"], c.board["features"] = "optional", obj{}
+	if b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil || b.Presence.List != PresenceListOptional || !b.Features.Presence {
+		t.Error(b, err)
+	}
+	c.board["presenceList"] = "sometimes"
+	if _, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID); err == nil {
+		t.Error("a list there is none of")
+	}
+}

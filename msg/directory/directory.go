@@ -109,6 +109,7 @@ type Board struct {
 	Retention  Retention
 	Limits     Limits
 	Features   Features
+	Presence   Presence
 	Moderation Moderation
 	Files      Files
 	// Access is that of rooms that do not say.
@@ -189,8 +190,31 @@ func (m *Moderation) normalize() error {
 	return nil
 }
 
+// PresenceList is whether whoever reads a room is told who is in it.
+type PresenceList string
+
+const (
+	PresenceListOff PresenceList = "off"
+	// PresenceListOptional lets a participant stay out of the list.
+	PresenceListOptional PresenceList = "optional"
+	// PresenceListRequired lets nobody.
+	PresenceListRequired PresenceList = "required"
+)
+
+// Given reports whether there is a list at all. The zero value has none.
+func (l PresenceList) Given() bool {
+	return l == PresenceListOptional || l == PresenceListRequired
+}
+
+// Presence is what is told of who is in a room, next to the count of [Features.Presence].
+type Presence struct {
+	List PresenceList `yaml:"list"`
+}
+
 type Features struct {
-	Typing   bool
+	Typing bool
+	// Presence is the count of the sockets in a room. A board that gives the list has it
+	// too, whatever was set.
 	Presence bool
 	// RoomList lets whoever reads the board list all of its rooms.
 	RoomList bool
@@ -237,6 +261,7 @@ func (b *Board) Normalize() error {
 	def(&b.Write, AccessAnyone)
 	def(&b.React, AccessAnyone)
 	def(&b.Pin, AccessWriters)
+	def(&b.Presence.List, PresenceListOff)
 
 	switch b.Preset {
 	case PresetComments, PresetChat:
@@ -256,6 +281,12 @@ func (b *Board) Normalize() error {
 	}
 	if b.Pin != AccessWriters && b.Pin != AccessModerators {
 		return fmt.Errorf("board %q: pin is for writers or moderators, not %q", b.ID, b.Pin)
+	}
+	if b.Presence.List != PresenceListOff && !b.Presence.List.Given() {
+		return fmt.Errorf("board %q: presence.list is off, optional or required, not %q", b.ID, b.Presence.List)
+	}
+	if b.Presence.List.Given() {
+		b.Features.Presence = true
 	}
 	origins := make([]string, len(b.Origins))
 	for i, o := range b.Origins {

@@ -79,7 +79,7 @@ func TestTypingNotWanted(t *testing.T) {
 }
 
 func TestTypingInALargeRoom(t *testing.T) {
-	r := &room{conns: map[*conn]bool{}}
+	r := &room{conns: map[*conn]*sock{}}
 	frames := func() (n int) {
 		r.deliver("", []byte(`{"k":"typing","from":"p"}`+"\n{}"))
 		for c := range r.conns {
@@ -90,7 +90,7 @@ func TestTypingInALargeRoom(t *testing.T) {
 	var last *conn
 	for range maxTypingSockets {
 		last = &conn{out: queue{more: make(chan struct{}, 1)}}
-		r.conns[last] = false
+		r.conns[last] = &sock{}
 		r.hear(last, true)
 	}
 	if n := frames(); n != maxTypingSockets {
@@ -98,7 +98,7 @@ func TestTypingInALargeRoom(t *testing.T) {
 	}
 
 	more := &conn{out: queue{more: make(chan struct{}, 1)}}
-	r.conns[more] = false
+	r.conns[more] = &sock{}
 	if n := frames(); n != maxTypingSockets {
 		t.Error("one more that does not want them:", n)
 	}

@@ -165,6 +165,7 @@ func (h *hub) recheck(r *room, only []string) {
 		h.log.Warn("subscriptions not checked", "error", err)
 		return
 	}
+	h.follow(r, b)
 	if !isPrivate(b, r.key, &room) {
 		return
 	}

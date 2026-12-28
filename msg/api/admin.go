@@ -95,6 +95,7 @@ func (s *Server) adminRoutes() {
 	ofBoard("GET "+room, admin.RoleModerator, s.adminRoom)
 	ofBoard("PATCH "+room, admin.RoleModerator, s.adminSetRoom)
 	ofBoard("DELETE "+room, admin.RoleAdmin, s.adminDeleteRoom)
+	ofBoard("GET "+room+"/presence", admin.RoleModerator, s.adminPresence)
 	ofBoard("GET "+room+"/members", admin.RoleModerator, s.adminMembers)
 	ofBoard("POST "+room+"/members", admin.RoleAdmin, s.adminSetMembers)
 	ofBoard("POST "+board+"/direct", admin.RoleAdmin, s.adminDirect)

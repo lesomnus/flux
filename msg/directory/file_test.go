@@ -244,3 +244,22 @@ func TestModeration(t *testing.T) {
 		}
 	}
 }
+
+func TestPresenceList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "d.yaml")
+	write(t, path, base+"    presence: { list: required }\n    features: { presence: false }\n")
+	f, err := OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := f.Board(t.Context(), "notes"); b.Presence.List != PresenceListRequired || !b.Features.Presence {
+		t.Errorf("%+v", b) // the list brings the count
+	}
+	if b, _ := f.Board(t.Context(), "talk"); b.Presence.List != PresenceListOff || b.Features.Presence {
+		t.Errorf("%+v", b)
+	}
+	write(t, path, base+"    presence: { list: sometimes }\n")
+	if _, err := f.Reload(); err == nil || !strings.Contains(err.Error(), "presence.list") {
+		t.Error(err)
+	}
+}

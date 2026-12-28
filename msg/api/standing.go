@@ -251,6 +251,7 @@ func (h *hub) onControl(payload []byte, own bool) {
 		h.onStanding(sig)
 	case signalShadow:
 		h.store.ForgetStanding(sig.Tenant, sig.Participant)
+		go h.reshadow(sig.Tenant, sig.Participant) // the bus does not wait for the database
 	case signalGuard:
 		h.store.ForgetGuard(sig.Tenant, sig.Board)
 	case signalMembers:
@@ -290,7 +291,7 @@ func (h *hub) onControl(payload []byte, own bool) {
 func (h *hub) onStanding(sig signal) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var in map[*conn]bool // subscribed to the room
+	var in map[*conn]*sock // subscribed to the room
 	if r := h.rooms[subject(store.RoomKey{Tenant: sig.Tenant, Board: sig.Board, Room: sig.Room})]; sig.Room != "" && r != nil {
 		r.mu.RLock()
 		defer r.mu.RUnlock()

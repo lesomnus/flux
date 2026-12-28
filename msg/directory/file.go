@@ -149,6 +149,7 @@ type fileDoc struct {
 			Files         bool  `yaml:"files"`
 			Notifications bool  `yaml:"notifications"`
 		} `yaml:"features"`
+		Presence      Presence      `yaml:"presence"`
 		Files         Files         `yaml:"files"`
 		Access        RoomAccess    `yaml:"access"`
 		MemberRooms   MemberRooms   `yaml:"member_rooms"`
@@ -238,7 +239,7 @@ func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
 			PublicRead: d.PublicRead, UserIDs: d.UserIDs, Write: d.Write, React: d.React, Pin: d.Pin, Origins: d.Origins,
 			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation, Files: d.Files,
 			Access: d.Access, MemberRooms: d.MemberRooms, Direct: d.Direct,
-			Notifications: d.Notifications, Content: d.Content, Guard: d.Guard,
+			Notifications: d.Notifications, Content: d.Content, Guard: d.Guard, Presence: d.Presence,
 		}
 		if err := b.Normalize(); err != nil {
 			return nil, err
@@ -251,6 +252,7 @@ func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
 		if v := d.Features.Presence; v != nil {
 			b.Features.Presence = *v
 		}
+		b.Features.Presence = b.Features.Presence || b.Presence.List.Given()
 		if s.tenants[b.Tenant] == nil {
 			return nil, fmt.Errorf("board %q: no tenant %q", b.ID, b.Tenant)
 		}
