@@ -39,6 +39,8 @@ export interface Defaults {
 	push?: ((flux: Flux) => PushLike) | undefined;
 	/** Whether the visitor's typing is told of, and that of others shown: as the attribute `typing` of `<flux-chat>`. */
 	typing?: 'on' | 'off' | 'send' | 'receive' | undefined;
+	/** Whether the visitor is among who is here, and is shown who else is: as the attribute `presence` of `<flux-chat>`. */
+	presence?: 'on' | 'off' | 'show' | 'receive' | undefined;
 	/** Where messages are kept until they are sent, or false for nowhere: see `createFlux`. */
 	outbox?: FluxOptions['outbox'];
 	/** Where the worker for proof of work is, when it is not next to the script: see `createFlux`. */
@@ -164,6 +166,9 @@ const Base = class extends ((globalThis.HTMLElement ?? class {}) as typeof HTMLE
 
 /** @internal What the page says of typing. */
 export const typingOf = (): string => defaults.typing ?? 'on';
+
+/** @internal What an element, or else the page, says of who is here. What is neither of the words is neither of them. */
+export const presenceOf = (said: string | null, way: 'show' | 'receive'): boolean => ['', 'on', way].includes(said ?? defaults.presence ?? 'on');
 
 /** What the elements have in common: where they connect, their language, and drawing. */
 export abstract class FluxElement extends Base {

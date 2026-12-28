@@ -18,6 +18,7 @@ import {
 	useMessages,
 	usePoll,
 	usePresence,
+	usePresent,
 	useReactors,
 	useRoom,
 	useSend,
@@ -241,6 +242,21 @@ it('useTyping and usePresence tell of the others', async () => {
 	act(() => two.result.current.setTyping(true));
 	await waitFor(() => expect(one.result.current.typing).toHaveLength(1));
 	expect(two.result.current.typing).toHaveLength(0);
+});
+
+it('usePresent tells who is here, but for who hides', async () => {
+	const name = freshRoom();
+	const as = (sub: string) => client({ board: target.circle, userToken: target.userToken(sub, { name: sub }) });
+	const [a, b] = [as('Ann'), as('Bob')];
+	const one = renderHook(() => usePresent(name), { wrapper: a.wrapper });
+	const two = renderHook(() => usePresent(name), { wrapper: b.wrapper });
+	const names = () => one.result.current?.participants.map((p) => p.name).sort();
+	await waitFor(() => expect(names()).toEqual(['Ann', 'Bob']));
+	b.flux.presence.show = false;
+	await waitFor(() => expect(names()).toEqual(['Ann']));
+	expect(two.result.current).not.toBeNull();
+	act(() => void (b.flux.presence.receive = false));
+	expect(two.result.current).toBeNull();
 });
 
 it('useSession opens a session and follows a sign-in', async () => {

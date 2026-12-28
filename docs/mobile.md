@@ -142,6 +142,9 @@ view and the app in front; `markRead: false` leaves that to you.
 `flux.typing.send`, and `flux.typing.receive`, or give `createNativeFlux` `typing: { send, receive }` at the start: the SDK does not
 remember it. See [who is typing](../sdk/README.md#who-is-typing).
 
+`usePresent(room)` has who is in the room, on boards that list them; `flux.presence.show` and `flux.presence.receive`, or `presence: { show, receive }` at
+the start, are the switches. An app in the background has no socket, so its user is not here. See [who is here](../sdk/README.md#who-is-here).
+
 ### Bodies
 
 ```tsx

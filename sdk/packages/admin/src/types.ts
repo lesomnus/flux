@@ -78,6 +78,29 @@ export interface RoomMember {
 	readonly joinedAt: string;
 }
 
+/** Somebody who has a room open. */
+export interface PresentParticipant {
+	readonly id: string;
+	readonly kind: 'user' | 'anon' | 'staff';
+	readonly name: string;
+	/** The site's own id of a user, on boards with `user_ids`. */
+	readonly user?: string;
+	/** Whether nobody else sees them there, since they asked for it. */
+	readonly hidden: boolean;
+	/** Whether nobody else does since they are shadow banned. */
+	readonly shadowed: boolean;
+}
+
+/** Who is in a room now. */
+export interface RoomPresence {
+	/** How many connections it has. */
+	readonly count: number;
+	/** Users first, then anonymous ones; 200 of each server at most. */
+	readonly participants: readonly PresentParticipant[];
+	/** Whether there are more. */
+	readonly truncated: boolean;
+}
+
 export type MemberRole = 'member' | 'owner';
 
 /** Whom to add and to take out, 1000 at most together: participants by id, or users by the site's own. */

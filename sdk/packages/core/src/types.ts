@@ -72,8 +72,14 @@ export interface Board {
 	readonly react: Policy;
 	/** Who may pin, of those who may write. A server that does not say has `writers`, moderators included. */
 	readonly pin?: 'writers' | 'moderators';
+	/**
+	 * Whether rooms tell who is in them: not at all, `optional` where a participant may stay out of it, and
+	 * `required` where nobody can. Tell your visitors that they are seen.
+	 */
+	readonly presence: { readonly list: 'off' | 'optional' | 'required' };
 	readonly features: {
 		readonly typing: boolean;
+		/** Whether rooms tell how many are in them. */
 		readonly presence: boolean;
 		/** Whether whoever reads the board may list all of its rooms. */
 		readonly roomList: boolean;
@@ -509,8 +515,9 @@ export interface WireSession {
 	participant: Participant | null;
 	can_write: boolean;
 	challenge?: WireChallenge | null;
-	board: Omit<Board, 'features' | 'files' | 'content' | 'access' | 'memberRooms' | 'direct'> & {
+	board: Omit<Board, 'presence' | 'features' | 'files' | 'content' | 'access' | 'memberRooms' | 'direct'> & {
 		features?: { typing?: boolean; presence?: boolean; room_list?: boolean; files?: boolean; search?: boolean; notifications?: boolean };
+		presence?: Board['presence'];
 		files?: { max_bytes: number; max_count: number; types: string[] } | null;
 		content?: WireContent | null;
 		access?: RoomAccess;

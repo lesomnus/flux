@@ -24,6 +24,8 @@ export interface FakeBoard {
 	userIds?: boolean;
 	typing?: boolean;
 	presence?: boolean;
+	/** Whether rooms tell who is in them; `off` by default. Otherwise there is the count as well. */
+	presenceList?: 'off' | 'optional' | 'required';
 	/** Whether all of its rooms may be listed. */
 	roomList?: boolean;
 	/** Whether it may be searched. */
@@ -237,6 +239,9 @@ interface Client {
 	subs: Set<string>;
 	/** Of those, the ones that want no typing. */
 	deaf: Set<string>;
+	/** Those that ask not to be among who is here, and those that want no list of it. */
+	hidden: Set<string>;
+	blind: Set<string>;
 	timer: NodeJS.Timeout | undefined;
 }
 
@@ -258,6 +263,9 @@ const unauthenticated = (m: string) => new Refusal(401, 'unauthenticated', m);
 const forbidden = (m: string) => new Refusal(403, 'forbidden', m);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_SUBS = 50;
+/** So many are listed in a room, and again once there are so few. */
+const MAX_LISTED = 200;
+const LISTED_AGAIN = 180;
 const relations = new Set(['m.reaction', 'm.edit', 'm.redaction', 'm.pin', 'm.unpin', 'm.hold', 'm.release', 'm.vote', 'm.poll_close', 'm.preview']);
 const staff: Participant = { id: 'staff', kind: 'staff', name: 'staff', roles: ['moderator'] };
 
@@ -277,6 +285,9 @@ export class FakeServer {
 	readonly #secret = randomBytes(32);
 	readonly #sessions = new Map<string, Session>();
 	readonly #rooms = new Map<string, Room>();
+	#limitSubs = 0;
+	/** Who is here, by room, as was told last. */
+	readonly #listed = new Map<string, { all: Map<string, object>; over: boolean }>();
 	readonly #clients = new Set<Client>();
 	/** By room and participant. */
 	readonly #members = new Map<string, Map<string, Joined>>();
@@ -401,6 +412,11 @@ export class FakeServer {
 	 */
 	crossSubs(n: number, behind = 0): void {
 		this.#cross = { left: n, behind };
+	}
+
+	/** Refuses the next `n` `sub`s for how often they come. */
+	limitSubs(n: number): void {
+		this.#limitSubs = n;
 	}
 
 	/** Stores what the next `n` POSTs of events say and cuts the connection instead of answering. */
@@ -566,6 +582,9 @@ export class FakeServer {
 				c.subs.delete(key);
 				say(c, { op: 'unsub', board, room, code: 'not_member' });
 				this.#presence(key);
+			} finally {
+				// It may be somebody else since.
+				this.#presence(key, c, true);
 			}
 		}
 	}
@@ -1045,7 +1064,7 @@ export class FakeServer {
 		const report = /^(.+\/events)\/([^/]+)\/report$/.exec(url.pathname);
 		const poll = /^(.+\/events)\/([^/]+)\/(poll|votes)$/.exec(url.pathname);
 		const related = /^(.+\/events)\/([^/]+)\/relations$/.exec(url.pathname);
-		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/members(?:\/[^/]+)?|\/follow|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? poll?.[1] ?? related?.[1] ?? url.pathname);
+		const m = /^\/v1\/boards\/([^/]+)\/rooms\/([^/]+)(\/events|\/members(?:\/[^/]+)?|\/follow|\/presence|\/read|\/held|\/search|\/files(?:\/[^/]+)?)?$/.exec(report?.[1] ?? poll?.[1] ?? related?.[1] ?? url.pathname);
 		if (!m && !b) throw new Refusal(404, 'not_found', 'no such path');
 		const board = this.#boards.get(decodeURIComponent((m ?? b)![1]!));
 		if (!board) throw new Refusal(404, 'not_found', 'no such board');
@@ -1123,6 +1142,14 @@ export class FakeServer {
 					slow_mode,
 					slow_wait: session ? this.#slowWait(session, name) : 0,
 					read_seq: session?.participant ? (r?.read.get(session.participant.id) ?? 0) : null,
+				};
+			}
+			case 'GET /presence': {
+				const here = this.#listed.get(keyOf(board.id, name));
+				return {
+					count: counts(board) ? [...this.#clients].filter((c) => c.subs.has(keyOf(board.id, name))).length : null,
+					participants: (board.presenceList ?? 'off') === 'off' ? null : [...(here?.all.values() ?? [])],
+					truncated: here?.over ?? false,
 				};
 			}
 			case 'GET /events': {
@@ -1547,7 +1574,8 @@ export class FakeServer {
 				write: board.write ?? 'anyone',
 				react: board.react ?? 'anyone',
 				pin: board.pin ?? 'writers',
-				features: { typing: board.typing ?? true, presence: board.presence ?? true, room_list: board.roomList ?? false, files: board.files !== undefined, search: board.search ?? false, notifications: !!board.notifications },
+				presence: { list: board.presenceList ?? 'off' },
+				features: { typing: board.typing ?? true, presence: counts(board), room_list: board.roomList ?? false, files: board.files !== undefined, search: board.search ?? false, notifications: !!board.notifications },
 				files: this.#mayAttach(board, participant)
 					? { max_bytes: limitsOf(board).maxBytes, max_count: limitsOf(board).maxCount, types: limitsOf(board).types }
 					: null,
@@ -1991,7 +2019,7 @@ export class FakeServer {
 	}
 
 	#accept(ws: WebSocket): void {
-		const c: Client = { ws, session: null, subs: new Set(), deaf: new Set(), timer: undefined };
+		const c: Client = { ws, session: null, subs: new Set(), deaf: new Set(), hidden: new Set(), blind: new Set(), timer: undefined };
 		this.#clients.add(c);
 		ws.on('error', () => {});
 		ws.on('close', () => {
@@ -2043,10 +2071,25 @@ export class FakeServer {
 			case 'sub': {
 				const floor = this.#enter(c.session, board, name)?.floor ?? 1;
 				this.#admit(participant, name, false);
+				if (this.#limitSubs > 0) {
+					this.#limitSubs--;
+					throw new Refusal(429, 'rate_limited', 'too many subscriptions', { retry_after: 1 });
+				}
 				if (!c.subs.has(key) && c.subs.size >= MAX_SUBS) throw new Refusal(413, 'too_large', 'a connection holds 50 subscriptions');
 				c.subs.add(key);
 				if (f['typing'] === false) c.deaf.add(key);
 				else c.deaf.delete(key);
+				const wish = f['presence'] ?? {};
+				if (typeof wish !== 'object' || Array.isArray(wish)) throw invalid('presence');
+				const { show, receive } = wish as { show?: boolean; receive?: boolean };
+				if (show === false) c.hidden.add(key);
+				else c.hidden.delete(key);
+				if (receive === false) c.blind.add(key);
+				else c.blind.delete(key);
+				// The others are told, and this one has it in the answer.
+				this.#presence(key, c);
+				const here = this.#listed.get(key);
+				const list = here && !c.blind.has(key) ? { present: [...here.all.values()], ...(here.over ? { present_truncated: true } : {}) } : {};
 				const frame = this.#subFrame(board.id, name);
 				frame.floor_seq = Math.max(frame.floor_seq, floor);
 				if (this.#cross.left > 0) {
@@ -2054,8 +2097,8 @@ export class FakeServer {
 					say(c, frame);
 					frame.head_seq = Math.max(0, frame.head_seq - this.#cross.behind);
 				}
-				say(c, { ...frame, ref: f['ref'] });
-				this.#presence(key);
+				say(c, { ...frame, ref: f['ref'], ...list });
+				this.#count(key, [c]);
 				return;
 			}
 			case 'unsub':
@@ -2090,11 +2133,48 @@ export class FakeServer {
 		return { op: 'sub', board, room, head_seq: head ?? r?.head ?? 0, floor_seq: r?.floor ?? 1, generation: r?.generation ?? null };
 	}
 
-	#presence(key: string): void {
-		const [board, room] = JSON.parse(key) as [string, string];
-		if (this.#boards.get(board)?.presence === false) return;
+	/** Tells a room how many are in it, and who came and went. `but` hears of it another way; with `quiet` nobody does when nobody came or went. */
+	#presence(key: string, but?: Client, quiet = false): void {
+		const [id] = JSON.parse(key) as [string, string];
+		const board = this.#boards.get(id);
+		if (!board || !counts(board)) return;
 		const on = [...this.#clients].filter((c) => c.subs.has(key));
-		for (const c of on) say(c, { op: 'presence', board, room, count: on.length });
+		const change = this.#settle(board, key, on);
+		if (quiet && !change) return;
+		this.#count(key, quiet ? on : on.filter((c) => c !== but), change ?? {});
+	}
+
+	#count(key: string, to: Client[], change: object = {}): void {
+		const [board, room] = JSON.parse(key) as [string, string];
+		const b = this.#boards.get(board);
+		if (!b || !counts(b)) return;
+		const count = [...this.#clients].filter((c) => c.subs.has(key)).length;
+		for (const c of to) say(c, { op: 'presence', board, room, count, ...(c.blind.has(key) ? {} : change) });
+	}
+
+	/** Finds who is here now, and what of it is new; null when nothing is. */
+	#settle(board: FakeBoard, key: string, on: Client[]): object | null {
+		const list = board.presenceList ?? 'off';
+		if (list === 'off') return null;
+		const all = new Map<string, object>();
+		for (const c of on) {
+			const p = c.session?.participant;
+			if (!p || p.kind === 'anon' || (list === 'optional' && c.hidden.has(key))) continue;
+			all.set(p.id, named(board, { id: p.id, kind: p.kind, name: p.name, ...(p.user === undefined ? {} : { user: p.user }) }));
+		}
+		const was = this.#listed.get(key);
+		if (on.length === 0) this.#listed.delete(key);
+		else if (all.size > (was?.over ? LISTED_AGAIN : MAX_LISTED)) {
+			this.#listed.set(key, { all: new Map(), over: true });
+			return was?.over ? null : { truncated: true };
+		} else {
+			this.#listed.set(key, { all, over: false });
+			if (was?.over) return { present: [...all.values()] };
+		}
+		const joined = [...all].filter(([id, p]) => JSON.stringify(was?.all.get(id)) !== JSON.stringify(p)).map(([, p]) => p);
+		const left = [...(was?.all.keys() ?? [])].filter((id) => !all.has(id));
+		if (joined.length + left.length === 0) return null;
+		return { ...(joined.length > 0 ? { joined } : {}), ...(left.length > 0 ? { left } : {}) };
 	}
 
 	#bye(c: Client, code: string, more: object = {}): void {
@@ -2106,6 +2186,8 @@ export class FakeServer {
 function say(c: Client, frame: unknown): void {
 	if (c.ws.readyState === 1) c.ws.send(JSON.stringify(frame));
 }
+
+const counts = (board: FakeBoard): boolean => board.presence !== false || (board.presenceList ?? 'off') !== 'off';
 
 /** Somebody as readers of the board are told of them. */
 function named<T extends { user?: string }>(board: FakeBoard, who: T): T {

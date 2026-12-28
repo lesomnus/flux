@@ -2,6 +2,7 @@ import type { CountList, Flux, InitialRoom, Message, MessageList, Order } from '
 import { isOn } from './node.ts';
 import { Composer } from './composer.ts';
 import { type Child, h, type VNode } from './node.ts';
+import { presenceOf } from './base.ts';
 import { RoomElement } from './room.ts';
 
 const PAGE = 20;
@@ -85,7 +86,7 @@ export class FluxComments extends RoomElement {
 
 	#follow(): void {
 		const room = this.inRoom!;
-		const sub = room.subscribe({ typing: false }); // it is not shown
+		const sub = room.subscribe({ typing: false, presence: { show: presenceOf(null, 'show'), receive: false } }); // neither is shown
 		sub.ready.catch((error) => this.failed(error));
 		this.onStop(() => sub.close());
 		this.onStop(

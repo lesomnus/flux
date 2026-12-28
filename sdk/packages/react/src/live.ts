@@ -1,4 +1,4 @@
-import type { Participant, Room, TimelineSnapshot } from '@lesomnus/flux';
+import type { Participant, Present, Room, TimelineSnapshot } from '@lesomnus/flux';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useFlux } from './context.ts';
 import { useStore } from './use-store.ts';
@@ -56,4 +56,12 @@ export function useTyping(name: string): TypingState {
 /** About how many are in the room; null while unknown. It keeps the room live while mounted. */
 export function usePresence(name: string): number | null {
 	return useStore(useLive(name).presence);
+}
+
+/**
+ * Who is in the room, on boards whose `presence.list` is not `off`; null elsewhere and while unknown. It keeps the
+ * room live while mounted. `useFlux().presence` has the switches of the visitor.
+ */
+export function usePresent(name: string): Present | null {
+	return useStore(useLive(name).present);
 }

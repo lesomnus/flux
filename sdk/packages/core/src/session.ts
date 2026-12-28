@@ -370,6 +370,7 @@ export class Sessions {
 			canWrite: w.can_write,
 			board: {
 				...board,
+				presence: { list: board.presence?.list ?? 'off' },
 				features: {
 					typing: w.board.features?.typing ?? false,
 					presence: w.board.features?.presence ?? false,

@@ -215,6 +215,10 @@ time { color: var(--_muted); font-size: .867em; }
 .rule.new::before, .rule.new::after { border-color: currentcolor; }
 .jump { position: absolute; inset-block-end: 10px; inset-inline-start: 50%; translate: -50% 0; background: var(--_accent); color: var(--_on-accent); border-radius: 99px; padding: 4px 14px; font-weight: 600; font-size: .867em; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
 .jump:dir(rtl) { translate: 50% 0; }
+.present { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 6px 14px; border-block-end: 1px solid var(--_border); list-style: none; font-size: .867em; }
+.person { display: flex; align-items: center; gap: 5px; min-inline-size: 0; }
+.person .avatar { flex: none; inline-size: 20px; block-size: 20px; font-size: 10px; }
+.person > span:last-child { max-inline-size: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .typing { min-block-size: 1.6em; padding-inline: 14px; color: var(--_muted); font-size: .867em; }
 .chat .foot { padding: 0 10px 10px; }
 .composer.compact { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; column-gap: 4px; padding: 5px; }

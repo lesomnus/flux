@@ -32,6 +32,7 @@ export type {
 	PersonRef,
 	RoomDraft,
 } from './people.ts';
+export type { PresenceOptions, PresenceSwitch, Present } from './present.ts';
 export type { CaptchaParams, ProofSnapshot } from './proof.ts';
 export type { Reactor, ReactorList, ReactorListOptions, ReactorListSnapshot, ReactorPage, RelationPage, RelationsQuery } from './reactors.ts';
 export type { ListsOptions } from './remembered.ts';

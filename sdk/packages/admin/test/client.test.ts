@@ -68,6 +68,7 @@ describe('calls', () => {
 			[() => r.messages({ order: 'top', thread: 'x' }).page(), `GET ${at}/events?order=top&thread=x&view=messages`],
 			[() => r.events().page(), `GET ${at}/events?view=log&after=0&limit=50`],
 			[() => r.events({ before: 9, limit: 500 }).page(), `GET ${at}/events?view=log&before=9&limit=200`],
+			[() => r.presence(), `GET ${at}/presence`, undefined],
 			[() => r.members({ limit: 5 }).page(), `GET ${at}/members?limit=5`],
 			[() => r.setMembers({ add: ['user:42'], role: 'owner' }), `POST ${at}/members`, { add: ['user:42'], role: 'owner' }],
 			[() => r.set({ access: 'members', history: 'since_join', title: 'Plans' }), `PATCH ${at}`, { access: 'members', history: 'since_join', title: 'Plans' }],

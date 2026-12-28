@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createFlux, type Flux, type FluxOptions } from '@lesomnus/flux';
+import { createFlux, type Flux, type FluxOptions, type Room } from '@lesomnus/flux';
 import { configure, type FluxChat, type FluxComments, type FluxElement } from '@lesomnus/flux-elements';
 import { FakeServer, freshRoom, signUserToken, until } from '@lesomnus/flux-testing';
 import { createPush } from '@lesomnus/flux-push';
@@ -26,6 +26,7 @@ beforeAll(async () => {
 			{ id: 'members', publicRead: true, write: 'users' },
 			{ id: 'chat', preset: 'chat', files: { upload: 'anyone' }, search: true },
 			{ id: 'plain', preset: 'chat' },
+			{ id: 'seen', preset: 'chat', userIds: true, presenceList: 'optional' },
 			{ id: 'watched', publicRead: true, react: 'users' },
 			{ id: 'pinned', preset: 'chat', pin: 'moderators' },
 			{ id: 'told', publicRead: true, notifications: true },
@@ -405,6 +406,68 @@ describe('<flux-chat>', () => {
 		await until(() => bob.room(room).timeline.getSnapshot().messages[2]?.replyTo === hello.id);
 	});
 
+	it('shows who is here, and keeps who left for a moment', async () => {
+		const name = freshRoom();
+		const { el, ui } = chat('seen', name, `user-token="${token('ann', 'Ann')}"`);
+		el.avatarFor = (p) => `https://example.com/${p.user}.png`;
+		const row = () => [...el.shadowRoot!.querySelectorAll('[part=present] > li')].map((li) => li.textContent);
+		await until(() => row().join() === 'Ann');
+		const join = async (who: string) => {
+			const flux = other('seen', { userToken: token(who, who) });
+			await flux.room(name).subscribe().ready;
+			return flux;
+		};
+		const bob = await join('Bob');
+		await until(() => row().join() === 'Ann,Bob');
+		expect(ui.getByRole('list', { name: 'Who is here' }).querySelectorAll('img')[1]!.src).toBe('https://example.com/Bob.png');
+
+		// A reload is not seen.
+		const seen: string[] = [];
+		const watch = new MutationObserver(() => void seen.push(row().join()));
+		watch.observe(el.shadowRoot!, { subtree: true, childList: true, characterData: true });
+		const left = () => (el as unknown as { inRoom: Room }).inRoom.present.getSnapshot()!.participants.length === 1;
+		bob.close();
+		await until(left);
+		expect(row()).toEqual(['Ann', 'Bob']);
+		const again = await join('Bob');
+		await new Promise((r) => setTimeout(r, 1_700));
+		expect(seen.every((s) => s === 'Ann,Bob')).toBe(true);
+		watch.disconnect();
+		again.close();
+		await until(() => row().join() === 'Ann');
+
+		await Promise.all(['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9'].map(join));
+		await until(() => row().at(-1) === 'and 2 more');
+		expect(row()).toHaveLength(9);
+	});
+
+	it('is among who is here, and shows them, as `presence` says', async () => {
+		const name = freshRoom();
+		const { el, ui } = chat('seen', name, `presence="off" user-token="${token('ann', 'Ann')}"`);
+		await ui.findByText('No messages yet.');
+		const bob = other('seen', { userToken: token('bob', 'Bob') }).room(name);
+		await bob.subscribe().ready;
+		const names = () => bob.present.getSnapshot()!.participants.map((p) => p.name).sort().join();
+		expect(names()).toBe('Bob');
+		const row = () => el.shadowRoot!.querySelector('[part=present]')?.textContent;
+		expect(row()).toBeUndefined();
+		el.setAttribute('presence', 'receive');
+		await until(() => row() === 'BBob');
+		expect(names()).toBe('Bob');
+		el.setAttribute('presence', 'show');
+		await until(() => names() === 'Ann,Bob');
+		expect(row()).toBeUndefined();
+		el.removeAttribute('presence');
+		await until(() => row() === 'AAnnBBob');
+
+		configure({ presence: 'off' });
+		const second = freshRoom();
+		const two = chat('seen', second);
+		await two.ui.findByText('No messages yet.');
+		configure({ presence: undefined });
+		expect(server.frames.find((f) => f.op === 'sub' && f['room'] === second)).toMatchObject({ presence: { show: false, receive: false } });
+	});
+
 	it('tells and shows who types, as `typing` says', async () => {
 		const name = freshRoom();
 		const { el, ui } = chat('plain', name, 'typing="off"');
@@ -433,7 +496,7 @@ describe('<flux-chat>', () => {
 		await until(() => !ui.queryByText('Bob is typing…'));
 		types('abc');
 		await until(() => bob.typing.getSnapshot().length === 1);
-		expect(frames('sub').map((f) => f['typing'])).toEqual([false, undefined, true, false]);
+		expect(frames('sub').map((f) => f['typing'])).toEqual([false, undefined, undefined, false]);
 
 		// What the page says is for those that do not say it themselves.
 		configure({ typing: 'off' });

@@ -111,6 +111,27 @@ for (const [lang, t] of Object.entries(texts)) {
 
 step('elements shown');
 
+// Who is here, on a narrow page too.
+for (const [lang, t] of Object.entries(texts)) {
+	for (const colorScheme of ['light', 'dark']) {
+		const room = `here-${lang}-${colorScheme}`;
+		const people = [...t.names, 'Bartholomew Featherstonehaugh the Third', 'Eve', 'Mallory', 'Niaj', 'Olivia', 'Peggy', 'Rupert'].map((name, i) => who('seen', `${room}${i}`, name));
+		await Promise.all(people.slice(1).map((p) => p.flux.room(room).subscribe().ready));
+		const page = await open(`<flux-chat board="seen" room="${room}" user-token="${people[0]!.userToken}"></flux-chat>`, { colorScheme, viewport: { width: 380, height: 640 } }, lang);
+		await page.locator('flux-chat [part=present-more]').waitFor();
+		assert.equal(await page.locator('flux-chat [part=person]').count(), 8);
+		assert.ok(await page.evaluate(() => {
+			const ul = document.querySelector('flux-chat')!.shadowRoot!.querySelector('[part=present]')!;
+			return ul.scrollWidth <= ul.clientWidth;
+		}), 'the row of who is here fits');
+		await accessible(page, `who is here ${lang} ${colorScheme}`);
+		await page.locator('flux-chat').screenshot({ path: `${more}/present-${lang}-${colorScheme}.png` });
+		await page.context().close();
+	}
+}
+
+step('who is here shown');
+
 // Markup, a preview, polls, emoji and who is no person; made and pressed by a visitor.
 fake.addEmoji('talk', 'party', png, 'image/png');
 fake.addEmoji('rich', 'party', png, 'image/png');

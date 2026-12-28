@@ -659,6 +659,27 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		expect(entry).toMatchObject({ action: 'set_members', room: name, detail: { add: [id], role: 'owner' } });
 	});
 
+	it('says who has a room open, also who hides', async () => {
+		const name = freshRoom();
+		const enter = async (options: object) => {
+			const flux = visitor({ board: target.circle, ...options });
+			await flux.room(name).subscribe().ready;
+			return flux;
+		};
+		const ada = await enter({ userToken: target.userToken(`in-${name}`, { name: 'Ada' }) });
+		await enter({ userToken: target.userToken(`hid-${name}`, { name: 'Hal' }), presence: { show: false } });
+		await enter({});
+		await until(() => ada.room(name).presence.getSnapshot() === 3);
+		expect(ada.room(name).present.getSnapshot()!.participants.map((p) => p.name)).toEqual(['Ada']);
+		const here = await moe.board(target.circle).room(name).presence();
+		expect(here).toMatchObject({ count: 3, truncated: false });
+		expect(here.participants.map((p) => [p.kind, p.name.replace(/-.*/, ''), p.user, p.hidden, p.shadowed]).sort()).toEqual([
+			['anon', 'anon', undefined, false, false],
+			['user', 'Ada', `in-${name}`, false, false],
+			['user', 'Hal', `hid-${name}`, true, false],
+		]);
+	});
+
 	it('begins a conversation, and reads of it what was reported', async () => {
 		const board = ann.board(target.closed);
 		const users = ['a', 'b'].map((u) => `${u}-${crypto.randomUUID()}`);

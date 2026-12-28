@@ -1,5 +1,5 @@
 import type { Flux, Message, Restriction, Subscription } from '@lesomnus/flux';
-import { typingOf } from './base.ts';
+import { presenceOf, typingOf } from './base.ts';
 import type { ChatView } from './chat-view.ts';
 import { Composer } from './composer.ts';
 import { isMissing } from './later.ts';
@@ -12,13 +12,13 @@ import { RoomElement } from './room.ts';
  */
 export class FluxChat extends RoomElement {
 	static override get observedAttributes(): string[] {
-		return [...super.observedAttributes, 'typing'];
+		return [...super.observedAttributes, 'typing', 'presence'];
 	}
 
 	#view: ChatView | null = null;
 	#sub: Subscription | null = null;
-	/** Whether it asked for who is typing. */
-	#watches = false;
+	/** What it asked for. */
+	#asked = '';
 
 	/** @internal */
 	override get follows(): boolean {
@@ -42,12 +42,15 @@ export class FluxChat extends RoomElement {
 		return ['', 'on', way].includes(this.getAttribute('typing') ?? typingOf());
 	}
 
-	/** Follows the room, or goes on to when typing is wanted there, or not any more. */
+	/** Follows the room, or goes on to when who is typing and who is here are wanted there, or not any more. */
 	#follow(): void {
-		const typing = this.#typing('receive');
-		if (this.#sub && typing === this.#watches) return;
+		const said = this.getAttribute('presence');
+		const wanted = { typing: this.#typing('receive'), presence: { show: presenceOf(said, 'show'), receive: presenceOf(said, 'receive') } };
+		const asked = JSON.stringify(wanted);
+		if (this.#sub && asked === this.#asked) return;
+		this.#asked = asked;
 		const before = this.#sub;
-		this.#sub = this.inRoom!.subscribe({ typing: (this.#watches = typing) });
+		this.#sub = this.inRoom!.subscribe(wanted);
 		before?.close();
 	}
 

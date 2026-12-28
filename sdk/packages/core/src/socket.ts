@@ -1,5 +1,6 @@
 import { asFluxError, FluxError, type WireError, wireError } from './errors.ts';
 import type { Membership } from './people.ts';
+import type { PresenceFrame, PresenceOptions } from './present.ts';
 import type { Sessions } from './session.ts';
 import { type Activity, isActive, type Store, Value } from './store.ts';
 import { decodeEvent, type FluxEvent, type Participant, type RoomChange, type WireDraft, type WireEvent } from './types.ts';
@@ -43,10 +44,16 @@ export interface SocketOptions {
 	linger?: number;
 }
 
+/** @internal */
+export interface Wishes {
+	typing?: false;
+	presence?: PresenceOptions;
+}
+
 /** @internal What a subscribed room hears. */
 export interface RoomSink {
-	/** Whether it is to be told who is typing. */
-	wantsTyping(): boolean;
+	/** What a `sub` that is being sent now says besides the room. The server takes what it lacks for the default. */
+	wishes(): Wishes;
 	/** The subscription is being asked for. */
 	onAsk(): void;
 	/** It was granted; the room's head was at `head`. */
@@ -55,7 +62,9 @@ export interface RoomSink {
 	onHead(head: number, floor: number, generation: string | null | undefined): void;
 	onEvent(event: FluxEvent): void;
 	onTyping(participant: Participant, on: boolean): void;
-	onPresence(count: number): void;
+	onPresence(change: PresenceFrame): void;
+	/** Who is there, from the answer to a `sub`; null when it has no list. */
+	onPresent(all: Participant[] | null, truncated: boolean): void;
 	/** Staff changed or deleted the room. */
 	onRoom(change: RoomChange): void;
 	/** The socket is gone; `onSub` comes again when it is back. */
@@ -79,6 +88,8 @@ type Frame = { op: string; [key: string]: unknown };
 interface Pending {
 	room: string;
 	timer: ReturnType<typeof setTimeout>;
+	/** For a `sub` of a room that is subscribed, to say other wishes. */
+	again?: boolean;
 	/** Set for a send; a pending without it is a `sub`. */
 	resolve?: (e: FluxEvent) => void;
 	reject?: (e: FluxError) => void;
@@ -330,7 +341,11 @@ export class Connection {
 					return;
 				}
 				const p = this.#take(f['ref']);
-				if (p) this.#rooms.get(p.room)?.onSub(...at);
+				const sink = p && this.#rooms.get(p.room);
+				if (!sink) return;
+				if (p.again) sink.onHead(...at);
+				else sink.onSub(...at);
+				sink.onPresent((f['present'] as Participant[] | undefined) ?? null, f['present_truncated'] === true);
 				return;
 			}
 			case 'ack':
@@ -347,7 +362,13 @@ export class Connection {
 				return;
 			}
 			case 'presence':
-				this.#sink(f)?.onPresence(Number(f['count']) || 0);
+				this.#sink(f)?.onPresence({
+					count: Number(f['count']) || 0,
+					joined: (f['joined'] as Participant[] | undefined) ?? [],
+					left: (f['left'] as string[] | undefined) ?? [],
+					present: (f['present'] as Participant[] | undefined) ?? null,
+					truncated: f['truncated'] === true,
+				});
 				return;
 			case 'room':
 				this.#sink(f)?.onRoom({
@@ -448,16 +469,21 @@ export class Connection {
 		plan(Math.max(0, s.renew - Date.now()));
 	}
 
-	#sub(room: string): void {
+	/** Subscribes a room again that is, since its wishes changed. Without a socket the next one is told. */
+	resub(room: string): void {
+		this.#sub(room, true);
+	}
+
+	#sub(room: string, again = false): void {
 		const sink = this.#rooms.get(room);
 		if (!sink || !this.#ready) return;
 		const ref = this.#ref();
 		const timer = setTimeout(() => {
 			if (this.#take(ref)) this.#lost(new FluxError('network', 'the server did not answer'));
 		}, ANSWER_MS);
-		this.#pending.set(ref, { room, timer });
-		sink.onAsk();
-		this.#raw({ op: 'sub', ref, board: this.#board, room, ...(sink.wantsTyping() ? {} : { typing: false }) });
+		this.#pending.set(ref, { room, timer, again });
+		if (!again) sink.onAsk();
+		this.#raw({ op: 'sub', ref, board: this.#board, room, ...sink.wishes() });
 	}
 
 	#refused(ref: unknown, error: FluxError): void {
@@ -476,7 +502,7 @@ export class Connection {
 		} else if (error.retryable) {
 			const timer = setTimeout(() => {
 				this.#later.delete(timer);
-				this.#sub(p.room);
+				this.#sub(p.room, p.again);
 			}, Math.max(error.retryAfter ?? 0, backoff(1, 1_000, 5_000)));
 			this.#later.add(timer);
 		} else {

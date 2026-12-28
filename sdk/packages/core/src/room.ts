@@ -9,12 +9,13 @@ import type { Kept, Outbox } from './unsent.ts';
 import type { Notifications } from './notifications.ts';
 import { type Blocks, call, type MemberChange, type MemberList, type MemberPage, type MemberRole, nameOf, type PersonRef, readMembers } from './people.ts';
 import type { PageQuery } from './board.ts';
+import { type PresenceOptions, type PresenceSwitch, type Present, PresentList, type WirePresence } from './present.ts';
 import type { ItemPage, PagedHost, PagedOptions } from './paged.ts';
 import { type Reactor, ReactorList, type ReactorListOptions, reactorOf, type ReactorPage, type RelationPage, type RelationsQuery } from './reactors.ts';
 import type { Remembered } from './remembered.ts';
 import type { SearchPage, SearchQuery } from './search.ts';
 import type { Sessions } from './session.ts';
-import type { Connection, RoomSink } from './socket.ts';
+import type { Connection, RoomSink, Wishes } from './socket.ts';
 import { type Store, Value } from './store.ts';
 import { Polls } from './polls.ts';
 import { type RoomSnapshot, RoomState, stateOf } from './room-state.ts';
@@ -144,6 +145,11 @@ export interface LogQuery {
 export interface SubscribeOptions {
 	/** False where nothing shows who is typing. */
 	typing?: boolean;
+	/**
+	 * `{ receive: false }` where nothing shows who is here, and `{ show: false }` to ask not to be listed in this
+	 * room. One subscription that asks not to be is enough, for all of them.
+	 */
+	presence?: PresenceOptions;
 }
 
 /** A hold on a room's live updates. */
@@ -180,6 +186,7 @@ export interface RoomHost {
 	blocks: Blocks;
 	unsent: Outbox;
 	typing: TypingSwitch;
+	presence: PresenceSwitch;
 	/** The visitor is something else in the room, or with null out of it. */
 	membership(room: string, role: MemberRole | null): void;
 	/** This page changed who is in the room. */
@@ -220,6 +227,13 @@ export class Room {
 	readonly typing: Store<readonly Participant[]>;
 	/** About how many sockets are on the room; null when unknown. Filled while the room is subscribed. */
 	readonly presence: Store<number | null>;
+	/**
+	 * Who is here, on a board whose `presence.list` is not `off`; null elsewhere, and whenever it is not known. "Here" is a
+	 * page that has the room open, not somebody who looks at it. Filled while the room is subscribed,
+	 * unless that or {@link Flux.presence} says otherwise. What changes comes at once; what a lost frame left wrong is
+	 * put right every 2 minutes, while somebody listens to the store.
+	 */
+	readonly present: Store<Present | null>;
 
 	/**
 	 * What this visitor may do in the room. Filled by {@link Room.info}, and kept
@@ -249,8 +263,13 @@ export class Room {
 	#typingSent = 0;
 	/** How many of the holds want to know who is typing. */
 	#watching = 0;
-	/** Whether the server was last told so. */
-	#wanted = true;
+	/** How many want to know who is here. */
+	#seeing = 0;
+	/** How many ask not to be listed. */
+	#hiding = 0;
+	/** The wishes that the server was last told. */
+	#told = '';
+	readonly #present: PresentList;
 	#read = 0;
 	#wasDown = false;
 	/** Which life of the room is known: null before it exists, undefined when nobody said. */
@@ -295,6 +314,10 @@ export class Room {
 		this.#path = `/v1/boards/${encodeURIComponent(host.board)}/rooms/${encodeURIComponent(name)}`;
 		this.typing = this.#typing;
 		this.presence = this.#presence;
+		this.present = this.#present = new PresentList(
+			async () => (await this.#get<WirePresence>('/presence', {}, undefined, { fresh: true })).answer,
+			host.blocks,
+		);
 		this.#state = new RoomState(host.sessions.state, host.sessions.serverNow, () => this.info(), (id) =>
 			this.#find(id),
 			this.#veil,
@@ -961,6 +984,7 @@ export class Room {
 	/** @internal Whom the visitor blocks is known, or has changed. */
 	blocksChanged(): void {
 		for (const { id } of this.#typing.getSnapshot()) if (this.#host.blocks.has(id)) this.#stopped(id);
+		this.#present.redraw();
 		this.#state.invalidate();
 		this.#changed();
 		this.#host.lists.invalidate(this.name);
@@ -1034,13 +1058,18 @@ export class Room {
 	 * subscription and shared by all; it closes a few seconds after the last one.
 	 *
 	 * With `typing: false` the server does not send who is typing, for a page that does not show it, unless
-	 * another subscription of the room wants it.
+	 * another subscription of the room wants it. `presence: { receive: false }` is the same for who is here.
 	 */
-	subscribe({ typing = true }: SubscribeOptions = {}): Subscription {
-		this.#holds++;
-		if (typing) this.#watching++;
+	subscribe({ typing = true, presence: { show = true, receive = true } = {} }: SubscribeOptions = {}): Subscription {
+		const count = (n: 1 | -1) => {
+			this.#holds += n;
+			if (typing) this.#watching += n;
+			if (receive) this.#seeing += n;
+			if (!show) this.#hiding += n;
+		};
+		count(1);
 		if (!this.#held) this.#acquire();
-		this.typingChanged();
+		this.wishesChanged();
 
 		let stop: () => void = () => {};
 		const ready = new Promise<void>((resolve, reject) => {
@@ -1064,8 +1093,8 @@ export class Room {
 				if (!open) return;
 				open = false;
 				stop();
-				if (typing) this.#watching--;
-				if (--this.#holds > 0) return this.typingChanged();
+				count(-1);
+				if (this.#holds > 0) return this.wishesChanged();
 				if (this.#held) {
 					this.#held = false;
 					this.#host.socket.release(this.name);
@@ -1106,12 +1135,24 @@ export class Room {
 		return this.#watching > 0 && this.#host.typing.receive;
 	}
 
-	/** @internal Somebody may want to know who is typing now, or nobody any more. */
-	typingChanged(): void {
-		const wanted = this.#wantsTyping;
-		if (!wanted) this.#nobodyTypes();
-		// The answer has no ref, and is taken for one that comes unasked. Without a socket the next one is told.
-		if (this.#held && wanted !== this.#wanted && this.#fire({ op: 'sub', typing: wanted })) this.#wanted = wanted;
+	get #wantsPresent(): boolean {
+		return this.#seeing > 0 && this.#host.presence.receive;
+	}
+
+	get #wishes(): Wishes {
+		const show = this.#hiding === 0 && this.#host.presence.show;
+		const receive = this.#wantsPresent;
+		return {
+			...(this.#wantsTyping ? {} : { typing: false }),
+			...(show && receive ? {} : { presence: { ...(show ? {} : { show }), ...(receive ? {} : { receive }) } }),
+		};
+	}
+
+	/** @internal Somebody may want to know who is typing or here now, or nobody any more, and to be seen or not. */
+	wishesChanged(): void {
+		if (!this.#wantsTyping) this.#nobodyTypes();
+		if (!this.#wantsPresent) this.#present.whole(null, false);
+		if (this.#held && this.#host.socket.ready && JSON.stringify(this.#wishes) !== this.#told) this.#host.socket.resub(this.name);
 	}
 
 	/** @internal */
@@ -1176,9 +1217,12 @@ export class Room {
 	}
 
 	readonly #sink: RoomSink = {
-		wantsTyping: () => this.#wantsTyping,
+		wishes: () => {
+			const now = this.#wishes;
+			this.#told = JSON.stringify(now);
+			return now;
+		},
 		onAsk: () => {
-			this.#wanted = this.#wantsTyping;
 			this.#subLife = this.#lives;
 			this.timeline.asking();
 		},
@@ -1215,7 +1259,11 @@ export class Room {
 				this.#stopped(p.id);
 			}
 		},
-		onPresence: (n) => this.#presence.set(n),
+		onPresence: (change) => {
+			this.#presence.set(change.count);
+			this.#present.heard(change, this.#wantsPresent);
+		},
+		onPresent: (all, truncated) => this.#present.whole(this.#wantsPresent ? all : null, truncated),
 		onRoom: (change) => this.#staffChanged(change),
 		onDown: () => {
 			this.#quiet();
@@ -1407,6 +1455,7 @@ export class Room {
 	#quiet(): void {
 		this.#nobodyTypes();
 		this.#presence.set(null);
+		this.#present.clear();
 		this.#typingSent = 0;
 	}
 

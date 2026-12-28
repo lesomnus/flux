@@ -31,5 +31,5 @@ export { type ReportState, useReport } from './report.ts';
 export { useRoom, type RoomState, type UseRoomOptions } from './room.ts';
 export { type SearchState, useSearch, type UseSearchOptions } from './search.ts';
 export { useSession, type SessionState } from './session.ts';
-export { usePresence, useTimeline, type TimelineView, useTyping, type TypingState, type UseTimelineOptions } from './live.ts';
+export { usePresence, usePresent, useTimeline, type TimelineView, useTyping, type TypingState, type UseTimelineOptions } from './live.ts';
 export { useSend, type Writer } from './send.ts';

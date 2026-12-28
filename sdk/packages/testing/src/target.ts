@@ -29,12 +29,14 @@ export interface TestTarget {
 	rich: string;
 	/** The only reactions are 👍 and the board's own emoji; its polls are for users to vote in. */
 	picky: string;
-	/** Anybody makes rooms for members, two of their own at most, and conversations of up to 3; staff read all of them. It has a list of rooms, and shows the site's ids of its users. */
+	/** Anybody makes rooms for members, two of their own at most, and conversations of up to 3; staff read all of them. It has a list of rooms, shows the site's ids of its users, and tells who is here, but for who hides. */
 	circle: string;
 	/** Users write, and moderators alone pin. Reads need no token. */
 	pinned: string;
 	/** Rooms are for members unless they say otherwise. Users begin conversations with whom they share a room. */
 	closed: string;
+	/** Anybody writes, and rooms tell who is in them: nobody can hide. */
+	watched: string;
 	/** Anonymous visitors do proof of work of 10 bits. They attach files. */
 	pow: string;
 	/** Anonymous visitors solve a captcha of `turnstile` with the site key `site`, whose service nobody can reach on a real server. */
@@ -80,6 +82,7 @@ export async function startTarget(): Promise<TestTarget> {
 		circle: 'circle',
 		pinned: 'pinned',
 		closed: 'closed',
+		watched: 'watched',
 		pow: 'pow',
 		captcha: 'captcha',
 		slow: 'slow',
@@ -110,9 +113,10 @@ export async function startTarget(): Promise<TestTarget> {
 			{ id: names.notified, preset: 'chat', notifications: { autoFollow: true } },
 			{ id: names.rich, preset: 'chat', publicRead: true, content: { format: 'markdown', images: true, previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
 			{ id: names.picky, preset: 'chat', content: { polls: { create: 'anyone', vote: 'users' }, reactions: ['👍', ':*:'] } },
-			{ id: names.circle, preset: 'chat', roomList: true, search: true, userIds: true, memberRooms: { create: 'anyone', max: 2 }, direct: { from: 'users', anonymous: true, maxPeople: 3, staff: 'all' } },
+			{ id: names.circle, preset: 'chat', roomList: true, search: true, userIds: true, presenceList: 'optional', memberRooms: { create: 'anyone', max: 2 }, direct: { from: 'users', anonymous: true, maxPeople: 3, staff: 'all' } },
 			{ id: names.pinned, preset: 'chat', publicRead: true, write: 'users', pin: 'moderators' },
 			{ id: names.closed, preset: 'chat', publicRead: true, access: 'members', direct: { from: 'shared' } },
+			{ id: names.watched, preset: 'chat', presenceList: 'required' },
 			{ id: names.pow, preset: 'chat', files: { upload: 'anyone' }, guard: { challenge: { kind: 'pow', difficulty: 10 } } },
 			{ id: names.captcha, preset: 'chat', guard: { challenge: { kind: 'captcha', provider: 'turnstile', siteKey: 'site' } } },
 			{ id: names.slow, preset: 'chat', guard: { slowMode: 2, dailyMessages: 3 } },

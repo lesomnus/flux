@@ -1,7 +1,7 @@
 // What only a server that misbehaves on demand, or forgets, can show. These run
 // against the fake alone, whatever FLUX_TEST_URL says.
 import { createFlux, type Flux, type FluxOptions, type Room } from '@lesomnus/flux';
-import { FakeServer, freshRoom, until } from '@lesomnus/flux-testing';
+import { FakeServer, freshRoom, signUserToken, until } from '@lesomnus/flux-testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 let server: FakeServer;
@@ -386,3 +386,34 @@ describe('a search', () => {
 		expect(list.getSnapshot()).toMatchObject({ complete: false, error: null });
 	});
 });
+
+it('asks again to hide when the server was too busy to hear it', async () => {
+	const secret = 'a secret for tests, 32 bytes long';
+	const crowd = await new FakeServer({ boards: [{ id: 'seen', presenceList: 'optional' }], keys: { test: secret } }).start();
+	try {
+		const as = (sub: string) => client({ url: crowd.url, board: 'seen', userToken: signUserToken('test', secret, { sub, name: sub, exp: Math.floor(Date.now() / 1000) + 600 }) });
+		const name = freshRoom();
+		const [a, b] = [as('ann'), as('bob')];
+		const list = () => a.room(name).present.getSnapshot();
+		await Promise.all([a.room(name).subscribe().ready, b.room(name).subscribe().ready]);
+		await until(() => list()?.participants.length === 2);
+		crowd.limitSubs(1);
+		b.presence.show = false;
+		await until(() => list()?.participants.length === 1);
+		expect(b.room(name).timeline.getSnapshot().status).toBe('live');
+
+		// More than 200 are counted alone, and listed again once there are 180.
+		const more = Array.from({ length: 200 }, (_, i) => as(`u${i}`));
+		await Promise.all(more.map((f) => f.room(name).subscribe().ready));
+		await until(() => list()?.truncated === true);
+		expect(list()).toMatchObject({ participants: [], count: 202 });
+		for (const f of more.slice(0, 20)) f.close();
+		await until(() => list()?.count === 182);
+		expect(list()!.truncated).toBe(true);
+		more[20]!.close();
+		await until(() => list()?.truncated === false);
+		expect(list()!.participants).toHaveLength(180);
+	} finally {
+		await crowd.stop();
+	}
+}, 30_000);

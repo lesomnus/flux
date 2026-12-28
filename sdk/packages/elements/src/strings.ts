@@ -101,6 +101,8 @@ export const en = {
 
 	chat: 'Chat',
 	here: '{n} here',
+	whoIsHere: 'Who is here',
+	andMore: 'and {n} more',
 	reconnecting: 'Reconnecting…',
 	newMessages: 'New messages',
 	toNewest: 'Newest messages',
@@ -280,6 +282,8 @@ export const ko: Strings = {
 
 	chat: '채팅',
 	here: '{n}명 접속 중',
+	whoIsHere: '접속한 사람',
+	andMore: '외 {n}명',
 	reconnecting: '다시 연결하는 중…',
 	newMessages: '새 메시지',
 	toNewest: '최신 메시지로',

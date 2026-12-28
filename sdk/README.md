@@ -45,11 +45,11 @@ all of `dist/flux-elements.*.js`**. With gzip:
 | a page | loads |
 | --- | --- |
 | counts alone, by [their own script](#counts-alone) | 5 kB |
-| comments in plain words | 56 kB |
-| comments with links, emoji or markup | 59 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
-| a chat | 61 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
-| all there is | 74 kB |
-| `dist/flux-elements.all.iife.js`, the same in **one file** | 70 kB |
+| comments in plain words | 57 kB |
+| comments with links, emoji or markup | 61 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
+| a chat | 62 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
+| all there is | 75 kB |
+| `dist/flux-elements.all.iife.js`, the same in **one file** | 71 kB |
 
 What a button needs begins to load when the pointer or the focus comes to it; on a slow connection it may
 still open a moment after it is pressed, and what is typed before its field is there is lost.
@@ -74,6 +74,7 @@ its own of what is loaded later. [`examples/embed`](examples/embed/index.html) i
 | `sort` | on comments: `new`, `old` or `top` to begin with |
 | `live` | on comments: follow what others write, [below](#live-comments) |
 | `typing` | on a chat and the conversations: `on` tells others when the visitor types and shows who else does, as without it; `send` and `receive` do one of the two, `off` neither. It may change at any time: [who is typing](#who-is-typing) |
+| `presence` | on a chat and the conversations, for boards that list who is here: `on` has the visitor in the list and shows it, as without it; `show` and `receive` do one of the two, `off` neither. It may change at any time: [who is here](#who-is-here) |
 | `plain` | on a count: the number alone |
 
 ```js
@@ -102,7 +103,7 @@ comments `--flux-top`, how far below the top of the window the button stays: mor
 rest there are parts: `flux-chat::part(message)`, `mine`, `mentioned`, `author`, `avatar`, `badge`, `body`,
 `files`, `file`, `image`, `reaction`, `button`, `submit`, `composer`, `input`, `uploads`, `people`, `notice`,
 `error`, `header`, `title`, `list`; of comments `comments`, `sort`, `replies`, `fresh`; of the chat `chat`, `log`, `pins`,
-`divider`, `jump`, `typing`, `found`; and `count`. `reactors` is the small box that names who reacted, while a
+`divider`, `jump`, `typing`, `found`, `present` with `person` and `present-more` in it; and `count`. `reactors` is the small box that names who reacted, while a
 reaction is pointed at or has the focus.
 
 ### Pictures of who writes
@@ -428,6 +429,39 @@ id, the name and, on a board with `user_ids`, the site's own id of them. It is n
 the server does not know what a person chose, and the SDK does not keep it, so set it on every page and in every app that the person uses.
 For a whole board, turn the feature `typing` off. A room with more than 200 such sockets on one server shows
 nobody: [limits.md](../docs/limits.md).
+
+### Who is here
+
+A board may list who has a room open, by name: `presence.list`, which is off unless the site turns it on. With `optional` a
+visitor may stay out of the list, and with `required` nobody can.
+
+```ts
+room.present.subscribe(() => {
+	const here = room.present.getSnapshot(); // null where the board has no list, and without a socket
+	if (here) show(here.participants, here.count, here.truncated);
+});
+
+const flux = createFlux({ url, board, presence: { show: prefs.seen } }); // both are on by default
+flux.presence.show = false; // a switch in the visitor's settings: the others hear that they left, from now on
+flux.presence.receive = false; // the server sends no list, and room.present is null
+room.subscribe({ presence: { receive: false } }); // for one room, where nothing on the page shows it
+room.subscribe({ presence: { show: false } }); // not listed in this room, whatever its other subscriptions say
+```
+
+- `participants` has each user once, however many tabs they have, and the visitor too. Anonymous visitors are not in it but in
+  `count`, which is of connections. "Here" is a page that has the room open, not somebody who looks at it.
+- Who comes and who leaves shows at once, so somebody who reloads the page leaves and comes. `<flux-chat>` waits 1.5 seconds
+  before it takes them off its row; do the same if the flicker matters.
+- More than 200 are not listed: `truncated` is true then, and `participants` empty.
+- A message about it may be lost. The SDK reads the list again every 2 minutes while something listens to `room.present`.
+
+**Tell your visitors that they are seen.** `flux.session.getSnapshot().board?.presence.list` says whether, and whether they
+have a choice: with `required` the server ignores `show: false` without a word, so do not offer a switch there. Where there is one, the
+SDK does not remember it: set it on every page. `show: false` hides from the other readers; your staff see them.
+
+The hook is `usePresent(room)`, and `useFlux().presence` has the switches. For the tags it is the attribute `presence`, or
+`configure({ presence: 'receive' })` for all that do not have it, `<flux-comments live>` among them, which never shows the list
+but has the visitor in it.
 
 ## Unsent messages
 

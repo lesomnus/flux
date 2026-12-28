@@ -22,6 +22,7 @@ export const fake = await new FakeServer({
 		{ id: 'rich', preset: 'comments', publicRead: true, content: { format: 'markdown', previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
 		{ id: 'talk', preset: 'chat', files, content: { format: 'markdown', previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
 		{ id: 'circle', preset: 'chat', roomList: true, search: true, memberRooms: { create: 'anyone' }, direct: { from: 'users' } },
+		{ id: 'seen', preset: 'chat', userIds: true, presenceList: 'optional' },
 		{ id: 'pow', preset: 'comments', publicRead: true, guard: { challenge: { kind: 'pow', difficulty: 21 } } },
 		{ id: 'quick', preset: 'comments', publicRead: true, guard: { challenge: { kind: 'pow', difficulty: 12 } } },
 		{ id: 'captcha', preset: 'chat', guard: { challenge: { kind: 'captcha', provider: 'turnstile', siteKey: 'site' } } },

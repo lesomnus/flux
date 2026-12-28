@@ -8,6 +8,7 @@ import { Blocks, call, type Member, type Membership, memberOf, nameOf, type Pers
 import type { MentionList, MentionListOptions } from './mention-list.ts';
 import { type FollowPage, type NotificationLevel, type NotificationPrefs, Notifications } from './notifications.ts';
 import type { PagedOptions } from './paged.ts';
+import { type PresenceOptions, PresenceSwitch } from './present.ts';
 import { Room } from './room.ts';
 import type { RoomList, RoomListOptions } from './room-list.ts';
 import type { CaptchaParams, ProofSnapshot } from './proof.ts';
@@ -87,6 +88,12 @@ export interface FluxOptions {
 	 * and {@link Flux.typing} changes them later.
 	 */
 	typing?: TypingOptions;
+	/**
+	 * Whether the visitor is among who is here, and is told who else is, on boards that list them:
+	 * `{ show: false }` asks to stay out of it, which a board may not allow, and `{ receive: false }` is for where
+	 * nothing shows it. Both are on by default, and {@link Flux.presence} changes them later.
+	 */
+	presence?: PresenceOptions;
 	/** How the socket is kept. */
 	socket?: SocketOptions;
 	/** How lists are kept: `{ remember: false }` has each read anew when it is shown again. */
@@ -121,6 +128,8 @@ export class Flux {
 	readonly outbox: Outbox;
 	/** Whether typing is told of, in all rooms: `flux.typing.send = false`. */
 	readonly typing: TypingSwitch;
+	/** Whether the visitor is among who is here, in all rooms: `flux.presence.show = false`. */
+	readonly presence: PresenceSwitch;
 
 	readonly #api: Api;
 	readonly #path: string;
@@ -189,7 +198,10 @@ export class Flux {
 		this.blocks = blocks;
 		this.outbox = outbox;
 		this.typing = new TypingSwitch(options.typing ?? {}, () => {
-			for (const room of this.#rooms.values()) room.typingChanged();
+			for (const room of this.#rooms.values()) room.wishesChanged();
+		});
+		this.presence = new PresenceSwitch(options.presence ?? {}, () => {
+			for (const room of this.#rooms.values()) room.wishesChanged();
 		});
 		this.emoji = new EmojiList(api, options.board);
 		this.session = sessions.state;
@@ -221,6 +233,7 @@ export class Flux {
 				blocks,
 				unsent: outbox,
 				typing: this.typing,
+				presence: this.presence,
 				membership: (room, role) => reads.membership(room, role),
 				membersChanged: (room) => reads.membersChanged(room),
 				memberList: (room, options) => reads.memberList(room, options),

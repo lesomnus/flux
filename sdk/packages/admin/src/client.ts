@@ -52,6 +52,7 @@ import type {
 	ReportedEvent,
 	ReportsQuery,
 	RoomMember,
+	RoomPresence,
 	RoomPatch,
 	RoomsQuery,
 	SearchQuery,
@@ -681,6 +682,11 @@ export class RoomAdmin {
 	 */
 	async delete({ signal }: CallOptions = {}): Promise<void> {
 		await this.#http.call({ method: 'DELETE', path: this.#path, signal, timeout: DELETE_TIMEOUT_MS });
+	}
+
+	/** Who has the room open now, whatever `presence.list` of the board says: also those who hide, and anonymous ones. It is nowhere kept. */
+	presence({ signal }: CallOptions = {}): Promise<RoomPresence> {
+		return this.#http.call({ path: `${this.#path}/presence`, signal });
 	}
 
 	/** Who is in the room, by id. Those whom a user token lets in are not. */

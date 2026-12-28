@@ -1,4 +1,4 @@
-import type { Flux, FluxEvent, Message, MessageDraft, Restriction } from '@lesomnus/flux';
+import type { Flux, FluxEvent, Message, MessageDraft, Participant, Restriction } from '@lesomnus/flux';
 import { asPeople, type Child, h, icon, type VNode } from './node.ts';
 import type { Finder, People } from './panels.ts';
 import type { RoomElement } from './room.ts';
@@ -12,6 +12,10 @@ const DRAWN = 300;
 const STEP = 50;
 /** How many pages back a message that was found is looked for. */
 const JUMP_PAGES = 20;
+/** How long who left stays on screen, in ms: whoever reloads the page is back before. */
+const LEAVE_MS = 1_500;
+/** So many of who is here are drawn, and the others counted. */
+const FACES = 8;
 
 /** What `<flux-chat>` shows, from when its room is there until it is another one. */
 export class ChatView {
@@ -38,6 +42,8 @@ export class ChatView {
 	#search: Finder | null = null;
 	/** Who is in the room, while that is shown. */
 	#members: People | null = null;
+	/** Who is here, and who just left, with the end of that. */
+	readonly #here = new Map<string, { who: Participant; leaves?: ReturnType<typeof setTimeout> | undefined }>();
 	#flash: string | null = null;
 	#jumping = 0;
 	#idled = false;
@@ -45,7 +51,8 @@ export class ChatView {
 	constructor(host: RoomElement, flux: Flux) {
 		this.#host = host;
 		const room = host.inRoom!;
-		for (const store of [room.timeline, room.typing, room.presence, flux.connection]) host.watch(store);
+		for (const store of [room.timeline, room.typing, room.presence, room.present, flux.connection]) host.watch(store);
+		host.onStop(() => this.#nobody());
 		this.#host.onStop(flux.blocks.subscribe(() => this.#host.redraw()));
 		this.#host.onStop(() => this.#endMembers());
 		this.#host.onStop(() => this.#endSearch());
@@ -260,7 +267,9 @@ export class ChatView {
 
 	view(): Child[] {
 		const room = this.#host.inRoom!;
-		const here = room.presence.getSnapshot();
+		const people = this.#people();
+		const counted = room.presence.getSnapshot();
+		const here = counted === null ? null : counted + [...this.#here.values()].filter((p) => p.leaves).length;
 		const away = room.timeline.getSnapshot().status === 'reconnecting';
 		const typing = room.typing.getSnapshot();
 		const line = typing.length === 1 ? this.#host.t('typingOne', { name: this.#host.nameOf(typing[0]!) }) : this.#host.t('typingMany', { n: this.#host.number(typing.length) });
@@ -310,6 +319,7 @@ export class ChatView {
 						),
 				),
 				this.#host.bell?.line(),
+				people,
 				this.#hasMembers && this.#members?.view(),
 				this.#search ? this.#search.view() : [this.#pins(), this.#stage()],
 				h('div', { key: 'typing', class: 'typing', part: 'typing' }, typing.length > 0 && line),
@@ -324,6 +334,46 @@ export class ChatView {
 		if (label !== null) return label;
 		if (info?.direct) return asPeople(this.#host, info.direct.people, this.#host.session.participant?.id)[0];
 		return info?.title || this.#host.t('chat');
+	}
+
+	// Who is here.
+
+	#people(): Child {
+		const now = this.#host.inRoom!.present.getSnapshot();
+		if (!now || now.truncated) {
+			this.#nobody();
+			return null;
+		}
+		const there = new Set(now.participants.map((p) => p.id));
+		for (const who of now.participants) {
+			clearTimeout(this.#here.get(who.id)?.leaves);
+			this.#here.set(who.id, { who });
+		}
+		for (const [id, p] of this.#here) {
+			if (there.has(id) || p.leaves) continue;
+			// Whom one blocks goes at once.
+			if (this.#host.flux?.blocks.has(id)) this.#here.delete(id);
+			else
+				p.leaves = setTimeout(() => {
+					this.#here.delete(id);
+					this.#host.update();
+				}, LEAVE_MS);
+		}
+		if (this.#here.size === 0) return null;
+		const all = [...this.#here.values()].map(({ who }) => ({ who, name: this.#host.nameOf(who) }));
+		all.sort((a, b) => a.name.localeCompare(b.name, this.#host.language) || (a.who.id < b.who.id ? -1 : 1));
+		const more = all.length - FACES;
+		return h(
+			'ul',
+			{ key: 'present', class: 'present', part: 'present', 'aria-label': this.#host.t('whoIsHere') },
+			all.slice(0, FACES).map(({ who, name }) => h('li', { key: who.id, class: 'person', part: 'person' }, this.#host.picture(who, name), h('span', { dir: 'auto' }, name))),
+			more > 0 && h('li', { key: 'more', class: 'muted', part: 'present-more' }, this.#host.t('andMore', { n: this.#host.number(more) })),
+		);
+	}
+
+	#nobody(): void {
+		for (const p of this.#here.values()) clearTimeout(p.leaves);
+		this.#here.clear();
 	}
 
 	// Who is in it.

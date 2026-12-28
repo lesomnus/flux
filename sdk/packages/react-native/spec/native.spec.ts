@@ -94,6 +94,12 @@ it('talks, reacts, reads lists and counts', async () => {
 	await until(() => rb.typing.getSnapshot().length === 1);
 	b.flux.typing.receive = false;
 	expect(rb.typing.getSnapshot()).toEqual([]);
+
+	const listed = (sub: string, o = {}) => app({ board: target.circle, userToken: target.userToken(sub, { name: sub }), ...o }).flux.room(name);
+	const [rc, rd] = [listed('Cy'), listed('Di', { presence: { show: false } })];
+	await Promise.all([rc.subscribe().ready, rd.subscribe().ready]);
+	await until(() => rc.presence.getSnapshot() === 2);
+	expect(rc.present.getSnapshot()).toMatchObject({ participants: [{ name: 'Cy' }], count: 2 });
 	for (const body of ['2', '3', '4']) await ra.send(body);
 	const page = await rb.messages({ limit: 2, order: 'old' });
 	expect(page.messages.map((m) => m.body)).toEqual(['안녕 👋', '2']);

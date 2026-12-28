@@ -13,7 +13,7 @@ export class FluxDirects extends FluxElement {
 	static override readonly sources: readonly string[] = ['url', 'board', 'user-token', 'name'];
 
 	static override get observedAttributes(): string[] {
-		return [...super.observedAttributes, 'typing'];
+		return [...super.observedAttributes, 'typing', 'presence'];
 	}
 
 	#view: DirectsView | null = null;

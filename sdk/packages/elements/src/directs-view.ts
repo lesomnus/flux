@@ -68,7 +68,7 @@ export class DirectsView {
 	}
 
 	#chat(room: string): Child {
-		const given = Object.fromEntries(['url', 'board', 'name', 'theme', 'reactions', 'typing'].map((a) => [a, this.#host.getAttribute(a)]));
+		const given = Object.fromEntries(['url', 'board', 'name', 'theme', 'reactions', 'typing', 'presence'].map((a) => [a, this.#host.getAttribute(a)]));
 		return [
 			h(
 				'div',
@@ -81,7 +81,7 @@ export class DirectsView {
 				// It would not look for it out here.
 				lang: this.#host.language,
 				room,
-				exportparts: 'chat, header, title, log, message, author, avatar, body, composer, input, button, notice',
+				exportparts: 'chat, header, title, log, message, author, avatar, body, composer, input, button, notice, present, person',
 				ref: (el: FluxElement) => {
 					el.userToken = this.#host.userToken;
 					el.strings = this.#host.strings;
