@@ -2,6 +2,7 @@ package directory
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -156,7 +157,9 @@ type fileDoc struct {
 		Direct        Direct        `yaml:"direct"`
 		Notifications Notifications `yaml:"notifications"`
 		Guard         Guard         `yaml:"guard"`
-		Content       Content       `yaml:"content"`
+		Render        *Render       `yaml:"render"`
+		// Deprecated: the name of Render before v0.1.0, until v0.2.0.
+		Content *Render `yaml:"content"`
 	} `yaml:"boards"`
 }
 
@@ -234,12 +237,15 @@ func parseFile(raw []byte, with *secretFiles) (*snapshot, error) {
 		}
 	}
 	for _, d := range doc.Boards {
+		if d.Render != nil && d.Content != nil {
+			return nil, fmt.Errorf("board %q: has both render and content, which is the old name of render: leave out content", d.ID)
+		}
 		b := &Board{
 			ID: d.ID, Tenant: d.Tenant, Preset: d.Preset, Anonymity: d.Anonymity,
 			PublicRead: d.PublicRead, UserIDs: d.UserIDs, Write: d.Write, React: d.React, Pin: d.Pin, Origins: d.Origins,
 			Retention: Retention(d.Retention), Limits: d.Limits, Moderation: d.Moderation, Files: d.Files,
 			Access: d.Access, MemberRooms: d.MemberRooms, Direct: d.Direct,
-			Notifications: d.Notifications, Content: d.Content, Guard: d.Guard, Presence: d.Presence,
+			Notifications: d.Notifications, Render: *cmp.Or(d.Render, d.Content, &Render{}), Guard: d.Guard, Presence: d.Presence,
 		}
 		if err := b.Normalize(); err != nil {
 			return nil, err

@@ -707,35 +707,48 @@ func TestMadeUpPassesDoNotHoldUpBoards(t *testing.T) {
 }
 
 // A control plane that does not know of it yet says nothing, which is markdown.
-func TestRemoteContent(t *testing.T) {
+func TestRemoteRender(t *testing.T) {
 	c := serveControl(t)
 	b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Content{Format: FormatMarkdown, PreviewImages: ImagesLinked, Polls: PollsOff, Vote: AccessUsers}); !reflect.DeepEqual(b.Content, want) {
-		t.Errorf("%+v", b.Content)
+	if want := (Render{Format: FormatMarkdown, PreviewImages: ImagesLinked, Polls: PollsOff, Vote: AccessUsers}); !reflect.DeepEqual(b.Render, want) {
+		t.Errorf("%+v", b.Render)
 	}
 	for said, want := range map[string]Format{"": FormatMarkdown, "plain": FormatPlain} {
 		c = serveControl(t)
-		c.board["content"] = obj{"format": said}
-		if b, err = c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil || b.Content.Format != want || b.Content.Images {
+		c.board["render"] = obj{"format": said}
+		if b, err = c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil || b.Render.Format != want || b.Render.Images {
 			t.Errorf("%q: %+v %v", said, b, err)
 		}
 	}
 	c = serveControl(t)
-	c.board["content"] = obj{"format": "markdown", "images": true, "previews": 2, "previewImages": "proxy", "polls": "users", "vote": "anyone", "reactions": []string{":*:"}}
+	c.board["render"] = obj{"format": "markdown", "images": true, "previews": 2, "previewImages": "proxy", "polls": "users", "vote": "anyone", "reactions": []string{":*:"}}
 	if b, err = c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil {
 		t.Fatal(err)
 	}
-	want := Content{Format: FormatMarkdown, Images: true, Previews: 2, PreviewImages: ImagesProxied, Polls: AccessUsers, Vote: AccessAnyone, Reactions: []string{":*:"}}
-	if !reflect.DeepEqual(b.Content, want) {
-		t.Errorf("%+v", b.Content)
+	want := Render{Format: FormatMarkdown, Images: true, Previews: 2, PreviewImages: ImagesProxied, Polls: AccessUsers, Vote: AccessAnyone, Reactions: []string{":*:"}}
+	if !reflect.DeepEqual(b.Render, want) {
+		t.Errorf("%+v", b.Render)
 	}
 }
 
-func TestContentSettings(t *testing.T) {
-	for _, c := range []Content{
+// A control plane from before v0.1.0 says `content` alone, and one of now both.
+func TestRemoteRenderByItsOldName(t *testing.T) {
+	c := serveControl(t)
+	c.board["content"] = obj{"format": "plain", "previews": 2}
+	if b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil || b.Render.Format != FormatPlain || b.Render.Previews != 2 {
+		t.Errorf("%+v %v", b, err)
+	}
+	c.board["render"] = obj{"format": "markdown"}
+	if b, err := c.remote(RemoteOptions{}).Board(t.Context(), boardID); err != nil || b.Render.Format != FormatMarkdown || b.Render.Previews != 0 {
+		t.Errorf("%+v %v", b, err)
+	}
+}
+
+func TestRenderSettings(t *testing.T) {
+	for _, c := range []Render{
 		{Format: "html"}, {Previews: 6}, {Previews: -1}, {PreviewImages: "x"}, {Polls: "x"}, {Vote: "off"},
 		{Reactions: []string{""}}, {Reactions: []string{strings.Repeat("x", 65)}}, {Reactions: make([]string, 101)},
 	} {

@@ -839,7 +839,7 @@ func TestPrivatePolls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.Content.Polls, b.Content.Vote = directory.AccessAnyone, directory.AccessAnyone
+	b.Render.Polls, b.Render.Vote = directory.AccessAnyone, directory.AccessAnyone
 	ann, bob, cat := e.user("club", "ann"), e.user("club", "bob"), e.user("club", "cat")
 	made := e.want(200, "POST", boardPath("club", "/rooms"), ann, obj{"title": "Plans", "history": "since_join"})
 	room := made["room"].(string)

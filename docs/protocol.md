@@ -62,9 +62,13 @@ POST /v1/session
   another board, or is of another tenant, is 403.
 - `can_write` answers for the board's own policy. A room may override it, so what
   a room allows is in `GET R`.
-- `content` says what messages of the board may have in them:
+- `render` says how messages of the board are drawn and what they may have in them:
   `{ "format": "markdown" | "plain", "images": false, "previews": 0, "polls": { "create": true, "vote": true } | null,
   "reactions": ["👍", ":*:"] | null }`. "Richer messages" in section 5 has them all.
+  It has nothing to do with the `content` of a message, which is the site's own data (section 5).
+- `content` is **deprecated**: the same object as `render`, by the name it had before v0.1.0. It is to be
+  removed in v0.2.0, here and in `GET R`. Read `render`, and `content` only where `render` is absent, which
+  is a server from before v0.1.0.
 - `features.files` says whether messages of the board may carry files, and `files` what
   this participant may attach; it is null when that is nothing. "Files" in section 5.
 - `features.notifications` says whether participants can be told of what they miss.
@@ -257,7 +261,7 @@ message are the server's summary of those events, current as of the read.
 
 | | |
 | --- | --- |
-| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "content", "can_write", "can_react", "can_pin", "read_seq", "refused", "slow_mode", "slow_wait", "access", "history", "title", "role", "direct" }`. `access` and what follows it are in section 10. From `can_write` to `refused` they are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `slow_mode` is how many seconds everybody waits between two messages in the room, 0 for not at all, and `slow_wait` how many the caller still has to, 0 for those who are exempt. `content` is that of the session's answer (section 3), so that a reader without a session knows how to show the messages; its `polls` then say what an anonymous participant may do. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
+| `GET R` | `{ "head_seq", "floor_seq", "generation", "messages", "last_activity", "pins", "write", "react", "moderation", "closed", "render", "content", "can_write", "can_react", "can_pin", "read_seq", "refused", "slow_mode", "slow_wait", "access", "history", "title", "role", "direct" }`. `access` and what follows it are in section 10. From `can_write` to `refused` they are about the caller: what it can do counts its roles, bans and mutes, and is false without a participant. `refused` is `{ "code": "muted" \| "banned", "until": "..." }` for one who is muted or banned in the room, with `until` null when it is for good, and null for everybody else. `slow_mode` is how many seconds everybody waits between two messages in the room, 0 for not at all, and `slow_wait` how many the caller still has to, 0 for those who are exempt. `render` is that of the session's answer (section 3), so that a reader without a session knows how to show the messages; its `polls` then say what an anonymous participant may do. `content` is the same by its old name, deprecated as it is there. `pins` are messages like those of a list, without `my_reactions`, the last pinned first. `messages` and `last_activity` are as in `counts` below |
 | `GET R/events?view=log&after=&before=&limit=` | every event, relations included, ascending after `after` or descending before `before`. What a client fills a gap with |
 | `GET R/events?view=messages&order=new\|old\|top&thread=&cursor=&limit=` | messages only, with their summaries; top level, or the replies of `thread`. `next` is the cursor of the next page, absent at the end |
 | `GET R/events/{event}/relations?type=&key=&cursor=&limit=` | who reacted to an event, its edits, and what else is about it, below |
@@ -521,7 +525,7 @@ photo, and looks for no viruses ([files.md](files.md)).
 ### Richer messages
 
 [content.md](content.md) says how to show them, and what each costs. What a board allows is in
-`content` of the session's answer.
+`render` of the session's answer.
 
 **Formatting.** `body` is stored as it was sent, and the server reads nothing into it. `format`
 says what the board's bodies are written in: `markdown` for the small markup in

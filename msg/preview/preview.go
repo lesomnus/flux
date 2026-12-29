@@ -93,14 +93,14 @@ func New(c Config) *Service {
 // Notify has the links looked at of an event that was just stored, if the board wants
 // that. What cannot be written down is logged and lost.
 func (s *Service) Notify(ctx context.Context, b *directory.Board, k store.RoomKey, e *store.Event) {
-	if s == nil || b.Content.Previews == 0 {
+	if s == nil || b.Render.Previews == 0 {
 		return
 	}
 	id := e.ID
 	switch {
 	case e.Type == store.TypeEdit && e.Target != nil:
 		id = *e.Target // what it linked to before may be gone from it
-	case e.Type != store.TypeMessage || !e.WantsPreviews() || e.Body == nil || len(Links(*e.Body, b.Content.Format, 1)) == 0:
+	case e.Type != store.TypeMessage || !e.WantsPreviews() || e.Body == nil || len(Links(*e.Body, b.Render.Format, 1)) == 0:
 		return
 	}
 	ok, err := s.Store.QueuePreview(ctx, k, id)
@@ -170,7 +170,7 @@ func (s *Service) work(ctx context.Context, j store.PreviewJob) error {
 	if err != nil && !errors.Is(err, directory.ErrNotFound) {
 		return err
 	}
-	if err != nil || b.Tenant != j.Key.Tenant || b.Content.Previews == 0 {
+	if err != nil || b.Tenant != j.Key.Tenant || b.Render.Previews == 0 {
 		return s.Store.FinishPreview(ctx, j) // the board is gone, or changed its mind
 	}
 	e, err := s.Store.PreviewSubject(ctx, j)
@@ -182,7 +182,7 @@ func (s *Service) work(ctx context.Context, j store.PreviewJob) error {
 	}
 	found := []*Preview{}
 	if e.Body != nil {
-		for _, link := range Links(*e.Body, b.Content.Format, b.Content.Previews) {
+		for _, link := range Links(*e.Body, b.Render.Format, b.Render.Previews) {
 			p, wait, err := s.look(ctx, b, link)
 			if err != nil {
 				return err
@@ -271,7 +271,7 @@ func (s *Service) look(ctx context.Context, b *directory.Board, link string) (*P
 	}
 	p.URL = link
 	if p.Image != nil {
-		switch b.Content.PreviewImages {
+		switch b.Render.PreviewImages {
 		case directory.ImagesNone:
 			p.Image = nil
 		case directory.ImagesProxied:

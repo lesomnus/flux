@@ -7,8 +7,12 @@ and `@lesomnus/flux-content` in [`sdk/packages/content`](../sdk/packages/content
 The tags `<flux-comments>` and `<flux-chat>` show all of it, and [the SDK](../sdk/README.md#more-than-text) has calls and hooks.
 
 Bodies are Markdown unless the board says `format: plain`. The rest is off until the board says otherwise, but for emoji, `silent`, `expires_in` and
-messages of the site, which nobody gets who does not ask. The settings are `content` of a board, in
+messages of the site, which nobody gets who does not ask. The settings are `render` of a board, in
 [the directory file](msg.md#the-directory-file), or in the answer of a control plane.
+
+**`render` was `content` before v0.1.0**, which was also the name of something else: the `content` of a message, the
+site's own data, which keeps its name. What takes the old name until v0.2.0, and what does not, is in
+[operations.md](operations.md#renamed-in-v010-content-of-a-board-is-render).
 
 ## The markup
 
@@ -22,7 +26,7 @@ server, and its old messages are read as markup from then on: a `*word*` becomes
 `- ` a list. The text of its notifications has no marks any more. To keep it as it was, set
 `format: plain` before the update. Nothing stored changes, so it can be set later as well. Images by URL stay off.
 Boards of [the control plane](control.md) stay as they are: until then it wrote `plain` into each that said nothing.
-Choose Markdown in the console for those. Only one from before there was `content` has none, and goes over.
+Choose Markdown in the console for those. Only one from before there were these settings has none, and goes over.
 
 It is a small part of Markdown with no HTML in it: `<b>` is the text `<b>`. Any text is
 good, and what does not match is text as it stands.

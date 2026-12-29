@@ -197,7 +197,7 @@ boards:
     access: open             # members: rooms are for their members unless they say. private-rooms.md
     member_rooms: { create: off, max: 20 } # who makes rooms for members: anyone, users or writers
     direct: { from: off, anonymous: false, max_people: 8, staff: reported } # direct messages: users, shared or staff
-    content:                 # content.md says what comes of these
+    render:                  # how messages are drawn; content.md says what comes of these
       format: markdown       # or plain: what clients take bodies for
       images: false          # markdown shows images by their URL
       previews: 0            # links of a message that are looked at, 5 at most
@@ -214,6 +214,8 @@ boards:
       snippet: false         # the text and its sender go in push messages
       digest_hour: 0         # in UTC
 ```
+
+`render` may be written `content`, its name before v0.1.0, until v0.2.0; a board with both is an error.
 
 What is shown for `boards` are the defaults, except for retention, which is
 unbounded by default. An unknown field or a bad value is an

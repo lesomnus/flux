@@ -37,9 +37,10 @@ const (
 	maxReactions = 100
 )
 
-// Content is what messages of a board may have in them. The zero value is markdown
+// Render is how messages of a board are drawn and what they may have in them, which is
+// not the `content` of a message. The zero value is markdown
 // without images, whose links are not looked at.
-type Content struct {
+type Render struct {
 	// Format is markdown when it is empty.
 	Format Format `yaml:"format"`
 	// Images lets markdown show images by their URL.
@@ -55,28 +56,28 @@ type Content struct {
 	Reactions []string `yaml:"reactions"`
 }
 
-func (c *Content) normalize() error {
-	def(&c.Format, FormatMarkdown)
-	def(&c.PreviewImages, ImagesLinked)
-	def(&c.Polls, PollsOff)
-	def(&c.Vote, AccessUsers)
+func (r *Render) normalize() error {
+	def(&r.Format, FormatMarkdown)
+	def(&r.PreviewImages, ImagesLinked)
+	def(&r.Polls, PollsOff)
+	def(&r.Vote, AccessUsers)
 	switch {
-	case c.Format != FormatPlain && c.Format != FormatMarkdown:
-		return fmt.Errorf("content: unknown format %q", c.Format)
-	case c.Previews < 0 || c.Previews > maxPreviews:
-		return errors.New("content: previews are 5 a message at most")
-	case c.PreviewImages != ImagesLinked && c.PreviewImages != ImagesProxied && c.PreviewImages != ImagesNone:
-		return fmt.Errorf("content: preview_images are link, proxy or none, not %q", c.PreviewImages)
-	case !c.Polls.Valid() && c.Polls != PollsOff:
-		return fmt.Errorf("content: unknown polls %q", c.Polls)
-	case !c.Vote.Valid():
-		return fmt.Errorf("content: unknown vote %q", c.Vote)
-	case len(c.Reactions) > maxReactions:
-		return errors.New("content: 100 reactions at most")
+	case r.Format != FormatPlain && r.Format != FormatMarkdown:
+		return fmt.Errorf("render: unknown format %q", r.Format)
+	case r.Previews < 0 || r.Previews > maxPreviews:
+		return errors.New("render: previews are 5 a message at most")
+	case r.PreviewImages != ImagesLinked && r.PreviewImages != ImagesProxied && r.PreviewImages != ImagesNone:
+		return fmt.Errorf("render: preview_images are link, proxy or none, not %q", r.PreviewImages)
+	case !r.Polls.Valid() && r.Polls != PollsOff:
+		return fmt.Errorf("render: unknown polls %q", r.Polls)
+	case !r.Vote.Valid():
+		return fmt.Errorf("render: unknown vote %q", r.Vote)
+	case len(r.Reactions) > maxReactions:
+		return errors.New("render: 100 reactions at most")
 	}
-	for _, key := range c.Reactions {
+	for _, key := range r.Reactions {
 		if key == "" || len(key) > 64 || !utf8.ValidString(key) {
-			return fmt.Errorf("content: %q is not the key of a reaction", key)
+			return fmt.Errorf("render: %q is not the key of a reaction", key)
 		}
 	}
 	return nil

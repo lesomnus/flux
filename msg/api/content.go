@@ -67,9 +67,9 @@ func (s *Server) contentRoutes() {
 	staff("POST "+event+"/close_poll", admin.RoleModerator, s.staffBoard(s.adminAbout(s.Store.ClosePollByStaff)))
 }
 
-// contentPolicy is what a session is told of what messages may have in them.
-func contentPolicy(b *directory.Board, allowed func(directory.Access) bool) any {
-	c := &b.Content
+// renderPolicy is the `render` of a board as a session is told it.
+func renderPolicy(b *directory.Board, allowed func(directory.Access) bool) any {
+	c := &b.Render
 	out := map[string]any{
 		"format": c.Format, "images": c.Images, "previews": c.Previews, "reactions": c.Reactions, "polls": nil,
 	}
@@ -161,7 +161,7 @@ func optionTexts(d *store.Draft) string {
 
 // mayContain refuses what the board does not take, whoever sends it.
 func (s *Server) mayContain(ctx context.Context, q *request, d *store.Draft) error {
-	c := &q.board.Content
+	c := &q.board.Render
 	switch {
 	case d.Type == store.TypeReaction:
 		if len(c.Reactions) == 0 || slices.Contains(c.Reactions, *d.Key) {
@@ -316,7 +316,7 @@ func (s *Server) servePreviewImage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if s.Previews == nil || b.Content.Previews == 0 || b.Content.PreviewImages != directory.ImagesProxied {
+		if s.Previews == nil || b.Render.Previews == 0 || b.Render.PreviewImages != directory.ImagesProxied {
 			return refuse("not_found", "no such image")
 		}
 		switch err := s.Previews.ServeImage(w, r, b); {

@@ -2,6 +2,7 @@ package directory
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -236,6 +237,16 @@ func (r *Remote) post(ctx context.Context, method string, in any) ([]byte, error
 	return nil, fmt.Errorf("status %d, code %q", res.StatusCode, e.Code)
 }
 
+type remoteRender struct {
+	Format        Format        `json:"format"`
+	Images        bool          `json:"images"`
+	Previews      int           `json:"previews"`
+	PreviewImages PreviewImages `json:"previewImages"`
+	Polls         Access        `json:"polls"`
+	Vote          Access        `json:"vote"`
+	Reactions     []string      `json:"reactions"`
+}
+
 func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 	var a struct {
 		ID         string    `json:"id"`
@@ -294,15 +305,10 @@ func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 			Staff     StaffReads `json:"staff"`
 		} `json:"direct"`
 		// What is absent is the default, which is markdown and nothing else.
-		Content struct {
-			Format        Format        `json:"format"`
-			Images        bool          `json:"images"`
-			Previews      int           `json:"previews"`
-			PreviewImages PreviewImages `json:"previewImages"`
-			Polls         Access        `json:"polls"`
-			Vote          Access        `json:"vote"`
-			Reactions     []string      `json:"reactions"`
-		} `json:"content"`
+		Render *remoteRender `json:"render"`
+		// Deprecated: the name of Render before v0.1.0, until v0.2.0. A control plane of now says
+		// both, and one of before, or an answer of it that was kept, this one alone.
+		Content       *remoteRender `json:"content"`
 		Notifications struct {
 			Level         NotifyLevel `json:"level"`
 			AutoFollow    bool        `json:"autoFollow"`
@@ -331,7 +337,7 @@ func (r *Remote) readBoard(id string, raw []byte) (*Board, error) {
 		Presence:   Presence{List: a.PresenceList},
 		Moderation: Moderation(a.Moderation),
 		Files:      Files(a.Files),
-		Content:    Content(a.Content),
+		Render:     Render(*cmp.Or(a.Render, a.Content, &remoteRender{})),
 		Notifications: Notifications{
 			Level: a.Notifications.Level, AutoFollow: a.Notifications.AutoFollow,
 			Window: time.Duration(a.Notifications.WindowSeconds) * time.Second,

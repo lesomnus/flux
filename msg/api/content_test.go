@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -51,12 +52,12 @@ tenants:
     secret: 0123456789abcdef
     staff: [{name: sam, role: admin, token: %[5]s}]
 boards:
-  - {id: rich, tenant: %[1]s, preset: chat, public_read: true, moderation: {hide_after: 1, max_links: 9}, content: {format: markdown, previews: 3, polls: anyone, vote: anyone}}
-  - {id: strict, tenant: %[1]s, content: {format: plain, polls: writers, reactions: ["👍", ":*:"]}}
-  - {id: vetted, tenant: %[1]s, moderation: {mode: hold_all}, content: {polls: anyone, vote: anyone}}
-  - {id: proxied, tenant: %[1]s, content: {previews: 1, preview_images: proxy}}
+  - {id: rich, tenant: %[1]s, preset: chat, public_read: true, moderation: {hide_after: 1, max_links: 9}, render: {format: markdown, previews: 3, polls: anyone, vote: anyone}}
+  - {id: strict, tenant: %[1]s, render: {format: plain, polls: writers, reactions: ["👍", ":*:"]}}
+  - {id: vetted, tenant: %[1]s, moderation: {mode: hold_all}, render: {polls: anyone, vote: anyone}}
+  - {id: proxied, tenant: %[1]s, render: {previews: 1, preview_images: proxy}}
   - {id: chat, tenant: %[1]s}
-  - {id: theirs, tenant: %[2]s, content: {previews: 1, reactions: [":*:"]}}
+  - {id: theirs, tenant: %[2]s, render: {previews: 1, reactions: [":*:"]}}
 `, e.a, e.b, e.admin, e.mod, e.stranger, userSecret, e.operator)
 	path := filepath.Join(t.TempDir(), "directory.yaml")
 	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
@@ -587,7 +588,7 @@ func TestNotificationsHideSpoilers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.Content.Format = directory.FormatMarkdown
+	b.Render.Format = directory.FormatMarkdown
 	hook, digest := receive(t, "0123456789abcdef"), receive(t, "0123456789abcdef")
 	e.want(200, "POST", e.of(e.a, "/webhooks"), e.admin, obj{"url": hook.URL, "secret": "0123456789abcdef", "kinds": []string{webhook.Notify}})
 	e.want(200, "POST", e.of(e.a, "/webhooks"), e.admin, obj{"url": digest.URL, "secret": "0123456789abcdef", "kinds": []string{webhook.NotifyDigest}})
@@ -609,7 +610,7 @@ func TestNotificationsHideSpoilers(t *testing.T) {
 	}
 
 	// A plain board has no markup, so all of it is what somebody wrote.
-	b.Content.Format = directory.FormatPlain
+	b.Render.Format = directory.FormatPlain
 	e.sendTo(200, "chat", bob, with(message("||a|| **b**"), "mention_users", []string{"cat"}))
 	cat := e.user("chat", "cat")
 	e.subscribe("chat", cat)
@@ -972,10 +973,14 @@ func TestPreviewImage(t *testing.T) {
 	}
 }
 
-func TestContentPolicy(t *testing.T) {
+func TestRenderPolicy(t *testing.T) {
 	e := startContent(t, false)
 	of := func(board string) obj {
-		return e.want(200, "POST", "/v1/session", "", obj{"board": board, "seed": "a"})["board"].(obj)["content"].(obj)
+		b := e.want(200, "POST", "/v1/session", "", obj{"board": board, "seed": "a"})["board"].(obj)
+		if !reflect.DeepEqual(b["render"], b["content"]) {
+			t.Errorf("the old name says something else: %v", b)
+		}
+		return b["render"].(obj)
 	}
 	if c := of("rich"); c["format"] != "markdown" || c["polls"].(obj)["create"] != true || c["reactions"] != nil {
 		t.Error(c)
@@ -988,9 +993,9 @@ func TestContentPolicy(t *testing.T) {
 		t.Error(c)
 	}
 	// Whoever only reads has no session to be told by.
-	c := e.want(200, "GET", "/v1/boards/rich/rooms/r", "", nil)["content"].(obj)
-	if c["format"] != "markdown" || c["polls"].(obj)["create"] != true {
-		t.Error(c)
+	r := e.want(200, "GET", "/v1/boards/rich/rooms/r", "", nil)
+	if c := r["render"].(obj); c["format"] != "markdown" || c["polls"].(obj)["create"] != true || !reflect.DeepEqual(r["content"], r["render"]) {
+		t.Error(r)
 	}
 }
 

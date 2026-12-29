@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -118,17 +119,42 @@ func TestUserIDs(t *testing.T) {
 func TestFormat(t *testing.T) {
 	s, err := parse([]byte(base + `
   - {id: unsaid, tenant: acme}
-  - {id: other, tenant: acme, content: {previews: 1}}
-  - {id: empty, tenant: acme, content: {format: ""}}
-  - {id: plain, tenant: acme, content: {format: plain}}
+  - {id: other, tenant: acme, render: {previews: 1}}
+  - {id: empty, tenant: acme, render: {format: ""}}
+  - {id: plain, tenant: acme, render: {format: plain}}
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]Format{"unsaid": FormatMarkdown, "other": FormatMarkdown, "empty": FormatMarkdown, "plain": FormatPlain} {
-		if c := s.boards[id].Content; c.Format != want || c.Images {
+		if c := s.boards[id].Render; c.Format != want || c.Images {
 			t.Errorf("%s: %+v", id, c)
 		}
+	}
+}
+
+// `content` is what `render` was called before v0.1.0.
+func TestRenderByItsOldName(t *testing.T) {
+	s, err := parse([]byte(base + `
+  - {id: old, tenant: acme, content: {format: plain, polls: users}}
+  - {id: new, tenant: acme, render: {format: plain, polls: users}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, n := s.boards["old"].Render, s.boards["new"].Render; o.Format != FormatPlain || o.Polls != AccessUsers || !reflect.DeepEqual(o, n) {
+		t.Errorf("%+v, and by its new name %+v", o, n)
+	}
+	_, err = parse([]byte(base + `
+  - {id: both, tenant: acme, content: {previews: 1}, render: {previews: 1}}
+`))
+	if err == nil || !strings.Contains(err.Error(), `"both"`) || !strings.Contains(err.Error(), "render") || !strings.Contains(err.Error(), "content") {
+		t.Error(err)
+	}
+	if _, err = parse([]byte(base + `
+  - {id: odd, tenant: acme, content: {format: html}}
+`)); err == nil {
+		t.Error("the old name is not looked at")
 	}
 }
 

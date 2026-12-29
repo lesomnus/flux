@@ -145,6 +145,7 @@ func (s *Server) sessionAnswer(ctx context.Context, b *directory.Board, token st
 	if err != nil {
 		return nil, err
 	}
+	render := renderPolicy(b, sess.Allowed)
 	return map[string]any{
 		"token":       token,
 		"expires_at":  sess.ExpiresAt,
@@ -157,7 +158,8 @@ func (s *Server) sessionAnswer(ctx context.Context, b *directory.Board, token st
 			"presence": map[string]any{"list": b.Presence.List},
 			"files":    s.filePolicy(b, sess.Allowed),
 			"access":   b.Access, "member_rooms": memberRoomsFor(b, sess), "direct": directFor(b, sess),
-			"content": contentPolicy(b, sess.Allowed),
+			"render":  render,
+			"content": render, // Deprecated: its name before v0.1.0, until v0.2.0.
 		},
 		"challenge": s.challenge(g, sess),
 	}, nil
@@ -223,6 +225,7 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canWrite, canReact := policy(q.board, &room)
+	render := renderPolicy(q.board, q.allowed)
 	reply(w, map[string]any{
 		"access": facts.Access, "history": facts.History, "title": facts.Title, "direct": facts.Direct, "role": facts.Role,
 		"head_seq": room.HeadSeq, "floor_seq": max(room.FloorSeq, q.member.Floor), "generation": room.Generation(),
@@ -230,7 +233,8 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request) {
 		"closed": room.Closed, "can_write": mayWrite, "can_react": mayReact, "can_pin": mayPin,
 		"messages": room.Messages, "last_activity": activity, "pins": pins,
 		"moderation": moderationOf(q.board, &room), "refused": refused, "slow_mode": slow, "slow_wait": wait,
-		"content": contentPolicy(q.board, q.allowed),
+		"render":  render,
+		"content": render, // Deprecated, as in a session.
 	})
 }
 

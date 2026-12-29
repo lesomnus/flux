@@ -118,7 +118,7 @@ type Board struct {
 	Direct        Direct
 	Notifications Notifications
 	Guard         Guard
-	Content       Content
+	Render        Render
 	// Restricted is why nothing may be written for now, or empty. Reading, taking
 	// back and all that staff do go on.
 	Restricted string
@@ -312,7 +312,7 @@ func (b *Board) Normalize() error {
 	if err := b.normalizePrivate(); err != nil {
 		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
-	if err := b.Content.normalize(); err != nil {
+	if err := b.Render.normalize(); err != nil {
 		return fmt.Errorf("board %q: %w", b.ID, err)
 	}
 	if err := b.Notifications.normalize(); err != nil {
