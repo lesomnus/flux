@@ -1,4 +1,4 @@
-import type { Message, Room } from '@lesomnus/flux';
+import type { FluxError, Message, Room } from '@lesomnus/flux';
 import { freshRoom, until } from '@lesomnus/flux-testing';
 import { describe, expect, it, vi } from 'vitest';
 import { setup } from './harness.ts';
@@ -56,6 +56,29 @@ describe('a live room', () => {
 		room.subscribe().close();
 		await room.send('two');
 		expect(shown(room)).toEqual(['one', 'two']);
+	});
+
+	it('settles `ready` of a subscription that is closed before', async () => {
+		const room = t.client().flux.room(freshRoom());
+		await room.send('one');
+		const settled: string[] = [];
+		const [gone, stays] = ['gone', 'stays'].map((name) => {
+			const s = room.subscribe();
+			s.ready.then(
+				() => settled.push(`${name}: ready`),
+				(e: FluxError) => settled.push(`${name}: ${e.code}`),
+			);
+			return s;
+		});
+		gone!.close();
+		gone!.close();
+		await expect(gone!.ready).rejects.toMatchObject({ code: 'closed' });
+		await stays!.ready;
+		expect(shown(room)).toEqual(['one']);
+		// One that was ready stays so.
+		stays!.close();
+		await stays!.ready;
+		expect(settled).toEqual(['gone: closed', 'stays: ready']);
 	});
 
 	it('shows a message at once and once', async () => {

@@ -396,6 +396,10 @@ room.setTyping(true);
 sub.close();
 ```
 
+`sub.ready` rejects when the room cannot be followed, and with the code `closed` when `sub.close()` comes before it is
+ready, as when the visitor goes on to another room at once: there is nothing to tell them then. Who does not need
+`ready` can leave it alone.
+
 In React, `useTimeline(name)` subscribes while mounted; `useTyping(name)` and
 `usePresence(name)` go with it. A message that did not change is the same object
 from one snapshot to the next, so `memo` on a row works.

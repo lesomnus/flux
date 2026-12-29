@@ -1,4 +1,4 @@
-import type { CountList, Flux, InitialRoom, Message, MessageList, Order } from '@lesomnus/flux';
+import { type CountList, type Flux, type InitialRoom, isFluxError, type Message, type MessageList, type Order } from '@lesomnus/flux';
 import { isOn } from './node.ts';
 import { Composer } from './composer.ts';
 import { type Child, h, type VNode } from './node.ts';
@@ -87,7 +87,7 @@ export class FluxComments extends RoomElement {
 	#follow(): void {
 		const room = this.inRoom!;
 		const sub = room.subscribe({ typing: false, presence: { show: presenceOf(null, 'show'), receive: false } }); // neither is shown
-		sub.ready.catch((error) => this.failed(error));
+		sub.ready.catch((error) => isFluxError(error, 'closed') || this.failed(error));
 		this.onStop(() => sub.close());
 		this.onStop(
 			room.onEvent((event) => {

@@ -154,7 +154,10 @@ export interface SubscribeOptions {
 
 /** A hold on a room's live updates. */
 export interface Subscription {
-	/** Resolves when the timeline has its first page and follows the room; rejects when it cannot. */
+	/**
+	 * Resolves when the timeline has its first page and follows the room; rejects when it cannot, and with
+	 * `closed` when this subscription is closed before that. Nobody has to look at it.
+	 */
 	readonly ready: Promise<void>;
 	/** Lets go. The room stops being live when nobody holds it. */
 	close(): void;
@@ -1072,6 +1075,7 @@ export class Room {
 		this.wishesChanged();
 
 		let stop: () => void = () => {};
+		let settle: () => void = () => {};
 		const ready = new Promise<void>((resolve, reject) => {
 			const look = () => {
 				const s = this.timeline.getSnapshot();
@@ -1082,6 +1086,10 @@ export class Room {
 			};
 			stop = this.timeline.subscribe(look);
 			look();
+			settle = () => {
+				look(); // the timeline may not have told of it yet
+				reject(new FluxError('closed', 'the subscription was closed'));
+			};
 		});
 		// Whoever does not look at `ready` sees the error in the timeline.
 		ready.catch(() => {});
@@ -1092,6 +1100,7 @@ export class Room {
 			close: () => {
 				if (!open) return;
 				open = false;
+				settle();
 				stop();
 				count(-1);
 				if (this.#holds > 0) return this.wishesChanged();

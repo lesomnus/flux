@@ -468,6 +468,22 @@ describe('<flux-chat>', () => {
 		expect(server.frames.find((f) => f.op === 'sub' && f['room'] === second)).toMatchObject({ presence: { show: false, receive: false } });
 	});
 
+	it('tells of no error when it goes, or its attributes change, before the room is there', async () => {
+		const errors: unknown[] = [];
+		const name = freshRoom();
+		const { el, ui } = chat('plain', name);
+		const gone = [chat('plain', freshRoom()).el, comments('chat', freshRoom(), 'live').el];
+		// Their events do not reach the document once they are taken out.
+		for (const x of [el, ...gone]) x.addEventListener('flux-error', (e) => errors.push((e as CustomEvent).detail));
+		await new Promise((r) => setTimeout(r)); // they have begun, and nothing has come yet
+		el.setAttribute('typing', 'off');
+		for (const x of gone) x.remove();
+		await ui.findByText('No messages yet.');
+		await other('plain').room(name).send('one');
+		await ui.findByText('one');
+		expect(errors).toEqual([]);
+	});
+
 	it('tells and shows who types, as `typing` says', async () => {
 		const name = freshRoom();
 		const { el, ui } = chat('plain', name, 'typing="off"');

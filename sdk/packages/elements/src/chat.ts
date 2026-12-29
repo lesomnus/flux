@@ -1,4 +1,4 @@
-import type { Flux, Message, Restriction, Subscription } from '@lesomnus/flux';
+import { type Flux, isFluxError, type Message, type Restriction, type Subscription } from '@lesomnus/flux';
 import { presenceOf, typingOf } from './base.ts';
 import type { ChatView } from './chat-view.ts';
 import { Composer } from './composer.ts';
@@ -29,7 +29,7 @@ export class FluxChat extends RoomElement {
 	override start(flux: Flux): void {
 		super.start(flux);
 		this.#follow();
-		this.#sub!.ready.catch((error) => this.failed(error));
+		this.#sub!.ready.catch((error) => isFluxError(error, 'closed') || this.failed(error));
 		this.onStop(() => {
 			this.#sub!.close();
 			this.#sub = this.#view = null;

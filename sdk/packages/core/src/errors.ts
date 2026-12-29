@@ -9,7 +9,7 @@
  *   nobody made says the same where its name begins with `~`.
  * - `network`: no answer came: the connection failed or timed out.
  * - `aborted`: the caller's `AbortSignal` fired.
- * - `closed`: the client was closed with `flux.close()`.
+ * - `closed`: the client was closed with `flux.close()`, or the subscription was closed before it was `ready`.
  */
 export type FluxErrorCode =
 	| 'invalid'
