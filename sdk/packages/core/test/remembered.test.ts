@@ -265,6 +265,33 @@ describe('somebody else', () => {
 		}
 	});
 
+	it('sees their own reactions in a list that is on the page, and nobody else\'s', async () => {
+		const [ann, bob] = [0, 1].map(() => t.target.userToken(randomUUID()));
+		const name = freshRoom();
+		const other = t.client().flux.room(name);
+		const [one, two] = [await other.send('one'), await other.send('two')];
+		await t.client({ userToken: ann! }).flux.room(name).react(one, '👍');
+		await t.client({ userToken: bob! }).flux.room(name).react(two, '👍');
+		let user: string | null = ann!;
+		const { flux } = t.client({ userToken: () => user });
+		await flux.open();
+		const { list, loaded } = show(flux.room(name).list({ order: 'old' }));
+		await loaded;
+		const marks = () => list.getSnapshot().messages.map((m) => m.myReactions);
+		expect(marks()).toEqual([['👍'], []]);
+		for (const [who, its] of [[bob!, [[], ['👍']]], [null, [[], []]]] as const) {
+			user = who;
+			await flux.renew();
+			expect(marks().flat()).toEqual([]);
+			await list.load();
+			expect(marks()).toEqual(its);
+			expect(list.getSnapshot().messages).toMatchObject([
+				{ body: 'one', reactions: { '👍': 1 } },
+				{ body: 'two', reactions: { '👍': 1 } },
+			]);
+		}
+	});
+
 	it('gets nothing from what a page held on to, and an answer that was on its way neither', async () => {
 		let user = t.target.userToken(`ann-${randomUUID()}`);
 		let late: Promise<void> | null = null;
