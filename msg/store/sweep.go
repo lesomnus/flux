@@ -111,10 +111,16 @@ type Swept struct {
 	More bool
 }
 
+// takesAlong is of an event that a sweep removes others with, wherever they are. Most
+// have none, and their row tells. That of a redacted one does not, since its summary was
+// dropped.
+const takesAlong = `(type NOT IN ('m.reaction', 'm.edit', 'm.redaction')
+	AND (score > 0 OR edited_seq IS NOT NULL OR redacted OR tally IS NOT NULL OR previews IS NOT NULL))`
+
 // SweepRoom removes the oldest events of a room that are past any of the limits,
-// with the standing reactions to them and the edits of them, and moves the floor of
-// the room. It removes about batch events at most; only the reactions to and edits
-// of a single event can make it more. Sends to the room wait meanwhile.
+// with the standing reactions to them and the edits and previews of them, and moves the
+// floor of the room. It removes about batch events at most; only what goes with a single
+// event can make it more. Sends to the room wait meanwhile.
 func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Retention, batch int) (Swept, error) {
 	var out Swept
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -134,13 +140,17 @@ func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Reten
 			return err
 		}
 
-		// An edit goes with its target, so it is counted there and not again when its
-		// own turn comes.
+		// Edits and previews go with their target, so they are counted there and not again
+		// when their own turn comes. Reactions and votes have no size. It is not asked with
+		// EXISTS, which PostgreSQL may answer by reading the events of all rooms.
 		rows, err := tx.Query(ctx, `
-			SELECT e.seq, e.ts, e.score, CASE WHEN e.type = 'm.edit' THEN 0 ELSE e.size END +
-				CASE WHEN e.edited_seq IS NULL THEN 0 ELSE coalesce((
-					SELECT sum(size) FROM events
-					WHERE room_id = $1 AND type = 'm.edit' AND target = e.id), 0) END
+			SELECT e.seq, e.ts, e.score, CASE WHEN e.type IN ('m.edit', 'm.preview') AND (
+					SELECT `+takesAlong+` FROM events WHERE room_id = $1 AND id = e.target) THEN 0 ELSE e.size END +
+				CASE WHEN `+takesAlong+` THEN
+					coalesce((SELECT sum(size) FROM events
+						WHERE room_id = $1 AND type = 'm.edit' AND target = e.id), 0) +
+					coalesce((SELECT sum(size) FROM events
+						WHERE room_id = $1 AND type = 'm.preview' AND NOT redacted AND target = e.id), 0) ELSE 0 END
 			FROM events e WHERE e.room_id = $1 AND e.seq >= $2 ORDER BY e.seq LIMIT $3`,
 			room, floor, batch)
 		if err != nil {
@@ -184,16 +194,13 @@ func (s *Store) SweepRoom(ctx context.Context, k RoomKey, limits directory.Reten
 			out.More = true
 		}
 
-		// Most events have nothing to take along, and their row tells. That of a redacted
-		// one does not, since its summary was dropped.
 		var (
 			targets  []string
 			messages int64
 		)
 		rows, err = tx.Query(ctx, `
 			DELETE FROM events WHERE room_id = $1 AND seq <= $2
-			RETURNING id::text, size, type NOT IN ('m.reaction', 'm.edit', 'm.redaction')
-				AND (score > 0 OR edited_seq IS NOT NULL OR redacted OR tally IS NOT NULL OR previews IS NOT NULL),
+			RETURNING id::text, size, `+takesAlong+`,
 				type = 'm.message' AND NOT redacted AND NOT held`, room, past)
 		if err != nil {
 			return err

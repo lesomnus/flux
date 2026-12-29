@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -258,4 +259,67 @@ func TestSweepRedacted(t *testing.T) {
 	if s := x.seqs(); s != "4" {
 		t.Error(s)
 	}
+}
+
+// The previews of a message go with it, so the room is no larger for them once it is picked.
+func TestSweepBytesOfPreviews(t *testing.T) {
+	s := open(t)
+	for _, batch := range []int{1, 2, 100} {
+		t.Run(fmt.Sprint(batch), func(t *testing.T) {
+			x := tester{t, s, key(t)}
+			a := who("a")
+			m := x.must(a, msg(strings.Repeat("a", 30)))
+			x.must(a, msg(strings.Repeat("b", 40)))
+			x.preview(m.ID, 100)
+			if got := x.sweep(directory.Retention{MaxBytes: 100}, batch); got.Events != 2 || got.Bytes != 130 {
+				t.Errorf("%+v", got)
+			}
+			if s := x.seqs(); s != "2" {
+				t.Error(s)
+			}
+
+			// Those that were replaced or taken off count until they go.
+			x = tester{t, s, key(t)}
+			m = x.must(a, msg(strings.Repeat("a", 30)))
+			x.preview(m.ID, 50)
+			ed := rel(TypeEdit, m.ID)
+			ed.Body = ptr(strings.Repeat("e", 20))
+			x.must(a, ed)
+			x.must(a, msg(strings.Repeat("b", 40)))
+			x.preview(m.ID, 60)
+			if _, err := s.RemovePreviews(t.Context(), x.k, m.ID, "staff"); err != nil {
+				t.Fatal(err)
+			}
+			if got := x.sweep(directory.Retention{MaxBytes: 40}, batch); got.Events != 5 {
+				t.Errorf("%+v", got)
+			}
+			if s := x.seqs(); s != "4" {
+				t.Error(s)
+			}
+
+			// Nothing tells of these any more on the message, so they wait for their own turn.
+			x = tester{t, s, key(t)}
+			m = x.must(a, msg(strings.Repeat("a", 30)))
+			x.preview(m.ID, 100)
+			if _, err := s.RemovePreviews(t.Context(), x.k, m.ID, "staff"); err != nil {
+				t.Fatal(err)
+			}
+			x.must(a, msg(strings.Repeat("b", 40)))
+			if got := x.sweep(directory.Retention{MaxBytes: 60}, batch); got.Events != 2 || got.Bytes != 130 {
+				t.Errorf("%+v", got)
+			}
+			if s := x.seqs(); s != "3 4" {
+				t.Error(s)
+			}
+		})
+	}
+}
+
+// preview has the server say something of so many bytes about the links of a message.
+func (t tester) preview(target string, size int) {
+	t.Helper()
+	const around = `{"previews":[{"title":""}]}`
+	d := rel(TypePreview, target)
+	d.Content = json.RawMessage(strings.Replace(around, `""`, `"`+strings.Repeat("p", size-len(around))+`"`, 1))
+	t.must(&staff, d)
 }
