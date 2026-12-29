@@ -138,6 +138,10 @@ are read at the far end and move nothing; a new message scrolls only for whoever
 message that did not change is the same object, so `memo` keeps its row still. It moves the read position while the newest message is in
 view and the app in front; `markRead: false` leaves that to you.
 
+`useAround(room, result.event)` has the messages around one that a search found, however far back it is, for a screen of its
+own: the oldest first, so in a list that is not inverted, with `loadOlder` at its start and `loadNewer` at its end. See
+[around a message](../sdk/README.md#around-a-message).
+
 `useTyping(room)` has who is typing, and `setTyping` for `onChangeText`. For a switch in the settings of your app set
 `flux.typing.send`, and `flux.typing.receive`, or give `createNativeFlux` `typing: { send, receive }` at the start: the SDK does not
 remember it. See [who is typing](../sdk/README.md#who-is-typing).

@@ -71,7 +71,7 @@ export class People {
 
 /** What a search needs of the chat that it is in. */
 export interface Around {
-	jump(id: string): void;
+	jump(e: FluxEvent): void;
 	gist(e: FluxEvent): string;
 	close(): void;
 }
@@ -136,7 +136,7 @@ export class Finder {
 			{ key: e.id },
 			h(
 				'button',
-				{ type: 'button', onclick: () => this.#chat.jump(e.id) },
+				{ type: 'button', onclick: () => this.#chat.jump(e) },
 				h('span', { class: 'who' }, this.#host.called(e.sender)),
 				' ',
 				h('time', { datetime: e.ts }, this.#host.when(e.ts, { dateStyle: 'medium', timeStyle: 'short' })),

@@ -607,6 +607,120 @@ describe('<flux-chat>', () => {
 		await until(() => el.shadowRoot!.activeElement?.id === `m-${target.id}`);
 	});
 
+	/** A room whose first message is far behind, and a chat with a search that found it. */
+	async function lost(more = '') {
+		const room = freshRoom();
+		const flux = other('chat', { userToken: () => token('mod', 'Mod') });
+		const target = await flux.room(room).send('회의실의자');
+		server.say('chat', room, Array.from({ length: 200 }, (_, i) => ({ name: 'Ann', body: `line ${i}` })));
+		const page = chat('chat', room, more);
+		const seek = async (search = 'Search messages') => {
+			await page.ui.findByText('line 199');
+			fireEvent.click(await page.ui.findByRole('button', { name: search }));
+			fireEvent.input(await page.ui.findByLabelText(search, { selector: 'input' }), { target: { value: '의자' } });
+			return (await page.ui.findByText('의자')).closest('button')!;
+		};
+		const reads = () => server.requests.filter((r) => r.includes(encodeURIComponent(room)) && r.includes('view=log')).length;
+		const at = () => page.el.shadowRoot!.activeElement?.id;
+		return { ...page, room, target, writer: flux.room(room), seek, reads, at, timeline: () => page.el.flux!.room(room).timeline.getSnapshot() };
+	}
+
+	it('shows what is around a message that is not in the timeline, and goes back to the latest', async () => {
+		const { el, ui, target, writer, seek, reads, at, timeline } = await lost();
+		const found = await seek();
+		const read = () => el.flux!.room(el.getAttribute('room')!).state.getSnapshot().info!.readSeq;
+		await until(() => read() === 201);
+		const was = reads();
+		fireEvent.click(found);
+		await until(() => at() === `m-${target.id}`);
+		expect(reads() - was).toBe(2);
+		const row = el.shadowRoot!.activeElement!;
+		expect(row.getAttribute('aria-current')).toBe('true');
+		expect(row.classList).toContain('flash');
+		expect(ui.getByText('You are looking at older messages.')).toBeTruthy();
+		expect(ui.queryByText('line 199')).toBeNull();
+		expect(ui.queryByRole('button', { name: 'Older messages' })).toBeNull();
+		fireEvent.click(ui.getByRole('button', { name: 'Newer messages' }));
+		await ui.findByText('line 60');
+
+		// The room goes on underneath, and nothing of it counts as read.
+		expect(ui.queryByText('New messages')).toBeNull();
+		await writer.send('fresh');
+		await until(() => timeline().messages.at(-1)!.body === 'fresh');
+		await ui.findByText('New messages');
+		expect(ui.queryByText('fresh', { selector: '.body' })).toBeNull();
+		await new Promise((r) => setTimeout(r, 50));
+		expect((await el.flux!.room(el.getAttribute('room')!).info()).readSeq).toBe(201);
+
+		// What is done here goes to the message.
+		fireEvent.click(row.querySelector('.dots')!);
+		fireEvent.click(await ui.findByRole('button', { name: 'React with 👍' }));
+		await ui.findByRole('button', { name: '👍, 1' });
+
+		// A search in between comes back to it.
+		fireEvent.click(ui.getByRole('button', { name: 'Search messages' }));
+		await ui.findByLabelText('Search messages', { selector: 'input' });
+		fireEvent.click(ui.getByRole('button', { name: 'Close the search' }));
+		await ui.findByText('You are looking at older messages.');
+
+		const back = ui.getByRole('button', { name: 'Back to the latest' });
+		back.focus();
+		fireEvent.click(back);
+		await ui.findByText('fresh', { selector: '.body' });
+		expect(ui.queryByText('You are looking at older messages.')).toBeNull();
+		expect(el.shadowRoot!.querySelector('[part=divider]')!.nextElementSibling!.textContent).toContain('fresh');
+		expect((el.shadowRoot!.activeElement as HTMLElement).className).toBe('log');
+		await until(() => read() >= 202);
+	});
+
+	it('goes back to the latest when one writes', async () => {
+		const { ui, seek, at, target } = await lost();
+		fireEvent.click(await seek());
+		await until(() => at() === `m-${target.id}`);
+		await write(ui, 'Write a message', 'here I am', { key: 'Enter' });
+		await ui.findByText('here I am');
+		expect(ui.queryByText('You are looking at older messages.')).toBeNull();
+		expect(ui.getByText('line 199')).toBeTruthy();
+	});
+
+	it('says that a message is not there any more, or was not loaded', async () => {
+		const { ui, seek, at, writer, target, room } = await lost('lang="ko"');
+		let found = await seek('메시지 검색');
+		server.failRequests(6);
+		fireEvent.click(found);
+		const again = await ui.findByRole('button', { name: '다시 시도' });
+		expect(at()).toBe('latest');
+		server.failRequests(0);
+		fireEvent.click(again);
+		await until(() => at() === `m-${target.id}`);
+		fireEvent.click(ui.getByRole('button', { name: '최신 메시지로 돌아가기' }));
+
+		found = await seek('메시지 검색');
+		await writer.redact(target);
+		fireEvent.click(found);
+		await ui.findByText('더 이상 없는 메시지예요.');
+		expect(at()).toBe('latest');
+		expect(ui.queryByText('line 1')).toBeNull();
+		fireEvent.click(ui.getByRole('button', { name: '최신 메시지로 돌아가기' }));
+		await ui.findByText('line 199');
+
+		server.deleteRoom('chat', room);
+		await until(() => ui.queryByText('line 199') === null);
+	});
+
+	it('shows a pinned message that is far back in the same way', async () => {
+		const room = freshRoom();
+		const mod = other('pinned', { userToken: () => signUserToken('test', secret, { sub: 'mod', name: 'Mod', roles: ['moderator'], exp: Math.floor(Date.now() / 1000) + 600 }) }).room(room);
+		const m = await mod.send('the rules');
+		await mod.pin(m);
+		server.say('pinned', room, Array.from({ length: 200 }, (_, i) => ({ name: 'Ann', body: `line ${i}` })));
+		const { el, ui } = chat('pinned', room);
+		await ui.findByText('line 199');
+		fireEvent.click(await ui.findByText('Mod: the rules'));
+		await until(() => el.shadowRoot!.activeElement?.id === `m-${m.id}`);
+		expect(ui.getByText('line 0')).toBeTruthy();
+	});
+
 	it('takes a quote that was just opened for no search yet', async () => {
 		const { el, ui } = chat('chat', freshRoom());
 		fireEvent.click(await ui.findByRole('button', { name: 'Search messages' }));

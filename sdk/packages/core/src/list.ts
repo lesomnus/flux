@@ -1,10 +1,10 @@
+import { about, type Heard, type Reaction, RoomMessages } from './changes.ts';
 import { asFluxError, type FluxError } from './errors.ts';
 import type { InitialRoom } from './initial.ts';
 import { type Outgoing, outgoingView, weave } from './outbox.ts';
 import type { Rememberable } from './remembered.ts';
 import { Derived, type Store } from './store.ts';
-import type { PollView } from './polls.ts';
-import { erased, type FluxEvent, type Message, type Order, type Participant, previewsIn } from './types.ts';
+import type { FluxEvent, Message, Order, Participant } from './types.ts';
 
 /** Which messages a list holds. */
 export interface ListOptions {
@@ -55,19 +55,6 @@ export interface Page {
 	generation: string | null | undefined;
 }
 
-interface Reaction {
-	target: string;
-	key: string;
-	sender: string | undefined;
-}
-
-interface Heard {
-	event: FluxEvent;
-	message: () => Message;
-	/** On the redaction of a reaction: which one, when it is known. */
-	reaction: Reaction | undefined;
-}
-
 /** How much of what was heard is kept, for pages that are behind it. */
 const RECENT = 500;
 /** The most messages the server gives at once. */
@@ -98,7 +85,7 @@ export interface ListHost {
  * acknowledged, and while the room is subscribed for another reason what others
  * write is put in too; anything else is seen on `refresh()`.
  */
-export class MessageList implements Store<ListSnapshot>, Rememberable {
+export class MessageList extends RoomMessages implements Store<ListSnapshot>, Rememberable {
 	readonly #host: ListHost;
 	readonly #order: Order;
 	readonly #thread: string | null;
@@ -146,6 +133,7 @@ export class MessageList implements Store<ListSnapshot>, Rememberable {
 
 	/** @internal */
 	constructor(host: ListHost, opts: ListOptions, first?: { page: Page; fresh: boolean }) {
+		super();
 		this.#host = host;
 		this.#order = opts.order ?? 'new';
 		this.#thread = opts.thread ?? null;
@@ -342,25 +330,6 @@ export class MessageList implements Store<ListSnapshot>, Rememberable {
 		this.#store.invalidate();
 	}
 
-	/** @internal A message as it was read again. Its summary here may be newer. */
-	replace(now: Message): void {
-		this.#update(now.id, (m) =>
-			m.redacted
-				? m
-				: { ...now, reactions: m.reactions, myReactions: m.myReactions, replyCount: m.replyCount, score: m.score },
-		);
-	}
-
-	/** @internal Votes were cast, or it is known what the visitor voted. */
-	polled(id: string, { poll, myVote }: PollView): void {
-		this.#update(id, (m) => (m.poll ? { ...m, poll, myVote } : m));
-	}
-
-	/** @internal Its time is over. */
-	expired(id: string): void {
-		this.#update(id, (m) => (m.redacted ? m : gone(m)));
-	}
-
 	/** @internal */
 	find(id: string): Message | undefined {
 		return this.#find(id);
@@ -414,13 +383,6 @@ export class MessageList implements Store<ListSnapshot>, Rememberable {
 		if (this.#status !== 'idle') void this.refresh();
 	}
 
-	/** @internal The participant is known to have made this reaction. */
-	markMine(target: string, key: string): void {
-		this.#update(target, (m) =>
-			m.myReactions.includes(key) ? m : { ...m, myReactions: [...m.myReactions, key] },
-		);
-	}
-
 	/** @internal An event of the room, from anywhere, possibly more than once. */
 	receive(event: FluxEvent, message: () => Message): void {
 		if (this.#seen.has(event.id)) return;
@@ -453,57 +415,17 @@ export class MessageList implements Store<ListSnapshot>, Rememberable {
 	}
 
 	/** Applies an event to the messages that do not count it yet; with `on`, to those alone. */
-	#apply({ event: e, message, reaction }: Heard, on?: Set<string>): void {
-		const change = (id: string, fn: (m: Message) => Message): void => {
-			if (on && !on.has(id)) return;
-			if (e.seq > (this.#asOf.get(id) ?? 0)) this.#update(id, fn);
-		};
-		switch (e.type) {
-			case 'm.message':
-				if (e.thread) change(e.thread, (m) => ({ ...m, replyCount: m.replyCount + 1 }));
-				if (e.thread !== this.#thread || this.#status === 'idle' || this.#find(e.id)) return;
-				if (!this.#place(message(), e.seq)) return;
-				this.#asOf.set(e.id, e.seq);
-				on?.add(e.id);
-				this.#store.invalidate();
-				return;
-			case 'm.reaction':
-				if (e.target && e.key !== null) change(e.target, this.#reacted(e.key, 1, e.sender?.id));
-				return;
-			case 'm.edit':
-				if (e.target) {
-					change(e.target, (m) => (m.redacted ? m : { ...m, body: e.body ?? '', content: e.content, edited: true }));
-				}
-				return;
-			case 'm.preview': {
-				const previews = previewsIn(e);
-				if (e.target && previews) change(e.target, (m) => (m.redacted ? m : { ...m, previews }));
-				return;
-			}
-			case 'm.hold':
-				if (!e.target) return;
-				change(e.target, (m) =>
-					m.redacted ? m : { ...m, hidden: true, ...(m.mine ? {} : { body: '', content: null, files: [], poll: null, myVote: null, previews: [] }) },
-				);
-				return;
-			case 'm.release':
-				if (!e.target) return;
-				change(e.target, (m) => {
-					if (!m.hidden) return m;
-					if (m.mine) return { ...m, hidden: false };
-					if (m.seq !== null) this.#host.reveal(m.id, m.seq);
-					return m;
-				});
-				return;
-			case 'm.redaction':
-				if (!e.target) return;
-				if (reaction) change(reaction.target, this.#reacted(reaction.key, -1, reaction.sender));
-				// A reaction this page never saw: the server says what it was on.
-				else if (e.relatesTo && e.key !== null) change(e.relatesTo, this.#reacted(e.key, -1, undefined));
-				else {
-					change(e.target, (m) => ({ ...gone(m), ...(erased(e, null) ? { sender: erased(e, m.sender), mine: false } : {}) }));
-				}
+	#apply(h: Heard, on?: Set<string>): void {
+		const { event: e, message } = h;
+		for (const [id, change] of about(h, this.#host)) {
+			if (on && !on.has(id)) continue;
+			if (e.seq > (this.#asOf.get(id) ?? 0)) this.change(id, change);
 		}
+		if (e.type !== 'm.message' || e.thread !== this.#thread || this.#status === 'idle' || this.#find(e.id)) return;
+		if (!this.#place(message(), e.seq)) return;
+		this.#asOf.set(e.id, e.seq);
+		on?.add(e.id);
+		this.#store.invalidate();
 	}
 
 	/** Puts a message where it belongs, unless that is on a page read already or not read yet. */
@@ -531,22 +453,6 @@ export class MessageList implements Store<ListSnapshot>, Rememberable {
 		return this.#order === 'top' ? ms : ms.sort((a, b) => down * ((a.seq ?? 0) - (b.seq ?? 0)));
 	}
 
-	#reacted(key: string, by: 1 | -1, sender: string | undefined): (m: Message) => Message {
-		const mine = sender !== undefined && sender === this.#host.me()?.id;
-		return (m) => {
-			if (m.redacted) return m;
-			const { [key]: was = 0, ...rest } = m.reactions;
-			const now = Math.max(0, was + by);
-			const others = m.myReactions.filter((k) => k !== key);
-			return {
-				...m,
-				reactions: now > 0 ? { ...m.reactions, [key]: now } : rest,
-				score: Math.max(0, m.score + by),
-				myReactions: mine ? (by > 0 ? [...others, key] : others) : m.myReactions,
-			};
-		};
-	}
-
 	/** What was heard is of a room that is gone. */
 	#forget(): void {
 		this.#seen.clear();
@@ -569,7 +475,8 @@ export class MessageList implements Store<ListSnapshot>, Rememberable {
 		return this.#pages.find(its) ?? this.#tail.find(its) ?? this.#waiting.find(its);
 	}
 
-	#update(id: string, fn: (m: Message) => Message): void {
+	/** @internal */
+	protected change(id: string, fn: (m: Message) => Message): void {
 		const was = this.#find(id);
 		if (!was) return;
 		const now = fn(was);
@@ -604,12 +511,4 @@ export class MessageList implements Store<ListSnapshot>, Rememberable {
 			waiting: this.#waiting.length,
 		};
 	}
-}
-
-/** @internal What is left of a message that was redacted. */
-export function gone(m: Message): Message {
-	return {
-		...m, body: '', content: null, mentions: [], files: [], redacted: true, hidden: false, reactions: {}, myReactions: [], score: 0,
-		poll: null, myVote: null, previews: [],
-	};
 }

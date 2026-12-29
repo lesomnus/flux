@@ -1,4 +1,4 @@
-import type { Flux, FluxEvent, Message, MessageDraft, Participant, Restriction } from '@lesomnus/flux';
+import type { Flux, FluxEvent, Message, MessageDraft, MessageWindow, Participant, Restriction, WindowTarget } from '@lesomnus/flux';
 import { asPeople, type Child, h, icon, type VNode } from './node.ts';
 import type { Finder, People } from './panels.ts';
 import type { RoomElement } from './room.ts';
@@ -10,8 +10,6 @@ const BLOCK_MS = 5 * 60_000;
 /** How many messages are drawn at most, and by how many that moves on; the others stay in memory. */
 const DRAWN = 300;
 const STEP = 50;
-/** How many pages back a message that was found is looked for. */
-const JUMP_PAGES = 20;
 /** How long who left stays on screen, in ms: whoever reloads the page is back before. */
 const LEAVE_MS = 1_500;
 /** So many of who is here are drawn, and the others counted. */
@@ -45,7 +43,11 @@ export class ChatView {
 	/** Who is here, and who just left, with the end of that. */
 	readonly #here = new Map<string, { who: Participant; leaves?: ReturnType<typeof setTimeout> | undefined }>();
 	#flash: string | null = null;
-	#jumping = 0;
+	/** What is shown in place of the timeline: the messages around one that is not in it. The timeline goes on underneath. */
+	#around: MessageWindow | null = null;
+	#unlook: () => void = () => {};
+	/** The message it is around is yet to be brought into view. */
+	#center = false;
 	#idled = false;
 
 	constructor(host: RoomElement, flux: Flux) {
@@ -56,6 +58,7 @@ export class ChatView {
 		this.#host.onStop(flux.blocks.subscribe(() => this.#host.redraw()));
 		this.#host.onStop(() => this.#endMembers());
 		this.#host.onStop(() => this.#endSearch());
+		this.#host.onStop(() => this.#leave());
 		this.#host.onStop(room.onEvent((e) => this.#heard(e)));
 
 		const look = () => this.#host.update();
@@ -84,7 +87,7 @@ export class ChatView {
 		const mine = event.sender?.id === this.#host.session.participant?.id;
 		this.#host.tell('flux-message', { event, mine });
 		if (mine) {
-			this.#stuck = true;
+			if (!this.#around) this.#stuck = true;
 			this.#line = 0;
 			this.#host.bell?.wrote();
 		} else if (event.body && !this.#host.flux?.blocks.has(event.sender?.id)) {
@@ -108,6 +111,7 @@ export class ChatView {
 	submit(draft: MessageDraft): Promise<unknown> {
 		const to = this.#replyTo;
 		this.#replyTo = null;
+		this.#leave();
 		this.#stuck = true;
 		return this.#host.inRoom!.send({ ...draft, ...(to ? { replyTo: to.id, ...(to.thread ? { thread: to.thread } : {}) } : {}) });
 	}
@@ -129,7 +133,8 @@ export class ChatView {
 		const log = this.#log;
 		if (log?.isConnected) {
 			this.#keep();
-			if (!this.#stuck) this.#reachUp();
+			if (this.#around) this.#edges(this.#around);
+			else if (!this.#stuck) this.#reachUp();
 		}
 		this.#read();
 		if (!this.#idled && (this.#finds || this.#hasMembers)) {
@@ -153,7 +158,11 @@ export class ChatView {
 	/** Keeps the end in view, or else what is being read where it is. */
 	#keep(): void {
 		const log = this.#log!;
-		if (this.#stuck) {
+		if (this.#center && this.#around) {
+			const el = this.#host.byId(`m-${this.#around.target}`);
+			if (el) log.scrollTop += el.getBoundingClientRect().top - log.getBoundingClientRect().top - (log.clientHeight - el.offsetHeight) / 2;
+			this.#center = this.#around.getSnapshot().status === 'loading';
+		} else if (this.#stuck) {
 			log.scrollTop = log.scrollHeight;
 		} else if (this.#anchor?.el.isConnected) {
 			const by = this.#anchor.el.getBoundingClientRect().top - log.getBoundingClientRect().top - this.#anchor.top;
@@ -196,6 +205,16 @@ export class ChatView {
 		return true;
 	}
 
+	/** Has more on both sides of a message that was looked up. */
+	#edges(around: MessageWindow): void {
+		const log = this.#log!;
+		const { status, error, atStart, atEnd, loadingOlder, loadingNewer } = around.getSnapshot();
+		// In a page that does not show it every edge is near.
+		if (status !== 'ready' || error || log.clientHeight === 0) return;
+		if (!atStart && !loadingOlder && log.scrollTop < this.#reach) void around.loadOlder();
+		if (!atEnd && !loadingNewer && log.scrollHeight - log.scrollTop - log.clientHeight < this.#reach) void around.loadNewer();
+	}
+
 	/** Draws other messages. */
 	#move(by: number): void {
 		const { messages } = this.#host.inRoom!.timeline.getSnapshot();
@@ -208,7 +227,7 @@ export class ChatView {
 	#read(): void {
 		const { status, headSeq } = this.#host.inRoom!.timeline.getSnapshot();
 		if (status !== 'live' || !this.#host.state.info || headSeq <= this.#seen) return;
-		const looks = this.#stuck && this.#visible && !this.#search && document.visibilityState !== 'hidden';
+		const looks = this.#stuck && this.#visible && !this.#search && !this.#around && document.visibilityState !== 'hidden';
 		if (!looks) {
 			// The line goes to where the visitor stopped to look, once.
 			if (this.#line < this.#seen) {
@@ -223,6 +242,12 @@ export class ChatView {
 
 	readonly #scrolled = (): void => {
 		const log = this.#log!;
+		if (this.#around) {
+			if (log.scrollTop === this.#place) return;
+			this.#place = log.scrollTop;
+			this.#look();
+			return this.#edges(this.#around);
+		}
 		const was = this.#stuck;
 		// What grows below, such as a picture, moves the end away too; only going up lets go of it.
 		const below = log.scrollHeight - log.scrollTop - log.clientHeight;
@@ -241,19 +266,21 @@ export class ChatView {
 		this.#host.update();
 	}
 
-	/** Shows a message, which may have to be read first. */
-	async #jump(id: string): Promise<void> {
-		const { timeline } = this.#host.inRoom!;
-		const turn = ++this.#jumping;
-		const place = () => timeline.getSnapshot().messages.findIndex((m) => m.id === id);
-		for (let n = 0; n < JUMP_PAGES && place() < 0 && timeline.getSnapshot().hasMore; n++) {
-			await timeline.loadMore();
-			if (turn !== this.#jumping || timeline.getSnapshot().error) return;
-		}
-		if (place() < 0) return this.#host.say(this.#host.t('tooFar'));
+	/** Shows a message: in the timeline if it is there, or else with what is around it. */
+	#jump(to: WindowTarget): void {
+		const { id } = to;
+		const room = this.#host.inRoom!;
+		const { messages } = room.timeline.getSnapshot();
+		const at = messages.findIndex((m) => m.id === id);
+		this.#leave();
 		this.#endSearch();
 		this.#stuck = false;
-		this.#from = timeline.getSnapshot().messages[Math.max(0, place() - DRAWN / 2)]!.id;
+		if (at < 0) {
+			this.#around = room.around(to);
+			this.#unlook = this.#around.subscribe(() => this.#host.update());
+			return this.#seek(this.#around);
+		}
+		this.#from = messages[Math.max(0, at - DRAWN / 2)]!.id;
 		this.#flash = id;
 		this.#host.focusOn(`m-${id}`);
 		setTimeout(() => {
@@ -261,6 +288,28 @@ export class ChatView {
 			this.#flash = null;
 			this.#host.update();
 		}, 2_000);
+	}
+
+	#seek(around: MessageWindow): void {
+		this.#center = true;
+		void around.refresh().then(() => {
+			// Where there is no such message, all one can do is to go back.
+			if (this.#around === around) this.#host.focusOn(around.getSnapshot().status === 'ready' ? `m-${around.target}` : 'latest');
+		});
+		this.#host.update();
+	}
+
+	/** Goes back to the timeline, at its end. */
+	#leave(): void {
+		if (!this.#around) return;
+		this.#unlook();
+		this.#around = null;
+		this.#toEnd();
+	}
+
+	/** What is shown and may not be in the timeline. */
+	get found(): readonly Message[] {
+		return this.#around?.getSnapshot().messages ?? [];
 	}
 
 	// Drawing.
@@ -321,7 +370,7 @@ export class ChatView {
 				this.#host.bell?.line(),
 				people,
 				this.#hasMembers && this.#members?.view(),
-				this.#search ? this.#search.view() : [this.#pins(), this.#stage()],
+				this.#search ? this.#search.view() : [this.#pins(), this.#bar(), this.#stage()],
 				h('div', { key: 'typing', class: 'typing', part: 'typing' }, typing.length > 0 && line),
 				h('div', { key: 'foot', class: 'foot' }, this.#host.notes(), this.#host.form()),
 			),
@@ -435,7 +484,7 @@ export class ChatView {
 						h(
 							'li',
 							{ key: m.id },
-							h('button', { type: 'button', class: 'quote', dir: 'auto', onclick: () => void this.#jump(m.id) }, `${this.#host.called(m.sender)}: ${this.#gist(m)}`),
+							h('button', { type: 'button', class: 'quote', dir: 'auto', onclick: () => this.#jump(m) }, `${this.#host.called(m.sender)}: ${this.#gist(m)}`),
 							this.#host.state.canPin && this.#host.button('unpin', () => this.#host.act(this.#host.inRoom?.unpin(m))),
 						),
 					),
@@ -449,19 +498,40 @@ export class ChatView {
 		return (m.body && this.#host.plain(m.body)) || m.files.map((f) => f.name).join(', ');
 	}
 
+	/** Says that this is not the end of the chat, and leads back there. */
+	#bar(): Child {
+		const { headSeq } = this.#host.inRoom!.timeline.getSnapshot();
+		return (
+			this.#around &&
+			h(
+				'div',
+				{ key: 'around', class: 'around row', part: 'around' },
+				h('span', { class: 'grow' }, this.#host.t('around')),
+				headSeq > this.#seen && h('span', { key: 'new', class: 'muted' }, this.#host.t('newMessages')),
+				this.#host.button('toLatest', () => this.#leave(), { id: 'latest', 'aria-keyshortcuts': 'Escape' }),
+			)
+		);
+	}
+
 	#stage(): VNode {
-		const { messages, status, error, hasMore, loadingMore, headSeq } = this.#host.inRoom!.timeline.getSnapshot();
+		const { timeline } = this.#host.inRoom!;
+		const live = timeline.getSnapshot();
+		const around = this.#around;
+		const found = around?.getSnapshot();
+		const { messages, status, error } = found ?? live;
+		const hasMore = found ? found.status === 'ready' && !found.atStart : live.hasMore;
 		// One that is gone was the oldest, or of another life of the room.
 		let from = this.#stuck ? Math.max(0, messages.length - DRAWN) : Math.max(0, messages.findIndex((m) => m.id === this.#from));
 		// Older ones came in, and are drawn at once: at the very top there would be no room to move what is there.
 		if (!this.#stuck && this.#before === 0) from = Math.max(0, from - STEP);
+		if (around) from = 0;
 		const part = messages.slice(from, from + DRAWN);
 		this.#from = part[0]?.id ?? null;
 		this.#before = from;
 		this.#after = messages.length - from - part.length;
 		let byId: Map<string, Message> | undefined;
 		const find = (id: string) => (byId ??= new Map(messages.map((m) => [m.id, m]))).get(id) ?? null;
-		const fresh = this.#line > 0 ? messages.find((m) => m.seq !== null && m.seq > this.#line && !m.mine) : undefined;
+		const fresh = this.#line > 0 && !around ? messages.find((m) => m.seq !== null && m.seq > this.#line && !m.mine) : undefined;
 		const rows: Child[] = [];
 		// What is above and not drawn counts, or the first row would be another one once it is.
 		let last: Message | undefined = messages[from - 1];
@@ -479,19 +549,21 @@ export class ChatView {
 		for (const id of this.#rows.keys()) if (!drawn.has(id)) this.#rows.delete(id);
 		return h(
 			'div',
-			{ key: 'stage', class: 'stage' },
+			{ key: `stage ${around?.target ?? ''}`, class: 'stage' },
 			h(
 				'div',
 				{
 					class: 'log',
 					part: 'log',
-					role: 'log',
+					role: around ? 'region' : 'log',
 					// It would read out older messages too. What is new is said by notes().
 					'aria-live': 'off',
-					'aria-label': this.#title(),
+					'aria-label': around ? this.#host.t('around') : this.#title(),
 					'aria-busy': String(status === 'loading'),
 					tabindex: 0,
 					onscroll: this.#scrolled,
+					// The button that leads back may be hundreds of others away.
+					onkeydown: around && ((e: KeyboardEvent) => void (e.key === 'Escape' && (e.target as Element).matches('.log, .message') && this.#leave())),
 					ref: (el: HTMLElement) => {
 						this.#log = el;
 						if (typeof ResizeObserver === 'undefined') return;
@@ -500,18 +572,21 @@ export class ChatView {
 						o.observe(el.querySelector('ol')!);
 					},
 				},
-				hasMore && h('p', { key: 'older', class: 'center' }, this.#host.button('older', () => void this.#host.inRoom!.timeline.loadMore(), { disabled: loadingMore })),
-				error && h('p', { key: 'error', class: 'notice', role: 'alert' }, error.code === 'banned' ? this.#host.explain(error) : this.#host.t('loadFailed')),
+				hasMore && h('p', { key: 'older', class: 'center' }, this.#host.button('older', () => void (around ? around.loadOlder() : timeline.loadMore()), { disabled: found?.loadingOlder ?? live.loadingMore })),
+				error && h('p', { key: 'error', class: 'notice', role: 'alert' }, error.code === 'banned' ? this.#host.explain(error) : this.#host.t('loadFailed'), around && status === 'error' && [' ', this.#host.button('tryAgain', () => this.#seek(around))]),
+				status === 'gone' && h('p', { key: 'gone', class: 'notice', role: 'alert' }, this.#host.t('notThere')),
 				messages.length === 0 && status === 'loading' && h('p', { key: 'loading', class: 'muted center' }, this.#host.t('loading')),
 				messages.length === 0 && status === 'live' && h('p', { key: 'none', class: 'muted center' }, this.#host.t('noMessages')),
 				h('ol', { key: 'list', part: 'list' }, rows),
+				found?.status === 'ready' && !found.atEnd && h('p', { key: 'newer', class: 'center' }, this.#host.button('newer', () => void around!.loadNewer(), { disabled: found.loadingNewer })),
 			),
 			!this.#stuck &&
-				(headSeq > this.#seen || this.#after > 0) &&
+				!around &&
+				(live.headSeq > this.#seen || this.#after > 0) &&
 				h(
 					'button',
 					{ key: 'jump', type: 'button', class: 'jump', part: 'jump', onclick: () => this.#toEnd() },
-					`↓ ${this.#host.t(headSeq > this.#seen ? 'newMessages' : 'toNewest')}`,
+					`↓ ${this.#host.t(live.headSeq > this.#seen ? 'newMessages' : 'toNewest')}`,
 				),
 		);
 	}
@@ -522,7 +597,7 @@ export class ChatView {
 		const me = this.#host.session.participant;
 		const special = this.#host.opened === m.id || this.#host.editing?.id === m.id;
 		const deps = [
-			m, block, answers, canWrite, canReact, canPin, pins, me, this.#host.version, this.#host.state.render, this.#host.state.canVote, this.#flash === m.id, this.#host.language,
+			m, block, answers, canWrite, canReact, canPin, pins, me, this.#host.version, this.#host.state.render, this.#host.state.canVote, this.#lit(m), this.#host.language,
 			this.#host.strings, this.#host.getAttribute('reactions'),
 		];
 		const kept = this.#rows.get(m.id);
@@ -533,11 +608,15 @@ export class ChatView {
 		return node;
 	}
 
+	#lit(m: Message): boolean {
+		return this.#flash === m.id || this.#around?.target === m.id;
+	}
+
 	#message(m: Message, block: boolean, answers: Message | null | undefined, named: boolean): VNode {
 		const open = this.#host.opened === m.id;
 		const acts = m.status === 'sent' && !m.redacted && !m.blocked && this.#host.editing?.id !== m.id;
 		const chips = this.#host.chips(m, open && this.#host.state.canReact);
-		const cls = ['message', block && 'more', named && 'named', m.status === 'pending' && 'pending', this.#flash === m.id && 'flash'];
+		const cls = ['message', block && 'more', named && 'named', m.status === 'pending' && 'pending', this.#lit(m) && 'flash'];
 		return h(
 			'li',
 			{
@@ -545,6 +624,7 @@ export class ChatView {
 				id: `m-${m.id}`,
 				tabindex: -1,
 				class: cls.filter(Boolean).join(' '),
+				'aria-current': this.#around?.target === m.id ? 'true' : undefined,
 				part: `message${m.mine ? ' mine' : ''}${named ? ' mentioned' : ''}`,
 				onkeydown: (e: KeyboardEvent) => {
 					if (e.key === 'Escape' && open) this.#menu(m, false);
@@ -593,7 +673,7 @@ export class ChatView {
 
 	#beginSearch(): void {
 		const begin = this.#host.need('panels').then(({ Finder }) => {
-			this.#search ??= new Finder(this.#host, { jump: (id) => void this.#jump(id), gist: (e) => this.#gist(e), close: () => this.#endSearch() });
+			this.#search ??= new Finder(this.#host, { jump: (e) => this.#jump(e), gist: (e) => this.#gist(e), close: () => this.#endSearch() });
 			this.#host.focusOn('query');
 		});
 		this.#host.act(begin);
@@ -603,7 +683,9 @@ export class ChatView {
 		if (!this.#search) return;
 		this.#search.stop();
 		this.#search = null;
-		this.#stuck = true;
+		// What was looked up is drawn anew, and is not at its end.
+		this.#center = this.#around !== null;
+		this.#stuck = !this.#around;
 		this.#host.focusOn('find');
 	}
 }

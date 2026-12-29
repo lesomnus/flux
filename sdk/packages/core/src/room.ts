@@ -3,7 +3,8 @@ import type { Answer, Api } from './api.ts';
 import { checkCount, isSource, type LocalFile, Upload, UploadList, type UploadOptions } from './files.ts';
 import { type Request, retrying } from './http.ts';
 import { type InitialRoom, isFresh } from './initial.ts';
-import { type ListHost, type ListOptions, gone, MessageList, type Page } from './list.ts';
+import { gone } from './changes.ts';
+import { type ListHost, type ListOptions, MessageList, type Page } from './list.ts';
 import { type Attached, heldBack, type Outgoing, outgoingView, restored, unsentOf } from './outbox.ts';
 import type { Kept, Outbox } from './unsent.ts';
 import type { Notifications } from './notifications.ts';
@@ -49,6 +50,7 @@ import {
 } from './types.ts';
 import type { TypingSwitch } from './typing.ts';
 import { Due } from './util.ts';
+import { MessageWindow, type WindowOptions, type WindowTarget } from './window.ts';
 import { uuidv7 } from './uuid.ts';
 
 interface WireRoom extends WireFacts {
@@ -215,6 +217,12 @@ const REVEAL_SPREAD_MS = 1_000;
 /** Two reasons to look for held messages come at once: a timeline and a list. */
 const HELD_GAP_MS = 1_000;
 
+/** What shows messages of the room besides the timeline, and hears of all that happens in it. */
+type Follower = Pick<
+	MessageList | MessageWindow,
+	'emptied' | 'expired' | 'find' | 'hears' | 'invalidate' | 'markMine' | 'polled' | 'receive' | 'replace' | 'restarted' | 'shut' | 'viewerChanged'
+>;
+
 const none: readonly Participant[] = [];
 
 /**
@@ -254,7 +262,7 @@ export class Room {
 	readonly #path: string;
 	readonly #outbox = new Map<string, Outgoing>();
 	readonly #reactions = new Map<string, { target: string; key: string; sender: string | undefined }>();
-	readonly #lists = new Set<MessageList>();
+	readonly #lists = new Set<Follower>();
 	readonly #listeners = new Set<(e: FluxEvent) => void>();
 	readonly #typing = new Value<readonly Participant[]>(none);
 	readonly #presence = new Value<number | null>(null);
@@ -350,11 +358,7 @@ export class Room {
 			{
 				poll: (id) => this.#polls.view(id),
 				over: (e) => this.#isOver(e),
-				read: async (q) => {
-					const page = await this.#log(q, true);
-					page.events.sort((a, b) => a.seq - b.seq);
-					return page;
-				},
+				read: (q) => this.#stretch(q),
 				closing: host.api.http.closing,
 				me: () => host.sessions.participant,
 				isMe: (id) => host.sessions.isMe(id),
@@ -507,12 +511,7 @@ export class Room {
 			outbox: this.#outbox,
 			reactionOf: (id) => this.#reactions.get(id),
 			veil: this.#veil,
-			attach: (list) => {
-				this.#lists.add(list);
-				// Of a room that was closed to the visitor meanwhile nothing is shown.
-				if (this.#out) list.shut(this.#out);
-				return () => void this.#lists.delete(list);
-			},
+			attach: this.#tells,
 			from: () => this.timeline.from,
 			live: () => this.timeline.live,
 		};
@@ -526,6 +525,33 @@ export class Room {
 			return new MessageList(host, options, { page: this.#pageOf(page as WirePage, false) as Page, fresh });
 		};
 		return remember ? this.#host.lists.get(this.name, ['messages', order, thread, limit, hold], make, page && initial!.at) : make();
+	}
+
+	/**
+	 * The messages around one of them, such as one that a search found, without all that came since. Nothing is
+	 * read before its `load()`. Each call makes a window of its own, and none is remembered.
+	 */
+	around(target: WindowTarget, options: WindowOptions = {}): MessageWindow {
+		const { sessions } = this.#host;
+		return new MessageWindow(
+			{
+				read: async (q) => {
+					const page = await this.#stretch(q);
+					// Whom the visitor blocks is to be known.
+					if (!this.#opened) this.#open();
+					return page;
+				},
+				message: (e) => this.#message(e),
+				me: () => sessions.participant,
+				isMe: (id) => sessions.isMe(id),
+				reactionOf: (id) => this.#reactions.get(id),
+				reveal: (id, seq) => this.#reveal(id, seq),
+				veil: this.#veil,
+				attach: this.#tells,
+			},
+			target,
+			options,
+		);
 	}
 
 	/**
@@ -1041,6 +1067,13 @@ export class Room {
 		let v = this.#veils.get(m);
 		if (!v) this.#veils.set(m, (v = veiled(m)));
 		return v;
+	};
+
+	readonly #tells = (list: Follower): (() => void) => {
+		this.#lists.add(list);
+		// Of a room that was closed to the visitor meanwhile nothing is shown.
+		if (this.#out) list.shut(this.#out);
+		return () => void this.#lists.delete(list);
 	};
 
 	#acquire(): void {
@@ -1654,7 +1687,14 @@ export class Room {
 			this.#note(e);
 			this.#seen(e, w.head_seq ?? e.seq, false);
 		}
-		return { events, head: w.head_seq ?? null };
+		return { events, head: w.head_seq ?? null, generation: w.generation };
+	}
+
+	/** A page of the log as it is now, ascending. */
+	async #stretch(q: LogQuery): Promise<LogPage> {
+		const page = await this.#log(q, true);
+		page.events.sort((a, b) => a.seq - b.seq);
+		return page;
 	}
 
 	#noteMine(id: string, target: string, key: string, sender = this.#host.sessions.participant?.id): void {

@@ -77,7 +77,7 @@ export class FluxChat extends RoomElement {
 
 	/** @internal */
 	shown(): Iterable<Message> {
-		return this.inRoom?.timeline.getSnapshot().messages ?? [];
+		return [...(this.#view?.found ?? []), ...(this.inRoom?.timeline.getSnapshot().messages ?? [])];
 	}
 
 	/** @internal */

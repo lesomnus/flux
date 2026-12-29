@@ -3,6 +3,7 @@ import {
 	type Flux,
 	FluxProvider,
 	type Message,
+	useAround,
 	useChatList,
 	useCommentList,
 	useCount,
@@ -29,6 +30,20 @@ const under = (flux: Flux) => ({
 });
 const bodies = (messages: readonly Message[]) => messages.map((m) => m.body);
 const scroll = (y: number) => ({ nativeEvent: { contentOffset: { x: 0, y } } }) as never;
+
+describe('useAround', () => {
+	it('has what is around a message, and goes on both ways', async () => {
+		const { flux } = t.client();
+		const name = freshRoom();
+		const sent: { id: string; seq: number }[] = [];
+		for (let i = 0; i < 9; i++) sent.push(await flux.room(name).send(`m${i}`));
+		const { result } = await renderHook(() => useAround(name, sent[4]!, { limit: 2 }), under(flux));
+		await waitFor(() => expect(bodies(result.current.messages)).toEqual(['m2', 'm3', 'm4', 'm5']));
+		await act(() => result.current.loadOlder());
+		await act(() => result.current.loadNewer());
+		expect(bodies(result.current.messages)).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7']);
+	});
+});
 
 describe('useChatList', () => {
 	it('is for an inverted list: the newest first, older pages at the far end, the same keys', async () => {

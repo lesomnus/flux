@@ -588,6 +588,105 @@ step('a long chat');
 }
 step('a chat of thousands');
 
+// A message that was found far back: what is around it, by keyboard, with more on both sides as one scrolls.
+for (const [lang, t] of Object.entries({
+	en: { search: 'Search messages', around: 'You are looking at older messages.', latest: 'Back to the latest', gone: 'This message is not there any more.', fresh: 'New messages' },
+	ko: { search: '메시지 검색', around: '이전 메시지를 보고 있어요.', latest: '최신 메시지로 돌아가기', gone: '더 이상 없는 메시지예요.', fresh: '새 메시지' },
+})) {
+	const room = `far-${lang}`;
+	const n = 3_000;
+	const say = (from: number, to: number) => fake.say('chat', room, Array.from({ length: to - from }, (_, i) => ({ name: ['Ada', 'Grace'][Math.floor((i + from) / 4) % 2]!, body: `line ${i + from}.${' and more of it'.repeat((i * 7) % 11)}` })));
+	say(0, 1_000);
+	const mod = who('chat', 'far-mod', 'Mod', ['moderator']).flux.room(room);
+	const target = await mod.send('the needle');
+	const other = await mod.send('a needle too');
+	say(1_000, n);
+	for (const colorScheme of ['light', 'dark']) {
+		const page = await open(`<flux-chat board="chat" room="${room}"></flux-chat>`, { colorScheme }, lang);
+		const el = page.locator('flux-chat');
+		await el.getByText(`line ${n - 1}.`).waitFor();
+		const reads = () => fake.requests.filter((r) => r.includes(room) && r.includes('view=log')).length;
+		const search = async (what: string) => {
+			await el.getByRole('button', { name: t.search }).click();
+			await page.waitForFunction(() => document.querySelector('flux-chat')!.shadowRoot!.activeElement?.id === 'query');
+			await page.keyboard.type(what);
+			await el.locator('.found li').first().waitFor();
+			await page.keyboard.press('Tab');
+		};
+		await search('"the needle"');
+		const was = reads();
+		await page.keyboard.press('Enter');
+		await page.waitForFunction((id: string) => document.querySelector('flux-chat')!.shadowRoot!.activeElement?.id === `m-${id}`, target.id);
+		await page.waitForTimeout(200);
+		assert.equal(reads() - was, 2, 'a message far back takes two reads');
+		await el.getByText(t.around).waitFor();
+		const off = await page.evaluate(() => {
+			const root = document.querySelector('flux-chat')!.shadowRoot!;
+			const [log, row] = [root.querySelector('.log')!, root.querySelector('[aria-current=true]')!].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect];
+			return (row.top + row.bottom - log.top - log.bottom) / 2;
+		});
+		assert.ok(Math.abs(off) < 3, `the message is in the middle, not ${off} px off`);
+		await accessible(page, `around a message ${lang} ${colorScheme}`);
+		await el.screenshot({ path: `${more}/around-${lang}-${colorScheme}.png` });
+
+		if (colorScheme === 'light') {
+			// Scrolling on reads more, moves nothing that is in view, and holds so many at most.
+			const go = (by: number, until: string) =>
+				page.evaluate(
+					async ([by, until]: [number, string]) => {
+						const log = document.querySelector('flux-chat')!.shadowRoot!.querySelector('.log')!;
+						const edge = log.getBoundingClientRect().top;
+						let [worst, most] = [0, 0];
+						for (let i = 0; i < 3_000; i++) {
+							const row = [...log.querySelectorAll('.message')].find((r, i) => i > 0 && r.getBoundingClientRect().top >= edge)!;
+							const top = row.getBoundingClientRect().top;
+							const at = log.scrollTop;
+							log.scrollTop += by;
+							const moved = log.scrollTop - at;
+							await new Promise(requestAnimationFrame);
+							await new Promise((r) => setTimeout(r));
+							worst = row.isConnected ? Math.max(worst, Math.abs(row.getBoundingClientRect().top - top + moved)) : Infinity;
+							const rows = [...log.querySelectorAll('.message')];
+							most = Math.max(most, rows.length);
+							if (rows.some((r) => r.textContent!.includes(until))) return { worst, most };
+						}
+						return { worst: NaN, most };
+					},
+					[by, until],
+				);
+			const up = await go(-300, 'line 500.');
+			assert.ok(up.worst <= 1.5 && up.most <= 300, `up from a message: ${JSON.stringify(up)}`);
+			const down = await go(300, 'line 1500.');
+			assert.ok(down.worst <= 1.5 && down.most <= 300, `down from a message: ${JSON.stringify(down)}`);
+
+			// Nothing that comes meanwhile is read, until one goes back to it.
+			fake.say('chat', room, [{ name: 'Grace', body: 'something fresh' }]);
+			await el.locator('.around').getByText(t.fresh).waitFor();
+			await el.locator('.log').focus();
+			await tabTo(page, 'flux-chat', /^latest$/, 'Shift+Tab');
+			assert.equal(await el.locator('#latest').textContent(), t.latest);
+			await page.keyboard.press('Enter');
+			await el.locator('.log').getByText('something fresh').waitFor();
+			await el.locator('.rule.new').waitFor();
+			assert.equal(await el.getByText(t.around).count(), 0);
+		} else {
+			// From the message itself one key does.
+			await page.keyboard.press('Escape');
+			await el.getByText(t.around).waitFor({ state: 'detached' });
+			await search('needle too');
+			await mod.redact(other);
+			await page.keyboard.press('Enter');
+			await el.getByRole('alert').getByText(t.gone).waitFor();
+			assert.equal(await page.evaluate(() => document.querySelector('flux-chat')!.shadowRoot!.activeElement?.id), 'latest');
+			await accessible(page, `a message that is gone ${lang}`);
+			await page.keyboard.press('Enter');
+			await el.getByText('something fresh').waitFor();
+		}
+		await page.context().close();
+	}
+}
+step('around a message');
+
 // Colours where the browser has no light-dark().
 {
 	script.change = (js) => js.replaceAll('light-dark(', 'not-there(');

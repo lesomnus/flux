@@ -45,11 +45,11 @@ all of `dist/flux-elements.*.js`**. With gzip:
 | a page | loads |
 | --- | --- |
 | counts alone, by [their own script](#counts-alone) | 5 kB |
-| comments in plain words | 57 kB |
-| comments with links, emoji or markup | 61 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
-| a chat | 62 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
-| all there is | 75 kB |
-| `dist/flux-elements.all.iife.js`, the same in **one file** | 71 kB |
+| comments in plain words | 59 kB |
+| comments with links, emoji or markup | 62 kB; a poll is 2 kB more, files 1 kB, proof of work 3 kB |
+| a chat | 64 kB; the bell of notifications is 1 kB more, links and emoji 4 kB, files 1 kB, search and members 2 kB, also unasked once the page is idle |
+| all there is | 77 kB |
+| `dist/flux-elements.all.iife.js`, the same in **one file** | 73 kB |
 
 What a button needs begins to load when the pointer or the focus comes to it; on a slow connection it may
 still open a moment after it is pressed, and what is typed before its field is there is lost.
@@ -103,7 +103,7 @@ comments `--flux-top`, how far below the top of the window the button stays: mor
 rest there are parts: `flux-chat::part(message)`, `mine`, `mentioned`, `author`, `avatar`, `badge`, `body`,
 `files`, `file`, `image`, `reaction`, `button`, `submit`, `composer`, `input`, `uploads`, `people`, `notice`,
 `error`, `header`, `title`, `list`; of comments `comments`, `sort`, `replies`, `fresh`; of the chat `chat`, `log`, `pins`,
-`divider`, `jump`, `typing`, `found`, `present` with `person` and `present-more` in it; and `count`. `reactors` is the small box that names who reacted, while a
+`divider`, `jump`, `around`, `typing`, `found`, `present` with `person` and `present-more` in it; and `count`. `reactors` is the small box that names who reacted, while a
 reaction is pointed at or has the focus.
 
 ### Pictures of who writes
@@ -354,8 +354,8 @@ by whether the room is live, not by how old it is:
 createFlux({ url, board, lists: { remember: false } }); // each is read anew
 ```
 
-Not remembered are the lists of rooms, conversations, mentions, members and search results, and what
-`room.messages()`, `room.reactors()` and `room.relations()` give. `room.timeline` keeps its messages by itself. On
+Not remembered are the lists of rooms, conversations, mentions, members and search results, what `room.around()`
+has, and what `room.messages()`, `room.reactors()` and `room.relations()` give. `room.timeline` keeps its messages by itself. On
 a server that renders, no hook remembers anything.
 
 ### While it loads, on a server, and when it breaks
@@ -365,7 +365,7 @@ No hook suspends or throws what flux answers. Each has a state to show:
 | | not there yet | failed |
 | --- | --- | --- |
 | `useRoom` | `info` is null and `error` too | `error`, until `refresh()` works |
-| `useMessages`, `useRooms`, `useUnread`, `useMentions`, `useDirects`, `useMembers`, `useBlocks`, `useReactors` | `loading` | `error` |
+| `useMessages`, `useRooms`, `useUnread`, `useMentions`, `useDirects`, `useMembers`, `useBlocks`, `useReactors`, `useAround` | `loading` | `error` |
 | `useCount`, `useCounts` | the count is null | `error` |
 | `useTimeline` | `status` is `idle` or `loading`; `reconnecting` when it had messages | `status` is `error` |
 | `useSession` | `status` is `idle` or `opening` | `error` |
@@ -712,6 +712,36 @@ one page, `{ results, complete, next }`, and `flux.searchList()` is the store be
 - Results are as they were found. An edit or a redaction after that shows with the next search.
 
 More is in [search.md](../docs/search.md).
+
+### Around a message
+
+A result may be 20,000 messages back. `room.around()` reads the message and what is around it, and nothing in between:
+
+```ts
+const around = flux.room(result.room).around(result.event, { limit: 50 }); // or a Message, such as a pin
+around.subscribe(() => draw(around.getSnapshot())); // messages, status, error, atStart, atEnd, loadingOlder, loadingNewer
+await around.load();
+await around.loadOlder(); // or loadNewer(); refresh() begins again around the message
+```
+
+```tsx
+const { messages, status, loading, atStart, atEnd, loadOlder, loadNewer } = useAround(room, result?.event ?? null); // null: nothing yet
+```
+
+- **It takes an `id` with its `seq`**, as every message and result has. A link with the id alone does not find it.
+- Opening it is two requests, of `limit` events each: 50, or up to 100. In a room that nothing shows yet the visitor's waiting messages
+  are asked for as well, as by a list. It holds 300 messages at most; as you go on, those at
+  the other end go, and `atStart` or `atEnd` turns false again.
+- **`status` is `gone`**, without messages, when the message is not there any more for this visitor: it was deleted, hidden,
+  removed by retention, sent before they joined, or the room was deleted since. An edited one has its text of now.
+- The timeline, the socket and the read position stay as they are. While the room is live, reactions, edits and deletions
+  show in place. New messages do not come in; `atEnd` turns false, and `loadNewer()` reads them.
+- Counts are the server's. `myReactions` has only those of the visitor's own that were read or made on this page:
+  `toggleReaction` with another gives null, adds nothing and marks it.
+- Replies in threads are among the messages, as in the timeline, and what is being sent is not.
+- `<flux-chat>` does this by itself for a result or a pin that is not in its timeline, with a button back to the latest. Escape
+  does the same, and so does writing a message. The names of its texts are `around`, `toLatest`, `newer` and `notThere`;
+  `tooFar` is no more.
 
 ## Notifications
 

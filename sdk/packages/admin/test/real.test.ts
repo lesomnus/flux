@@ -156,6 +156,39 @@ describe.skipIf(!process.env['FLUX_TEST_URL'])('the real server', () => {
 		await expect(moe.board(target.chat).room(staff.name).import(lines)).rejects.toMatchObject({ code: 'forbidden' });
 	});
 
+	it('has history that a visitor looks into anywhere, however long it is, until the room is deleted', async () => {
+		const name = freshRoom();
+		const staff = ann.board(target.chat).room(name);
+		const n = 20_000;
+		for (let from = 0; from < n; from += 1_000) {
+			await staff.import(
+				Array.from({ length: 1_000 }, (_, i) => ({
+					kind: 'event' as const,
+					event: { id: crypto.randomUUID(), type: 'm.message', ts: new Date(Date.UTC(2020, 0, 1) + (from + i) * 1_000).toISOString(), sender: { kind: 'anon' as const, id: 'old:1', name: 'Grace' }, body: `m${from + i}` },
+				})),
+			);
+		}
+		const net = new FaultyNet();
+		const flux = visitor({ fetch: net.fetch });
+		const room = flux.room(name);
+		const [m] = await room.log({ after: 99, limit: 1 });
+		const was = net.requests.filter((r) => r.includes('view=log')).length;
+		const w = room.around(m!);
+		w.subscribe(() => {});
+		await w.load();
+		expect(net.requests.filter((r) => r.includes('view=log')).length - was).toBe(2);
+		expect(w.getSnapshot()).toMatchObject({ status: 'ready', atStart: false, atEnd: false });
+		expect(w.getSnapshot().messages.map((x) => x.body)).toEqual(Array.from({ length: 100 }, (_, i) => `m${i + 49}`));
+
+		await staff.delete();
+		await visitor().room(name).send('another life');
+		await w.loadOlder();
+		expect(w.getSnapshot()).toMatchObject({ status: 'gone', messages: [] });
+		const again = visitor().room(name).around(m!);
+		await again.load();
+		expect(again.getSnapshot()).toMatchObject({ status: 'gone', messages: [] });
+	});
+
 	it('mutes, and the visitor hears until when', async () => {
 		const flux = visitor();
 		const room = flux.room(freshRoom());

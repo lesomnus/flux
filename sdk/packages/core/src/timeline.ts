@@ -51,6 +51,8 @@ export interface LogPage {
 	events: FluxEvent[];
 	/** Where the room's head was when the page was read. */
 	head: number | null;
+	/** Which life of the room it is of. */
+	generation?: string | null | undefined;
 }
 
 /** @internal What a timeline needs of its room. */

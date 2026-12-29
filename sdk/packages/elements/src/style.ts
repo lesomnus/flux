@@ -179,6 +179,7 @@ time { color: var(--_muted); font-size: .867em; }
 .pins summary { cursor: pointer; font-weight: 600; }
 .pins li { display: flex; align-items: center; gap: 8px; }
 .pins .quote { flex: 1; color: inherit; }
+.around { border-block-end: 1px solid var(--_border); background: var(--_surface); padding: 6px 14px; font-size: .92em; }
 .stage { position: relative; flex: 1; min-block-size: 0; display: flex; }
 .log { flex: 1; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; padding: 10px 14px; }
 .log:focus-visible { outline-offset: -3px; }

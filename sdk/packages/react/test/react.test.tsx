@@ -2,6 +2,7 @@
 import { createFlux, type Flux, type FluxOptions } from '@lesomnus/flux';
 import {
 	FluxProvider,
+	useAround,
 	useBlocks,
 	useCount,
 	useDirects,
@@ -386,6 +387,28 @@ it('useSearch asks when the typing pauses', async () => {
 	if (target.fake) expect(target.fake.requests.filter((r) => r.includes(`${encodeURIComponent(name)}/search`))).toHaveLength(1);
 	rerender({ q: '' });
 	await waitFor(() => expect(result.current).toMatchObject({ status: 'idle', results: [] }));
+});
+
+it('useAround shows what is around a message, and nothing without one', async () => {
+	const name = freshRoom();
+	const { flux, net, wrapper } = client();
+	const sent: { id: string; seq: number }[] = [];
+	for (let i = 0; i < 9; i++) sent.push(await flux.room(name).send(`${i}`));
+	const reads = () => net.requests.filter((r) => r.includes('view=log')).length;
+	const { result, rerender } = renderHook(({ at }: { at: number | null }) => useAround(name, at === null ? null : sent[at]!, { limit: 2 }), { wrapper, initialProps: { at: null as number | null } });
+	expect(result.current).toMatchObject({ status: 'idle', loading: false, messages: [] });
+	expect(reads()).toBe(0);
+	rerender({ at: 4 });
+	expect(result.current.loading).toBe(true);
+	await waitFor(() => expect(text(result.current.messages)).toEqual(['2', '3', '4', '5']));
+	expect(result.current).toMatchObject({ status: 'ready', loading: false, atStart: false, atEnd: false });
+	expect(reads()).toBe(2);
+	await act(() => result.current.loadOlder());
+	await act(() => result.current.loadNewer());
+	expect(text(result.current.messages)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7']);
+	await flux.room(name).redact(sent[8]!);
+	rerender({ at: 8 });
+	await waitFor(() => expect(result.current).toMatchObject({ status: 'gone', loading: false, messages: [] }));
 });
 
 it('useSearch tells nothing to look for from a failure', async () => {

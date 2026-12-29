@@ -88,3 +88,4 @@ export {
 } from './types.ts';
 export type { TypingOptions, TypingSwitch } from './typing.ts';
 export { setRandomSource, uuidv7 } from './uuid.ts';
+export type { MessageWindow, WindowOptions, WindowSnapshot, WindowTarget } from './window.ts';
