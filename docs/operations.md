@@ -182,6 +182,16 @@ Versions further back were not tried. To undo a migration is to restore a backup
 `flux sweep`, `reindex`, `rollup`, `export` and `purge` update the schema like a server: run them from the
 version that the servers have.
 
+### payday v0.2.1 in the control plane
+
+The control plane is built with payday v0.2.1 and the client of roster `afa43773`. **Its database does
+not change**: there is nothing to migrate, and the version before runs on it as well.
+
+A roster that runs already need not be updated for it; signing in was tried with roster `e0ef794` too.
+When you do go from that to `afa43773`, roster's own two databases get a table, `storemark`, and **roster
+does not serve until both are migrated**: let it, with `ROSTER_DB_MIGRATE` and
+`ROSTER_CONTROL_DB_MIGRATE` as in `deploy/compose.control.yaml`, or migrate them first.
+
 ### Renamed in v0.1.0: `content` of a board is `render`
 
 The settings of a board for `format`, `images`, `previews`, `preview_images`, `polls`, `vote` and `reactions` were called

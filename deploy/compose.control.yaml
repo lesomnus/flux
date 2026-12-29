@@ -15,9 +15,9 @@
 name: flux-control
 
 x-roster: &roster
-  image: flux-control-roster:e0ef7941796f
+  image: flux-control-roster:afa43773db9a
   build:
-    context: https://github.com/lesomnus/roster.git#e0ef7941796ff00a4e08d288e9a6e37ef6313f15
+    context: https://github.com/lesomnus/roster.git#afa43773db9a4a8e7681c8a41a8f21049a64b20d
     target: dev
   environment: &roster-env
     ROSTER_DB_DRIVER: pgx
