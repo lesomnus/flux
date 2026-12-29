@@ -204,6 +204,65 @@ describe('gaps', () => {
 		expect(net.requests.length).toBe(before);
 	});
 
+	it.each(['late', 'lost'])('has lists in order when an event before one\'s own is %s', async (fate) => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		const { flux, net } = t.client(fate === 'late' ? { timeline: { gapDelay: 5_000 } } : {});
+		const b = flux.room(name);
+		for (let i = 1; i <= 10; i++) await a.send(`${i}`);
+		const lists = (['new', 'old'] as const).map((order) => b.list({ order, hold: false }));
+		for (const list of lists) {
+			list.subscribe(() => {});
+			await list.load();
+		}
+		await live(b);
+		net.onDelivery = () => (fate === 'late' ? 'hold' : 'drop');
+		await a.send('11');
+		await b.send('12');
+		const bodies = () => lists.map((l) => l.getSnapshot().messages.map((m) => m.body));
+		expect(bodies()[0]!.slice(0, 2)).toEqual(['12', '10']);
+		if (fate === 'late') {
+			await until(() => net.received.some((f) => f.op === 'event'));
+			net.release(0);
+		}
+		await until(() => shown(b).length === 12);
+		const up = Array.from({ length: 12 }, (_, i) => `${i + 1}`);
+		expect(shown(b)).toEqual(up);
+		expect(bodies()).toEqual([[...up].reverse(), up]);
+		for (const [i, order] of (['new', 'old'] as const).entries()) {
+			expect((await b.messages({ order })).messages.map((m) => m.body)).toEqual(bodies()[i]);
+		}
+	});
+
+	it('has a list in order whose last page came after one\'s own message', async () => {
+		const name = freshRoom();
+		const a = t.client().flux.room(name);
+		let wait: Promise<void> | null = null;
+		const { flux } = t.client({
+			fetch: async (url, init) => {
+				const answer = await fetch(url, init);
+				if (String(url).includes('view=messages')) await wait;
+				return answer;
+			},
+		});
+		const b = flux.room(name);
+		for (let i = 1; i <= 3; i++) await a.send(`${i}`);
+		const list = b.list({ order: 'old', limit: 2 });
+		list.subscribe(() => {});
+		await list.load();
+		await live(b);
+		let come!: () => void;
+		wait = new Promise((r) => (come = r));
+		const more = list.loadMore();
+		await new Promise((r) => setTimeout(r, 100)); // the server has answered
+		await b.send('4');
+		come();
+		await more;
+		await a.send('5');
+		await until(() => list.getSnapshot().messages.length === 5);
+		expect(list.getSnapshot().messages.map((m) => m.body)).toEqual(['1', '2', '3', '4', '5']);
+	});
+
 	it('costs no request when events come two by two the wrong way round', async () => {
 		const name = freshRoom();
 		const a = t.client().flux.room(name);

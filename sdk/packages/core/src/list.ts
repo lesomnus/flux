@@ -277,11 +277,9 @@ export class MessageList implements Store<ListSnapshot>, Rememberable {
 	showNew(): readonly Message[] {
 		const fresh = this.#waiting.map(this.#host.veil);
 		if (fresh.length === 0) return fresh;
-		this.#pages = [...this.#pages, ...this.#waiting];
-		this.#waiting = [];
 		// The visitor's own were not held, and may be among them.
-		const down = this.#order === 'new' ? -1 : 1;
-		if (this.#order !== 'top') this.#pages.sort((a, b) => down * ((a.seq ?? 0) - (b.seq ?? 0)));
+		this.#pages = this.#sorted([...this.#pages, ...this.#waiting]);
+		this.#waiting = [];
 		this.#store.invalidate();
 		return fresh;
 	}
@@ -443,6 +441,11 @@ export class MessageList implements Store<ListSnapshot>, Rememberable {
 		this.#tail = this.#tail.filter((m) => !got.has(m.id));
 		this.#pages = [...this.#pages, ...fresh];
 		this.#next = page.next;
+		if (page.next === null) {
+			// What comes from now on goes after these, or between them.
+			this.#pages = [...this.#pages, ...this.#tail];
+			this.#tail = [];
+		}
 		this.#lastHead = page.headSeq;
 		const on = new Set(fresh.map((m) => m.id));
 		for (const id of on) this.#asOf.set(id, page.headSeq);
@@ -510,16 +513,22 @@ export class MessageList implements Store<ListSnapshot>, Rememberable {
 		if (this.#order === 'new') {
 			if (seq <= this.#firstHead) return false;
 			if (waits) this.#waiting = [...this.#waiting, m];
-			else this.#pages = [m, ...this.#pages];
+			else this.#pages = this.#sorted([m, ...this.#pages]);
 		} else if (this.#next === null) {
 			if (seq <= this.#lastHead) return false;
 			if (waits) this.#waiting = [...this.#waiting, m];
-			else this.#pages = [...this.#pages, m];
+			else this.#pages = this.#sorted([...this.#pages, m]);
 		} else if (m.mine) {
 			// The writer wants to see it anyway; somebody else's will come with its page.
 			this.#tail = [...this.#tail, m];
 		} else return false;
 		return true;
+	}
+
+	/** By seq, but for `top`: the answer to one's own send may be here before what others wrote ahead of it. */
+	#sorted(ms: Message[]): Message[] {
+		const down = this.#order === 'new' ? -1 : 1;
+		return this.#order === 'top' ? ms : ms.sort((a, b) => down * ((a.seq ?? 0) - (b.seq ?? 0)));
 	}
 
 	#reacted(key: string, by: 1 | -1, sender: string | undefined): (m: Message) => Message {
