@@ -69,7 +69,7 @@ export interface RoomSink {
 	onRoom(change: RoomChange): void;
 	/** The socket is gone; `onSub` comes again when it is back. */
 	onDown(): void;
-	/** The room will not be subscribed. */
+	/** The room will not be subscribed, and is let go of. */
 	onError(error: FluxError): void;
 }
 
@@ -204,6 +204,8 @@ export class Connection {
 
 	release(room: string): void {
 		if (!this.#rooms.delete(room)) return;
+		// An answer that is still to come is not for whoever subscribes the room next.
+		for (const [ref, p] of [...this.#pending]) if (p.room === room && !p.reject) this.#take(ref);
 		this.fire({ op: 'unsub', board: this.#board, room });
 		this.#linger();
 	}
@@ -506,7 +508,9 @@ export class Connection {
 			}, Math.max(error.retryAfter ?? 0, backoff(1, 1_000, 5_000)));
 			this.#later.add(timer);
 		} else {
-			this.#rooms.get(p.room)?.onError(error);
+			const sink = this.#rooms.get(p.room);
+			this.release(p.room);
+			sink?.onError(error);
 		}
 	}
 

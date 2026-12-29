@@ -320,6 +320,50 @@ it('reports a room the server will not subscribe, and leaves the others alone', 
 	expect(rooms.filter((r) => r.timeline.getSnapshot().status === 'live')).toHaveLength(50);
 });
 
+describe('a room that was refused', () => {
+	const subsOf = (r: Room) => server.frames.filter((f) => f.op === 'sub' && f['room'] === r.name).length;
+	/** 50 that are live, and one that is not. */
+	const full = async () => {
+		const flux = client({ socket: { minDelay: 20, maxDelay: 100, linger: 20 } });
+		const rooms = Array.from({ length: 50 }, () => flux.room(freshRoom()));
+		const subs = rooms.map((r) => r.subscribe());
+		await Promise.all(subs.map((s) => s.ready));
+		const over = flux.room(freshRoom());
+		return { flux, rooms, subs, over };
+	};
+
+	it('does not keep the socket, nor is it asked for again', async () => {
+		const { flux, rooms, subs, over } = await full();
+		const refused = over.subscribe();
+		await expect(refused.ready).rejects.toMatchObject({ code: 'too_large' });
+		refused.close();
+		for (const s of subs.slice(1)) s.close();
+
+		server.cutSockets();
+		await until(() => rooms[0]!.timeline.getSnapshot().status === 'reconnecting');
+		await until(() => rooms[0]!.timeline.getSnapshot().status === 'live');
+		expect([subsOf(rooms[0]!), subsOf(rooms[1]!), subsOf(over)]).toEqual([2, 1, 1]);
+
+		subs[0]!.close();
+		await until(() => flux.connection.getSnapshot().status === 'idle');
+	});
+
+	it('is live when it is subscribed again and there is room, whatever comes late for the first time', async () => {
+		const { flux, subs, over } = await full();
+		const first = over.subscribe();
+		// All of it is under way before the refusal comes.
+		subs[0]!.close();
+		first.close();
+		const second = over.subscribe();
+		await second.ready;
+		await client().room(over.name).send('hi');
+		await until(() => shown(over).length === 1);
+		expect(subsOf(over)).toBe(2);
+		for (const s of [...subs, second]) s.close();
+		await until(() => flux.connection.getSnapshot().status === 'idle');
+	});
+});
+
 it('says nothing of typing where the board has it off', async () => {
 	const flux = client({ board: 'quiet' });
 	const room = flux.room(freshRoom());

@@ -1180,7 +1180,8 @@ do not reject: they resolve to undefined and leave the reason in `error`.
   seconds; presence is an estimate.
 - On a board whose anonymity is `session` somebody who is banned could come back as a new
   participant. The SDK does not, and gives an error in place of a session.
-- A client holds 50 live rooms. The one after that gets an error in its timeline.
+- A client holds 50 live rooms. The one after that gets an error in its timeline (`too_large`),
+  and is not tried again by itself, on reconnecting neither: close another and subscribe it again.
 
 ## Working on it
 
