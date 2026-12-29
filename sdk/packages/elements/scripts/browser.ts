@@ -821,7 +821,8 @@ step('files loaded as they are needed');
 		if (both.length > 1) await page.locator('flux-comments .body', { hasText: 'one' }).waitFor();
 		else {
 			assert.deepEqual(loaded, both);
-			assert.equal(fake.requests.filter((r) => !r.startsWith('OPTIONS')).length, 1, 'one request for all counts');
+			// The page before had a chat, and what it asked for as it closed may arrive only now.
+			assert.equal(fake.requests.filter((r) => !r.includes('/boards/chat/')).length, 1, 'one request for all counts');
 		}
 		looks.push(await page.evaluate(() => {
 			const { display, font, color, backgroundColor } = getComputedStyle(document.querySelector('flux-count')!);

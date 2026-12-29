@@ -1244,6 +1244,21 @@ and `node packages/elements/scripts/proof.ts` how long proof of work takes.
 `FLUX_TEST_URL` at a server that has the board `notified`, one goes through Mozilla's push service, for which it
 needs the internet.
 
+Firefox and WebKit need libraries that a machine may lack. The image of Playwright has them, and the browsers.
+From `sdk/`, after `npm ci` and `npm run build`:
+
+```sh
+docker run --rm --init --ipc=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e BROWSER=firefox \
+  -v "$PWD:/work" -w /work mcr.microsoft.com/playwright:v1.66.1-noble \
+  sh -c 'npm install --prefix /tmp/pw playwright@1.66.1 &&
+    PLAYWRIGHT=/tmp/pw/node_modules/playwright/index.mjs npm run browser -w @lesomnus/flux-elements'
+```
+
+The version of the image and that of the package have to be the same. Take 1.66.1 or later for Firefox: in the
+Firefox 159 of Playwright 1.65 the page crashes at the form for a new poll (#13). It is the
+browser that does, with a segmentation fault, when Playwright looks for a field by its label after axe
+has run; Firefox 162 does not. That was seen on arm64 alone.
+
 To see the examples, `npm run build`, start `npm run fake`, and then
 `npm run dev -w flux-example-comments`, or `-chat`, `-embed`, `-vue`, `-svelte`, `-push`.
 Their `.env.example` says what can be set.
