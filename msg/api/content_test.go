@@ -817,6 +817,78 @@ func TestPreviews(t *testing.T) {
 	}
 }
 
+// What was found for a body that is edited by then, or after staff took the previews off,
+// is not shown to anybody.
+func TestPreviewsThatComeLate(t *testing.T) {
+	e := startContent(t, true)
+	a := e.anon("rich", "a")
+	for name, tt := range map[string]struct {
+		meanwhile func(id, url string)
+		title     any
+	}{
+		"edited": {func(id, url string) {
+			e.sendTo(200, "rich", a, related("m.edit", id, "body", url+"/new"))
+			e.until("the preview of the edit", func() bool { return e.one("rich", a, id)["previews"] != nil })
+		}, "new"},
+		"edited to none": {func(id, _ string) {
+			e.sendTo(200, "rich", a, related("m.edit", id, "body", "nothing"))
+			e.idle()
+		}, nil},
+		"taken off": {func(id, _ string) {
+			e.want(200, "POST", adminRoom("rich", "r")+"/events/"+id+"/remove_previews", e.mod, nil)
+		}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asked, answer := make(chan struct{}), make(chan struct{})
+			mux := http.NewServeMux()
+			mux.HandleFunc("/old", func(w http.ResponseWriter, _ *http.Request) {
+				close(asked)
+				<-answer
+				w.Header().Set("Content-Type", "text/html")
+				io.WriteString(w, `<title>old</title>`)
+			})
+			mux.HandleFunc("/new", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				io.WriteString(w, `<title>new</title>`)
+			})
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			release := sync.OnceFunc(func() { close(answer) })
+			defer release()
+
+			c := e.join(a, "rich", "r")
+			id := e.post("rich", "r", a, srv.URL+"/old")
+			<-asked
+			tt.meanwhile(id, srv.URL)
+			pages := e.scalar(`SELECT count(*) FROM preview_pages WHERE tenant = $1`, e.a)
+			release()
+			e.until("the late answer", func() bool {
+				return e.scalar(`SELECT count(*) FROM preview_pages WHERE tenant = $1`, e.a) > pages
+			})
+			e.idle()
+			time.Sleep(300 * time.Millisecond) // for what must not come: its job may be gone before
+
+			var title any
+			if ps, _ := e.one("rich", a, id)["previews"].([]any); len(ps) > 0 {
+				title = ps[0].(obj)["title"]
+			}
+			if title != tt.title {
+				t.Errorf("shows %v and not %v", title, tt.title)
+			}
+			last := e.post("rich", "r", a, "last")
+			for {
+				ev := c.next("event")["event"].(obj)
+				if ev["id"] == last {
+					break
+				}
+				if ev["type"] == "m.preview" && strings.Contains(fmt.Sprint(ev["content"]), "old") {
+					t.Errorf("sent to who reads: %v", ev)
+				}
+			}
+		})
+	}
+}
+
 // Nothing inside is reached, by whatever way.
 func TestPreviewsOfInside(t *testing.T) {
 	e := startContent(t, false)

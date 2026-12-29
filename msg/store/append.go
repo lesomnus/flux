@@ -38,6 +38,9 @@ type Draft struct {
 	// Held is the row of [Store.Hold] that the event comes from. It goes with the
 	// write, which fails when it is not there any more.
 	Held int64 `json:"-"`
+	// EditedSeq is that of the target when its links were read, on a [TypePreview] that
+	// staff did not ask for. It is refused when the target is another by now.
+	EditedSeq *int64 `json:"-"`
 }
 
 // Append writes an event to the room's log, and what it changes to the summary of
@@ -187,7 +190,7 @@ func (s *Store) append(ctx context.Context, k RoomKey, from *session.Participant
 		if e, dup, err := s.Sent(ctx, k, from, d.ID); err != nil || dup { // see insertEvents
 			return e, dup, err
 		}
-		if len(d.Files) == 0 { // it was taken back, or approved, at this very moment
+		if len(d.Files) == 0 { // it was taken back, or approved, or its target changed, at this very moment
 			return nil, false, errAgain
 		}
 		return nil, false, errFileTaken

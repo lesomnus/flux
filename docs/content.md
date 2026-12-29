@@ -71,9 +71,10 @@ inline     = "**" inline "**"                   ; bold
 4. An `m.preview` goes in the log, with a seq like any event, and sets `previews` of the message in the
    same transaction. So who follows the log misses none, and who reads the room has them at once.
 
-An edit starts over. The sender opts out with `previews: false`. Staff take them off for
-good with `remove_previews`. A preview with words of the board's blocklist in it is left
-out, whatever the action is.
+An edit starts over, and what is found after that for the text before is dropped. The sender opts
+out with `previews: false`. Staff take them off for good with `remove_previews`, those still
+being looked for as well. A preview with words of the board's blocklist in it is left out,
+whatever the action is.
 
 **What it may ask.** Anybody who writes chooses the URL, so: `http` and `https` on ports 80 and 443, no
 credentials in it, 3 redirects of which each is checked again, and only addresses of the

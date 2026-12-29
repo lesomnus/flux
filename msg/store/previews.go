@@ -98,8 +98,10 @@ func (s *Store) PreviewSubject(ctx context.Context, j PreviewJob) (*Event, error
 	return e, err
 }
 
-// PutPreviews says what is behind the links of a message, which everybody hears of.
-func (s *Store) PutPreviews(ctx context.Context, j PreviewJob, previews json.RawMessage) error {
+// PutPreviews says what is behind the links of a message, which everybody hears of. It does
+// nothing when the message is not any more as [Store.PreviewSubject] read it: an edit has a
+// job of its own.
+func (s *Store) PutPreviews(ctx context.Context, j PreviewJob, subject *Event, previews json.RawMessage) error {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return err
@@ -108,9 +110,9 @@ func (s *Store) PutPreviews(ctx context.Context, j PreviewJob, previews json.Raw
 	if err != nil {
 		return err
 	}
-	_, _, err = s.Append(ctx, j.Key, &staff, Draft{ID: id.String(), Type: TypePreview, Target: &j.Event, Content: content})
+	_, _, err = s.Append(ctx, j.Key, &staff, Draft{ID: id.String(), Type: TypePreview, Target: &j.Event, Content: content, EditedSeq: subject.EditedSeq})
 	if refusal := (*Refusal)(nil); errors.As(err, &refusal) && refusal.Code != "unavailable" {
-		return nil // it was redacted or hidden meanwhile
+		return nil // it was edited, redacted or hidden meanwhile, or staff took its previews off
 	}
 	return err
 }

@@ -320,6 +320,10 @@ func (t tester) preview(target string, size int) {
 	t.Helper()
 	const around = `{"previews":[{"title":""}]}`
 	d := rel(TypePreview, target)
+	if err := t.s.pool.QueryRow(t.Context(), `SELECT edited_seq FROM events WHERE room_id = `+roomID+` AND id = $4`,
+		t.k.Tenant, t.k.Board, t.k.Room, target).Scan(&d.EditedSeq); err != nil {
+		t.Fatal(err)
+	}
 	d.Content = json.RawMessage(strings.Replace(around, `""`, `"`+strings.Repeat("p", size-len(around))+`"`, 1))
 	t.must(&staff, d)
 }

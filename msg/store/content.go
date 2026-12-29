@@ -203,10 +203,11 @@ func (s *Store) prepareContent(ctx context.Context, k RoomKey, from *session.Par
 		typ, sender    string
 		redacted, held bool
 		rawExtra, raw  []byte
+		sameText       bool
 	)
-	err := s.pool.QueryRow(ctx, `SELECT type, sender_id, redacted, held, extra, tally FROM events
-		WHERE room_id = `+roomID+` AND id = $4`, k.Tenant, k.Board, k.Room, *d.Target,
-	).Scan(&typ, &sender, &redacted, &held, &rawExtra, &raw)
+	err := s.pool.QueryRow(ctx, `SELECT type, sender_id, redacted, held, extra, tally, edited_seq IS NOT DISTINCT FROM $5 FROM events
+		WHERE room_id = `+roomID+` AND id = $4`, k.Tenant, k.Board, k.Room, *d.Target, d.EditedSeq,
+	).Scan(&typ, &sender, &redacted, &held, &rawExtra, &raw, &sameText)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, refuse("not_found", "no event %s in the room", *d.Target)
 	}
@@ -229,7 +230,18 @@ func (s *Store) prepareContent(ctx context.Context, k RoomKey, from *session.Par
 	}
 
 	if d.Type == TypePreview {
+		found := d.Staff == nil // and not taken off
+		if found && (x.NoPreviews || !sameText) {
+			return nil, refuse("invalid", "the target changed since its links were read")
+		}
 		return func(b *pgx.Batch, room int64, back int) {
+			if found {
+				// The same again under the lock. Dividing by the rows makes the transaction fail
+				// when there is none, and the next try is refused above.
+				b.Queue(`SELECT 1 / count(*) FROM events WHERE room_id = $1 AND id = $2 AND NOT redacted AND NOT held
+					AND edited_seq IS NOT DISTINCT FROM $3 AND (extra ->> 'no_previews') IS DISTINCT FROM 'true'`,
+					room, *d.Target, d.EditedSeq)
+			}
 			// What was said before is over, and this as well if the message was redacted since.
 			// When staff take it away it does not come back.
 			b.Queue(`UPDATE events SET content = NULL WHERE room_id = $1 AND target = $2 AND type = 'm.preview' AND NOT redacted

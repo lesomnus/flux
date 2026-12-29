@@ -201,7 +201,7 @@ func (s *Service) work(ctx context.Context, j store.PreviewJob) error {
 		return err
 	}
 	if len(found) > 0 && !bytes.Equal(raw, e.Previews) || len(found) == 0 && e.Previews != nil {
-		if err := s.Store.PutPreviews(ctx, j, raw); err != nil {
+		if err := s.Store.PutPreviews(ctx, j, e, raw); err != nil {
 			return err
 		}
 	}
