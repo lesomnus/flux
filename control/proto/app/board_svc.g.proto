@@ -68,7 +68,7 @@ message BoardAddRequest {
   Moderation moderation = 20;
   Files files = 21;
   Notifications notifications = 22;
-  Content content = 23;
+  Render render = 23;
   MemberRooms member_rooms = 24;
   Direct direct = 25;
   Pinners pin = 26;
@@ -112,7 +112,7 @@ message BoardSelect {
   bool moderation = 20;
   bool files = 21;
   bool notifications = 22;
-  bool content = 23;
+  bool render = 23;
   bool member_rooms = 24;
   bool direct = 25;
   bool pin = 26;
@@ -175,12 +175,12 @@ message BoardPatchRequest {
   // "leave it alone", so no value could have meant NULL. It wins
   // outright: setting both this and notifications clears.
   bool notifications_null = 45;
-  Content content = 46;
-  // Clear content instead of writing it.
+  Render render = 46;
+  // Clear render instead of writing it.
   // It takes a field of its own because an unset value already means
   // "leave it alone", so no value could have meant NULL. It wins
-  // outright: setting both this and content clears.
-  bool content_null = 47;
+  // outright: setting both this and render clears.
+  bool render_null = 47;
   MemberRooms member_rooms = 48;
   // Clear member_rooms instead of writing it.
   // It takes a field of its own because an unset value already means
@@ -349,7 +349,7 @@ message BoardUpdateRequest {
   Moderation moderation = 20;
   Files files = 21;
   Notifications notifications = 22;
-  Content content = 23;
+  Render render = 23;
   MemberRooms member_rooms = 24;
   Direct direct = 25;
   Pinners pin = 26;

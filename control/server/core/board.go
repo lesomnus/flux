@@ -23,7 +23,7 @@ const (
 	maxFileCount = 20
 	maxFileTypes = 100
 
-	// And msg/directory/content.go.
+	// And msg/directory/render.go.
 	maxPreviews    = 5
 	maxReactions   = 100
 	maxReactionKey = 64
@@ -93,8 +93,8 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if req.GetNotifications() == nil {
 		req.SetNotifications(&app.Notifications{})
 	}
-	if req.GetContent() == nil {
-		req.SetContent(&app.Content{})
+	if req.GetRender() == nil {
+		req.SetRender(&app.Render{})
 	}
 	if req.GetMemberRooms() == nil {
 		req.SetMemberRooms(&app.MemberRooms{})
@@ -127,7 +127,7 @@ func (s coreBoard) Add(ctx context.Context, req *app.BoardAddRequest) (*app.Boar
 	if err := notifications(req.GetNotifications()); err != nil {
 		return nil, err
 	}
-	if err := content(req.GetContent()); err != nil {
+	if err := render(req.GetRender()); err != nil {
 		return nil, err
 	}
 	if err := memberRooms(req.GetMemberRooms()); err != nil {
@@ -242,11 +242,11 @@ func (s coreBoard) Update(ctx context.Context, req *app.BoardUpdateRequest) (*ap
 		}
 		p.SetNotifications(v)
 	}
-	if v := req.GetContent(); v != nil {
-		if err := content(v); err != nil {
+	if v := req.GetRender(); v != nil {
+		if err := render(v); err != nil {
 			return nil, err
 		}
-		p.SetContent(v)
+		p.SetRender(v)
 	}
 	if v := req.GetMemberRooms(); v != nil {
 		if err := memberRooms(v); err != nil {
@@ -495,9 +495,9 @@ func direct(v *app.Direct) error {
 	return nil
 }
 
-// content checks and fills in what was left out, as moderation does, but for the format:
+// render checks and fills in what was left out, as moderation does, but for the format:
 // that is stored as unsaid, which the message server takes for markdown.
-func content(v *app.Content) error {
+func render(v *app.Render) error {
 	if v.GetPreviewImages() == app.PreviewImages_PREVIEW_IMAGES_UNSPECIFIED {
 		v.SetPreviewImages(app.PreviewImages_PREVIEW_IMAGES_LINK)
 	}
@@ -509,21 +509,21 @@ func content(v *app.Content) error {
 	}
 	switch {
 	case v.GetFormat() != app.BodyFormat_BODY_FORMAT_UNSPECIFIED && !named(app.BodyFormat_name, int32(v.GetFormat())):
-		return invalid("content.format: no such format")
+		return invalid("render.format: no such format")
 	case !named(app.PreviewImages_name, int32(v.GetPreviewImages())):
-		return invalid("content.preview_images: no such way")
+		return invalid("render.preview_images: no such way")
 	case !named(app.Pollers_name, int32(v.GetPolls())):
-		return invalid("content.polls: nobody such")
+		return invalid("render.polls: nobody such")
 	case !named(app.Who_name, int32(v.GetVote())):
-		return invalid("content.vote: nobody such")
+		return invalid("render.vote: nobody such")
 	case v.GetPreviews() > maxPreviews:
-		return invalid("content.previews: %d at most", maxPreviews)
+		return invalid("render.previews: %d at most", maxPreviews)
 	case len(v.GetReactions()) > maxReactions:
-		return invalid("content.reactions: more than %d", maxReactions)
+		return invalid("render.reactions: more than %d", maxReactions)
 	}
 	for i, k := range v.GetReactions() {
 		if k == "" || len(k) > maxReactionKey {
-			return invalid("content.reactions[%d]: from 1 to %d bytes", i, maxReactionKey)
+			return invalid("render.reactions[%d]: from 1 to %d bytes", i, maxReactionKey)
 		}
 	}
 

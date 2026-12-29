@@ -385,7 +385,7 @@ export const en = {
 		digestHour: 'Hour of the daily digest (UTC)',
 		digestHourHint: 'For webhooks of the kind “Daily digest”.',
 
-		content: 'What messages may have',
+		render: 'How messages are shown',
 		format: 'Formatting',
 		formatHint: 'Changes how messages show, those already written too. The page of your site has to draw it; flux keeps the text as it was typed.',
 		formatPlain: 'Plain text',

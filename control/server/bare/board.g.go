@@ -198,8 +198,8 @@ func (st BoardServiceServer) create(ctx context.Context, req *control.BoardAddRe
 	if req.HasNotifications() {
 		q.SetNotifications(req.GetNotifications())
 	}
-	if req.HasContent() {
-		q.SetContent(req.GetContent())
+	if req.HasRender() {
+		q.SetRender(req.GetRender())
 	}
 	if req.HasMemberRooms() {
 		q.SetMemberRooms(req.GetMemberRooms())
@@ -402,8 +402,8 @@ func BoardSelectedFields(m *control.BoardSelect) []string {
 	if m.GetNotifications() {
 		vs = append(vs, entBoard.FieldNotifications)
 	}
-	if m.GetContent() {
-		vs = append(vs, entBoard.FieldContent)
+	if m.GetRender() {
+		vs = append(vs, entBoard.FieldRender)
 	}
 	if m.GetMemberRooms() {
 		vs = append(vs, entBoard.FieldMemberRooms)
@@ -519,7 +519,7 @@ func BoardGetKey(ctx context.Context, db *ent.Client, ref *control.BoardRef) (uu
 var boardOrmEntity = ormpatch.MustEntityOf(control.File_app_board_proto, "Board")
 
 var boardPatchColumns = entpatch.Columns{
-	1: entBoard.FieldId, 2: entBoard.TenantColumn, 4: entBoard.FieldAlias, 5: entBoard.FieldName, 6: entBoard.FieldDesc, 8: entBoard.FieldPreset, 9: entBoard.FieldAnonymity, 10: entBoard.FieldPublicRead, 11: entBoard.FieldWrite, 12: entBoard.FieldReact, 16: entBoard.FieldOrigins, 17: entBoard.FieldRetention, 18: entBoard.FieldFeatures, 19: entBoard.FieldLimits, 20: entBoard.FieldModeration, 21: entBoard.FieldFiles, 22: entBoard.FieldNotifications, 23: entBoard.FieldContent, 24: entBoard.FieldMemberRooms, 25: entBoard.FieldDirect, 26: entBoard.FieldPin, 27: entBoard.FieldUserIds, 28: entBoard.FieldPresenceList, 13: entBoard.FieldDateUpdated, 14: entBoard.FieldDateErased, 15: entBoard.FieldDateCreated}
+	1: entBoard.FieldId, 2: entBoard.TenantColumn, 4: entBoard.FieldAlias, 5: entBoard.FieldName, 6: entBoard.FieldDesc, 8: entBoard.FieldPreset, 9: entBoard.FieldAnonymity, 10: entBoard.FieldPublicRead, 11: entBoard.FieldWrite, 12: entBoard.FieldReact, 16: entBoard.FieldOrigins, 17: entBoard.FieldRetention, 18: entBoard.FieldFeatures, 19: entBoard.FieldLimits, 20: entBoard.FieldModeration, 21: entBoard.FieldFiles, 22: entBoard.FieldNotifications, 23: entBoard.FieldRender, 24: entBoard.FieldMemberRooms, 25: entBoard.FieldDirect, 26: entBoard.FieldPin, 27: entBoard.FieldUserIds, 28: entBoard.FieldPresenceList, 13: entBoard.FieldDateUpdated, 14: entBoard.FieldDateErased, 15: entBoard.FieldDateCreated}
 
 func (s BoardServiceServer) key(ctx context.Context, db *ent.Client, ref *control.BoardRef) (uuid.UUID, error) {
 	if ref.HasId() {

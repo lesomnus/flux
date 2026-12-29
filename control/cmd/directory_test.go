@@ -96,7 +96,8 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(map[string]any{"typing": true, "presence": true, "roomList": true, "files": false, "search": false, "notifications": false}, v["features"])
 	u.Equal(map[string]any{"maxBytes": "10485760", "maxCount": 10.0, "types": []any{"image/*", "audio/*", "video/*", "application/pdf", "text/plain"}, "upload": "users"}, v["files"])
 	u.Equal(map[string]any{"level": "all", "autoFollow": false, "windowSeconds": 60.0, "pauseSeconds": 600.0, "daily": 20.0, "snippet": false, "digestHour": 0.0}, v["notifications"])
-	u.Equal(map[string]any{"format": "", "images": false, "previews": 0.0, "previewImages": "link", "polls": "off", "vote": "users", "reactions": []any{}}, v["content"])
+	u.Equal(map[string]any{"format": "", "images": false, "previews": 0.0, "previewImages": "link", "polls": "off", "vote": "users", "reactions": []any{}}, v["render"])
+	u.Equal(v["render"], v["content"]) // its old name, until v0.2.0
 	u.Equal("open", v["access"])
 	u.Equal(map[string]any{"create": "off", "max": 20.0}, v["memberRooms"])
 	u.Equal(map[string]any{"from": "off", "anonymous": false, "maxPeople": 8.0, "staff": "reported"}, v["direct"])
@@ -120,7 +121,7 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	_, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
 	u.Equal(v["moderation"], v2["moderation"])
 	// And so is a board of before there was moderation, whose column is null.
-	_, err = u.s.Db.Exec("UPDATE board SET moderation = NULL, limits = NULL, files = NULL, notifications = NULL, content = NULL, member_rooms = NULL, direct = NULL, pin = NULL, user_ids = NULL, presence_list = NULL")
+	_, err = u.s.Db.Exec("UPDATE board SET moderation = NULL, limits = NULL, files = NULL, notifications = NULL, render = NULL, member_rooms = NULL, direct = NULL, pin = NULL, user_ids = NULL, presence_list = NULL")
 	u.NoError(err)
 	code, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
 	u.Equal(200, code)
@@ -128,7 +129,7 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(map[string]any{"participant": "", "room": ""}, v2["limits"])
 	u.Equal(map[string]any{"maxBytes": "0", "maxCount": 0.0, "types": []any{}, "upload": ""}, v2["files"])
 	u.Equal(map[string]any{"level": "", "autoFollow": false, "windowSeconds": 0.0, "pauseSeconds": 0.0, "daily": 0.0, "snippet": false, "digestHour": 0.0}, v2["notifications"])
-	u.Equal(map[string]any{"format": "", "images": false, "previews": 0.0, "previewImages": "", "polls": "", "vote": "", "reactions": []any{}}, v2["content"])
+	u.Equal(map[string]any{"format": "", "images": false, "previews": 0.0, "previewImages": "", "polls": "", "vote": "", "reactions": []any{}}, v2["render"])
 	u.Equal("", v2["access"])
 	u.Equal("", v2["pin"])
 	u.Equal(false, v2["userIds"])
@@ -142,7 +143,7 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 		Notifications: app.Notifications_builder{Level: app.NotifyLevel_NOTIFY_LEVEL_MENTIONS, AutoFollow: true, WindowSeconds: 5, Snippet: true, DigestHour: 23}.Build(),
 		MemberRooms:   app.MemberRooms_builder{Access: app.RoomAccess_ROOM_ACCESS_MEMBERS, Create: app.RoomMakers_ROOM_MAKERS_WRITERS, Max: 3}.Build(),
 		Direct:        app.Direct_builder{From: app.DirectFrom_DIRECT_FROM_SHARED, Anonymous: true, MaxPeople: 2, Staff: app.DirectStaff_DIRECT_STAFF_ALL}.Build(),
-		Content: app.Content_builder{Format: app.BodyFormat_BODY_FORMAT_MARKDOWN, Images: true, Previews: 5, PreviewImages: app.PreviewImages_PREVIEW_IMAGES_PROXY,
+		Render: app.Render_builder{Format: app.BodyFormat_BODY_FORMAT_MARKDOWN, Images: true, Previews: 5, PreviewImages: app.PreviewImages_PREVIEW_IMAGES_PROXY,
 			Polls: app.Pollers_POLLERS_ANYONE, Vote: app.Who_WHO_WRITERS, Reactions: []string{"👍", ":*:"}}.Build(),
 	}.Build())
 	u.NoError(err)
@@ -150,7 +151,8 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 	u.Equal(map[string]any{"typing": true, "presence": true, "roomList": false, "files": true, "search": true, "notifications": true}, v2["features"])
 	u.Equal(map[string]any{"maxBytes": "5368709120", "maxCount": 1.0, "types": []any{"image/png", "*/*"}, "upload": "anyone"}, v2["files"])
 	u.Equal(map[string]any{"level": "mentions", "autoFollow": true, "windowSeconds": 5.0, "pauseSeconds": 600.0, "daily": 20.0, "snippet": true, "digestHour": 23.0}, v2["notifications"])
-	u.Equal(map[string]any{"format": "markdown", "images": true, "previews": 5.0, "previewImages": "proxy", "polls": "anyone", "vote": "writers", "reactions": []any{"👍", ":*:"}}, v2["content"])
+	u.Equal(map[string]any{"format": "markdown", "images": true, "previews": 5.0, "previewImages": "proxy", "polls": "anyone", "vote": "writers", "reactions": []any{"👍", ":*:"}}, v2["render"])
+	u.Equal(v2["render"], v2["content"])
 	u.Equal("members", v2["access"])
 	u.Equal("moderators", v2["pin"])
 	u.Equal(true, v2["userIds"])
@@ -160,11 +162,11 @@ func TestTheDirectoryAnswersABoardWithItsTenant(t *testing.T) {
 
 	// Plain is what somebody asked for, and unsaid is unsaid again.
 	for f, want := range map[app.BodyFormat]string{app.BodyFormat_BODY_FORMAT_PLAIN: "plain", app.BodyFormat_BODY_FORMAT_UNSPECIFIED: ""} {
-		b, err = u.app.Board().Update(as(t, "@acme/admin"), app.BoardUpdateRequest_builder{Ref: by, Content: app.Content_builder{Format: f}.Build()}.Build())
+		b, err = u.app.Board().Update(as(t, "@acme/admin"), app.BoardUpdateRequest_builder{Ref: by, Render: app.Render_builder{Format: f}.Build()}.Build())
 		u.NoError(err)
-		u.Equal(f, b.GetContent().GetFormat())
+		u.Equal(f, b.GetRender().GetFormat())
 		_, v2 = d.get("GetBoard", `{"id":"`+str(b.GetId())+`"}`)
-		u.Equal(want, v2["content"].(map[string]any)["format"])
+		u.Equal(want, v2["render"].(map[string]any)["format"])
 	}
 
 	_, tenant := d.get("GetTenant", `{"id":"`+u.acme.String()+`"}`)

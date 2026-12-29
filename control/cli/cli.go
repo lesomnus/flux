@@ -125,12 +125,22 @@ func Migrate(ctx context.Context, s *cmd.Server) error {
 	return valid.Migrate(ctx, s.Db, s.Dialect, pd.App, func(ctx context.Context) error { return migrate(ctx, s) })
 }
 
+// columnRenames are the columns of this app's own entities that an earlier build
+// stored under another name, which `pd gen` cannot know. One stays here for as long
+// as a database from before it may turn up.
+var columnRenames = []rename.Column{
+	{Table: "board", From: "content", To: "render"}, // v0.1.0
+}
+
 // migrate is what [Migrate] does to the tables.
 func migrate(ctx context.Context, s *cmd.Server) error {
 	if err := rename.Tables(ctx, s.Db, s.Dialect, pd.TableRenames); err != nil {
 		return err
 	}
 	if err := rename.Columns(ctx, s.Db, s.Dialect, pd.ColumnRenames); err != nil {
+		return err
+	}
+	if err := rename.Columns(ctx, s.Db, s.Dialect, columnRenames); err != nil {
 		return err
 	}
 	if err := rename.Indexes(ctx, s.Db, s.Dialect, pd.IndexRenames); err != nil {

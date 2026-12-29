@@ -784,7 +784,7 @@ type Board struct {
 	xxx_hidden_Moderation    *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
 	xxx_hidden_Files         *Files                 `protobuf:"bytes,21,opt,name=files"`
 	xxx_hidden_Notifications *Notifications         `protobuf:"bytes,22,opt,name=notifications"`
-	xxx_hidden_Content       *Content               `protobuf:"bytes,23,opt,name=content"`
+	xxx_hidden_Render        *Render                `protobuf:"bytes,23,opt,name=render"`
 	xxx_hidden_MemberRooms   *MemberRooms           `protobuf:"bytes,24,opt,name=member_rooms,json=memberRooms"`
 	xxx_hidden_Direct        *Direct                `protobuf:"bytes,25,opt,name=direct"`
 	xxx_hidden_Pin           Pinners                `protobuf:"varint,26,opt,name=pin,enum=flux.Pinners"`
@@ -941,9 +941,9 @@ func (x *Board) GetNotifications() *Notifications {
 	return nil
 }
 
-func (x *Board) GetContent() *Content {
+func (x *Board) GetRender() *Render {
 	if x != nil {
-		return x.xxx_hidden_Content
+		return x.xxx_hidden_Render
 	}
 	return nil
 }
@@ -1075,8 +1075,8 @@ func (x *Board) SetNotifications(v *Notifications) {
 	x.xxx_hidden_Notifications = v
 }
 
-func (x *Board) SetContent(v *Content) {
-	x.xxx_hidden_Content = v
+func (x *Board) SetRender(v *Render) {
+	x.xxx_hidden_Render = v
 }
 
 func (x *Board) SetMemberRooms(v *MemberRooms) {
@@ -1167,11 +1167,11 @@ func (x *Board) HasNotifications() bool {
 	return x.xxx_hidden_Notifications != nil
 }
 
-func (x *Board) HasContent() bool {
+func (x *Board) HasRender() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_Content != nil
+	return x.xxx_hidden_Render != nil
 }
 
 func (x *Board) HasMemberRooms() bool {
@@ -1241,8 +1241,8 @@ func (x *Board) ClearNotifications() {
 	x.xxx_hidden_Notifications = nil
 }
 
-func (x *Board) ClearContent() {
-	x.xxx_hidden_Content = nil
+func (x *Board) ClearRender() {
+	x.xxx_hidden_Render = nil
 }
 
 func (x *Board) ClearMemberRooms() {
@@ -1307,8 +1307,9 @@ type Board_builder struct {
 	// How participants are told of what they miss, where `features.notifications` is on.
 	// Replaced whole by an Update that names it.
 	Notifications *Notifications
-	// What messages may have in them. Replaced whole by an Update that names it.
-	Content *Content
+	// How messages are drawn and what they may have in them. Replaced whole by an Update
+	// that names it. It was `content` before v0.1.0 (cli/cli.go renames the column).
+	Render *Render
 	// Rooms that only their members read. Replaced whole by an Update that names it.
 	MemberRooms *MemberRooms
 	// Conversations between a few participants. Replaced whole by an Update that names it.
@@ -1346,7 +1347,7 @@ func (b0 Board_builder) Build() *Board {
 	x.xxx_hidden_Moderation = b.Moderation
 	x.xxx_hidden_Files = b.Files
 	x.xxx_hidden_Notifications = b.Notifications
-	x.xxx_hidden_Content = b.Content
+	x.xxx_hidden_Render = b.Render
 	x.xxx_hidden_MemberRooms = b.MemberRooms
 	x.xxx_hidden_Direct = b.Direct
 	x.xxx_hidden_Pin = b.Pin
@@ -2126,8 +2127,8 @@ func (b0 Notifications_builder) Build() *Notifications {
 	return m0
 }
 
-// Content is what docs/content.md says of a board. What is left out of it is filled in.
-type Content struct {
+// Render is what docs/content.md says of a board. What is left out of it is filled in.
+type Render struct {
 	state                    protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Format        BodyFormat             `protobuf:"varint,1,opt,name=format,enum=flux.BodyFormat"`
 	xxx_hidden_Images        bool                   `protobuf:"varint,2,opt,name=images"`
@@ -2140,20 +2141,20 @@ type Content struct {
 	sizeCache                protoimpl.SizeCache
 }
 
-func (x *Content) Reset() {
-	*x = Content{}
+func (x *Render) Reset() {
+	*x = Render{}
 	mi := &file_app_board_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Content) String() string {
+func (x *Render) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Content) ProtoMessage() {}
+func (*Render) ProtoMessage() {}
 
-func (x *Content) ProtoReflect() protoreflect.Message {
+func (x *Render) ProtoReflect() protoreflect.Message {
 	mi := &file_app_board_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2165,84 +2166,84 @@ func (x *Content) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *Content) GetFormat() BodyFormat {
+func (x *Render) GetFormat() BodyFormat {
 	if x != nil {
 		return x.xxx_hidden_Format
 	}
 	return BodyFormat_BODY_FORMAT_UNSPECIFIED
 }
 
-func (x *Content) GetImages() bool {
+func (x *Render) GetImages() bool {
 	if x != nil {
 		return x.xxx_hidden_Images
 	}
 	return false
 }
 
-func (x *Content) GetPreviews() uint32 {
+func (x *Render) GetPreviews() uint32 {
 	if x != nil {
 		return x.xxx_hidden_Previews
 	}
 	return 0
 }
 
-func (x *Content) GetPreviewImages() PreviewImages {
+func (x *Render) GetPreviewImages() PreviewImages {
 	if x != nil {
 		return x.xxx_hidden_PreviewImages
 	}
 	return PreviewImages_PREVIEW_IMAGES_UNSPECIFIED
 }
 
-func (x *Content) GetPolls() Pollers {
+func (x *Render) GetPolls() Pollers {
 	if x != nil {
 		return x.xxx_hidden_Polls
 	}
 	return Pollers_POLLERS_UNSPECIFIED
 }
 
-func (x *Content) GetVote() Who {
+func (x *Render) GetVote() Who {
 	if x != nil {
 		return x.xxx_hidden_Vote
 	}
 	return Who_WHO_UNSPECIFIED
 }
 
-func (x *Content) GetReactions() []string {
+func (x *Render) GetReactions() []string {
 	if x != nil {
 		return x.xxx_hidden_Reactions
 	}
 	return nil
 }
 
-func (x *Content) SetFormat(v BodyFormat) {
+func (x *Render) SetFormat(v BodyFormat) {
 	x.xxx_hidden_Format = v
 }
 
-func (x *Content) SetImages(v bool) {
+func (x *Render) SetImages(v bool) {
 	x.xxx_hidden_Images = v
 }
 
-func (x *Content) SetPreviews(v uint32) {
+func (x *Render) SetPreviews(v uint32) {
 	x.xxx_hidden_Previews = v
 }
 
-func (x *Content) SetPreviewImages(v PreviewImages) {
+func (x *Render) SetPreviewImages(v PreviewImages) {
 	x.xxx_hidden_PreviewImages = v
 }
 
-func (x *Content) SetPolls(v Pollers) {
+func (x *Render) SetPolls(v Pollers) {
 	x.xxx_hidden_Polls = v
 }
 
-func (x *Content) SetVote(v Who) {
+func (x *Render) SetVote(v Who) {
 	x.xxx_hidden_Vote = v
 }
 
-func (x *Content) SetReactions(v []string) {
+func (x *Render) SetReactions(v []string) {
 	x.xxx_hidden_Reactions = v
 }
 
-type Content_builder struct {
+type Render_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Unsaid is stored as it is, and is markdown.
@@ -2263,8 +2264,8 @@ type Content_builder struct {
 	Reactions []string
 }
 
-func (b0 Content_builder) Build() *Content {
-	m0 := &Content{}
+func (b0 Render_builder) Build() *Render {
+	m0 := &Render{}
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Format = b.Format
@@ -2476,7 +2477,7 @@ var File_app_board_proto protoreflect.FileDescriptor
 
 const file_app_board_proto_rawDesc = "" +
 	"\n" +
-	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xdf\n" +
+	"\x0fapp/board.proto\x12\x04flux\x1a\x18flux/payday/tenant.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\x1a\fpayday.proto\"\xdc\n" +
 	"\n" +
 	"\x05Board\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\fB\v\xea\x82\x16\a\x10@(\x01\x82\x01\x00R\x02id\x12,\n" +
@@ -2499,8 +2500,8 @@ const file_app_board_proto_rawDesc = "" +
 	"moderation\x18\x14 \x01(\v2\x10.flux.ModerationR\n" +
 	"moderation\x12!\n" +
 	"\x05files\x18\x15 \x01(\v2\v.flux.FilesR\x05files\x129\n" +
-	"\rnotifications\x18\x16 \x01(\v2\x13.flux.NotificationsR\rnotifications\x12'\n" +
-	"\acontent\x18\x17 \x01(\v2\r.flux.ContentR\acontent\x124\n" +
+	"\rnotifications\x18\x16 \x01(\v2\x13.flux.NotificationsR\rnotifications\x12$\n" +
+	"\x06render\x18\x17 \x01(\v2\f.flux.RenderR\x06render\x124\n" +
 	"\fmember_rooms\x18\x18 \x01(\v2\x11.flux.MemberRoomsR\vmemberRooms\x12$\n" +
 	"\x06direct\x18\x19 \x01(\v2\f.flux.DirectR\x06direct\x127\n" +
 	"\x03pin\x18\x1a \x01(\x0e2\r.flux.PinnersB\x16\xea\x82\x16\x12\x82\x01\x0fPINNERS_WRITERSR\x03pin\x12'\n" +
@@ -2566,8 +2567,8 @@ const file_app_board_proto_rawDesc = "" +
 	"\x05daily\x18\x05 \x01(\rR\x05daily\x12\x18\n" +
 	"\asnippet\x18\x06 \x01(\bR\asnippet\x12\x1f\n" +
 	"\vdigest_hour\x18\a \x01(\rR\n" +
-	"digestHour\"\x85\x02\n" +
-	"\aContent\x12(\n" +
+	"digestHour\"\x84\x02\n" +
+	"\x06Render\x12(\n" +
 	"\x06format\x18\x01 \x01(\x0e2\x10.flux.BodyFormatR\x06format\x12\x16\n" +
 	"\x06images\x18\x02 \x01(\bR\x06images\x12\x1a\n" +
 	"\bpreviews\x18\x03 \x01(\rR\bpreviews\x12:\n" +
@@ -2692,7 +2693,7 @@ var file_app_board_proto_goTypes = []any{
 	(*Moderation)(nil),            // 20: flux.Moderation
 	(*Files)(nil),                 // 21: flux.Files
 	(*Notifications)(nil),         // 22: flux.Notifications
-	(*Content)(nil),               // 23: flux.Content
+	(*Render)(nil),                // 23: flux.Render
 	(*MemberRooms)(nil),           // 24: flux.MemberRooms
 	(*Direct)(nil),                // 25: flux.Direct
 	(*Tenant)(nil),                // 26: flux.Tenant
@@ -2711,7 +2712,7 @@ var file_app_board_proto_depIdxs = []int32{
 	20, // 9: flux.Board.moderation:type_name -> flux.Moderation
 	21, // 10: flux.Board.files:type_name -> flux.Files
 	22, // 11: flux.Board.notifications:type_name -> flux.Notifications
-	23, // 12: flux.Board.content:type_name -> flux.Content
+	23, // 12: flux.Board.render:type_name -> flux.Render
 	24, // 13: flux.Board.member_rooms:type_name -> flux.MemberRooms
 	25, // 14: flux.Board.direct:type_name -> flux.Direct
 	3,  // 15: flux.Board.pin:type_name -> flux.Pinners
@@ -2723,10 +2724,10 @@ var file_app_board_proto_depIdxs = []int32{
 	6,  // 21: flux.Moderation.reports:type_name -> flux.Reporters
 	2,  // 22: flux.Files.upload:type_name -> flux.Who
 	7,  // 23: flux.Notifications.level:type_name -> flux.NotifyLevel
-	8,  // 24: flux.Content.format:type_name -> flux.BodyFormat
-	9,  // 25: flux.Content.preview_images:type_name -> flux.PreviewImages
-	10, // 26: flux.Content.polls:type_name -> flux.Pollers
-	2,  // 27: flux.Content.vote:type_name -> flux.Who
+	8,  // 24: flux.Render.format:type_name -> flux.BodyFormat
+	9,  // 25: flux.Render.preview_images:type_name -> flux.PreviewImages
+	10, // 26: flux.Render.polls:type_name -> flux.Pollers
+	2,  // 27: flux.Render.vote:type_name -> flux.Who
 	11, // 28: flux.MemberRooms.access:type_name -> flux.RoomAccess
 	12, // 29: flux.MemberRooms.create:type_name -> flux.RoomMakers
 	13, // 30: flux.Direct.from:type_name -> flux.DirectFrom

@@ -566,14 +566,14 @@ func NotificationsNotNil() predicate.Board {
 	return predicate.Board(sql.FieldNotNull(FieldNotifications))
 }
 
-// ContentIsNil applies the IsNil predicate on the "content" field.
-func ContentIsNil() predicate.Board {
-	return predicate.Board(sql.FieldIsNull(FieldContent))
+// RenderIsNil applies the IsNil predicate on the "render" field.
+func RenderIsNil() predicate.Board {
+	return predicate.Board(sql.FieldIsNull(FieldRender))
 }
 
-// ContentNotNil applies the NotNil predicate on the "content" field.
-func ContentNotNil() predicate.Board {
-	return predicate.Board(sql.FieldNotNull(FieldContent))
+// RenderNotNil applies the NotNil predicate on the "render" field.
+func RenderNotNil() predicate.Board {
+	return predicate.Board(sql.FieldNotNull(FieldRender))
 }
 
 // MemberRoomsIsNil applies the IsNil predicate on the "member_rooms" field.

@@ -380,7 +380,7 @@ export const ko: Messages = {
 		digestHour: '일일 요약 시각 (UTC)',
 		digestHourHint: '‘일일 요약’ 웹훅에 적용됩니다.',
 
-		content: '메시지에 넣을 수 있는 내용',
+		render: '메시지 표시 방식',
 		format: '서식',
 		formatHint: '이미 작성된 메시지의 표시 방식도 바뀝니다. flux는 입력한 텍스트를 그대로 저장하므로, 서식은 사이트의 페이지에서 표시해야 합니다.',
 		formatPlain: '일반 텍스트',

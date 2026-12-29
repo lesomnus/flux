@@ -50,8 +50,8 @@ type Board struct {
 	Files *control.Files `json:"files,omitempty"`
 	// Notifications holds the value of the "notifications" field.
 	Notifications *control.Notifications `json:"notifications,omitempty"`
-	// Content holds the value of the "content" field.
-	Content *control.Content `json:"content,omitempty"`
+	// Render holds the value of the "render" field.
+	Render *control.Render `json:"render,omitempty"`
 	// MemberRooms holds the value of the "member_rooms" field.
 	MemberRooms *control.MemberRooms `json:"member_rooms,omitempty"`
 	// Direct holds the value of the "direct" field.
@@ -125,8 +125,8 @@ func (*Board) scanValues(columns []string) ([]any, error) {
 			values[i] = entboard.ValueScanner.Files.ScanValue()
 		case entboard.FieldNotifications:
 			values[i] = entboard.ValueScanner.Notifications.ScanValue()
-		case entboard.FieldContent:
-			values[i] = entboard.ValueScanner.Content.ScanValue()
+		case entboard.FieldRender:
+			values[i] = entboard.ValueScanner.Render.ScanValue()
 		case entboard.FieldMemberRooms:
 			values[i] = entboard.ValueScanner.MemberRooms.ScanValue()
 		case entboard.FieldDirect:
@@ -242,11 +242,11 @@ func (_m *Board) assignValues(columns []string, values []any) error {
 			} else {
 				_m.Notifications = value
 			}
-		case entboard.FieldContent:
-			if value, err := entboard.ValueScanner.Content.FromValue(values[i]); err != nil {
+		case entboard.FieldRender:
+			if value, err := entboard.ValueScanner.Render.FromValue(values[i]); err != nil {
 				return err
 			} else {
-				_m.Content = value
+				_m.Render = value
 			}
 		case entboard.FieldMemberRooms:
 			if value, err := entboard.ValueScanner.MemberRooms.FromValue(values[i]); err != nil {
@@ -389,8 +389,8 @@ func (_m *Board) String() string {
 	builder.WriteString("notifications=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Notifications))
 	builder.WriteString(", ")
-	builder.WriteString("content=")
-	builder.WriteString(fmt.Sprintf("%v", _m.Content))
+	builder.WriteString("render=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Render))
 	builder.WriteString(", ")
 	builder.WriteString("member_rooms=")
 	builder.WriteString(fmt.Sprintf("%v", _m.MemberRooms))

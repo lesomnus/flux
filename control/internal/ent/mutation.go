@@ -1558,21 +1558,21 @@ func (m *BoardMutation) OldNotifications(ctx context.Context) (v *control.Notifi
 	return oldValue.Notifications, nil
 }
 
-// OldContent returns the old "content" field's value of the Board entity.
+// OldRender returns the old "render" field's value of the Board entity.
 // If the Board object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *BoardMutation) OldContent(ctx context.Context) (v *control.Content, err error) {
+func (m *BoardMutation) OldRender(ctx context.Context) (v *control.Render, err error) {
 	if !m.Op().Is(OpUpdateOne) {
-		return v, errors.New("OldContent is only allowed on UpdateOne operations")
+		return v, errors.New("OldRender is only allowed on UpdateOne operations")
 	}
 	if _, exists := m.Id(); !exists || m.oldValue == nil {
-		return v, errors.New("OldContent requires an Id field in the mutation")
+		return v, errors.New("OldRender requires an Id field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldContent: %w", err)
+		return v, fmt.Errorf("querying old value for OldRender: %w", err)
 	}
-	return oldValue.Content, nil
+	return oldValue.Render, nil
 }
 
 // OldMemberRooms returns the old "member_rooms" field's value of the Board entity.
@@ -1763,8 +1763,8 @@ func (m *BoardMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldFiles(ctx)
 	case entboard.FieldNotifications:
 		return m.OldNotifications(ctx)
-	case entboard.FieldContent:
-		return m.OldContent(ctx)
+	case entboard.FieldRender:
+		return m.OldRender(ctx)
 	case entboard.FieldMemberRooms:
 		return m.OldMemberRooms(ctx)
 	case entboard.FieldDirect:

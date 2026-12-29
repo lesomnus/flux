@@ -168,7 +168,7 @@ describe('boards', () => {
 		await screen.findByText(/vote as often as they like/);
 		await user.click(screen.getByRole('button', { name: 'Save' }));
 		await screen.findByText('Saved.');
-		expect(f.did[0]?.[1]).toMatchObject({ content: { format: 2, previews: 3, previewImages: 2, polls: 2, vote: Who.ANYONE, reactions: [] } });
+		expect(f.did[0]?.[1]).toMatchObject({ render: { format: 2, previews: 3, previewImages: 2, polls: 2, vote: Who.ANYONE, reactions: [] } });
 	});
 	it('is deleted only by its name', async () => {
 		const { f, user } = open(`/boards/${blog}/settings`);

@@ -174,7 +174,7 @@ var (
 		{Name: "moderation", Type: field.TypeJson, Nullable: true},
 		{Name: "files", Type: field.TypeJson, Nullable: true},
 		{Name: "notifications", Type: field.TypeJson, Nullable: true},
-		{Name: "content", Type: field.TypeJson, Nullable: true},
+		{Name: "render", Type: field.TypeJson, Nullable: true},
 		{Name: "member_rooms", Type: field.TypeJson, Nullable: true},
 		{Name: "direct", Type: field.TypeJson, Nullable: true},
 		{Name: "pin", Type: field.TypeInt32, Nullable: true, Default: 1},

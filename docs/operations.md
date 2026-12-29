@@ -182,6 +182,26 @@ Versions further back were not tried. To undo a migration is to restore a backup
 `flux sweep`, `reindex`, `rollup`, `export` and `purge` update the schema like a server: run them from the
 version that the servers have.
 
+### Renamed in v0.1.0: `content` of a board is `render`
+
+The settings of a board for `format`, `images`, `previews`, `preview_images`, `polls`, `vote` and `reactions` were called
+`content`, as is the data that a site sends along with a message. They are `render` now. **The `content` of a message
+is what it was.** Only scripts that call the control plane have to change with the update:
+
+| where | the old name |
+| --- | --- |
+| the directory file | taken for `render` until v0.2.0. A board with both is an error |
+| the answer to `POST /v1/session` and `GET R` | there beside `render`, with the same in it, until v0.2.0: pages with an older SDK go on as they were |
+| what the control plane tells message servers | both, until v0.2.0, and a message server takes either. So the two may be updated one after the other |
+| the SDK | gone: `board.content`, `room.info().content` and the `content` of `useRoom` are `render`. It reads the old name from an older server. The type `BoardContent` is an alias until v0.2.0 |
+| `BoardService` of the control plane | gone: scripts say `render` in `Add` and `Update` and read it in `Get` and `List`. **A `content` that is sent is ignored, without an error**, as any field that it does not know. So load a console again that was open during the update |
+
+The control plane renames the column `content` of its table `board` when it migrates, and keeps what is in it. One of
+the version before cannot read boards after that, so do not run both for long: message servers go on with what they
+know meanwhile. **To go back** to the version before, stop the control plane and first run
+`ALTER TABLE board RENAME COLUMN render TO content`. Without that the older one makes an empty
+`content`, and all its boards have the default settings.
+
 **PostgreSQL's own major versions**: stop the servers, `pg_upgrade`, start. Nothing is lost, and the
 third step of a restore is not needed. The same with logical replication: seqs of identity
 columns are not replicated, so set them before you go over.

@@ -45,7 +45,7 @@ func (Board) Fields() []ent.Field {
 			Optional(),
 		field.Json("notifications", &control.Notifications{}).ValueScanner(entpb.ValueScanner[*control.Notifications]{}).
 			Optional(),
-		field.Json("content", &control.Content{}).ValueScanner(entpb.ValueScanner[*control.Content]{}).
+		field.Json("render", &control.Render{}).ValueScanner(entpb.ValueScanner[*control.Render]{}).
 			Optional(),
 		field.Json("member_rooms", &control.MemberRooms{}).ValueScanner(entpb.ValueScanner[*control.MemberRooms]{}).
 			Optional(),

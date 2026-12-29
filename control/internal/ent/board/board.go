@@ -44,8 +44,8 @@ const (
 	FieldFiles = "files"
 	// FieldNotifications holds the string denoting the notifications field in the database.
 	FieldNotifications = "notifications"
-	// FieldContent holds the string denoting the content field in the database.
-	FieldContent = "content"
+	// FieldRender holds the string denoting the render field in the database.
+	FieldRender = "render"
 	// FieldMemberRooms holds the string denoting the member_rooms field in the database.
 	FieldMemberRooms = "member_rooms"
 	// FieldDirect holds the string denoting the direct field in the database.
@@ -95,7 +95,7 @@ var Columns = []string{
 	FieldModeration,
 	FieldFiles,
 	FieldNotifications,
-	FieldContent,
+	FieldRender,
 	FieldMemberRooms,
 	FieldDirect,
 	FieldPin,
@@ -133,7 +133,7 @@ var (
 		Moderation    field.TypeValueScanner[*control.Moderation]
 		Files         field.TypeValueScanner[*control.Files]
 		Notifications field.TypeValueScanner[*control.Notifications]
-		Content       field.TypeValueScanner[*control.Content]
+		Render        field.TypeValueScanner[*control.Render]
 		MemberRooms   field.TypeValueScanner[*control.MemberRooms]
 		Direct        field.TypeValueScanner[*control.Direct]
 	}

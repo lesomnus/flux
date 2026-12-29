@@ -90,7 +90,7 @@ message DirectoryBoard {
   // The tenant's, as DirectoryTenant has it.
   bool webhooks = 18;
   DirectoryNotifications notifications = 19;
-  DirectoryContent content = 20;
+  DirectoryRender render = 20;
   // Of rooms that do not say: open, members. Empty for a board of before there were any,
   // which is open.
   string access = 21;
@@ -104,10 +104,13 @@ message DirectoryBoard {
   // Whether whoever reads a room is told who is in it: off, optional, required. Empty for a
   // board of before that was a choice, which is off.
   string presence_list = 26;
+  // The same as `render`, by its name before v0.1.0, for message servers from before it.
+  // To be removed in v0.2.0.
+  DirectoryRender content = 27 [deprecated = true];
 }
 
-// What messages may have in them. Empty and 0 are for the message server's defaults.
-message DirectoryContent {
+// How messages are drawn and what they may have in them. Empty and 0 are for the message server's defaults.
+message DirectoryRender {
   // plain, markdown
   string format = 1;
   bool images = 2;

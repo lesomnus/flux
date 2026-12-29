@@ -201,13 +201,13 @@ export function draftOf(b: Board): Draft {
 		daily: String(b.notifications?.daily || notifyDefaults.daily),
 		snippet: b.notifications?.snippet ?? false,
 		digestHour: b.notifications?.digestHour ?? 0,
-		format: b.content?.format || BodyFormat.MARKDOWN,
-		images: b.content?.images ?? false,
-		previews: b.content?.previews ?? 0,
-		previewImages: b.content?.previewImages || PreviewImages.LINK,
-		polls: b.content?.polls || Pollers.OFF,
-		vote: b.content?.vote || Who.USERS,
-		reactions: b.content?.reactions.join(' ') ?? '',
+		format: b.render?.format || BodyFormat.MARKDOWN,
+		images: b.render?.images ?? false,
+		previews: b.render?.previews ?? 0,
+		previewImages: b.render?.previewImages || PreviewImages.LINK,
+		polls: b.render?.polls || Pollers.OFF,
+		vote: b.render?.vote || Who.USERS,
+		reactions: b.render?.reactions.join(' ') ?? '',
 		access: b.memberRooms?.access || RoomAccess.OPEN,
 		makers: b.memberRooms?.create || RoomMakers.OFF,
 		ownRooms: String(b.memberRooms?.max || memberDefaults.rooms),
@@ -295,7 +295,7 @@ const moderation = (d: Draft) => ({ mode: d.mode, reports: d.reports, hideAfter:
 // While they are off, what is typed of them is not looked at, nor sent.
 const files = (d: Draft) => ({ maxBytes: BigInt(n(d.fileSize) * byteUnits[d.fileSizeUnit]), maxCount: n(d.fileCount), types: words(d.fileTypes), upload: d.upload });
 const notifications = (d: Draft) => ({ level: d.level, autoFollow: d.autoFollow, windowSeconds: n(d.window) * ageUnits[d.windowUnit], pauseSeconds: n(d.pause) * ageUnits[d.pauseUnit], daily: n(d.daily), snippet: d.snippet, digestHour: d.digestHour });
-const content = (d: Draft) => ({ format: d.format, images: d.images, previews: d.previews, previewImages: d.previewImages, polls: d.polls, vote: d.vote, reactions: [...new Set(words(d.reactions))] });
+const render = (d: Draft) => ({ format: d.format, images: d.images, previews: d.previews, previewImages: d.previewImages, polls: d.polls, vote: d.vote, reactions: [...new Set(words(d.reactions))] });
 
 // What is not looked at while it is off is as it was, or the server's default.
 const sane = (v: string, least: number, most: number) => (/^\d+$/.test(v.trim()) && n(v) >= least && n(v) <= most ? n(v) : 0);
@@ -304,7 +304,7 @@ const direct = (d: Draft) => ({ from: d.directFrom, anonymous: d.directAnonymous
 
 export function toAdd(d: Draft) {
 	const { alias, name, desc, preset, anonymity, publicRead, userIds, write, react, pin, presenceList } = d;
-	return { alias, name, desc, preset, anonymity, publicRead, userIds, write, react, pin, presenceList, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d), content: content(d), memberRooms: memberRooms(d), direct: direct(d), ...(d.files ? { files: files(d) } : {}), ...(d.notifications ? { notifications: notifications(d) } : {}) };
+	return { alias, name, desc, preset, anonymity, publicRead, userIds, write, react, pin, presenceList, origins: { items: origins(d) }, retention: retention(d), features: features(d), limits: limits(d), moderation: moderation(d), render: render(d), memberRooms: memberRooms(d), direct: direct(d), ...(d.files ? { files: files(d) } : {}), ...(d.notifications ? { notifications: notifications(d) } : {}) };
 }
 
 /** What of a board the draft changes; undefined when that is nothing. */
@@ -318,7 +318,7 @@ export function toUpdate(from: Board, d: Draft): MessageInitShape<typeof BoardUp
 	if (!same(features(d), features(was))) v.features = { ...from.features, ...features(d) }; // Replaced whole: one this form does not know stays.
 	if (!same(limits(d), limits(was))) v.limits = limits(d);
 	if (!same(moderation(d), moderation(was))) v.moderation = moderation(d);
-	if (!same(content(d), content(was))) v.content = content(d);
+	if (!same(render(d), render(was))) v.render = render(d);
 	if (!same(memberRooms(d), memberRooms(was))) v.memberRooms = memberRooms(d);
 	if (!same(direct(d), direct(was))) v.direct = direct(d);
 	if (d.files && !same(files(d), files(was))) v.files = files(d);

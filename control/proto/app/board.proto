@@ -72,8 +72,9 @@ message Board {
   // Replaced whole by an Update that names it.
   Notifications notifications = 22;
 
-  // What messages may have in them. Replaced whole by an Update that names it.
-  Content content = 23;
+  // How messages are drawn and what they may have in them. Replaced whole by an Update
+  // that names it. It was `content` before v0.1.0 (cli/cli.go renames the column).
+  Render render = 23;
 
   // Rooms that only their members read. Replaced whole by an Update that names it.
   MemberRooms member_rooms = 24;
@@ -340,8 +341,8 @@ enum Pollers {
   POLLERS_WRITERS = 4;
 }
 
-// Content is what docs/content.md says of a board. What is left out of it is filled in.
-message Content {
+// Render is what docs/content.md says of a board. What is left out of it is filled in.
+message Render {
   // Unsaid is stored as it is, and is markdown.
   BodyFormat format = 1;
   // Whether markdown shows images by their URL.

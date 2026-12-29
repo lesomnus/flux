@@ -37,7 +37,7 @@ type Mutation struct {
 	moderation       **control.Moderation
 	files            **control.Files
 	notifications    **control.Notifications
-	content          **control.Content
+	render           **control.Render
 	member_rooms     **control.MemberRooms
 	direct           **control.Direct
 	pin              *int32
@@ -569,40 +569,40 @@ func (m *Mutation) ResetNotifications() {
 	delete(m.exprs, FieldNotifications)
 }
 
-// SetContent sets the "content" field.
-func (m *Mutation) SetContent(c *control.Content) {
-	m.content = &c
-	delete(m.clearedFields, FieldContent)
-	delete(m.exprs, FieldContent)
+// SetRender sets the "render" field.
+func (m *Mutation) SetRender(c *control.Render) {
+	m.render = &c
+	delete(m.clearedFields, FieldRender)
+	delete(m.exprs, FieldRender)
 }
 
-// Content returns the value of the "content" field in the mutation.
-func (m *Mutation) Content() (r *control.Content, exists bool) {
-	v := m.content
+// Render returns the value of the "render" field in the mutation.
+func (m *Mutation) Render() (r *control.Render, exists bool) {
+	v := m.render
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// ClearContent clears the value of the "content" field.
-func (m *Mutation) ClearContent() {
-	m.content = nil
-	delete(m.exprs, FieldContent)
-	m.clearedFields[FieldContent] = struct{}{}
+// ClearRender clears the value of the "render" field.
+func (m *Mutation) ClearRender() {
+	m.render = nil
+	delete(m.exprs, FieldRender)
+	m.clearedFields[FieldRender] = struct{}{}
 }
 
-// ContentCleared returns if the "content" field was cleared in this mutation.
-func (m *Mutation) ContentCleared() bool {
-	_, ok := m.clearedFields[FieldContent]
+// RenderCleared returns if the "render" field was cleared in this mutation.
+func (m *Mutation) RenderCleared() bool {
+	_, ok := m.clearedFields[FieldRender]
 	return ok
 }
 
-// ResetContent resets all changes to the "content" field.
-func (m *Mutation) ResetContent() {
-	m.content = nil
-	delete(m.clearedFields, FieldContent)
-	delete(m.exprs, FieldContent)
+// ResetRender resets all changes to the "render" field.
+func (m *Mutation) ResetRender() {
+	m.render = nil
+	delete(m.clearedFields, FieldRender)
+	delete(m.exprs, FieldRender)
 }
 
 // SetMemberRooms sets the "member_rooms" field.
@@ -1043,8 +1043,8 @@ func (m *Mutation) Fields() []string {
 	if m.notifications != nil || m.exprs[FieldNotifications] != nil {
 		fields = append(fields, FieldNotifications)
 	}
-	if m.content != nil || m.exprs[FieldContent] != nil {
-		fields = append(fields, FieldContent)
+	if m.render != nil || m.exprs[FieldRender] != nil {
+		fields = append(fields, FieldRender)
 	}
 	if m.member_rooms != nil || m.exprs[FieldMemberRooms] != nil {
 		fields = append(fields, FieldMemberRooms)
@@ -1117,8 +1117,8 @@ func (m *Mutation) Field(name string) (ent.Value, bool) {
 		return m.Files()
 	case FieldNotifications:
 		return m.Notifications()
-	case FieldContent:
-		return m.Content()
+	case FieldRender:
+		return m.Render()
 	case FieldMemberRooms:
 		return m.MemberRooms()
 	case FieldDirect:
@@ -1306,15 +1306,15 @@ func (m *Mutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetNotifications(v)
 		return nil
-	case FieldContent:
-		v, ok := value.(*control.Content)
+	case FieldRender:
+		v, ok := value.(*control.Render)
 		if !ok {
 			if e, ok := value.(sql.Querier); ok {
 				return m.SetFieldExpr(name, e)
 			}
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetContent(v)
+		m.SetRender(v)
 		return nil
 	case FieldMemberRooms:
 		v, ok := value.(*control.MemberRooms)
@@ -1458,8 +1458,8 @@ func (m *Mutation) SetFieldExpr(name string, expr sql.Querier) error {
 		m.ResetFiles()
 	case FieldNotifications:
 		m.ResetNotifications()
-	case FieldContent:
-		m.ResetContent()
+	case FieldRender:
+		m.ResetRender()
 	case FieldMemberRooms:
 		m.ResetMemberRooms()
 	case FieldDirect:
@@ -1544,8 +1544,8 @@ func (m *Mutation) ExprFields() []string {
 	if _, ok := m.exprs[FieldNotifications]; ok {
 		fields = append(fields, FieldNotifications)
 	}
-	if _, ok := m.exprs[FieldContent]; ok {
-		fields = append(fields, FieldContent)
+	if _, ok := m.exprs[FieldRender]; ok {
+		fields = append(fields, FieldRender)
 	}
 	if _, ok := m.exprs[FieldMemberRooms]; ok {
 		fields = append(fields, FieldMemberRooms)
@@ -1693,8 +1693,8 @@ func (m *Mutation) ClearedFields() []string {
 	if m.FieldCleared(FieldNotifications) {
 		fields = append(fields, FieldNotifications)
 	}
-	if m.FieldCleared(FieldContent) {
-		fields = append(fields, FieldContent)
+	if m.FieldCleared(FieldRender) {
+		fields = append(fields, FieldRender)
 	}
 	if m.FieldCleared(FieldMemberRooms) {
 		fields = append(fields, FieldMemberRooms)
@@ -1752,8 +1752,8 @@ func (m *Mutation) ClearField(name string) error {
 	case FieldNotifications:
 		m.ClearNotifications()
 		return nil
-	case FieldContent:
-		m.ClearContent()
+	case FieldRender:
+		m.ClearRender()
 		return nil
 	case FieldMemberRooms:
 		m.ClearMemberRooms()
@@ -1829,8 +1829,8 @@ func (m *Mutation) ResetField(name string) error {
 	case FieldNotifications:
 		m.ResetNotifications()
 		return nil
-	case FieldContent:
-		m.ResetContent()
+	case FieldRender:
+		m.ResetRender()
 		return nil
 	case FieldMemberRooms:
 		m.ResetMemberRooms()

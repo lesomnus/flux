@@ -40,6 +40,10 @@ func TestAMessageServerHoldsToTheDirectory(t *testing.T) {
 		return str(b.GetId())
 	}
 	strict := add("strict", app.Pinners_PINNERS_MODERATORS, true, app.PresenceList_PRESENCE_LIST_REQUIRED)
+	id, err := uuid.Parse(strict)
+	u.NoError(err)
+	_, err = u.app.Board().Update(acme, app.BoardUpdateRequest_builder{Ref: app.BoardRef_builder{Id: id[:]}.Build(), Render: app.Render_builder{Format: app.BodyFormat_BODY_FORMAT_PLAIN}.Build()}.Build())
+	u.NoError(err)
 	loose := add("loose", app.Pinners_PINNERS_UNSPECIFIED, false, app.PresenceList_PRESENCE_LIST_UNSPECIFIED)
 	issue := func(boards ...string) *app.OperatorKeyIssueResponse {
 		k, err := u.app.OperatorKey().Issue(acme, app.OperatorKeyIssueRequest_builder{Alg: new(app.KeyAlg_KEY_ALG_HS256), Boards: boards}.Build())
@@ -99,10 +103,12 @@ func TestAMessageServerHoldsToTheDirectory(t *testing.T) {
 		return v["board"].(map[string]any)["presence"].(map[string]any)["list"]
 	}
 	u.Equal("off", listed(v))
+	u.Equal("markdown", v["board"].(map[string]any)["render"].(map[string]any)["format"])
 	code, v = session(strict, limited, "writer")
 	u.Equal(200, code, "%v", v)
 	writer := v["token"].(string)
 	u.Equal("required", listed(v))
+	u.Equal("plain", v["board"].(map[string]any)["render"].(map[string]any)["format"])
 	code, v = session(strict, limited, "moderator")
 	u.Equal(200, code, "%v", v)
 	moderator := v["token"].(string)
@@ -135,7 +141,7 @@ func TestAMessageServerHoldsToTheDirectory(t *testing.T) {
 	u.Equal(200, code, "%v", v)
 
 	// A change gets there too.
-	id := uuid.MustParse(strict)
+	id = uuid.MustParse(strict)
 	_, err = u.app.Board().Update(acme, app.BoardUpdateRequest_builder{Ref: app.BoardRef_builder{Id: id[:]}.Build(), Pin: new(app.Pinners_PINNERS_WRITERS)}.Build())
 	u.NoError(err)
 	m, _ = message(strict, writer)

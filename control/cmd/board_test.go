@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	app "github.com/lesomnus/flux/control"
+	"github.com/lesomnus/flux/control/cli"
 )
 
 func TestABoardSaysEveryDefaultItWasGiven(t *testing.T) {
@@ -94,13 +95,13 @@ func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
 		"a long pause":  {Alias: "a", Notifications: app.Notifications_builder{PauseSeconds: 86401}.Build()},
 		"too many":      {Alias: "a", Notifications: app.Notifications_builder{Daily: 1001}.Build()},
 		"hour 24":       {Alias: "a", Notifications: app.Notifications_builder{DigestHour: 24}.Build()},
-		"no format":     {Alias: "a", Content: app.Content_builder{Format: 99}.Build()},
-		"no pictures":   {Alias: "a", Content: app.Content_builder{PreviewImages: 99}.Build()},
-		"no pollers":    {Alias: "a", Content: app.Content_builder{Polls: 99}.Build()},
-		"no voters":     {Alias: "a", Content: app.Content_builder{Vote: 99}.Build()},
-		"six previews":  {Alias: "a", Content: app.Content_builder{Previews: 6}.Build()},
-		"no key":        {Alias: "a", Content: app.Content_builder{Reactions: []string{"+", ""}}.Build()},
-		"a long key":    {Alias: "a", Content: app.Content_builder{Reactions: []string{strings.Repeat("x", 65)}}.Build()},
+		"no format":     {Alias: "a", Render: app.Render_builder{Format: 99}.Build()},
+		"no pictures":   {Alias: "a", Render: app.Render_builder{PreviewImages: 99}.Build()},
+		"no pollers":    {Alias: "a", Render: app.Render_builder{Polls: 99}.Build()},
+		"no voters":     {Alias: "a", Render: app.Render_builder{Vote: 99}.Build()},
+		"six previews":  {Alias: "a", Render: app.Render_builder{Previews: 6}.Build()},
+		"no key":        {Alias: "a", Render: app.Render_builder{Reactions: []string{"+", ""}}.Build()},
+		"a long key":    {Alias: "a", Render: app.Render_builder{Reactions: []string{strings.Repeat("x", 65)}}.Build()},
 		"no access":     {Alias: "a", MemberRooms: app.MemberRooms_builder{Access: 99}.Build()},
 		"no makers":     {Alias: "a", MemberRooms: app.MemberRooms_builder{Create: 99}.Build()},
 		"many rooms":    {Alias: "a", MemberRooms: app.MemberRooms_builder{Max: 10_001}.Build()},
@@ -108,7 +109,7 @@ func TestABoardIsRefusedWhatItCannotBe(t *testing.T) {
 		"one person":    {Alias: "a", Direct: app.Direct_builder{MaxPeople: 1}.Build()},
 		"21 people":     {Alias: "a", Direct: app.Direct_builder{MaxPeople: 21}.Build()},
 		"no staff":      {Alias: "a", Direct: app.Direct_builder{Staff: 99}.Build()},
-		"many keys":     {Alias: "a", Content: app.Content_builder{Reactions: make([]string, 101)}.Build()},
+		"many keys":     {Alias: "a", Render: app.Render_builder{Reactions: make([]string, 101)}.Build()},
 		"negative max":  {Alias: "a", Retention: app.Retention_builder{MaxBytes: -1}.Build()},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -341,4 +342,21 @@ func TestAKeyIsForTheBoardsItNames(t *testing.T) {
 	// Nor for whoever sees every tenant.
 	_, err = u.s.Ungated.OperatorKey().Issue(t.Context(), app.OperatorKeyIssueRequest_builder{Tenant: tref(u.acme), Alg: hs, Boards: []string{str(theirs.GetId())}}.Build())
 	u.code(codes.InvalidArgument, err)
+}
+
+// A database from before v0.1.0 has the column `content` where `render` is now.
+func TestBoardsKeepTheirRenderWhenItIsRenamed(t *testing.T) {
+	u := setup(t)
+	acme := as(t, "@acme/admin")
+	b, err := u.app.Board().Add(acme, app.BoardAddRequest_builder{Alias: "old", Render: app.Render_builder{Format: app.BodyFormat_BODY_FORMAT_PLAIN, Previews: 3}.Build()}.Build())
+	u.NoError(err)
+	_, err = u.s.Db.Exec("ALTER TABLE board RENAME COLUMN render TO content")
+	u.NoError(err)
+	for range 2 { // and once more, as at every start
+		u.NoError(cli.Migrate(t.Context(), u.s))
+		b, err = u.app.Board().Get(acme, app.BoardGetRequest_builder{Ref: app.BoardRef_builder{Id: b.GetId()}.Build()}.Build())
+		u.NoError(err)
+		u.Equal(app.BodyFormat_BODY_FORMAT_PLAIN, b.GetRender().GetFormat())
+		u.Equal(uint32(3), b.GetRender().GetPreviews())
+	}
 }

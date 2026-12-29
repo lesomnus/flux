@@ -254,15 +254,15 @@ func (_u *BoardUpdate) ClearNotifications() *BoardUpdate {
 	return _u
 }
 
-// SetContent sets the "content" field.
-func (_u *BoardUpdate) SetContent(v *control.Content) *BoardUpdate {
-	_u.mutation.SetContent(v)
+// SetRender sets the "render" field.
+func (_u *BoardUpdate) SetRender(v *control.Render) *BoardUpdate {
+	_u.mutation.SetRender(v)
 	return _u
 }
 
-// ClearContent clears the value of the "content" field.
-func (_u *BoardUpdate) ClearContent() *BoardUpdate {
-	_u.mutation.ClearContent()
+// ClearRender clears the value of the "render" field.
+func (_u *BoardUpdate) ClearRender() *BoardUpdate {
+	_u.mutation.ClearRender()
 	return _u
 }
 
@@ -628,21 +628,21 @@ func (_u *BoardUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.NotificationsCleared() {
 		_spec.ClearField(entboard.FieldNotifications, field.TypeJson)
 	}
-	if value, ok := _u.mutation.Content(); ok {
-		vv, err := entboard.ValueScanner.Content.Value(value)
+	if value, ok := _u.mutation.Render(); ok {
+		vv, err := entboard.ValueScanner.Render.Value(value)
 		if err != nil {
 			return 0, err
 		}
 		if vv, err = field.JsonValue(vv); err != nil {
 			return 0, err
 		}
-		_spec.SetField(entboard.FieldContent, field.TypeJson, vv)
+		_spec.SetField(entboard.FieldRender, field.TypeJson, vv)
 	}
-	if e, ok := _u.mutation.FieldExpr(entboard.FieldContent); ok {
-		_spec.SetField(entboard.FieldContent, field.TypeJson, e)
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldRender); ok {
+		_spec.SetField(entboard.FieldRender, field.TypeJson, e)
 	}
-	if _u.mutation.ContentCleared() {
-		_spec.ClearField(entboard.FieldContent, field.TypeJson)
+	if _u.mutation.RenderCleared() {
+		_spec.ClearField(entboard.FieldRender, field.TypeJson)
 	}
 	if value, ok := _u.mutation.MemberRooms(); ok {
 		vv, err := entboard.ValueScanner.MemberRooms.Value(value)
@@ -973,15 +973,15 @@ func (_u *BoardUpdateOne) ClearNotifications() *BoardUpdateOne {
 	return _u
 }
 
-// SetContent sets the "content" field.
-func (_u *BoardUpdateOne) SetContent(v *control.Content) *BoardUpdateOne {
-	_u.mutation.SetContent(v)
+// SetRender sets the "render" field.
+func (_u *BoardUpdateOne) SetRender(v *control.Render) *BoardUpdateOne {
+	_u.mutation.SetRender(v)
 	return _u
 }
 
-// ClearContent clears the value of the "content" field.
-func (_u *BoardUpdateOne) ClearContent() *BoardUpdateOne {
-	_u.mutation.ClearContent()
+// ClearRender clears the value of the "render" field.
+func (_u *BoardUpdateOne) ClearRender() *BoardUpdateOne {
+	_u.mutation.ClearRender()
 	return _u
 }
 
@@ -1377,21 +1377,21 @@ func (_u *BoardUpdateOne) sqlSave(ctx context.Context) (_node *Board, err error)
 	if _u.mutation.NotificationsCleared() {
 		_spec.ClearField(entboard.FieldNotifications, field.TypeJson)
 	}
-	if value, ok := _u.mutation.Content(); ok {
-		vv, err := entboard.ValueScanner.Content.Value(value)
+	if value, ok := _u.mutation.Render(); ok {
+		vv, err := entboard.ValueScanner.Render.Value(value)
 		if err != nil {
 			return nil, err
 		}
 		if vv, err = field.JsonValue(vv); err != nil {
 			return nil, err
 		}
-		_spec.SetField(entboard.FieldContent, field.TypeJson, vv)
+		_spec.SetField(entboard.FieldRender, field.TypeJson, vv)
 	}
-	if e, ok := _u.mutation.FieldExpr(entboard.FieldContent); ok {
-		_spec.SetField(entboard.FieldContent, field.TypeJson, e)
+	if e, ok := _u.mutation.FieldExpr(entboard.FieldRender); ok {
+		_spec.SetField(entboard.FieldRender, field.TypeJson, e)
 	}
-	if _u.mutation.ContentCleared() {
-		_spec.ClearField(entboard.FieldContent, field.TypeJson)
+	if _u.mutation.RenderCleared() {
+		_spec.ClearField(entboard.FieldRender, field.TypeJson)
 	}
 	if value, ok := _u.mutation.MemberRooms(); ok {
 		vv, err := entboard.ValueScanner.MemberRooms.Value(value)

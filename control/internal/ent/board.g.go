@@ -48,8 +48,8 @@ func (e *Board) Proto() *control.Board {
 	if e.Notifications != nil {
 		x.SetNotifications(e.Notifications)
 	}
-	if e.Content != nil {
-		x.SetContent(e.Content)
+	if e.Render != nil {
+		x.SetRender(e.Render)
 	}
 	if e.MemberRooms != nil {
 		x.SetMemberRooms(e.MemberRooms)

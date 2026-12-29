@@ -165,7 +165,7 @@ function Overview({ board: b }: { board: Board }) {
 						[t.boards.rates, t.boards.rateOf(rateText(b.limits?.participant), rateText(b.limits?.room))],
 						[t.boards.moderation, moderationText(b)],
 						[t.boards.features, [b.features?.typing && t.boards.typing, b.features?.presence && t.boards.presence, b.features?.roomList && t.boards.roomList, b.features?.search && t.common.search, b.features?.notifications && t.form.notifications].filter(Boolean).join(', ') || t.common.none],
-						[t.form.content, contentText(b)],
+						[t.form.render, renderText(b)],
 						[t.form.rooms, roomsText(b)],
 						[t.form.direct, directText(b)],
 						[t.form.files, b.features?.files ? t.boards.filesOf(size(Number(b.files?.maxBytes || fileDefaults.size * byteUnits.MiB)), count(b.files?.maxCount || fileDefaults.count), labelOf(uploaders(), b.files?.upload || Who.USERS)) : t.common.off],
@@ -229,12 +229,12 @@ function moderationText({ moderation: m }: Board): string {
 		.join(', ');
 }
 
-function contentText({ content: c }: Board): string {
+function renderText({ render: r }: Board): string {
 	return [
-		c?.format === BodyFormat.PLAIN ? t.form.formatPlain : t.form.formatMarkdown,
-		c?.previews ? t.boards.previews(count(c.previews)) : '',
-		c?.polls && c.polls !== Pollers.OFF ? t.boards.polls(labelOf(pollers(), c.polls)) : '',
-		c?.reactions.length ? t.boards.reactionsOf(c.reactions.slice(0, 12).join(' ') + (c.reactions.length > 12 ? ' …' : '')) : '',
+		r?.format === BodyFormat.PLAIN ? t.form.formatPlain : t.form.formatMarkdown,
+		r?.previews ? t.boards.previews(count(r.previews)) : '',
+		r?.polls && r.polls !== Pollers.OFF ? t.boards.polls(labelOf(pollers(), r.polls)) : '',
+		r?.reactions.length ? t.boards.reactionsOf(r.reactions.slice(0, 12).join(' ') + (r.reactions.length > 12 ? ' …' : '')) : '',
 	]
 		.filter(Boolean)
 		.join(', ');
@@ -502,7 +502,7 @@ function BoardForm({ from, fresh, act, busy, onSubmit, cancel, children }: FormP
 				<Check label={t.form.search} hint={lacks('search') ?? t.form.searchHint} {...gate('search')} checked={d.search} onChange={(e) => set({ search: e.target.checked })} />
 				{d.search && !d.roomList && d.publicRead && <Note>{t.form.searchRooms}</Note>}
 			</Card>
-			<Card title={t.form.content}>
+			<Card title={t.form.render}>
 				<Choices legend={t.form.format} hint={t.form.formatHint} options={formats()} value={d.format} onChange={(format) => set({ format })} />
 				{d.format === BodyFormat.MARKDOWN && <Check label={t.form.images} hint={t.form.imagesHint} checked={d.images} onChange={(e) => set({ images: e.target.checked })} />}
 				<SelectField label={t.form.previews} hint={t.form.previewsHint} value={d.previews} onChange={(e) => set({ previews: Number(e.target.value) })}>

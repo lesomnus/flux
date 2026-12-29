@@ -32,7 +32,7 @@ message BoardUpdateRequest {
   Moderation moderation = 20;
   Files files = 21;
   Notifications notifications = 22;
-  Content content = 23;
+  Render render = 23;
   MemberRooms member_rooms = 24;
   Direct direct = 25;
   Pinners pin = 26;

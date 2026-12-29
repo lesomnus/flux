@@ -183,6 +183,7 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		return nil, read(err, "board")
 	}
 
+	drawn := render(b.Render)
 	return app.DirectoryBoard_builder{
 		Id:           b.Id.String(),
 		Tenant:       b.TenantId.String(),
@@ -216,7 +217,8 @@ func (d *directory) GetBoard(ctx context.Context, req *app.DirectoryGetBoardRequ
 		Moderation:      moderation(b.Moderation),
 		Files:           files(b.Files),
 		Notifications:   notifications(b.Notifications),
-		Content:         content(b.Content),
+		Render:          drawn,
+		Content:         drawn, // Deprecated: for message servers from before v0.1.0, until v0.2.0.
 		Access:          named(b.MemberRooms.GetAccess(), "ROOM_ACCESS_"),
 		MemberRooms:     memberRooms(b.MemberRooms),
 		Direct:          direct(b.Direct),
@@ -271,9 +273,9 @@ func notifications(v *app.Notifications) *app.DirectoryNotifications {
 	return o
 }
 
-// content is nothing for a board of before there was any, as files are.
-func content(v *app.Content) *app.DirectoryContent {
-	o := app.DirectoryContent_builder{Images: v.GetImages(), Previews: v.GetPreviews(), Reactions: v.GetReactions()}.Build()
+// render is nothing for a board of before there was any, as files are.
+func render(v *app.Render) *app.DirectoryRender {
+	o := app.DirectoryRender_builder{Images: v.GetImages(), Previews: v.GetPreviews(), Reactions: v.GetReactions()}.Build()
 	if f := v.GetFormat(); f != app.BodyFormat_BODY_FORMAT_UNSPECIFIED {
 		o.SetFormat(strings.ToLower(strings.TrimPrefix(f.String(), "BODY_FORMAT_")))
 	}

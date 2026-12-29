@@ -115,9 +115,9 @@ func (_c *BoardCreate) SetNotifications(v *control.Notifications) *BoardCreate {
 	return _c
 }
 
-// SetContent sets the "content" field.
-func (_c *BoardCreate) SetContent(v *control.Content) *BoardCreate {
-	_c.mutation.SetContent(v)
+// SetRender sets the "render" field.
+func (_c *BoardCreate) SetRender(v *control.Render) *BoardCreate {
+	_c.mutation.SetRender(v)
 	return _c
 }
 
@@ -482,16 +482,16 @@ func (_c *BoardCreate) createSpec() (*Board, *sqlgraph.CreateSpec, error) {
 		_spec.SetField(entboard.FieldNotifications, field.TypeJson, vv)
 		_node.Notifications = value
 	}
-	if value, ok := _c.mutation.Content(); ok {
-		vv, err := entboard.ValueScanner.Content.Value(value)
+	if value, ok := _c.mutation.Render(); ok {
+		vv, err := entboard.ValueScanner.Render.Value(value)
 		if err != nil {
 			return nil, nil, err
 		}
 		if vv, err = field.JsonValue(vv); err != nil {
 			return nil, nil, err
 		}
-		_spec.SetField(entboard.FieldContent, field.TypeJson, vv)
-		_node.Content = value
+		_spec.SetField(entboard.FieldRender, field.TypeJson, vv)
+		_node.Render = value
 	}
 	if value, ok := _c.mutation.MemberRooms(); ok {
 		vv, err := entboard.ValueScanner.MemberRooms.Value(value)

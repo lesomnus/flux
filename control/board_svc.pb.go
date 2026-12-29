@@ -41,7 +41,7 @@ type BoardAddRequest struct {
 	xxx_hidden_Moderation    *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
 	xxx_hidden_Files         *Files                 `protobuf:"bytes,21,opt,name=files"`
 	xxx_hidden_Notifications *Notifications         `protobuf:"bytes,22,opt,name=notifications"`
-	xxx_hidden_Content       *Content               `protobuf:"bytes,23,opt,name=content"`
+	xxx_hidden_Render        *Render                `protobuf:"bytes,23,opt,name=render"`
 	xxx_hidden_MemberRooms   *MemberRooms           `protobuf:"bytes,24,opt,name=member_rooms,json=memberRooms"`
 	xxx_hidden_Direct        *Direct                `protobuf:"bytes,25,opt,name=direct"`
 	xxx_hidden_Pin           Pinners                `protobuf:"varint,26,opt,name=pin,enum=flux.Pinners"`
@@ -198,9 +198,9 @@ func (x *BoardAddRequest) GetNotifications() *Notifications {
 	return nil
 }
 
-func (x *BoardAddRequest) GetContent() *Content {
+func (x *BoardAddRequest) GetRender() *Render {
 	if x != nil {
-		return x.xxx_hidden_Content
+		return x.xxx_hidden_Render
 	}
 	return nil
 }
@@ -323,8 +323,8 @@ func (x *BoardAddRequest) SetNotifications(v *Notifications) {
 	x.xxx_hidden_Notifications = v
 }
 
-func (x *BoardAddRequest) SetContent(v *Content) {
-	x.xxx_hidden_Content = v
+func (x *BoardAddRequest) SetRender(v *Render) {
+	x.xxx_hidden_Render = v
 }
 
 func (x *BoardAddRequest) SetMemberRooms(v *MemberRooms) {
@@ -417,11 +417,11 @@ func (x *BoardAddRequest) HasNotifications() bool {
 	return x.xxx_hidden_Notifications != nil
 }
 
-func (x *BoardAddRequest) HasContent() bool {
+func (x *BoardAddRequest) HasRender() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_Content != nil
+	return x.xxx_hidden_Render != nil
 }
 
 func (x *BoardAddRequest) HasMemberRooms() bool {
@@ -503,8 +503,8 @@ func (x *BoardAddRequest) ClearNotifications() {
 	x.xxx_hidden_Notifications = nil
 }
 
-func (x *BoardAddRequest) ClearContent() {
-	x.xxx_hidden_Content = nil
+func (x *BoardAddRequest) ClearRender() {
+	x.xxx_hidden_Render = nil
 }
 
 func (x *BoardAddRequest) ClearMemberRooms() {
@@ -554,7 +554,7 @@ type BoardAddRequest_builder struct {
 	Moderation    *Moderation
 	Files         *Files
 	Notifications *Notifications
-	Content       *Content
+	Render        *Render
 	MemberRooms   *MemberRooms
 	Direct        *Direct
 	Pin           *Pinners
@@ -587,7 +587,7 @@ func (b0 BoardAddRequest_builder) Build() *BoardAddRequest {
 	x.xxx_hidden_Moderation = b.Moderation
 	x.xxx_hidden_Files = b.Files
 	x.xxx_hidden_Notifications = b.Notifications
-	x.xxx_hidden_Content = b.Content
+	x.xxx_hidden_Render = b.Render
 	x.xxx_hidden_MemberRooms = b.MemberRooms
 	x.xxx_hidden_Direct = b.Direct
 	if b.Pin != nil {
@@ -991,7 +991,7 @@ type BoardSelect struct {
 	xxx_hidden_Moderation    bool                   `protobuf:"varint,20,opt,name=moderation"`
 	xxx_hidden_Files         bool                   `protobuf:"varint,21,opt,name=files"`
 	xxx_hidden_Notifications bool                   `protobuf:"varint,22,opt,name=notifications"`
-	xxx_hidden_Content       bool                   `protobuf:"varint,23,opt,name=content"`
+	xxx_hidden_Render        bool                   `protobuf:"varint,23,opt,name=render"`
 	xxx_hidden_MemberRooms   bool                   `protobuf:"varint,24,opt,name=member_rooms,json=memberRooms"`
 	xxx_hidden_Direct        bool                   `protobuf:"varint,25,opt,name=direct"`
 	xxx_hidden_Pin           bool                   `protobuf:"varint,26,opt,name=pin"`
@@ -1150,9 +1150,9 @@ func (x *BoardSelect) GetNotifications() bool {
 	return false
 }
 
-func (x *BoardSelect) GetContent() bool {
+func (x *BoardSelect) GetRender() bool {
 	if x != nil {
-		return x.xxx_hidden_Content
+		return x.xxx_hidden_Render
 	}
 	return false
 }
@@ -1297,8 +1297,8 @@ func (x *BoardSelect) SetNotifications(v bool) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 16, 26)
 }
 
-func (x *BoardSelect) SetContent(v bool) {
-	x.xxx_hidden_Content = v
+func (x *BoardSelect) SetRender(v bool) {
+	x.xxx_hidden_Render = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 17, 26)
 }
 
@@ -1461,7 +1461,7 @@ func (x *BoardSelect) HasNotifications() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 16)
 }
 
-func (x *BoardSelect) HasContent() bool {
+func (x *BoardSelect) HasRender() bool {
 	if x == nil {
 		return false
 	}
@@ -1608,9 +1608,9 @@ func (x *BoardSelect) ClearNotifications() {
 	x.xxx_hidden_Notifications = false
 }
 
-func (x *BoardSelect) ClearContent() {
+func (x *BoardSelect) ClearRender() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 17)
-	x.xxx_hidden_Content = false
+	x.xxx_hidden_Render = false
 }
 
 func (x *BoardSelect) ClearMemberRooms() {
@@ -1673,7 +1673,7 @@ type BoardSelect_builder struct {
 	Moderation    *bool
 	Files         *bool
 	Notifications *bool
-	Content       *bool
+	Render        *bool
 	MemberRooms   *bool
 	Direct        *bool
 	Pin           *bool
@@ -1753,9 +1753,9 @@ func (b0 BoardSelect_builder) Build() *BoardSelect {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 16, 26)
 		x.xxx_hidden_Notifications = *b.Notifications
 	}
-	if b.Content != nil {
+	if b.Render != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 17, 26)
-		x.xxx_hidden_Content = *b.Content
+		x.xxx_hidden_Render = *b.Render
 	}
 	if b.MemberRooms != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 18, 26)
@@ -1817,8 +1817,8 @@ type BoardPatchRequest struct {
 	xxx_hidden_FilesNull         bool                   `protobuf:"varint,43,opt,name=files_null,json=filesNull"`
 	xxx_hidden_Notifications     *Notifications         `protobuf:"bytes,44,opt,name=notifications"`
 	xxx_hidden_NotificationsNull bool                   `protobuf:"varint,45,opt,name=notifications_null,json=notificationsNull"`
-	xxx_hidden_Content           *Content               `protobuf:"bytes,46,opt,name=content"`
-	xxx_hidden_ContentNull       bool                   `protobuf:"varint,47,opt,name=content_null,json=contentNull"`
+	xxx_hidden_Render            *Render                `protobuf:"bytes,46,opt,name=render"`
+	xxx_hidden_RenderNull        bool                   `protobuf:"varint,47,opt,name=render_null,json=renderNull"`
 	xxx_hidden_MemberRooms       *MemberRooms           `protobuf:"bytes,48,opt,name=member_rooms,json=memberRooms"`
 	xxx_hidden_MemberRoomsNull   bool                   `protobuf:"varint,49,opt,name=member_rooms_null,json=memberRoomsNull"`
 	xxx_hidden_Direct            *Direct                `protobuf:"bytes,50,opt,name=direct"`
@@ -2037,16 +2037,16 @@ func (x *BoardPatchRequest) GetNotificationsNull() bool {
 	return false
 }
 
-func (x *BoardPatchRequest) GetContent() *Content {
+func (x *BoardPatchRequest) GetRender() *Render {
 	if x != nil {
-		return x.xxx_hidden_Content
+		return x.xxx_hidden_Render
 	}
 	return nil
 }
 
-func (x *BoardPatchRequest) GetContentNull() bool {
+func (x *BoardPatchRequest) GetRenderNull() bool {
 	if x != nil {
-		return x.xxx_hidden_ContentNull
+		return x.xxx_hidden_RenderNull
 	}
 	return false
 }
@@ -2225,12 +2225,12 @@ func (x *BoardPatchRequest) SetNotificationsNull(v bool) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 22, 34)
 }
 
-func (x *BoardPatchRequest) SetContent(v *Content) {
-	x.xxx_hidden_Content = v
+func (x *BoardPatchRequest) SetRender(v *Render) {
+	x.xxx_hidden_Render = v
 }
 
-func (x *BoardPatchRequest) SetContentNull(v bool) {
-	x.xxx_hidden_ContentNull = v
+func (x *BoardPatchRequest) SetRenderNull(v bool) {
+	x.xxx_hidden_RenderNull = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 24, 34)
 }
 
@@ -2437,14 +2437,14 @@ func (x *BoardPatchRequest) HasNotificationsNull() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 22)
 }
 
-func (x *BoardPatchRequest) HasContent() bool {
+func (x *BoardPatchRequest) HasRender() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_Content != nil
+	return x.xxx_hidden_Render != nil
 }
 
-func (x *BoardPatchRequest) HasContentNull() bool {
+func (x *BoardPatchRequest) HasRenderNull() bool {
 	if x == nil {
 		return false
 	}
@@ -2621,13 +2621,13 @@ func (x *BoardPatchRequest) ClearNotificationsNull() {
 	x.xxx_hidden_NotificationsNull = false
 }
 
-func (x *BoardPatchRequest) ClearContent() {
-	x.xxx_hidden_Content = nil
+func (x *BoardPatchRequest) ClearRender() {
+	x.xxx_hidden_Render = nil
 }
 
-func (x *BoardPatchRequest) ClearContentNull() {
+func (x *BoardPatchRequest) ClearRenderNull() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 24)
-	x.xxx_hidden_ContentNull = false
+	x.xxx_hidden_RenderNull = false
 }
 
 func (x *BoardPatchRequest) ClearMemberRooms() {
@@ -2726,12 +2726,12 @@ type BoardPatchRequest_builder struct {
 	// "leave it alone", so no value could have meant NULL. It wins
 	// outright: setting both this and notifications clears.
 	NotificationsNull *bool
-	Content           *Content
-	// Clear content instead of writing it.
+	Render            *Render
+	// Clear render instead of writing it.
 	// It takes a field of its own because an unset value already means
 	// "leave it alone", so no value could have meant NULL. It wins
-	// outright: setting both this and content clears.
-	ContentNull *bool
+	// outright: setting both this and render clears.
+	RenderNull  *bool
 	MemberRooms *MemberRooms
 	// Clear member_rooms instead of writing it.
 	// It takes a field of its own because an unset value already means
@@ -2835,10 +2835,10 @@ func (b0 BoardPatchRequest_builder) Build() *BoardPatchRequest {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 22, 34)
 		x.xxx_hidden_NotificationsNull = *b.NotificationsNull
 	}
-	x.xxx_hidden_Content = b.Content
-	if b.ContentNull != nil {
+	x.xxx_hidden_Render = b.Render
+	if b.RenderNull != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 24, 34)
-		x.xxx_hidden_ContentNull = *b.ContentNull
+		x.xxx_hidden_RenderNull = *b.RenderNull
 	}
 	x.xxx_hidden_MemberRooms = b.MemberRooms
 	if b.MemberRoomsNull != nil {
@@ -3576,7 +3576,7 @@ type BoardUpdateRequest struct {
 	xxx_hidden_Moderation    *Moderation            `protobuf:"bytes,20,opt,name=moderation"`
 	xxx_hidden_Files         *Files                 `protobuf:"bytes,21,opt,name=files"`
 	xxx_hidden_Notifications *Notifications         `protobuf:"bytes,22,opt,name=notifications"`
-	xxx_hidden_Content       *Content               `protobuf:"bytes,23,opt,name=content"`
+	xxx_hidden_Render        *Render                `protobuf:"bytes,23,opt,name=render"`
 	xxx_hidden_MemberRooms   *MemberRooms           `protobuf:"bytes,24,opt,name=member_rooms,json=memberRooms"`
 	xxx_hidden_Direct        *Direct                `protobuf:"bytes,25,opt,name=direct"`
 	xxx_hidden_Pin           Pinners                `protobuf:"varint,26,opt,name=pin,enum=flux.Pinners"`
@@ -3749,9 +3749,9 @@ func (x *BoardUpdateRequest) GetNotifications() *Notifications {
 	return nil
 }
 
-func (x *BoardUpdateRequest) GetContent() *Content {
+func (x *BoardUpdateRequest) GetRender() *Render {
 	if x != nil {
-		return x.xxx_hidden_Content
+		return x.xxx_hidden_Render
 	}
 	return nil
 }
@@ -3871,8 +3871,8 @@ func (x *BoardUpdateRequest) SetNotifications(v *Notifications) {
 	x.xxx_hidden_Notifications = v
 }
 
-func (x *BoardUpdateRequest) SetContent(v *Content) {
-	x.xxx_hidden_Content = v
+func (x *BoardUpdateRequest) SetRender(v *Render) {
+	x.xxx_hidden_Render = v
 }
 
 func (x *BoardUpdateRequest) SetMemberRooms(v *MemberRooms) {
@@ -4017,11 +4017,11 @@ func (x *BoardUpdateRequest) HasNotifications() bool {
 	return x.xxx_hidden_Notifications != nil
 }
 
-func (x *BoardUpdateRequest) HasContent() bool {
+func (x *BoardUpdateRequest) HasRender() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_Content != nil
+	return x.xxx_hidden_Render != nil
 }
 
 func (x *BoardUpdateRequest) HasMemberRooms() bool {
@@ -4135,8 +4135,8 @@ func (x *BoardUpdateRequest) ClearNotifications() {
 	x.xxx_hidden_Notifications = nil
 }
 
-func (x *BoardUpdateRequest) ClearContent() {
-	x.xxx_hidden_Content = nil
+func (x *BoardUpdateRequest) ClearRender() {
+	x.xxx_hidden_Render = nil
 }
 
 func (x *BoardUpdateRequest) ClearMemberRooms() {
@@ -4183,7 +4183,7 @@ type BoardUpdateRequest_builder struct {
 	Moderation    *Moderation
 	Files         *Files
 	Notifications *Notifications
-	Content       *Content
+	Render        *Render
 	MemberRooms   *MemberRooms
 	Direct        *Direct
 	Pin           *Pinners
@@ -4236,7 +4236,7 @@ func (b0 BoardUpdateRequest_builder) Build() *BoardUpdateRequest {
 	x.xxx_hidden_Moderation = b.Moderation
 	x.xxx_hidden_Files = b.Files
 	x.xxx_hidden_Notifications = b.Notifications
-	x.xxx_hidden_Content = b.Content
+	x.xxx_hidden_Render = b.Render
 	x.xxx_hidden_MemberRooms = b.MemberRooms
 	x.xxx_hidden_Direct = b.Direct
 	if b.Pin != nil {
@@ -4258,7 +4258,7 @@ var File_app_board_svc_g_proto protoreflect.FileDescriptor
 
 const file_app_board_svc_g_proto_rawDesc = "" +
 	"\n" +
-	"\x15app/board_svc.g.proto\x12\x04flux\x1a\x0fapp/board.proto\x1a\x1eflux/payday/tenant_svc.g.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\"\xf3\a\n" +
+	"\x15app/board_svc.g.proto\x12\x04flux\x1a\x0fapp/board.proto\x1a\x1eflux/payday/tenant_svc.g.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\torm.proto\"\xf0\a\n" +
 	"\x0fBoardAddRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\fB\x06\xea\x82\x16\x02\x10@R\x02id\x12'\n" +
 	"\x06tenant\x18\x02 \x01(\v2\x0f.flux.TenantRefR\x06tenant\x12\x1b\n" +
@@ -4280,8 +4280,8 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"moderation\x18\x14 \x01(\v2\x10.flux.ModerationR\n" +
 	"moderation\x12!\n" +
 	"\x05files\x18\x15 \x01(\v2\v.flux.FilesR\x05files\x129\n" +
-	"\rnotifications\x18\x16 \x01(\v2\x13.flux.NotificationsR\rnotifications\x12'\n" +
-	"\acontent\x18\x17 \x01(\v2\r.flux.ContentR\acontent\x124\n" +
+	"\rnotifications\x18\x16 \x01(\v2\x13.flux.NotificationsR\rnotifications\x12$\n" +
+	"\x06render\x18\x17 \x01(\v2\f.flux.RenderR\x06render\x124\n" +
 	"\fmember_rooms\x18\x18 \x01(\v2\x11.flux.MemberRoomsR\vmemberRooms\x12$\n" +
 	"\x06direct\x18\x19 \x01(\v2\f.flux.DirectR\x06direct\x12\x1f\n" +
 	"\x03pin\x18\x1a \x01(\x0e2\r.flux.PinnersR\x03pin\x12\x19\n" +
@@ -4297,7 +4297,7 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"\x03key\"O\n" +
 	"\x0eBoardRefBySlug\x12\x14\n" +
 	"\x05alias\x18\x04 \x01(\tR\x05alias\x12'\n" +
-	"\x06tenant\x18\x02 \x01(\v2\x0f.flux.TenantRefR\x06tenant\"\xe2\x05\n" +
+	"\x06tenant\x18\x02 \x01(\v2\x0f.flux.TenantRefR\x06tenant\"\xe0\x05\n" +
 	"\vBoardSelect\x12\x10\n" +
 	"\x03all\x18\x01 \x01(\bR\x03all\x12*\n" +
 	"\x06tenant\x18\x02 \x01(\v2\x12.flux.TenantSelectR\x06tenant\x12\x14\n" +
@@ -4319,8 +4319,8 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"moderation\x18\x14 \x01(\bR\n" +
 	"moderation\x12\x14\n" +
 	"\x05files\x18\x15 \x01(\bR\x05files\x12$\n" +
-	"\rnotifications\x18\x16 \x01(\bR\rnotifications\x12\x18\n" +
-	"\acontent\x18\x17 \x01(\bR\acontent\x12!\n" +
+	"\rnotifications\x18\x16 \x01(\bR\rnotifications\x12\x16\n" +
+	"\x06render\x18\x17 \x01(\bR\x06render\x12!\n" +
 	"\fmember_rooms\x18\x18 \x01(\bR\vmemberRooms\x12\x16\n" +
 	"\x06direct\x18\x19 \x01(\bR\x06direct\x12\x10\n" +
 	"\x03pin\x18\x1a \x01(\bR\x03pin\x12\x19\n" +
@@ -4329,7 +4329,7 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"\fdate_updated\x18\r \x01(\bR\vdateUpdated\x12\x1f\n" +
 	"\vdate_erased\x18\x0e \x01(\bR\n" +
 	"dateErased\x12!\n" +
-	"\fdate_created\x18\x0f \x01(\bR\vdateCreated\"\xc3\n" +
+	"\fdate_created\x18\x0f \x01(\bR\vdateCreated\"\xbe\n" +
 	"\n" +
 	"\x11BoardPatchRequest\x12 \n" +
 	"\x03ref\x18\x01 \x01(\v2\x0e.flux.BoardRefR\x03ref\x12\x14\n" +
@@ -4360,9 +4360,10 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"\n" +
 	"files_null\x18+ \x01(\bR\tfilesNull\x129\n" +
 	"\rnotifications\x18, \x01(\v2\x13.flux.NotificationsR\rnotifications\x12-\n" +
-	"\x12notifications_null\x18- \x01(\bR\x11notificationsNull\x12'\n" +
-	"\acontent\x18. \x01(\v2\r.flux.ContentR\acontent\x12!\n" +
-	"\fcontent_null\x18/ \x01(\bR\vcontentNull\x124\n" +
+	"\x12notifications_null\x18- \x01(\bR\x11notificationsNull\x12$\n" +
+	"\x06render\x18. \x01(\v2\f.flux.RenderR\x06render\x12\x1f\n" +
+	"\vrender_null\x18/ \x01(\bR\n" +
+	"renderNull\x124\n" +
 	"\fmember_rooms\x180 \x01(\v2\x11.flux.MemberRoomsR\vmemberRooms\x12*\n" +
 	"\x11member_rooms_null\x181 \x01(\bR\x0fmemberRoomsNull\x12$\n" +
 	"\x06direct\x182 \x01(\v2\f.flux.DirectR\x06direct\x12\x1f\n" +
@@ -4395,7 +4396,7 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"\x0eBoardWatchItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\fR\x02id\x12!\n" +
 	"\x05value\x18\x02 \x01(\v2\v.flux.BoardR\x05value\x12\x1d\n" +
-	"\x06action\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x06action\"\x9f\a\n" +
+	"\x06action\x18\x03 \x01(\tB\x05\xaa\x01\x02\b\x02R\x06action\"\x9c\a\n" +
 	"\x12BoardUpdateRequest\x12 \n" +
 	"\x03ref\x18\x01 \x01(\v2\x0e.flux.BoardRefR\x03ref\x12=\n" +
 	"\fdate_updated\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\vdateUpdated\x12\x14\n" +
@@ -4417,8 +4418,8 @@ const file_app_board_svc_g_proto_rawDesc = "" +
 	"moderation\x18\x14 \x01(\v2\x10.flux.ModerationR\n" +
 	"moderation\x12!\n" +
 	"\x05files\x18\x15 \x01(\v2\v.flux.FilesR\x05files\x129\n" +
-	"\rnotifications\x18\x16 \x01(\v2\x13.flux.NotificationsR\rnotifications\x12'\n" +
-	"\acontent\x18\x17 \x01(\v2\r.flux.ContentR\acontent\x124\n" +
+	"\rnotifications\x18\x16 \x01(\v2\x13.flux.NotificationsR\rnotifications\x12$\n" +
+	"\x06render\x18\x17 \x01(\v2\f.flux.RenderR\x06render\x124\n" +
 	"\fmember_rooms\x18\x18 \x01(\v2\x11.flux.MemberRoomsR\vmemberRooms\x12$\n" +
 	"\x06direct\x18\x19 \x01(\v2\f.flux.DirectR\x06direct\x12\x1f\n" +
 	"\x03pin\x18\x1a \x01(\x0e2\r.flux.PinnersR\x03pin\x12\x19\n" +
@@ -4460,7 +4461,7 @@ var file_app_board_svc_g_proto_goTypes = []any{
 	(*Moderation)(nil),            // 22: flux.Moderation
 	(*Files)(nil),                 // 23: flux.Files
 	(*Notifications)(nil),         // 24: flux.Notifications
-	(*Content)(nil),               // 25: flux.Content
+	(*Render)(nil),                // 25: flux.Render
 	(*MemberRooms)(nil),           // 26: flux.MemberRooms
 	(*Direct)(nil),                // 27: flux.Direct
 	(Pinners)(0),                  // 28: flux.Pinners
@@ -4482,7 +4483,7 @@ var file_app_board_svc_g_proto_depIdxs = []int32{
 	22, // 9: flux.BoardAddRequest.moderation:type_name -> flux.Moderation
 	23, // 10: flux.BoardAddRequest.files:type_name -> flux.Files
 	24, // 11: flux.BoardAddRequest.notifications:type_name -> flux.Notifications
-	25, // 12: flux.BoardAddRequest.content:type_name -> flux.Content
+	25, // 12: flux.BoardAddRequest.render:type_name -> flux.Render
 	26, // 13: flux.BoardAddRequest.member_rooms:type_name -> flux.MemberRooms
 	27, // 14: flux.BoardAddRequest.direct:type_name -> flux.Direct
 	28, // 15: flux.BoardAddRequest.pin:type_name -> flux.Pinners
@@ -4505,7 +4506,7 @@ var file_app_board_svc_g_proto_depIdxs = []int32{
 	22, // 32: flux.BoardPatchRequest.moderation:type_name -> flux.Moderation
 	23, // 33: flux.BoardPatchRequest.files:type_name -> flux.Files
 	24, // 34: flux.BoardPatchRequest.notifications:type_name -> flux.Notifications
-	25, // 35: flux.BoardPatchRequest.content:type_name -> flux.Content
+	25, // 35: flux.BoardPatchRequest.render:type_name -> flux.Render
 	26, // 36: flux.BoardPatchRequest.member_rooms:type_name -> flux.MemberRooms
 	27, // 37: flux.BoardPatchRequest.direct:type_name -> flux.Direct
 	28, // 38: flux.BoardPatchRequest.pin:type_name -> flux.Pinners
@@ -4532,7 +4533,7 @@ var file_app_board_svc_g_proto_depIdxs = []int32{
 	22, // 59: flux.BoardUpdateRequest.moderation:type_name -> flux.Moderation
 	23, // 60: flux.BoardUpdateRequest.files:type_name -> flux.Files
 	24, // 61: flux.BoardUpdateRequest.notifications:type_name -> flux.Notifications
-	25, // 62: flux.BoardUpdateRequest.content:type_name -> flux.Content
+	25, // 62: flux.BoardUpdateRequest.render:type_name -> flux.Render
 	26, // 63: flux.BoardUpdateRequest.member_rooms:type_name -> flux.MemberRooms
 	27, // 64: flux.BoardUpdateRequest.direct:type_name -> flux.Direct
 	28, // 65: flux.BoardUpdateRequest.pin:type_name -> flux.Pinners
