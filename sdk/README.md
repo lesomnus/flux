@@ -479,9 +479,14 @@ messages, and what is typed but not sent are not. `room.discard()`, and `room.ed
 message that is still on its way, take it out: the next page does not send it.
 
 **Whose it is.** A message is kept with its participant, and only a page where the visitor is that
-participant shows and sends it. When somebody else signs in, it leaves the page and waits for its writer. One
-exception: who writes anonymously and signs in on the same page takes along what they wrote on it.
+participant shows and sends it. When somebody else signs in, it leaves the page and waits for its writer.
 Before the SDK has a session it does not know who writes, so a message is kept from then on.
+
+> **Note.** Who writes anonymously and then signs in on the same page takes along what they wrote on it:
+> the unsent messages are sent under the account. This is meant, for it is nearly always one person who
+> sees they are not signed in. The SDK cannot tell when it is not: on a shared machine where one person
+> writes as a guest and another signs in without a new page, the guest's unsent messages go out under the
+> other's name. A page that must not have that calls `flux.outbox.clear()` before it signs somebody in.
 
 **Files.** A message goes with files that are uploaded, and is kept once all of them are. An upload cannot be
 taken up by another page, so a message that waits for one is lost with the page.
