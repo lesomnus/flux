@@ -50,13 +50,14 @@ Changing it: edit `proto/app/*.proto` (entities, plain services) or
 own entities), run `go tool pd gen .`, and commit what it wrote; CI runs `pd gen
 --check`. The console's client, `ts/gen`, is written by `pd gen --ts`
 ([how](console.md#working-on-it)). Tests are `go test ./...` on SQLite; `PDTEST_POSTGRES=<dsn>` puts them
-on PostgreSQL, and `FLUX_TEST_ROSTER=<path to a roster binary>` adds the tests of
-signing in, which put a real roster up as a process. That is a workaround for
-[roster#817](https://github.com/lesomnus/roster/issues/817), its server packages
-not building with the current payday: once they do, the tests are to use roster's
-own `rostertest` ([#4](https://github.com/lesomnus/flux/issues/4)). On PostgreSQL,
+on PostgreSQL. Those of signing in put a real roster up in the test's process, with
+roster's own `rostertest`. On PostgreSQL,
 `FLUX_TEST_MESSAGE_SERVER=<path to a build of the root's ./cmd/flux>` adds one in which a real
 message server asks the directory for its boards and keys.
+
+`payday` and `roster` in `control/go.mod` move together, to a payday that roster's packages were
+generated with: roster refuses to start in a test beside another. Then `go tool pd gen .`, and the
+same commit of roster in `deploy/compose.control.yaml`.
 
 ## What is kept
 

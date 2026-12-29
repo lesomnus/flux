@@ -6,6 +6,6 @@ package control
 // schema it was generated against. `pd doctor`, in an app that links this
 // package, reads them to say whether it fits the payday that app links.
 const (
-	paydayGenerated = "v0.0.0-20261225002951-48ec52e50883"
+	paydayGenerated = "v0.2.1"
 	paydaySchema    = 1
 )

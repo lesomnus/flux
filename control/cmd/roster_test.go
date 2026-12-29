@@ -46,20 +46,17 @@ func TestTheDocumentAsksForWhatIsCalled(t *testing.T) {
 // acme.flux.test, and beta, whose people run the deployment, at beta.flux.test.
 type hosted struct {
 	*up
-	e      *rosterProc
+	e      *rosterUp
 	is     *oidctest.Issuer
 	served *httptest.Server
 	roster *cmd.Roster
 }
 
 func host(t *testing.T) *hosted {
-	if theRoster == nil {
-		t.Skip(RosterBin + " names no roster")
-	}
 	ctx := t.Context()
-	e := theRoster
+	e := rosterFor(t)
 	c, s := build(t)
-	h := &hosted{up: &up{X: pdtest.NewX(t), t: t, c: c, s: s, acme: e.acme, beta: e.beta}, e: e, is: oidctest.New(t)}
+	h := &hosted{up: &up{X: pdtest.NewX(t), t: t, c: c, s: s, acme: e.Acme, beta: e.Beta}, e: e, is: oidctest.New(t)}
 
 	h.is.Register(oidctest.Client{
 		Id: "flux", Secret: "flux-secret",
@@ -69,7 +66,7 @@ func host(t *testing.T) *hosted {
 
 	var err error
 	h.roster, err = cmd.NewRoster(cmd.RosterConfig{
-		Addr: e.addr, Insecure: true, Key: said(h, e.key), Operator: "beta",
+		Addr: e.Addr, Insecure: true, Key: said(h, e.key), Operator: "beta",
 		Issuer: h.is.URL, ClientId: "flux", ClientSecret: said(h, "flux-secret"),
 		Origin: "https://{name}",
 	}, s.Ungated)
@@ -267,7 +264,7 @@ func TestTheOperatorSeesEveryTenant(t *testing.T) {
 func TestAStaffKeyIsItsPersonsAtTheirTenantsName(t *testing.T) {
 	h := host(t)
 	b := h.browser()
-	key := h.e.staffKey(t, "admin", "test", app.BoardService_List_FullMethodName, app.StaffService_Pass_FullMethodName)
+	key := h.e.KeyFor(t, h.e.admin, app.BoardService_List_FullMethodName, app.StaffService_Pass_FullMethodName)
 
 	code, v := b.call(acme, "BoardService/List", `{}`, key)
 	h.Equal(200, code, "%v", v)
@@ -289,8 +286,7 @@ func TestSuspendingSomebodyEndsTheirSession(t *testing.T) {
 	h := host(t)
 	b := h.browser()
 	h.Equal(200, b.signIn(h.e.sam, acme))
-	_, err := h.e.run("holder", "disable", "@acme/sam")
-	h.NoError(err)
+	h.e.Suspend(t, h.e.sam)
 	h.Eventually(func() bool {
 		code, _ := b.call(acme, "StaffService/Me", `{}`)
 		return code == 401
