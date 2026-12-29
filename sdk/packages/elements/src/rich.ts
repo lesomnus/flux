@@ -1,12 +1,12 @@
 // The tree that `@lesomnus/flux-content` makes of a text, as nodes: what its `toHTML` writes,
 // without HTML at any time, which a page may forbid with Trusted Types. A server that renders
 // draws the same.
-import type { BoardContent, Preview } from '@lesomnus/flux';
+import type { BoardRender, Preview } from '@lesomnus/flux';
 import { type Block, type Inline, parse, safeURL, toText } from '@lesomnus/flux-content';
 import { type Child, h, type VNode } from './node.ts';
 
 export interface Looks {
-	content: BoardContent | null;
+	render: BoardRender | null;
 	emoji: (name: string) => string | undefined;
 	name: (id: string) => string;
 }
@@ -22,9 +22,9 @@ export function emoji(name: string, url: string | undefined): Child {
 }
 
 /** Until the board is known a body shows as it was typed, with its links. */
-const formatOf = (content: BoardContent | null) => content?.format ?? 'plain';
+const formatOf = (render: BoardRender | null) => render?.format ?? 'plain';
 
-export function rich(body: string, { content, emoji: find, name }: Looks): Child[] {
+export function rich(body: string, { render, emoji: find, name }: Looks): Child[] {
 	const inline = (nodes: Inline[]): Child[] =>
 		nodes.map((n) => {
 			switch (n.type) {
@@ -61,13 +61,13 @@ export function rich(body: string, { content, emoji: find, name }: Looks): Child
 					return h(n.ordered ? 'ol' : 'ul', n.ordered && n.start !== 1 ? { start: n.start } : null, n.items.map((i) => h('li', null, blocks(i))));
 			}
 		});
-	const tree = parse(body, { format: formatOf(content), images: content?.images ?? false });
+	const tree = parse(body, { format: formatOf(render), images: render?.images ?? false });
 	const [first] = tree;
 	return tree.length === 1 && first?.type === 'paragraph' ? inline(first.children) : blocks(tree);
 }
 
 /** A text in one line, without its marks. */
-export const plain = (body: string, { content, name }: Looks): string => toText(body, { format: formatOf(content), name, urls: false });
+export const plain = (body: string, { render, name }: Looks): string => toText(body, { format: formatOf(render), name, urls: false });
 
 /** What is behind a link. All of it was written by strangers. */
 export function card(p: Preview): Child {

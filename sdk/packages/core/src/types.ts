@@ -92,7 +92,7 @@ export interface Board {
 	};
 	/** What this visitor may attach; null when that is nothing. */
 	readonly files: FileLimits | null;
-	readonly content: BoardContent;
+	readonly render: BoardRender;
 	/** Who sees the rooms that do not say it themselves. */
 	readonly access: RoomAccess;
 	/** Whether this visitor may make rooms for members, and how many of them they own at most; null when not. */
@@ -126,8 +126,8 @@ export interface RoomFacts {
 	readonly direct: { readonly people: readonly import('./people.ts').Member[] } | null;
 }
 
-/** What messages of a board may have in them. */
-export interface BoardContent {
+/** How messages of a board are drawn and what they may have in them. Not the `content` of a message. */
+export interface BoardRender {
 	/** What bodies are written in: `markdown` unless the board says `plain`. `toHTML` and `parse` of `@lesomnus/flux-content` read both. */
 	readonly format: 'plain' | 'markdown';
 	/** Whether markdown shows images by their URL. */
@@ -139,6 +139,9 @@ export interface BoardContent {
 	/** The only reactions the board takes, `:*:` for all of its own emoji; null for any. */
 	readonly reactions: readonly string[] | null;
 }
+
+/** @deprecated It is {@link BoardRender}. To be removed in v0.2.0. */
+export type BoardContent = BoardRender;
 
 /** A poll. The question is the `body` of its message. */
 export interface Poll {
@@ -329,7 +332,7 @@ export interface RoomInfo extends RoomFacts {
 	/** How many of them this participant still had to wait when it was read; 0 for who is exempt. */
 	readonly slowWait: number;
 	/** That of the board; for a reader its `polls` are what an anonymous visitor may do. */
-	readonly content: BoardContent;
+	readonly render: BoardRender;
 }
 
 /** How much there is in a room. */
@@ -478,7 +481,7 @@ export interface WireEvent {
 export type WirePoll = Omit<Poll, 'closesAt'> & { closes_at?: string | null };
 
 /** @internal */
-export interface WireContent {
+export interface WireRender {
 	format?: string;
 	images?: boolean;
 	previews?: number;
@@ -515,11 +518,13 @@ export interface WireSession {
 	participant: Participant | null;
 	can_write: boolean;
 	challenge?: WireChallenge | null;
-	board: Omit<Board, 'presence' | 'features' | 'files' | 'content' | 'access' | 'memberRooms' | 'direct'> & {
+	board: Omit<Board, 'presence' | 'features' | 'files' | 'render' | 'access' | 'memberRooms' | 'direct'> & {
 		features?: { typing?: boolean; presence?: boolean; room_list?: boolean; files?: boolean; search?: boolean; notifications?: boolean };
 		presence?: Board['presence'];
 		files?: { max_bytes: number; max_count: number; types: string[] } | null;
-		content?: WireContent | null;
+		render?: WireRender | null;
+		/** What a server from before v0.1.0 calls `render`. */
+		content?: WireRender | null;
 		access?: RoomAccess;
 		member_rooms?: { max: number } | null;
 		direct?: { from: 'users' | 'shared'; max_people: number; staff: 'reported' | 'all' } | null;
@@ -551,8 +556,9 @@ export function veiled(m: Message): Message {
 	return { ...m, blocked: true, body: '', content: null, mentions: [], files: [], previews: [], poll: null, myVote: null };
 }
 
-/** @internal What is not said is markdown, and nothing else. */
-export function contentOf(w: WireContent | null | undefined): BoardContent {
+/** @internal What is not said is markdown, and nothing else. A server from before v0.1.0 says `content` for `render`. */
+export function renderOf(of: { render?: WireRender | null; content?: WireRender | null }): BoardRender {
+	const w = of.render ?? of.content;
 	return {
 		format: !w?.format || w.format === 'markdown' ? 'markdown' : 'plain',
 		images: w?.images ?? false,

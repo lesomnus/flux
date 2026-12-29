@@ -365,7 +365,7 @@ export abstract class RoomElement extends FluxElement {
 
 	get #looks(): Looks {
 		return {
-			content: this.state.content,
+			render: this.state.render,
 			emoji: this.#emoji,
 			name: (id) => {
 				for (const { sender } of this.shown()) if (sender?.id === id) return this.nameOf(sender);
@@ -376,7 +376,7 @@ export abstract class RoomElement extends FluxElement {
 
 	/** Whether there may be more to a text than what it says. */
 	#marked(body: string): boolean {
-		return /https?:\/\/|<@|:\w+:/i.test(body) || (this.state.content?.format === 'markdown' && /[*_~|`[\\\n]|^\s*[>+\-\d]/.test(body));
+		return /https?:\/\/|<@|:\w+:/i.test(body) || (this.state.render?.format === 'markdown' && /[*_~|`[\\\n]|^\s*[>+\-\d]/.test(body));
 	}
 
 	#poll(m: Message, poll: Poll): Child {
@@ -527,7 +527,7 @@ export abstract class RoomElement extends FluxElement {
 	/** @internal The reactions that a message has, and with `all` those one can add. */
 	chips(m: Message, all: boolean): Child[] {
 		if (m.redacted || m.blocked || m.status !== 'sent') return [];
-		const only = this.state.content?.reactions;
+		const only = this.state.render?.reactions;
 		const taken = (key: string) => !only || only.includes(key) || (only.includes(':*:') && /^:\w+:$/.test(key));
 		const wanted = (this.getAttribute('reactions') ?? '👍 ❤️ 😂 🎉').split(/\s+/).filter((k) => k && taken(k));
 		// None of the usual ones: then the first that it takes.

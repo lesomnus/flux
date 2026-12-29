@@ -522,7 +522,7 @@ export class ChatView {
 		const me = this.#host.session.participant;
 		const special = this.#host.opened === m.id || this.#host.editing?.id === m.id;
 		const deps = [
-			m, block, answers, canWrite, canReact, canPin, pins, me, this.#host.version, this.#host.state.content, this.#host.state.canVote, this.#flash === m.id, this.#host.language,
+			m, block, answers, canWrite, canReact, canPin, pins, me, this.#host.version, this.#host.state.render, this.#host.state.canVote, this.#flash === m.id, this.#host.language,
 			this.#host.strings, this.#host.getAttribute('reactions'),
 		];
 		const kept = this.#rows.get(m.id);

@@ -3,7 +3,7 @@ import type { SessionSnapshot } from './session.ts';
 import { Derived, type Store, Value } from './store.ts';
 import {
 	allows,
-	type BoardContent,
+	type BoardRender,
 	type FluxEvent,
 	type Message,
 	type Policy,
@@ -34,8 +34,8 @@ export interface RoomSnapshot {
 	readonly canPoll: boolean;
 	/** Whether the visitor may vote in polls that are open. */
 	readonly canVote: boolean;
-	/** What messages may have in them; null until a session is open or the room was read. */
-	readonly content: BoardContent | null;
+	/** How messages are drawn and what they may have in them; null until a session is open or the room was read. */
+	readonly render: BoardRender | null;
 	/**
 	 * The pinned messages, the last pinned first; none until the room was read.
 	 * They follow pins, edits and redactions that this page hears of. Their
@@ -363,16 +363,16 @@ export class RoomState implements Store<RoomSnapshot> {
 		};
 		const canWrite = may(info?.write, info?.canWrite);
 		const canReact = may(info?.react, info?.canReact);
-		const content = session.board?.content ?? info?.content ?? null;
+		const render = session.board?.render ?? info?.render ?? null;
 		return {
 			info,
 			error: this.#error,
 			closed: info?.closed ?? false,
 			canWrite,
 			canReact,
-			canPoll: canWrite && (content?.polls?.create ?? false),
-			canVote: canReact && (content?.polls?.vote ?? false),
-			content,
+			canPoll: canWrite && (render?.polls?.create ?? false),
+			canVote: canReact && (render?.polls?.vote ?? false),
+			render,
 			canPin: canWrite && may(session.board?.pin ?? 'writers', info?.canPin),
 			pins: info ? this.#pins(info).map(this.#veil) : none,
 			restriction,
@@ -392,9 +392,9 @@ export function stateOf(info: RoomInfo): RoomSnapshot {
 		canWrite: may(info.write),
 		canReact: may(info.react),
 		canPin: false,
-		canPoll: may(info.write) && (info.content.polls?.create ?? false),
-		canVote: may(info.react) && (info.content.polls?.vote ?? false),
-		content: info.content,
+		canPoll: may(info.write) && (info.render.polls?.create ?? false),
+		canVote: may(info.react) && (info.render.polls?.vote ?? false),
+		render: info.render,
 		pins: info.pins,
 		restriction: null,
 		slowMode: info.slowMode,

@@ -628,14 +628,16 @@ What a board can set up is in [files.md](../docs/files.md).
 
 ## More than text
 
-What a board takes is in `useRoom(name).content`, or `room.info()`: the `format`, `polls`, `reactions`.
+What a board takes is in `useRoom(name).render`, or `room.info()`: the `format`, `polls`, `reactions`.
+It was `content` before v0.1.0, there and in `session.board`; a message's own `content` is still that. An SDK with the new name
+works with a server that has the old one.
 
 ```ts
 import { toHTML } from '@lesomnus/flux-content';
 
-const { content } = await room.info();
+const { render } = await room.info();
 await flux.emoji.load();
-el.innerHTML = toHTML(m.body, { format: content.format, images: content.images, emoji: flux.emoji.url });
+el.innerHTML = toHTML(m.body, { format: render.format, images: render.images, emoji: flux.emoji.url });
 
 const asked = await room.send({ body: 'Lunch?', poll: { options: ['yes', 'no'], results: 'voted', closesIn: 3600 } });
 await room.vote(asked, 0); // or [0, 1], where it is `multiple`; again to change it

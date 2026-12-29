@@ -13,13 +13,13 @@ toText("**hi** ||x||"); // hi ▒▒▒
 parse("**hi**");       // [{ type: "paragraph", children: [{ type: "bold", children: [{ type: "text", text: "hi" }] }] }]
 ```
 
-Give it what the board says, which is `content` of the board in the session's answer. The format is `markdown`
+Give it what the board says, which is `render` of the board in the session's answer. The format is `markdown`
 unless the board says `plain`, which has only links, emoji and mentions. Images are links without `images: true`:
 
 ```ts
 const options = {
-  format: board.content.format,
-  images: board.content.images,
+  format: board.render.format,
+  images: board.render.images,
   emoji: (name: string) => emoji.get(name)?.url, // from GET /v1/boards/{board}/emoji
   name: (id: string) => names.get(id),           // of participants, for <@p_...>
 };

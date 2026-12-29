@@ -19,8 +19,8 @@ export const fake = await new FakeServer({
 	boards: [
 		{ id: 'blog', preset: 'comments', publicRead: true, notifications: true },
 		{ id: 'chat', preset: 'chat', files, search: true, notifications: true },
-		{ id: 'rich', preset: 'comments', publicRead: true, content: { format: 'markdown', previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
-		{ id: 'talk', preset: 'chat', files, content: { format: 'markdown', previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
+		{ id: 'rich', preset: 'comments', publicRead: true, render: { format: 'markdown', previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
+		{ id: 'talk', preset: 'chat', files, render: { format: 'markdown', previews: 3, polls: { create: 'anyone', vote: 'anyone' } } },
 		{ id: 'circle', preset: 'chat', roomList: true, search: true, memberRooms: { create: 'anyone' }, direct: { from: 'users' } },
 		{ id: 'seen', preset: 'chat', userIds: true, presenceList: 'optional' },
 		{ id: 'pow', preset: 'comments', publicRead: true, guard: { challenge: { kind: 'pow', difficulty: 21 } } },

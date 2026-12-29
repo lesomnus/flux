@@ -148,8 +148,8 @@ the start, are the switches. An app in the background has no socket, so its user
 ### Bodies
 
 ```tsx
-const { content } = useRoom(room);
-<Markup body={message.body} format={content?.format} name={(id) => names.get(id)} style={{ fontSize: 16 }} />
+const { render } = useRoom(room);
+<Markup body={message.body} format={render?.format} name={(id) => names.get(id)} style={{ fontSize: 16 }} />
 ```
 
 `Markup` draws [the markup](content.md#the-markup) of a body with `Text` within `Text`, and a `View` around each quote and list. There
@@ -160,7 +160,7 @@ is no HTML and no web view in it.
 - `name` gives the name of a participant for `<@…>`; without one the id shows.
 - A spoiler is `▒▒▒` until it is pressed. Images are links, and emoji of the board are `:name:`.
 - `styles` has a style for each of `bold`, `italic`, `strike`, `spoiler`, `code`, `link`, `mention` and `quote`.
-- Until the board is known `content` is null. Without `format` it finds links and mentions alone, as on a `plain` board.
+- Until the board is known `render` is null. Without `format` it finds links and mentions alone, as on a `plain` board.
 
 `useCommentList` is `useMessages` with the props of a `FlatList`, paging and pull to refresh included. All other
 hooks work as on the web.

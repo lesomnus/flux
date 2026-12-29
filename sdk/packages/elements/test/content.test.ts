@@ -18,11 +18,11 @@ beforeAll(async () => {
 	vi.stubGlobal('WebSocket', WebSocket);
 	server = await new FakeServer({
 		boards: [
-			{ id: 'rich', publicRead: true, content: { format: 'markdown', images: true, previews: 3, polls } },
-			{ id: 'chat', preset: 'chat', content: { format: 'markdown', polls } },
-			{ id: 'plain', publicRead: true, content: { format: 'plain' } },
+			{ id: 'rich', publicRead: true, render: { format: 'markdown', images: true, previews: 3, polls } },
+			{ id: 'chat', preset: 'chat', render: { format: 'markdown', polls } },
+			{ id: 'plain', publicRead: true, render: { format: 'plain' } },
 			{ id: 'unsaid', publicRead: true },
-			{ id: 'picky', publicRead: true, content: { reactions: ['👏', ':*:'] } },
+			{ id: 'picky', publicRead: true, render: { reactions: ['👏', ':*:'] } },
 		],
 		keys: { test: secret },
 	}).start();
@@ -115,8 +115,8 @@ it('takes a board that says nothing for markdown, without images', async () => {
 
 it('leaves marks alone until the board is known', () => {
 	const looks = { emoji: () => undefined, name: () => 'Ada' };
-	expect(plain('**a**', { ...looks, content: null })).toBe('**a**');
-	expect(plain('**a**', { ...looks, content: { format: 'markdown', images: false, previews: 0, polls: null, reactions: null } })).toBe('a');
+	expect(plain('**a**', { ...looks, render: null })).toBe('**a**');
+	expect(plain('**a**', { ...looks, render: { format: 'markdown', images: false, previews: 0, polls: null, reactions: null } })).toBe('a');
 });
 
 it('shows previews, whose texts are strangers’', async () => {

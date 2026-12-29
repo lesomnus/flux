@@ -32,7 +32,7 @@ export function Chat({ room, pickers }: ChatProps) {
 	const writer = useSend(room);
 	const { report, reported } = useReport(room);
 	const me = participant?.id;
-	const { content } = useRoom(room);
+	const { render } = useRoom(room);
 	const who = useNames(messages);
 	const { toggleReaction, retry, discard, redact } = writer;
 
@@ -42,7 +42,7 @@ export function Chat({ room, pickers }: ChatProps) {
 			<Row
 				room={room}
 				message={item}
-				format={content?.format}
+				format={render?.format}
 				who={who}
 				named={me !== undefined && item.mentions.includes(me)}
 				reported={reported.has(item.id)}
@@ -53,7 +53,7 @@ export function Chat({ room, pickers }: ChatProps) {
 				redact={redact}
 			/>
 		),
-		[room, content?.format, who, me, report, reported, toggleReaction, retry, discard, redact],
+		[room, render?.format, who, me, report, reported, toggleReaction, retry, discard, redact],
 	);
 
 	return (

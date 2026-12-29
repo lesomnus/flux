@@ -2,7 +2,7 @@ import { asFluxError, FluxError, isFluxError } from './errors.ts';
 import { type Http, retrying } from './http.ts';
 import { type CaptchaParams, type Challenge, challengeOf, type ProofSnapshot, type WireChallenge } from './proof.ts';
 import { Value } from './store.ts';
-import { type Board, contentOf, type Participant, type Restriction, type WireSession } from './types.ts';
+import { type Board, renderOf, type Participant, type Restriction, type WireSession } from './types.ts';
 
 /** What `flux.session` holds. */
 export interface SessionSnapshot {
@@ -363,7 +363,7 @@ export class Sessions {
 		// Nothing else may ask for a session while the page shows no form.
 		if (until) this.#ban = setTimeout(() => void this.renew(s.token).catch(() => {}), s.renew - now);
 		if (w.participant) this.#been.add(w.participant.id);
-		const { member_rooms, direct, ...board } = w.board;
+		const { member_rooms, direct, content: _, ...board } = w.board;
 		this.state.set({
 			status: 'open',
 			participant: w.participant ?? null,
@@ -382,7 +382,7 @@ export class Sessions {
 				files: w.board.files
 					? { maxBytes: w.board.files.max_bytes, maxCount: w.board.files.max_count, types: w.board.files.types }
 					: null,
-				content: contentOf(w.board.content),
+				render: renderOf(w.board),
 				access: w.board.access ?? 'open',
 				memberRooms: member_rooms ?? null,
 				direct: direct ? { from: direct.from, maxPeople: direct.max_people, staff: direct.staff } : null,

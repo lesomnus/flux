@@ -21,7 +21,7 @@ import { Polls } from './polls.ts';
 import { type RoomSnapshot, RoomState, stateOf } from './room-state.ts';
 import { type LogPage, Timeline, type TimelineOptions } from './timeline.ts';
 import {
-	contentOf,
+	renderOf,
 	decodeEvent,
 	encodeDraft,
 	type EventDraft,
@@ -41,7 +41,7 @@ import {
 	type RoomCount,
 	type RoomInfo,
 	type Target,
-	type WireContent,
+	type WireRender,
 	type WireEvent,
 	type WireFacts,
 	type WirePoll,
@@ -69,7 +69,9 @@ interface WireRoom extends WireFacts {
 	refused?: Restriction | null;
 	slow_mode?: number;
 	slow_wait?: number;
-	content?: WireContent | null;
+	render?: WireRender | null;
+	/** What a server from before v0.1.0 calls `render`. */
+	content?: WireRender | null;
 }
 
 interface WirePage {
@@ -443,7 +445,7 @@ export class Room {
 			slowMode: w.slow_mode ?? 0,
 			slowWait: w.slow_wait ?? 0,
 			...factsOf(w),
-			content: contentOf(w.content),
+			render: renderOf(w),
 		};
 	}
 

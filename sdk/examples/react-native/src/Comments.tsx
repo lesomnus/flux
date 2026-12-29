@@ -10,7 +10,7 @@ export function Comments({ room }: { room: string }) {
 	const note = closedNote(state);
 	const writer = useSend(room);
 	const { canReact } = state;
-	const format = state.content?.format;
+	const format = state.render?.format;
 	const who = useNames(listProps.data);
 	const canWrite = note === null;
 

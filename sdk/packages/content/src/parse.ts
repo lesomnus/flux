@@ -16,9 +16,9 @@ export type Inline =
 	| { type: "emoji"; name: string };
 
 export interface ParseOptions {
-	/** `board.content.format`. `plain` finds only links, emoji and mentions. Default `markdown`. */
+	/** `board.render.format`. `plain` finds only links, emoji and mentions. Default `markdown`. */
 	format?: "plain" | "markdown";
-	/** `board.content.images`: `![alt](https://...)` is an image, and not a link. Default false. */
+	/** `board.render.images`: `![alt](https://...)` is an image, and not a link. Default false. */
 	images?: boolean;
 }
 

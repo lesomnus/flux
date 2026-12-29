@@ -16,17 +16,36 @@ describe('what a board takes', () => {
 	it('is told with the session, and to a reader with the room', async () => {
 		const { flux } = rich();
 		const said = { format: 'markdown', images: true, previews: 3, polls: { create: true, vote: true }, reactions: null };
-		expect((await flux.open()).board!.content).toEqual(said);
+		expect((await flux.open()).board!.render).toEqual(said);
 		const bare = rich({ publicRead: true });
 		const room = bare.flux.room(freshRoom());
-		expect((await room.info()).content).toEqual(said);
+		expect((await room.info()).render).toEqual(said);
 		expect(bare.net.requests.some((r) => r.includes('/v1/session'))).toBe(false);
-		expect(room.state.getSnapshot()).toMatchObject({ canPoll: true, canVote: true, content: said });
+		expect(room.state.getSnapshot()).toMatchObject({ canPoll: true, canVote: true, render: said });
 
 		const plain = t.client().flux;
-		expect((await plain.open()).board!.content).toEqual({ format: 'markdown', images: false, previews: 0, polls: null, reactions: null });
+		expect((await plain.open()).board!.render).toEqual({ format: 'markdown', images: false, previews: 0, polls: null, reactions: null });
 		await plain.room('x').info();
 		expect(plain.room('x').state.getSnapshot()).toMatchObject({ canPoll: false, canVote: false });
+	});
+
+	it('is `content` at a server from before v0.1.0', async () => {
+		const old = rich();
+		const { flux } = rich({
+			fetch: async (input: string | URL | Request, init?: RequestInit) => {
+				const res = await old.net.fetch(input, init);
+				const url = String(input);
+				if (!res.ok || !/\/v1\/session$|\/rooms\/[^/]+$/.test(url)) return res;
+				const body = await res.json();
+				delete (body.board ?? body).render;
+				return Response.json(body, { status: res.status });
+			},
+		});
+		const said = { format: 'markdown', images: true, previews: 3, polls: { create: true, vote: true }, reactions: null };
+		const { board } = await flux.open();
+		expect(board!.render).toEqual(said);
+		expect(board).not.toHaveProperty('content');
+		expect((await flux.room(freshRoom()).info()).render).toEqual(said);
 	});
 
 	it('says that a reaction is none of those', async () => {

@@ -59,6 +59,7 @@ export {
 	allows,
 	type Board,
 	type BoardContent,
+	type BoardRender,
 	type DirectRules,
 	type EventDraft,
 	type FileInfo,

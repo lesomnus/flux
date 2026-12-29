@@ -43,8 +43,8 @@ export interface FakeBoard {
 	};
 	/** What messages may carry; nothing without it. */
 	files?: { maxBytes?: number; maxCount?: number; types?: string[]; /** `users` by default. */ upload?: Policy };
-	/** What messages may have in them; markdown and nothing else without it. `create` and `vote` are who may, and there are no polls without. */
-	content?: {
+	/** How messages are drawn and what they may have in them; markdown and nothing else without it. `create` and `vote` are who may, and there are no polls without. */
+	render?: {
 		format?: 'plain' | 'markdown';
 		images?: boolean;
 		previews?: number;
@@ -874,10 +874,11 @@ export class FakeServer {
 		this.#emoji.set(board, [...all, { id: randomUUID(), name, bytes, type, shared: false }].sort((x, y) => (x.name < y.name ? -1 : 1)));
 	}
 
-	#contentOf(board: FakeBoard, who: Participant | null, reader: boolean): object {
-		const { format = 'markdown', images = false, previews = 0, polls, reactions } = board.content ?? {};
+	#renderOf(board: FakeBoard, who: Participant | null, reader: boolean): object {
+		const { format = 'markdown', images = false, previews = 0, polls, reactions } = board.render ?? {};
 		const may = (p: Policy) => (who || !reader ? allowed(p, who) : p === 'anyone');
-		return { format, images, previews, reactions: reactions?.length ? reactions : null, polls: polls ? { create: may(polls.create), vote: may(polls.vote) } : null };
+		const render = { format, images, previews, reactions: reactions?.length ? reactions : null, polls: polls ? { create: may(polls.create), vote: may(polls.vote) } : null };
+		return { render, content: render }; // The old name, until v0.2.0.
 	}
 
 	#isClosed(p: Ballot): boolean {
@@ -1128,7 +1129,7 @@ export class FakeServer {
 					react,
 					moderation,
 					closed,
-					content: this.#contentOf(board, who, true),
+					...this.#renderOf(board, who, true),
 					...may,
 					can_pin: may.can_write && allowed(board.pin ?? 'writers', who),
 					messages: r ? countOf(r) : 0,
@@ -1579,7 +1580,7 @@ export class FakeServer {
 				files: this.#mayAttach(board, participant)
 					? { max_bytes: limitsOf(board).maxBytes, max_count: limitsOf(board).maxCount, types: limitsOf(board).types }
 					: null,
-				content: this.#contentOf(board, participant, false),
+				...this.#renderOf(board, participant, false),
 				access: board.access ?? 'open',
 				member_rooms: board.memberRooms && allowed(board.memberRooms.create, participant) ? { max: board.memberRooms.max ?? 20 } : null,
 				direct: board.direct && board.direct.from !== 'staff' && participant && (participant.kind === 'user' || board.direct.anonymous)
@@ -1802,7 +1803,7 @@ export class FakeServer {
 				if (relations.has(target.type) || target.redacted) throw invalid('target');
 				if (!e.key || Buffer.byteLength(e.key) > 64) throw invalid('key');
 				{
-					const taken = board.content?.reactions;
+					const taken = board.render?.reactions;
 					const own = taken?.includes(':*:') && this.#emoji.get(board.id)?.some((x) => `:${x.name}:` === e.key);
 					if (taken?.length && !taken.includes(e.key) && !own) {
 						throw new Refusal(400, 'invalid', 'the board does not take this reaction', { reason: 'reaction_not_allowed' });
@@ -1830,7 +1831,7 @@ export class FakeServer {
 					if (over) throw new Refusal(409, 'already', 'the poll is closed');
 					break;
 				}
-				if (!allowed(board.content?.polls?.vote ?? 'users', participant)) throw forbidden('the board takes no votes from you');
+				if (!allowed(board.render?.polls?.vote ?? 'users', participant)) throw forbidden('the board takes no votes from you');
 				const options = d['options'] as number[];
 				if (!options?.length || new Set(options).size !== options.length) throw invalid('options');
 				if (over) throw forbidden('the poll is closed');
@@ -1974,7 +1975,7 @@ export class FakeServer {
 		if (d['expires_in']) e.expires_at = from(d['expires_in']);
 		const p = d['poll'] as (Partial<Ballot> & { closes_in?: number }) | undefined;
 		if (!p) return;
-		if (!decided && !(board.content?.polls && allowed(board.content.polls.create, participant))) throw forbidden('the board takes no polls from you');
+		if (!decided && !(board.render?.polls && allowed(board.render.polls.create, participant))) throw forbidden('the board takes no polls from you');
 		if (!e.body?.trim()) throw invalid('the body of a poll is its question');
 		const options = (p.options ?? []).map((o) => o.trim());
 		if (options.length < 2 || options.length > 20 || new Set(options).size !== options.length || options.includes('')) throw invalid('options');
