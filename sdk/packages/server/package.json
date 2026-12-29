@@ -1,6 +1,6 @@
 {
   "name": "@lesomnus/flux-server",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "What a site's backend needs to vouch for its users to flux",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/server" },
@@ -12,5 +12,5 @@
   "types": "./dist/index.d.ts",
   "files": ["dist", "!dist/.tsbuildinfo"],
   "scripts": { "bundle": "vite build" },
-  "devDependencies": { "@lesomnus/flux-content": "0.0.0", "@lesomnus/flux-elements": "0.0.0" }
+  "devDependencies": { "@lesomnus/flux-content": "0.1.0", "@lesomnus/flux-elements": "0.1.0" }
 }

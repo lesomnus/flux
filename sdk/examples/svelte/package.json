@@ -1,6 +1,6 @@
 {
   "name": "flux-example-svelte",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@lesomnus/flux-elements": "0.0.0",
+    "@lesomnus/flux-elements": "0.1.0",
     "svelte": "^5.63.0"
   },
   "devDependencies": {
