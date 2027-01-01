@@ -18,7 +18,7 @@ and does not federate.
 | [`control/`](control) | the **control plane**: customers, their boards and keys, and who signs in to look after them, on [payday](https://github.com/lesomnus/payday) and [roster](https://github.com/lesomnus/roster) | [docs/control.md](docs/control.md) |
 | [`console/`](console) | the **consoles**, for customers' staff and for the operator, in English and Korean, served by the control plane | [docs/console.md](docs/console.md) |
 | [`sdk/`](sdk) | the **SDK**: `<flux-comments>` and `<flux-chat>` to paste into a page, `@lesomnus/flux` for TypeScript, React hooks, and packages for a site's backend, for formatted messages and for administration | [sdk/README.md](sdk/README.md) |
-| [`deploy/`](deploy) | compose files | below |
+| [`deploy/`](deploy) | compose files, the Helm chart, dashboards and alerts | below |
 
 The message server does not need the control plane: for one site, a YAML file of
 boards does. With one, it asks it for settings, remembers them, and goes on by itself
@@ -100,14 +100,14 @@ What is there, beside rooms, threads, reactions, edits, pins, mentions and unrea
 What is not, or was not tried:
 
 - The packages of the SDK are not on npm yet.
-- There is no end-to-end encryption, and flux sends no e-mail or push: a site can, from a
-  webhook.
-- There are compose files for development, and nothing for deploying it yet.
+- There is no end-to-end encryption, and flux sends no e-mail and no push to an app on a
+  phone: a site can, from a webhook.
+- The Helm chart ([docs/deploy.md](docs/deploy.md#kubernetes)) was tried on a kind cluster
+  on one machine. The compose files are for development.
 - The control plane runs as one process, with sign-ins in its memory. The message
   server does not depend on it being up.
 - The consoles and the tags were tried in headless Chromium only, and by no person yet.
 - Files were tried with MinIO and a directory, not with AWS S3 or R2.
-- The workflows of GitHub Actions have not run yet. The tests were run by hand.
 
 ## Working on it
 
