@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -104,11 +105,46 @@ const poolSize = 20
 
 func poolConfig(url string) (*pgxpool.Config, error) {
 	c, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
 	// ParseConfig takes the setting out of what it leaves, so only the text tells.
-	if err == nil && !strings.Contains(url, "pool_max_conns") {
+	if !strings.Contains(url, "pool_max_conns") {
 		c.MaxConns = poolSize
 	}
-	return c, err
+	c.BeforeConnect = func(_ context.Context, cc *pgx.ConnConfig) error {
+		readTLSAgain(url, cc)
+		return nil
+	}
+	return c, nil
+}
+
+// readTLSAgain gives a connection about to be made the TLS settings of the URL as
+// the files it names are by now: sslrootcert, sslcert and sslkey. So a CA that was
+// replaced, in a mounted ConfigMap for one, is followed without a restart.
+// Connections that are open keep what they were made with.
+//
+// Files that cannot be read leave the settings of the start, as it was before
+// anything was read twice.
+func readTLSAgain(url string, cc *pgx.ConnConfig) {
+	fresh, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		slog.Warn("TLS files of the database not read again", "error", err)
+		return
+	}
+	cc.TLSConfig = fresh.ConnConfig.TLSConfig
+	cc.Fallbacks = fresh.ConnConfig.Fallbacks
+}
+
+// connConfig is of a connection beside the pool, made as the pool makes its own.
+func (s *Store) connConfig(ctx context.Context) (*pgx.ConnConfig, error) {
+	c := s.pool.Config()
+	if c.BeforeConnect != nil {
+		if err := c.BeforeConnect(ctx, c.ConnConfig); err != nil {
+			return nil, err
+		}
+	}
+	return c.ConnConfig, nil
 }
 
 // Close writes down the usage counted since the last time and disconnects.

@@ -84,6 +84,7 @@ extraEnv: []
 #   extraVolumes: [{ name: db-ca, configMap: { name: db-ca } }]
 #   extraVolumeMounts: [{ name: db-ca, mountPath: /etc/db-ca, readOnly: true }]
 # and in database-url: sslmode=verify-full&sslrootcert=/etc/db-ca/ca.crt
+# The file is read again for each connection, so the CA can be replaced in the ConfigMap without a restart.
 extraVolumes: []
 extraVolumeMounts: []
 
