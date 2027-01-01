@@ -25,7 +25,11 @@ func (s *Store) LockSweep(ctx context.Context, wait bool) (unlock func(), err er
 func (s *Store) lockAlone(ctx context.Context, lock int64, wait bool) (unlock func(), err error) {
 	// A connection of its own: one kept from the pool for the whole pass could be
 	// the last one there. Closing it is what unlocks.
-	conn, err := pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig)
+	cc, err := s.connConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := pgx.ConnectConfig(ctx, cc)
 	if err != nil {
 		return nil, err
 	}

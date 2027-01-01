@@ -35,7 +35,7 @@ variable, since flags show in the process list.
 
 | variable | flag | default | |
 | --- | --- | --- | --- |
-| `FLUX_DATABASE_URL` | `-database-url` | required | PostgreSQL URL. `pool_max_conns` in it sizes the pool, 20 when it does not say. A busy room takes one connection, however many send there |
+| `FLUX_DATABASE_URL` | `-database-url` | required | PostgreSQL URL. `pool_max_conns` in it sizes the pool, 20 when it does not say. A busy room takes one connection, however many send there. The files it names for TLS, `sslrootcert` among them, are read again for each connection that is opened: [limits.md](limits.md) |
 | `FLUX_DIRECTORY` | `-directory` | `file` | or `remote`, for a control plane, below |
 | `FLUX_DIRECTORY_FILE` | `-directory-file` | with `file` | tenants, keys and boards, below |
 | `FLUX_DIRECTORY_URL` | `-directory-url` | with `remote` | the control plane's directory listener, `http://control:18081` |

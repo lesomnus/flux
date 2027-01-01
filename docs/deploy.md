@@ -65,6 +65,7 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
   Nodes with a taint that servers do not tolerate, cordoned ones among them, do not count, and neither do pods of the version before.
 - **The CA of the database**, a private one, is mounted by `extraVolumes` and `extraVolumeMounts` and named in
   `database-url`: `sslmode=verify-full&sslrootcert=/etc/db-ca/ca.crt`. `values.yaml` has the lines.
+  A CA that is replaced in the ConfigMap is followed without a restart, as the file is read again for each connection.
 - **A Prometheus that goes by annotations** takes `podAnnotations: { prometheus.io/scrape: "true", prometheus.io/port: "9464" }`.
 - **A NetworkPolicy** tells the pods apart by `app.kubernetes.io/component`, which is `server` or `nats`: only servers
   need the database, and only they need the NATS. `app.kubernetes.io/name` is `flux` for both.
