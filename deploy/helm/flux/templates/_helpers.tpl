@@ -7,13 +7,18 @@ app.kubernetes.io/name: flux
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
+{{/* The tag that was given, or else that of the release the chart is of. Empty beside a digest alone, and in a checkout, whose appVersion is 0.0.0. */}}
+{{- define "flux.tag" -}}
+{{- if .Values.image.tag }}{{ .Values.image.tag }}{{ else if not (or .Values.image.digest (eq .Chart.AppVersion "0.0.0")) }}{{ .Chart.AppVersion }}{{ end }}
+{{- end }}
+
 {{- define "flux.image" -}}
-{{- with .Values.image }}{{ .repository }}{{ if .digest }}@{{ .digest }}{{ else }}:{{ .tag }}{{ end }}{{ end }}
+{{- with .Values.image }}{{ .repository }}{{ if .digest }}@{{ .digest }}{{ else }}:{{ include "flux.tag" $ }}{{ end }}{{ end }}
 {{- end }}
 
 {{/* A label of the tag, whatever is in it, or of the digest when there is no tag. */}}
 {{- define "flux.version" -}}
-{{- $tag := .Values.image.tag | toString | splitList "@" | first | default (.Values.image.digest | replace ":" "-" | trunc 19) }}
+{{- $tag := include "flux.tag" . | splitList "@" | first | default (.Values.image.digest | replace ":" "-" | trunc 19) }}
 {{- regexReplaceAll "[^A-Za-z0-9_.-]" $tag "-" | trunc 63 | trimAll "-_." }}
 {{- end }}
 
@@ -30,7 +35,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- define "flux.check" -}}
 {{- $v := .Values }}
 {{- if not $v.image.repository }}{{ fail "image.repository is needed" }}{{ end }}
-{{- if not (or $v.image.tag $v.image.digest) }}{{ fail "image.tag or image.digest is needed: there is no release yet to go by" }}{{ end }}
+{{- if not (or (include "flux.tag" .) $v.image.digest) }}{{ fail "image.tag or image.digest is needed: this chart is from a checkout, not a release" }}{{ end }}
 {{- if and $v.image.digest (not (regexMatch "^sha256:[0-9a-f]{64}$" $v.image.digest)) }}{{ fail "image.digest is sha256: and 64 hex digits" }}{{ end }}
 {{- if not $v.existingSecret }}{{ fail "existingSecret is needed: values.yaml lists its keys" }}{{ end }}
 {{- if and $v.nats.enabled $v.nats.external }}{{ fail "nats.enabled and nats.external exclude each other" }}{{ end }}

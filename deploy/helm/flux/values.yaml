@@ -2,9 +2,11 @@
 # large to make it, and what to set for each kind of ingress controller.
 
 image:
-  # Published from each push to main as `main` and `sha-<commit>`, for amd64 and arm64.
+  # Published from each push to main as `main` and `sha-<commit>`, and from a tag v1.2.3 as
+  # `1.2.3`, for amd64 and arm64.
   repository: ghcr.io/lesomnus/flux
-  # One of the two is required, as there is no release yet. `main` moves, so take `sha-...`.
+  # With neither of the two, a chart from oci://ghcr.io/lesomnus/charts installs the image of its
+  # own version. One from a checkout requires one: `main` moves, so take `sha-...`.
   tag: ""
   # sha256:... of the image. With it the tag is only what the label
   # app.kubernetes.io/version says.

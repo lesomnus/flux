@@ -318,7 +318,9 @@ configMapGenerator:
 resources:
   - secrets.yaml # the Secret flux-directory, with acme-tenant and the others, encrypted as you do
 helmCharts:
-  - name: flux # deploy/helm/flux, copied below `helmGlobals.chartHome`: it is in no repository of charts
+  - name: flux
+    repo: oci://ghcr.io/lesomnus/charts # without it: deploy/helm/flux, copied below `helmGlobals.chartHome`
+    version: <version> # one after 0.1.0, which has no chart
     releaseName: flux
     namespace: flux
     valuesFile: values.yaml

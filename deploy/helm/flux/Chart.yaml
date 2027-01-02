@@ -2,8 +2,12 @@ apiVersion: v2
 name: flux
 description: The message server of flux, for comments and chat on any site
 type: application
-version: 0.1.0
-# There is no release yet: set image.tag or image.digest.
-appVersion: "0.1.0"
+# Both are 0.0.0 in the repository, at a tag too, and say "not a release". The workflow `image`
+# gives them the version of the tag when it packages the chart. There appVersion is the image
+# that the chart installs by default; 0.0.0 is none, so a checkout needs image.tag or image.digest.
+version: 0.0.0
+appVersion: "0.0.0"
 kubeVersion: ">=1.27.0-0"
 home: https://github.com/lesomnus/flux
+# The first becomes org.opencontainers.image.source of the published chart.
+sources: [https://github.com/lesomnus/flux]

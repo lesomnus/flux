@@ -1,6 +1,7 @@
 # ghcr.io/lesomnus/flux, the message server, and ghcr.io/lesomnus/flux-control, the
 # control plane without its console: `main` and `sha-<commit>` of each push to main, and
-# the version of each tag v*. A pull request builds them and publishes nothing.
+# the version of each tag v*. A tag publishes the Helm chart of that version as well, once both
+# images are there. A pull request builds the images and publishes nothing.
 name: image
 
 on:
@@ -80,3 +81,26 @@ jobs:
       - name: digest
         if: env.PUBLISH == 'true'
         run: echo "ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}" >>"$GITHUB_STEP_SUMMARY"
+
+  # oci://ghcr.io/lesomnus/charts/flux. That it can be packaged is checked on every push, by
+  # deploy/helm/check.sh in go.yml. The package is private until its owner makes it public, once.
+  chart:
+    needs: image
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      # helm is on the runner.
+      - name: login
+        run: helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: publish
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          helm package deploy/helm/flux --version "$version" --app-version "$version" --destination "$RUNNER_TEMP"
+          helm push "$RUNNER_TEMP/flux-$version.tgz" "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts"

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Lints and renders the chart with each of ci/*.yaml, and sees that mistakes are refused.
+# Lints and renders the chart with each of ci/*.yaml, sees that mistakes are refused, and
+# packages it as a release does, without publishing it.
 # Needs helm; no cluster. With kubeconform on the PATH the result is checked against the
 # schemas of Kubernetes as well, which it downloads.
 set -euo pipefail
@@ -32,9 +33,10 @@ refused --set directory.mode=remote
 refused --set files.s3.url=https://b
 
 # What becomes of the image, and of the label that says its version.
+chart=.
 image() {
 	want=$1 label=$2; shift 2
-	out=$(helm template flux . -f ci/file-values.yaml -s templates/deployment.yaml "$@")
+	out=$(helm template flux "$chart" -f ci/file-values.yaml -s templates/deployment.yaml "$@")
 	got=$(sed -n 's/^ *image: "\(.*\)"$/\1/p' <<<"$out")
 	version=$(sed -n 's/^ *app.kubernetes.io\/version: "\(.*\)"$/\1/p' <<<"$out" | sort -u)
 	if [ "$got" != "$want" ] || [ "$version" != "$label" ]; then
@@ -51,3 +53,17 @@ image "$repo@$sum" sha256-0123456789ab --set image.tag= --set "image.digest=$sum
 image "$repo:main@$sum" main --set "image.tag=main@$sum"
 long=$(printf 'a%.0s' $(seq 62))-_.b
 image "$repo:$long" "${long:0:62}" --set "image.tag=$long"
+
+# A checkout names no image, and says so.
+err=$(helm template flux . -f ci/file-values.yaml --set image.tag= 2>&1 >/dev/null) || true
+grep -q 'image.tag or image.digest is needed' <<<"$err" || { echo "FAIL a checkout without an image: $err" >&2; exit 1; }
+echo "ok   a checkout asks for an image"
+
+# A release, packaged as in .github/workflows/image.yml, goes by its own version.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+helm package . --version 1.2.3 --app-version 1.2.3 --destination "$tmp" >/dev/null
+chart=$tmp/flux-1.2.3.tgz
+image "$repo:1.2.3" 1.2.3 --set image.tag=
+image "$repo:v1" v1 --set image.tag=v1
+image "$repo@$sum" sha256-0123456789ab --set image.tag= --set "image.digest=$sum"

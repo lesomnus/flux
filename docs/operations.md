@@ -162,7 +162,10 @@ the schema: `git diff <old>..<new> -- msg/store/migrations`.
    within 10 s the new server gives up, and starts over; the old ones serve on.
 3. Order: **the control plane first, then the message servers**. A message server takes what an
    older control plane does not say for the default.
-4. `helm upgrade`, or replace servers one at a time. For the minutes in which both versions run:
+4. `helm upgrade`, or replace servers one at a time. Of a release the chart has the version of its image,
+   so `--version` is all there is to choose, as long as your values set no `image.tag` or `image.digest`:
+   those win, and would keep the old image. `v0.1.0` has no chart; before the next tag, and for `main`, both
+   are yours to match ([deploy.md](deploy.md#from-a-checkout)). For the minutes in which both versions run:
 
    | an old server, beside new ones | |
    | --- | --- |

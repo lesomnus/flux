@@ -23,9 +23,15 @@ more than for load.
 ## Kubernetes
 
 Each push to main becomes `ghcr.io/lesomnus/flux:sha-<commit>` for amd64 and arm64, and `:main`,
-which moves; a tag `v1.2.3` would become `:1.2.3`, and there is none yet. The digest is in the summary of
+which moves; a tag `v1.2.3` becomes `:1.2.3`. The digest is in the summary of
 the run of the workflow `image`. The control plane is `ghcr.io/lesomnus/flux-control`, for amd64
 alone and without the console.
+
+A tag after `v0.1.0` also publishes the chart, as `oci://ghcr.io/lesomnus/charts/flux`. Its version is
+that of the tag without the `v`, and it installs the image of the same version. **`v0.1.0` itself has
+images and no chart**, so until the next tag the chart is installed [from a checkout](#from-a-checkout).
+GitHub makes a new package private: after the first tag that publishes the chart, its owner has to make it public
+once, by hand, in the settings of the package. Until then `helm` is refused without a login.
 
 ```sh
 kubectl create namespace flux
@@ -34,16 +40,16 @@ kubectl -n flux create secret generic flux \
   --from-literal=database-url='postgres://flux:...@db:5432/flux?sslmode=verify-full&pool_max_conns=20' \
   --from-literal=session-secrets="2026a:$(openssl rand -hex 32)" \
   --from-literal=nats-password="$(openssl rand -hex 32)"
-helm -n flux upgrade --install flux deploy/helm/flux -f values.yaml --wait
+helm -n flux upgrade --install flux oci://ghcr.io/lesomnus/charts/flux --version <version> -f values.yaml --wait
 ```
 
 ```yaml
 # values.yaml
-image: { tag: sha-4cf898a } # and digest: sha256:..., which then is what counts
 existingSecret: flux
 directory: { file: { existingSecret: flux-directory } }
 clientIPHeader: X-Forwarded-For # see "The address of the client" below
 ingress: { enabled: true, className: traefik, host: flux.example.com, tlsSecret: flux-tls }
+# The image is that of the chart's version. To pin it: image: { digest: "sha256:..." }
 ```
 
 Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). What to know:
@@ -87,6 +93,19 @@ Every value is explained in [`values.yaml`](../deploy/helm/flux/values.yaml). Wh
 
 `deploy/kind/check.sh` puts the chart on a cluster of its own and replaces its servers and its NATS
 while clients chat, on one node, or with `WORKERS=2` on two and one that takes no servers. `deploy/helm/check.sh` lints and renders it, without a cluster.
+
+### From a checkout
+
+To run `main`, or a version whose chart was not published, install from the path and name the image,
+which the chart in the repository does not do by itself:
+
+```sh
+helm -n flux upgrade --install flux deploy/helm/flux -f values.yaml --set image.tag=sha-4cf898a --wait
+```
+
+Take the image of the commit that is checked out. That the two belong together is not checked. In the
+repository the version of the chart is always `0.0.0`, at a tag too, so `helm list` does not tell which
+checkout it was.
 
 ### What clients see of an update
 
