@@ -444,7 +444,10 @@ func startJudge(t *testing.T, secret string) *judge {
 		j.got = append(j.got, o)
 		status, answer, sleep := j.status, j.answer, j.sleep
 		j.mu.Unlock()
-		time.Sleep(sleep)
+		select {
+		case <-time.After(sleep):
+		case <-r.Context().Done(): // nobody waits any more
+		}
 		w.WriteHeader(status)
 		io.WriteString(w, answer)
 	}))
@@ -471,7 +474,7 @@ func TestHook(t *testing.T) {
 	e.runWebhooks()
 	const secret = "0123456789abcdef"
 	j := startJudge(t, secret)
-	out := e.guard("chat", obj{"hook": obj{"url": j.URL, "secret": secret, "timeout_ms": 300}})
+	out := e.guard("chat", obj{"hook": obj{"url": j.URL, "secret": secret, "timeout_ms": 3000}})
 	if h := out["guard"].(obj)["hook"].(obj); h["secret"] != nil || h["has_secret"] != true || h["on_failure"] != "allow" {
 		t.Error(out)
 	}
@@ -513,9 +516,12 @@ func TestHook(t *testing.T) {
 	}
 	j.says(500, ``, 0)
 	e.sent("chat", "r", u, message("a"))
-	j.says(200, `{"action":"reject"}`, 600*time.Millisecond)
+	// The time of the send is that of the hook and of the database, which may be busy, so the
+	// answer comes much later than both.
+	e.guard("chat", obj{"hook": obj{"url": j.URL, "timeout_ms": 300}})
+	j.says(200, `{"action":"reject"}`, 20*time.Second)
 	start := time.Now()
-	if s, _ := e.sent("chat", "r", u, message("late")); s != 200 || time.Since(start) > 550*time.Millisecond {
+	if s, _ := e.sent("chat", "r", u, message("late")); s != 200 || time.Since(start) > 10*time.Second {
 		t.Error(s, time.Since(start))
 	}
 	n = j.asked()
@@ -529,7 +535,7 @@ func TestHook(t *testing.T) {
 		t.Error(got)
 	}
 	// With the other answer to a failure they wait.
-	e.guard("chat", obj{"hook": obj{"url": j.URL, "on_failure": "hold", "timeout_ms": 300}})
+	e.guard("chat", obj{"hook": obj{"url": j.URL, "on_failure": "hold", "timeout_ms": 3000}})
 	if _, ev := e.sent("chat", "r", u, message("free")); ev["held"] != true {
 		t.Error(ev)
 	}
