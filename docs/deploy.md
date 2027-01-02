@@ -43,6 +43,9 @@ kubectl -n flux create secret generic flux \
 helm -n flux upgrade --install flux oci://ghcr.io/lesomnus/charts/flux --version <version> -f values.yaml --wait
 ```
 
+The password of NATS is put into its configuration between double quotes: one with a `"` or a `\` in it
+does not work. Hex, as above, does.
+
 ```yaml
 # values.yaml
 existingSecret: flux
