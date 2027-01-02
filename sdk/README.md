@@ -1163,7 +1163,7 @@ do not reject: they resolve to undefined and leave the reason in `error`.
   writes to one room at most once per round trip, and one that is being retried
   holds up those behind it.
 - A write is tried 5 times, for some 5 to 15 seconds when the server refuses at
-  once and longer when it does not answer. When the server says how long to wait
+  once and some 75 when nothing answers; it is `pending` until then. When the server says how long to wait
   (`rate_limited`), that is waited for, up to 30 seconds a time; a write that would
   have to wait longer fails at once, and its error has `retryAfter`. A `failed` message whose error is
   `network` or `unavailable` got no answer: the server may have it. With any other
@@ -1208,6 +1208,11 @@ do not reject: they resolve to undefined and leave the reason in `error`.
   edit or redact them (`forbidden`), and a reaction made before the renewal is
   somebody else's: it cannot be taken back, and the visitor can react again. A message
   that was not sent does not outlive a reload there.
+- The socket is opened again by itself when it closes, after 0.5 seconds at first and up
+  to 30 when that goes on (`socket.minDelay`, `socket.maxDelay`), up to half of it less at random. A server that is
+  slow is waited for: the connection stays `open`, and a room is `loading` until its turn comes. Only
+  when nothing at all came for 50 to 75 seconds (two to three times `socket.pingInterval`) is the connection taken for dead. One
+  that died without a word is noticed no sooner, also by a room that is opened on it.
 - Typing and presence are hints. Somebody who goes silent stops typing after 10
   seconds; presence is an estimate.
 - On a board whose anonymity is `session` somebody who is banned could come back as a new
@@ -1230,7 +1235,7 @@ checkout, runs two of it with NATS in Docker, points the same tests at one, and
 then stops and starts NATS between the two. For any other server
 set `FLUX_TEST_URL`; it needs the boards and the key of
 [`test-server/directory.yaml`](test-server/directory.yaml). `test/fake.test.ts`
-uses the fake in either case, since it needs a server that misbehaves when told.
+and `test/slow.test.ts` use the fake in either case, since they need a server that misbehaves when told.
 
 The elements are tried in a real browser with `npm run browser -w @lesomnus/flux-elements`,
 which also takes the pictures above, looks for obstacles with axe, and goes through both by keyboard.

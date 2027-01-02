@@ -38,7 +38,10 @@ export interface SocketOptions {
 	minDelay?: number;
 	/** The longest delay before reconnecting, in ms. 30000 by default. */
 	maxDelay?: number;
-	/** How often to ask an idle server whether it is there, in ms. 25000 by default. */
+	/**
+	 * How often to ask the server whether it is there, in ms. 25000 by default. A socket on which nothing at all
+	 * came for two of these is given up, by the third at the latest.
+	 */
 	pingInterval?: number;
 	/** How long to keep a socket no room uses, in ms. 5000 by default. */
 	linger?: number;
@@ -87,7 +90,11 @@ type Frame = { op: string; [key: string]: unknown };
 
 interface Pending {
 	room: string;
-	timer: ReturnType<typeof setTimeout>;
+	/**
+	 * Of a send, which goes over HTTP then. A `sub` has none: it is answered or the socket is
+	 * gone, since the server takes frames one after another, and asking again would only add to them.
+	 */
+	timer?: ReturnType<typeof setTimeout>;
 	/** For a `sub` of a room that is subscribed, to say other wishes. */
 	again?: boolean;
 	/** Set for a send; a pending without it is a `sub`. */
@@ -95,8 +102,9 @@ interface Pending {
 	reject?: (e: FluxError) => void;
 }
 
+/** How long the answer to a `hello` or a send may take. */
 const ANSWER_MS = 10_000;
-/** A connection that lived this long was a good one: start the backoff over. */
+/** A connection that was heard from this long after it opened was a good one: start the backoff over. */
 const STABLE_MS = 5_000;
 
 /**
@@ -435,7 +443,8 @@ export class Connection {
 		this.#readyAt = Date.now();
 		this.state.set({ status: 'open', error: null });
 		this.#pinger = setInterval(() => {
-			// Two silent intervals: the other end is gone and TCP has not noticed.
+			// Two silent intervals: the other end is gone and TCP has not noticed. Or one frame takes
+			// the server that long, which looks the same from here.
 			if (Date.now() - this.#heardAt > this.#opts.pingInterval * 2) {
 				this.#lost(new FluxError('network', 'the server went silent'));
 			} else {
@@ -480,10 +489,7 @@ export class Connection {
 		const sink = this.#rooms.get(room);
 		if (!sink || !this.#ready) return;
 		const ref = this.#ref();
-		const timer = setTimeout(() => {
-			if (this.#take(ref)) this.#lost(new FluxError('network', 'the server did not answer'));
-		}, ANSWER_MS);
-		this.#pending.set(ref, { room, timer, again });
+		this.#pending.set(ref, { room, again });
 		if (!again) sink.onAsk();
 		this.#raw({ op: 'sub', ref, board: this.#board, room, ...sink.wishes() });
 	}
@@ -602,7 +608,7 @@ export class Connection {
 		const was = this.#ready;
 		this.#ws = null;
 		this.#ready = false;
-		if (was && Date.now() - this.#readyAt >= STABLE_MS) this.#attempt = 0;
+		if (was && this.#heardAt - this.#readyAt >= STABLE_MS) this.#attempt = 0;
 		if (ws) {
 			ws.onopen = ws.onmessage = ws.onclose = null;
 			try {

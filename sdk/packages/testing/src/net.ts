@@ -23,6 +23,8 @@ export class FaultyNet {
 	onRequest: ((method: string, url: string) => 'pass' | 'before' | 'after' | Response) | null = null;
 	/** Refuses new sockets while true. */
 	refuseSockets = false;
+	/** Sockets that are dead without a word: nothing gets through, and nobody says that they closed. */
+	readonly #dead = new Set<WebSocket>();
 	readonly #held: (() => void)[] = [];
 
 	readonly fetch: typeof fetch = async (input, init) => {
@@ -54,6 +56,7 @@ export class FaultyNet {
 				net.sockets.add(this);
 				this.addEventListener('close', () => net.sockets.delete(this));
 				this.addEventListener('message', (ev) => {
+					if (net.#dead.has(this)) return;
 					const pass = () => this.#onmessage?.(ev);
 					const f = JSON.parse(String(ev.data)) as Frame;
 					net.received.push(f);
@@ -69,7 +72,7 @@ export class FaultyNet {
 
 			override send(data: string): void {
 				net.sent.push(JSON.parse(data) as Frame);
-				super.send(data);
+				if (!net.#dead.has(this)) super.send(data);
 			}
 
 			/** Plays a frame the server did not send. */
@@ -87,6 +90,11 @@ export class FaultyNet {
 	/** Lets one held delivery through: that at `i` of those still held. */
 	release(i: number): void {
 		for (const f of this.#held.splice(i, 1)) f();
+	}
+
+	/** Has the sockets there are now die without a word. */
+	kill(): void {
+		for (const s of this.sockets) this.#dead.add(s);
 	}
 
 	/** Closes every socket under the client's feet. */

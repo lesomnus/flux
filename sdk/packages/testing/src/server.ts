@@ -242,6 +242,8 @@ interface Client {
 	/** Those that ask not to be among who is here, and those that want no list of it. */
 	hidden: Set<string>;
 	blind: Set<string>;
+	/** What it sent and was not taken yet. */
+	waiting: { op: string; [key: string]: unknown }[];
 	timer: NodeJS.Timeout | undefined;
 }
 
@@ -375,6 +377,9 @@ export class FakeServer {
 	}
 
 	// Misbehaviour.
+
+	/** How long a frame of a socket takes, in ms, as when the database is slow. Those after it wait, a `ping` too. */
+	slow: ((frame: { op: string; [key: string]: unknown }) => number) | null = null;
 
 	/** Loses the next `n` event deliveries, counted per receiving socket. */
 	dropDeliveries(n: number): void {
@@ -2020,7 +2025,7 @@ export class FakeServer {
 	}
 
 	#accept(ws: WebSocket): void {
-		const c: Client = { ws, session: null, subs: new Set(), deaf: new Set(), hidden: new Set(), blind: new Set(), timer: undefined };
+		const c: Client = { ws, session: null, subs: new Set(), deaf: new Set(), hidden: new Set(), blind: new Set(), waiting: [], timer: undefined };
 		this.#clients.add(c);
 		ws.on('error', () => {});
 		ws.on('close', () => {
@@ -2036,14 +2041,37 @@ export class FakeServer {
 				return say(c, { op: 'err', code: 'invalid', message: 'not JSON' });
 			}
 			this.frames.push(f);
-			try {
-				this.#frame(c, f);
-			} catch (e) {
-				const r = e instanceof Refusal ? e : new Refusal(503, 'unavailable', String(e));
-				say(c, { op: 'err', ref: f['ref'], code: r.code, message: r.message, ...r.more });
-				if (!c.session) ws.close();
-			}
+			c.waiting.push(f);
+			if (c.waiting.length === 1) this.#next(c);
 		});
+	}
+
+	/** Takes what a socket sent, one after another as the real server does, so that a slow one holds up those after it. */
+	#next(c: Client): void {
+		for (let f = c.waiting[0]; f; f = c.waiting[0]) {
+			const ms = this.slow?.(f) ?? 0;
+			if (ms > 0) {
+				setTimeout(() => {
+					this.#take(c);
+					this.#next(c);
+				}, ms);
+				return;
+			}
+			this.#take(c);
+		}
+	}
+
+	#take(c: Client): void {
+		const f = c.waiting.shift()!;
+		// What was sent before the socket closed is stored all the same.
+		if (!this.#clients.has(c) && f.op !== 'send') return;
+		try {
+			this.#frame(c, f);
+		} catch (e) {
+			const r = e instanceof Refusal ? e : new Refusal(503, 'unavailable', String(e));
+			say(c, { op: 'err', ref: f['ref'], code: r.code, message: r.message, ...r.more });
+			if (!c.session) c.ws.close();
+		}
 	}
 
 	#frame(c: Client, f: { op: string; [key: string]: unknown }): void {
