@@ -784,6 +784,8 @@ Client to server:
 | `read` | `board`, `room`, `seq` | |
 | `ping` | | `pong` |
 
+Frames of a socket are handled one after another, so an answer, a `pong` too, waits for the frames before it.
+
 Server to client:
 
 | op | fields |

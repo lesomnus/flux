@@ -28,6 +28,7 @@ const (
 	writeTimeout = 10 * time.Second
 	byeTimeout   = 5 * time.Second
 	pingInterval = 30 * time.Second
+	pongTimeout  = 10 * time.Second
 )
 
 type clientFrame struct {
@@ -138,7 +139,8 @@ type conn struct {
 	// person is who the socket is filed under in the hub; the reader's own.
 	person participantKey
 
-	taking  sync.Mutex // the reader's while it does what a frame asks for
+	taking  sync.Mutex   // the reader's while it does what a frame asks for
+	turns   atomic.Int64 // counts the beginnings and the ends of that, so it is odd meanwhile
 	once    sync.Once
 	code    string // of the bye; empty closes without one
 	scope   *banScope
@@ -209,6 +211,8 @@ func (c *conn) run(ctx context.Context) {
 
 // take does what a frame asks for, unless a goodbye is on its way.
 func (c *conn) take(ctx context.Context, typ websocket.MessageType, raw []byte) bool {
+	c.turns.Add(1)
+	defer c.turns.Add(1)
 	c.taking.Lock()
 	defer c.taking.Unlock()
 	if c.left() {
@@ -225,8 +229,10 @@ func (c *conn) take(ctx context.Context, typ websocket.MessageType, raw []byte) 
 	return true
 }
 
-// keepAlive notices a peer that went away without a word. A timer takes no
-// goroutine while it waits.
+// keepAlive notices a peer that went away without a word. A pong is only seen while the
+// reader reads, so one that is missing says nothing when a frame was being handled
+// meanwhile, which takes long when the database is slow: then it asks again at once. A
+// timer takes no goroutine while it waits.
 func (c *conn) keepAlive(ctx context.Context) (stop func()) {
 	var (
 		mu   sync.Mutex
@@ -235,17 +241,22 @@ func (c *conn) keepAlive(ctx context.Context) (stop func()) {
 	)
 	mu.Lock()
 	defer mu.Unlock()
-	t = time.AfterFunc(pingInterval, func() {
-		pctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	t = time.AfterFunc(c.srv.pingInterval, func() {
+		pctx, cancel := context.WithTimeout(ctx, c.srv.pongTimeout)
 		defer cancel()
-		if c.ws.Ping(pctx) != nil {
-			c.ws.CloseNow()
-			return
+		turns, next := c.turns.Load(), c.srv.pingInterval
+		if err := c.ws.Ping(pctx); err != nil {
+			read := turns%2 == 0 && turns == c.turns.Load() // all the while
+			if read || !errors.Is(err, context.DeadlineExceeded) {
+				c.ws.CloseNow()
+				return
+			}
+			next = 0
 		}
 		mu.Lock()
 		defer mu.Unlock()
 		if !done {
-			t.Reset(pingInterval)
+			t.Reset(next)
 		}
 	})
 	return func() {

@@ -621,25 +621,37 @@ func TestSocketShutdown(t *testing.T) {
 	}
 }
 
+// holdRoom keeps what is sent to the room r of chat waiting for the database, until release.
+func (e *env) holdRoom() (release func()) {
+	e.Helper()
+	db, err := pgxpool.New(e.Context(), os.Getenv("FLUX_TEST_DATABASE_URL"))
+	if err != nil {
+		e.Fatal(err)
+	}
+	e.Cleanup(db.Close)
+	tx, err := db.Begin(e.Context())
+	if err != nil {
+		e.Fatal(err)
+	}
+	release = sync.OnceFunc(func() {
+		if err := tx.Rollback(context.Background()); err != nil {
+			e.Error(err)
+		}
+	})
+	e.Cleanup(release) // waits for one that is under way
+	if _, err := tx.Exec(e.Context(), `SELECT 1 FROM rooms WHERE tenant = $1 AND board = 'chat' AND key = 'r' FOR UPDATE`, e.tenant); err != nil {
+		e.Fatal(err)
+	}
+	return release
+}
+
 // What was taken before the end is stored and answered, and what comes after is neither.
 func TestSocketShutdownAnswersSends(t *testing.T) {
 	e := start(t, 0)
 	token := e.anon("chat", "a")
 	e.post("chat", "r", token, "makes the room")
 	s := e.join(token, "chat", "r")
-	db, err := pgxpool.New(t.Context(), os.Getenv("FLUX_TEST_DATABASE_URL"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	tx, err := db.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback(context.Background())
-	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM rooms WHERE tenant = $1 AND board = 'chat' AND key = 'r' FOR UPDATE`, e.tenant); err != nil {
-		t.Fatal(err)
-	}
+	release := e.holdRoom()
 
 	before, after := message("before"), message("after")
 	s.send(obj{"op": "send", "ref": "1", "board": "chat", "room": "r", "event": before})
@@ -649,9 +661,7 @@ func TestSocketShutdownAnswersSends(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	s.send(obj{"op": "send", "ref": "2", "board": "chat", "room": "r", "event": after})
 	time.Sleep(100 * time.Millisecond)
-	if err := tx.Rollback(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	release()
 	if ack := s.next("ack"); ack["ref"] != "1" {
 		t.Error(ack)
 	}
@@ -664,6 +674,65 @@ func TestSocketShutdownAnswersSends(t *testing.T) {
 	if n := e.scalar(`SELECT count(*) FROM events WHERE id IN ($1, $2)`, before["id"], after["id"]); n != 1 {
 		t.Errorf("%d of the two are stored", n)
 	}
+}
+
+// A pong is read only after the frames before it, which wait for the database.
+func TestSocketSlowDatabase(t *testing.T) {
+	e := start(t, 0)
+	e.api.pingInterval, e.api.pongTimeout = 200*time.Millisecond, 200*time.Millisecond // nobody has called yet
+	token := e.anon("chat", "a")
+	e.post("chat", "r", token, "makes the room")
+	s := e.join(token, "chat", "r")
+	release := e.holdRoom()
+	for _, ref := range []string{"1", "2", "3"} {
+		s.send(obj{"op": "send", "ref": ref, "board": "chat", "room": "r", "event": message(ref)})
+	}
+	s.send(obj{"op": "sub", "ref": "4", "board": "chat", "room": "other"})
+	time.AfterFunc(2*time.Second, release) // while the client reads, and so answers the pings
+	for _, ref := range []string{"1", "2", "3"} {
+		if ack := s.next("ack", "err"); ack["op"] != "ack" || ack["ref"] != ref {
+			t.Error(ack)
+		}
+	}
+	if sub := s.next("sub", "err"); sub["ref"] != "4" {
+		t.Error(sub)
+	}
+	s.send(obj{"op": "ping"})
+	s.next("pong")
+}
+
+// Who answers no ping is let go, and so is who sent something before: once that is done.
+func TestSocketVanished(t *testing.T) {
+	e := start(t, 0)
+	e.api.pingInterval, e.api.pongTimeout = 200*time.Millisecond, 200*time.Millisecond // nobody has called yet
+	token := e.anon("chat", "a")
+	e.post("chat", "r", token, "makes the room")
+	sockets := func() int {
+		e.api.hub.mu.Lock()
+		defer e.api.hub.mu.Unlock()
+		return len(e.api.hub.conns)
+	}
+	gone := func() {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); sockets() > 0; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("it is still there")
+			}
+		}
+	}
+
+	e.join(token, "chat", "r") // the client answers pings only while it reads
+	gone()
+
+	s := e.join(token, "chat", "r")
+	release := e.holdRoom()
+	s.send(obj{"op": "send", "board": "chat", "room": "r", "event": message("last")})
+	time.Sleep(time.Second)
+	if sockets() != 1 {
+		t.Error("it is gone before its frame is done")
+	}
+	release()
+	gone()
 }
 
 func TestSocketSlow(t *testing.T) {

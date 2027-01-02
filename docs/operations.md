@@ -257,7 +257,8 @@ started, new staff passes, and any change. The consoles are down; static tokens 
 ### The database is slow or away
 
 Everything that is not in memory is `unavailable`, `/healthz` says so, and in Kubernetes all pods
-are "not ready". Sockets stay open and are quiet. Clients try again by themselves for some 5 to 15 s
+are "not ready". The server keeps sockets open, and they are quiet. The SDK gives up one that does not
+answer a `sub` within 10 s, and connects again ([limits.md](limits.md)), so some reconnecting is normal when it is slow. Clients try again by themselves for some 5 to 15 s
 with each message, then show it as failed with a button.
 
 - **Away**: bring it back. Servers need nothing done. After a failover to an asynchronous replica see

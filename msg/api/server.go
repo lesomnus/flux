@@ -73,6 +73,8 @@ type Server struct {
 	// captchas has a place for each token that is being verified.
 	captchas chan struct{}
 	started  time.Time
+	// Of the sockets. They are here for tests, which do not wait that long.
+	pingInterval, pongTimeout time.Duration
 }
 
 const pagePattern = "GET /v1/boards/{board}/rooms/{room}/events"
@@ -98,6 +100,7 @@ func New(c Config) *Server {
 		Config: c, mux: http.NewServeMux(), started: time.Now().UTC(), limits: newLimiters(), metrics: m,
 		hub: newHub(c.Bus, c.Store, c.Directory, c.Log, c.PresenceInterval, m.hub),
 	}
+	s.pingInterval, s.pongTimeout = pingInterval, pongTimeout
 	s.pages = newPages()
 	s.captchas = make(chan struct{}, maxCaptchas)
 	s.outbox = newOutbox(s.publishStored)
