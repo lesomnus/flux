@@ -442,6 +442,10 @@ func (c *conn) handle(ctx context.Context, f *clientFrame) {
 		c.fail(f.Ref, refuse("unauthenticated", "hello comes first"))
 		return
 	}
+	// The frames behind this one wait, and a client that hears nothing for long takes the
+	// server for dead. A send goes on with a time of its own once it may enter the room.
+	ctx, cancel := context.WithTimeout(ctx, c.srv.opTimeout)
+	defer cancel()
 	var err error
 	switch f.Op {
 	case "hello":
@@ -463,7 +467,10 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 	if err != nil {
 		return err
 	}
-	if old := c.sess.Load(); old != nil && (old.Board != s.Board || old.Tenant != s.Tenant) {
+	old := c.sess.Load()
+	if old == nil {
+		c.timer.Stop() // it came; what it asks for has a time limit as well
+	} else if old.Board != s.Board || old.Tenant != s.Tenant {
 		return refuse("forbidden", "the connection is for another board")
 	}
 	b, err := c.srv.board(ctx, s.Board, c.origin)
@@ -475,18 +482,24 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 	}
 	// The session is in place before the bans are read, so that a ban made meanwhile
 	// finds either the socket or this.
-	old := c.sess.Swap(s)
+	c.sess.Store(s)
+	back := func() {
+		c.sess.Store(old)
+		if old != nil { // or it might have run out meanwhile, unseen
+			c.timer.Reset(time.Until(old.ExpiresAt))
+		}
+	}
 	if err := c.srv.refuseBanned(ctx, s, ""); err != nil {
 		if e := (*apiError)(nil); errors.As(err, &e) {
 			c.banned(nil, e.Until)
 			return nil
 		}
-		c.sess.Store(old)
+		back()
 		return err
 	}
 	who, err := c.srv.seatOf(ctx, b, s)
 	if err != nil {
-		c.sess.Store(old)
+		back()
 		return err
 	}
 	c.srv.hub.people.move(c, personOf(s))
@@ -499,13 +512,17 @@ func (c *conn) hello(ctx context.Context, f *clientFrame) error {
 	return nil
 }
 
-// stay ends the subscriptions to rooms that the new session is not let in to.
+// stay ends the subscriptions to rooms that the new session is not let in to. When it
+// cannot tell, [hub.recheck] does within a minute or so: a client takes the end for final.
 func (c *conn) stay(ctx context.Context, b *directory.Board, s *session.Session) {
 	for name, r := range c.rooms {
-		if err := c.srv.enter(ctx, &request{board: b, sess: s, key: r.key}); err != nil {
+		err := c.srv.enter(ctx, &request{board: b, sess: s, key: r.key})
+		if refusal := (*apiError)(nil); errors.As(err, &refusal) {
 			delete(c.rooms, name)
 			c.srv.hub.leave(c, r)
-			c.enqueue(encode(unsubFrame{Op: "unsub", Board: r.key.Board, Room: r.key.Room, Code: c.srv.explain(err).Code}))
+			c.enqueue(encode(unsubFrame{Op: "unsub", Board: r.key.Board, Room: r.key.Room, Code: refusal.Code}))
+		} else if err != nil && !errors.Is(err, context.Canceled) {
+			c.srv.Log.Warn("subscription not checked", "error", err)
 		}
 	}
 }
@@ -587,22 +604,20 @@ func (c *conn) sub(ctx context.Context, f *clientFrame, q *request) error {
 	} else {
 		r.hear(c, typing)
 	}
-	rctx, cancel := context.WithTimeout(ctx, opTimeout)
-	defer cancel()
-	room, err := c.srv.Store.Room(rctx, q.key)
+	room, err := c.srv.Store.Room(ctx, q.key)
 	if err == nil {
-		err = c.srv.refuseBanned(rctx, q.sess, q.key.Room)
+		err = c.srv.refuseBanned(ctx, q.sess, q.key.Room)
 	}
 	if err == nil {
 		// Once more, now that a change finds the socket in the room.
-		err = c.srv.enter(rctx, q)
+		err = c.srv.enter(ctx, q)
 	}
 	if err == nil {
-		room.HeadSeq, err = c.srv.headFor(rctx, q, room.HeadSeq)
+		room.HeadSeq, err = c.srv.headFor(ctx, q, room.HeadSeq)
 	}
 	var who *seat
 	if err == nil {
-		who, err = c.srv.seatOf(rctx, q.board, q.sess)
+		who, err = c.srv.seatOf(ctx, q.board, q.sess)
 	}
 	if err != nil {
 		if fresh {

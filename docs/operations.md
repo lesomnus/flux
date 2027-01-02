@@ -259,7 +259,8 @@ started, new staff passes, and any change. The consoles are down; static tokens 
 Everything that is not in memory is `unavailable`, `/healthz` says so, and in Kubernetes all pods
 are "not ready". The server keeps sockets open, and they are quiet. The SDK keeps its own as well, and
 its rooms wait for their turn. It connects again only after 50 to 75 s without any frame, and then ever later, up to 30 s apart
-([limits.md](limits.md)): many reconnects while the database is slow are queries that hang for that long, or an SDK from before, which
+([limits.md](limits.md)). The server answers a frame within 10 s, `unavailable` if need be, and a `send` within 30 s, so many reconnects while
+the database is slow are not its doing alone: look whether the server itself hangs, or whether it is an SDK from before, which
 came back every 10 s. Clients try again by themselves with each message, for some 5 to 15 s when they are refused at once
 and up to some 75 s when nothing answers, then show it as failed with a button.
 

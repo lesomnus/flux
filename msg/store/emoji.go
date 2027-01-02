@@ -145,7 +145,10 @@ func (s *Store) PutEmoji(ctx context.Context, tenant, board string, e Emoji, act
 		return logStaff(ctx, tx, tenant, StaffAction{Actor: actor, Action: "set_emoji", Board: board, Detail: map[string]any{"name": e.Name}})
 	})
 	if err != nil {
-		_, _ = s.pool.Exec(context.WithoutCancel(ctx), `UPDATE files SET remove_at = now() WHERE id = $1 AND tenant = $2`, id, tenant)
+		// As much time again at most, since it may be the time that ran out.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		_, _ = s.pool.Exec(ctx, `UPDATE files SET remove_at = now() WHERE id = $1 AND tenant = $2`, id, tenant)
+		cancel()
 	}
 	s.emoji.dropAll(func(k boardKey) bool { return k.tenant == tenant })
 	return e, explain(err)

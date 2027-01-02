@@ -785,6 +785,8 @@ Client to server:
 | `ping` | | `pong` |
 
 Frames of a socket are handled one after another, so an answer, a `pong` too, waits for the frames before it.
+One whose answer takes the server over 10 s is refused with `unavailable`, a `send` after 30 s at most; the connection stays, unless
+it was the first `hello`. A `send` that is refused so may be stored all the same: send it again with the same `id`.
 
 Server to client:
 

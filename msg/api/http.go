@@ -47,7 +47,9 @@ func (q *request) participant() *session.Participant {
 // open resolves the board, the room and the session of a call. With read, a board
 // open to the public needs no session.
 func (s *Server) open(w http.ResponseWriter, r *http.Request, read bool) (*request, error) {
-	q, err := s.openBoard(w, r, read)
+	ctx, cancel := context.WithTimeout(r.Context(), s.opTimeout)
+	defer cancel()
+	q, err := s.openBoard(w, r.WithContext(ctx), read)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +57,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request, read bool) (*reque
 	if err := checkRoom(q.key.Room); err != nil {
 		return nil, err
 	}
-	return q, s.enter(r.Context(), q)
+	return q, s.enter(ctx, q)
 }
 
 // openBoard is [Server.open] for a call that is about no single room.
@@ -114,20 +116,22 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	b, err := s.board(r.Context(), req.Board, r.Header.Get("Origin"))
+	ctx, cancel := context.WithTimeout(r.Context(), s.opTimeout)
+	defer cancel()
+	b, err := s.board(ctx, req.Board, r.Header.Get("Origin"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	token, sess, err := s.Sessions.Open(r.Context(), b, req)
+	token, sess, err := s.Sessions.Open(ctx, b, req)
 	if err == nil {
-		err = s.refuseBanned(r.Context(), sess, "")
+		err = s.refuseBanned(ctx, sess, "")
 	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	out, err := s.sessionAnswer(r.Context(), b, token, sess)
+	out, err := s.sessionAnswer(ctx, b, token, sess)
 	if err != nil {
 		s.fail(w, r, err)
 		return

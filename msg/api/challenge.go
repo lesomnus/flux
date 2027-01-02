@@ -59,15 +59,15 @@ func (s *Server) withSession(h func(ctx context.Context, w http.ResponseWriter, 
 			if err != nil {
 				return nil, err
 			}
-			b, err := s.board(r.Context(), sess.Board, r.Header.Get("Origin"))
+			ctx, cancel := context.WithTimeout(r.Context(), opTimeout)
+			defer cancel()
+			b, err := s.board(ctx, sess.Board, r.Header.Get("Origin"))
 			if err != nil {
 				return nil, err
 			}
 			if b.Tenant != sess.Tenant {
 				return nil, refuse("forbidden", "the session is for another board")
 			}
-			ctx, cancel := context.WithTimeout(r.Context(), opTimeout)
-			defer cancel()
 			if sess, err = s.withGrants(ctx, b, sess); err != nil {
 				return nil, err
 			}
