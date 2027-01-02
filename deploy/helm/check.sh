@@ -32,6 +32,14 @@ refused --set nats.enabled=false
 refused --set directory.mode=remote
 refused --set files.s3.url=https://b
 
+# The password of NATS is not among the arguments, which the list of processes shows.
+args=$(helm template flux . -f ci/file-values.yaml -s templates/nats.yaml | sed -n '/ args:/,/ env:/p')
+if [ -z "$args" ] || grep -qi 'pass' <<<"$args"; then
+	echo "FAIL the arguments of NATS have its password: $args" >&2
+	exit 1
+fi
+echo "ok   NATS has no password in its arguments"
+
 # What becomes of the image, and of the label that says its version.
 chart=.
 image() {

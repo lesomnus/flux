@@ -1,6 +1,17 @@
 {{- if .Values.nats.enabled }}
 {{- $name := printf "%s-nats" (include "flux.name" .) }}
-# NATS Core: it keeps nothing, so there is no volume.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels: {{- include "flux.labels" . | nindent 4 }}
+data:
+  # The password comes from the environment, as arguments are seen in the list of processes.
+  nats.conf: |
+    http_port: 8222
+    authorization { user: flux, password: $NATS_PASSWORD_QUOTED }
+---
+# NATS Core: it keeps nothing, so there is no volume for data.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -34,10 +45,13 @@ spec:
       containers:
         - name: nats
           image: {{ .Values.nats.image }}
-          args: ["--user", "flux", "--pass", "$(NATS_PASSWORD)", "-m", "8222"]
+          args: ["-c", "/etc/flux-nats/nats.conf"]
           env:
             - name: NATS_PASSWORD
               valueFrom: { secretKeyRef: { name: {{ .Values.existingSecret }}, key: nats-password } }
+            # NATS reads a variable as it reads its file: without quotes 123 is a number, and refused.
+            - { name: NATS_PASSWORD_QUOTED, value: '"$(NATS_PASSWORD)"' }
+          volumeMounts: [{ name: config, mountPath: /etc/flux-nats, readOnly: true }]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -51,6 +65,7 @@ spec:
             periodSeconds: 10
             failureThreshold: 6
           resources: {{- toYaml .Values.nats.resources | nindent 12 }}
+      volumes: [{ name: config, configMap: { name: {{ $name }} } }]
 ---
 apiVersion: v1
 kind: Service
