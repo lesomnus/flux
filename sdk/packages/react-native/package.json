@@ -1,6 +1,6 @@
 {
   "name": "@lesomnus/flux-react-native",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "flux in React Native and Expo: storage, app state, uploads and list models over the client and its hooks",
   "license": "Apache-2.0",
   "repository": {
@@ -28,9 +28,9 @@
     "test:real": "spec/real.sh"
   },
   "peerDependencies": {
-    "@lesomnus/flux": "0.1.0",
-    "@lesomnus/flux-content": "0.1.0",
-    "@lesomnus/flux-react": "0.1.0",
+    "@lesomnus/flux": "0.1.1",
+    "@lesomnus/flux-content": "0.1.1",
+    "@lesomnus/flux-react": "0.1.1",
     "react": ">=19",
     "react-native": ">=0.79"
   },

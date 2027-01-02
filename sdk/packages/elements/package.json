@@ -1,6 +1,6 @@
 {
   "name": "@lesomnus/flux-elements",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Comments and chat of flux as tags to paste into any page",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/lesomnus/flux.git", "directory": "sdk/packages/elements" },
@@ -16,7 +16,7 @@
   "types": "./dist/index.d.ts",
   "files": ["dist", "!dist/.tsbuildinfo", "!dist/**/*.png"],
   "scripts": { "bundle": "vite build", "browser": "node scripts/browser.ts", "ssr": "node scripts/ssr.ts" },
-  "dependencies": { "@lesomnus/flux": "0.1.0", "@lesomnus/flux-content": "0.1.0" },
-  "peerDependencies": { "@lesomnus/flux-push": "0.1.0" },
+  "dependencies": { "@lesomnus/flux": "0.1.1", "@lesomnus/flux-content": "0.1.1" },
+  "peerDependencies": { "@lesomnus/flux-push": "0.1.1" },
   "peerDependenciesMeta": { "@lesomnus/flux-push": { "optional": true } }
 }
