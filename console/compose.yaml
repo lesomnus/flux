@@ -15,13 +15,6 @@ services:
     tmpfs:
       - /files:mode=1777
 
-  # Without it Hydra's `--dev` sets `SameSite=None` cookies that are not `Secure`,
-  # which curl keeps and a browser drops: nobody signs in. It belongs in
-  # deploy/compose.control.yaml, and goes from here once it is there.
-  hydra:
-    environment:
-      SERVE_COOKIES_SAME_SITE_MODE: Lax
-
   control:
     environment:
       FLUX_CONSOLE_DIR: /usr/share/flux/console
