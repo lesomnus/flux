@@ -165,6 +165,7 @@ github.com/protobuf-orm/ent v0.0.0-20261203085750-c79547f25d0a h1:BUJtvx+2AJFsnp
 github.com/protobuf-orm/ent v0.0.0-20261203085750-c79547f25d0a/go.mod h1:JKSVsmxOY0wMq7X+n6Kikb9T20FZHhXYwbY31ijmoM0=
 github.com/protobuf-orm/protobuf-merge v0.0.0-20261125032619-9acf880182c7 h1:8L66lhOoKNJIZajZ9Mw1Zigd9K2/OfDVmdGmpsCADG4=
 github.com/protobuf-orm/protobuf-merge v0.0.0-20261125032619-9acf880182c7/go.mod h1:gxSIttLrIbNDMqEDXqWMvtKWiW1izopNkZhmIj0PZ6A=
+github.com/protobuf-orm/protobuf-merge v0.0.0-20261226070342-e483d54facb5/go.mod h1:gxSIttLrIbNDMqEDXqWMvtKWiW1izopNkZhmIj0PZ6A=
 github.com/protobuf-orm/protobuf-orm v0.0.0-20261202191731-2dc3819c8430 h1:YZpLCoLe15n9MMYEfdVAhQbgCG6u3y9Vq1ORQesC/mM=
 github.com/protobuf-orm/protobuf-orm v0.0.0-20261202191731-2dc3819c8430/go.mod h1:OYlbo4/9t+Hgj/XZwdgN8Z9MyViTLPHxBWLUR4+j52o=
 github.com/protobuf-orm/protoc-gen-orm-ent v0.0.0-20261214031950-348288ed9ecf h1:iq/gg+XxheAruGdr8yY137BJKjDsyxu9YMQ6RaUNkA4=
