@@ -13,7 +13,7 @@ is in [issue #1](https://github.com/lesomnus/flux/issues/1); the wire contract i
 | `sdk/` | TypeScript: `@lesomnus/flux` (core), `-react`, `-elements` (tags), `-content`, `-push`, `-react-native`, `-server`, `-admin`, and the private `testing` | npm workspace |
 | `console/` | the operator's console and the tenant's console | npm workspace |
 | `bench/` | load generator and the numbers it produced | its own |
-| `deploy/` | compose files | |
+| `deploy/` | compose files, the Helm chart, dashboards and alerts | |
 | `docs/` | `protocol.md`, `limits.md`, and a page per subsystem | |
 
 The message server never imports `control/`. It learns of boards and keys
