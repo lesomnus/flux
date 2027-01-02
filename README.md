@@ -73,7 +73,12 @@ uses a deployment.
 ## Where it stands
 
 It works and is tested against real PostgreSQL and NATS, and nobody runs it in
-production yet. There is no release, and the protocol may still change.
+production yet. The protocol may still change.
+
+A release is a tag `v*`; the first is `v0.1.0`. It is the images `ghcr.io/lesomnus/flux` and
+`flux-control` of that version, without the `v`, and from the next tag on the Helm chart as well
+([docs/deploy.md](docs/deploy.md#kubernetes)). There are no GitHub Releases. The packages of the
+SDK have the version of the release they are in, and are not on npm.
 
 What is there, beside rooms, threads, reactions, edits, pins, mentions and unread counts:
 
@@ -99,7 +104,7 @@ What is there, beside rooms, threads, reactions, edits, pins, mentions and unrea
 
 What is not, or was not tried:
 
-- The packages of the SDK are not on npm yet.
+- The packages of the SDK are not on npm yet: they are built from a checkout.
 - There is no end-to-end encryption, and flux sends no e-mail and no push to an app on a
   phone: a site can, from a webhook.
 - The Helm chart ([docs/deploy.md](docs/deploy.md#kubernetes)) was tried on a kind cluster
@@ -108,6 +113,8 @@ What is not, or was not tried:
   server does not depend on it being up.
 - The consoles and the tags were tried in headless Chromium only, and by no person yet.
 - Files were tried with MinIO and a directory, not with AWS S3 or R2.
+- `deploy/check-full.sh` is not run on a push: the job `full` of the workflow `go` has it, and runs
+  only when asked for. The nightly `console e2e` runs the whole stack.
 
 ## Working on it
 
